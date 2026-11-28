@@ -1,0 +1,34 @@
+// Campagne coop (js/game/campagne.js) : le chapitre 1 de l'Exode se met en
+// place (plateau dessiné, gardiens communs, aucune couronne), puis l'équipe
+// CPU joue jusqu'à l'issue : victoire (tous au Refuge, chapitre suivant
+// proposé) ou défaite (un gardien tombé). Les mains sont tirées au hasard :
+// on juge la cohérence de l'issue, pas qui gagne.
+const { test, expect } = require('@playwright/test');
+
+test('campagne coop · Exode chapitre 1', async ({ page }) => {
+  test.setTimeout(240000);
+  const erreurs = [];
+  page.on('pageerror', e => erreurs.push(e.message));
+  await page.goto('/?campagne');
+  await page.waitForSelector('#campagneVoile [data-chapitre="exode-1"]', { timeout: 60000 });
+  await page.click('[data-chapitre="exode-1"]');
+  await page.waitForSelector('#campagneVoile [data-action="go"]', { timeout: 30000 });
+  const depart = await page.evaluate(() => ({ cp: ILYOS_CAMPAGNE.etat(), partages: ILYOS_TEST.gardiensPartages() }));
+  expect(depart.cp.chapitre).toBe('exode-1');
+  expect(depart.cp.nuit).toBe(0);
+  expect(depart.cp.gardiens).toHaveLength(2);
+  expect(depart.partages).toBe(true);
+  await page.click('[data-action="go"]');
+  expect(await page.evaluate(() => ILYOS_CAMPAGNE.toutCPU())).toBe(true);
+  await page.waitForFunction(() => ILYOS_CAMPAGNE.etat().winner !== null, null, { timeout: 200000, polling: 1000 });
+  const fin = await page.evaluate(() => ILYOS_CAMPAGNE.etat());
+  if (fin.winner === 0) {
+    expect(fin.gardiens).toHaveLength(2);
+    expect(fin.gardiens.every(g => g.refuge)).toBe(true);
+    await page.waitForSelector('#campagneVoile [data-action="suivant"]', { timeout: 10000 });
+  } else {
+    expect(fin.gardiens.length).toBeLessThan(2);
+    await page.waitForSelector('#campagneVoile [data-action="rejouer"]', { timeout: 10000 });
+  }
+  expect(erreurs).toEqual([]);
+});
