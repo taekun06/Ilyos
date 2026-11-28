@@ -758,3 +758,20 @@ body.mj-accueil #hudV2GearPopover.mj-menu .mj-contexte,
 #hudV2GearPopover.mj-menu .mj-reprendre-accueil { display: none !important; }
 body.mj-accueil #hudV2GearPopover.mj-menu .mj-reprendre-accueil { display: inline !important; }
 body.mj-accueil #hudV2GearPopover.mj-menu .mj-reprendre-jeu { display: none !important; }
+
+/* Rendus d'essai (Graphismes) : une ligne par option, petites cartes */
+#hudV2GearPopover.mj-menu .mj-essai { display: grid; gap: 14px; }
+#hudV2GearPopover.mj-menu .mj-essai-ligne { display: grid; gap: 6px; }
+#hudV2GearPopover.mj-menu .mj-essai-titre { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; opacity: .72; }
+#hudV2GearPopover.mj-menu .mj-grille-essai {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)) !important;
+  gap: 8px !important;
+}
+#hudV2GearPopover.mj-menu .mj-grille-essai .mj-choix { padding: 8px 10px !important; min-height: 54px !important; }
+#hudV2GearPopover.mj-menu .mj-essai-actions { display: flex; justify-content: flex-end; }
+#hudV2GearPopover.mj-menu .mj-essai-appliquer {
+  font: inherit; font-weight: 600; padding: 9px 16px; border-radius: 999px; cursor: pointer;
+  color: #1d1406; background: linear-gradient(180deg, #f3d27a, #c99a3a); border: 1px solid rgba(255, 230, 160, .7);
+}
+#hudV2GearPopover.mj-menu .mj-essai-appliquer:disabled { opacity: .38; cursor: default; filter: grayscale(.6); }

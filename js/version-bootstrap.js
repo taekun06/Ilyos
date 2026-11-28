@@ -266,7 +266,7 @@ document.title = "ILYOS — Les îles célestes";
     './js/ai-move-tail-guard-v12.js?v=12.7',
     './js/hud-organique-v2-layout-v10.js?v=1',
     // Menu de jeu plein écran, bâti sur #hudV2GearPopover (charge sa propre feuille).
-    './js/menu-jeu.js?v=12'
+    './js/menu-jeu.js?v=13-essai'
   ];
   scripts.forEach(src=>{
     const script=document.createElement('script');
@@ -454,6 +454,17 @@ document.title = "ILYOS — Les îles célestes";
           setTimeout(() => syncFrame(frame), 120);
           setTimeout(() => syncFrame(frame), 800);
         }
+        // DÉCOUVERTE › anciens tutoriels, gardés tels quels
+        // (js/game/tutorial-discovery.js : ILYOS_TUTORIAL.startAscension / startDiscovery).
+        if (action === 'ascension' || action === 'decouverte-libre') {
+          const tuto = window.ILYOS_TUTORIAL;
+          if (action === 'ascension') tuto?.startAscension?.(); else tuto?.startDiscovery?.();
+          setTimeout(() => syncFrame(frame), 120);
+          setTimeout(() => syncFrame(frame), 800);
+          setTimeout(() => syncFrame(frame), 1600);
+        }
+        // ⚙ › DÉVELOPPEMENT : écran d'ouverture et maquettes (js/developpement.js).
+        if (action === 'developpement') window.ILYOS_DEVELOPPEMENT?.ouvrir();
         // CAMPAGNE : l'écran des chapitres de la campagne coop (js/game/campagne.js).
         if (action === 'campagne') window.ILYOS_CAMPAGNE?.ouvrir();
         if (action === 'boucles') {

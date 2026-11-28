@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Les Rouages d'Ilyos</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&display=swap">
+<style>
+/* Plateau 3D plein écran. En haut à droite : l'ordre des Gardiens et la nuit.
+   En bas : les trois gestes du Gardien dont c'est le tour. */
+:root {
+  --ink: #2f3442; --ink-soft: #5d6577;
+  --glass: rgba(255, 250, 240, 0.86); --glass-line: rgba(47, 52, 66, 0.14);
+  --gold: #e3a82b; --gold-deep: #b57d10; --night: #27305a; --violet: #8f5bd0;
+  --display: "Fredoka", "Trebuchet MS", system-ui, sans-serif;
+  --body: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; color: var(--ink); font-family: var(--body); background: linear-gradient(180deg, #f4d9a6 0%, #c9b6b8 40%, #59628a 78%, #262d52 100%); -webkit-tap-highlight-color: transparent; user-select: none; }
+#scene { position: fixed; inset: 0; }
+#scene canvas { display: block; touch-action: none; }
+.hud { position: fixed; z-index: 2; pointer-events: none; }
+.hud > * { pointer-events: auto; }
+
+#top { top: calc(env(safe-area-inset-top, 0px) + 14px); left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.title { font-family: var(--display); font-weight: 600; font-size: 1.05rem; letter-spacing: .02em; display: flex; flex-direction: column; gap: 2px; text-shadow: 0 1px 0 rgba(255,255,255,.55); }
+.title small { font-weight: 400; font-size: .76rem; color: var(--ink-soft); letter-spacing: .06em; text-transform: uppercase; }
+
+#ordre { background: var(--glass); border: 1px solid var(--glass-line); border-radius: 14px; padding: 8px 10px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); display: flex; flex-direction: column; gap: 6px; box-shadow: 0 6px 22px rgba(30,36,70,.18); min-width: 150px; }
+#ordre .row { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 9px; font-family: var(--display); font-size: .86rem; font-weight: 500; }
+#ordre .row.now { background: #fff; box-shadow: inset 0 0 0 2px currentColor; }
+#ordre .row.safe { opacity: .55; }
+#ordre .row.pick { cursor: pointer; }
+body.cercle .title { color: #f4ecdf; text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+body.cercle .title small { color: #cfc8e0; }
+#ordre .role { width: 16px; height: 16px; display: inline-grid; }
+#ordre .role svg { width: 16px; height: 16px; }
+.card.who .ri { position: absolute; top: 4px; right: 4px; width: 15px; height: 15px; }
+.card.who .ri svg { width: 15px; height: 15px; }
+.card.who { width: 52px; }
+.card.who .pawn { width: 22px; height: 26px; border-radius: 11px 11px 6px 6px; background: var(--c); box-shadow: inset 0 -5px 0 rgba(0,0,0,.12); margin-top: -8px; }
+.card.who .pp { position: absolute; bottom: 7px; left: 0; right: 0; display: flex; justify-content: center; gap: 4px; }
+.card.who .pp i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+.card.who .pp i.used { opacity: .2; }
+.card.who.armed { box-shadow: 0 0 0 3px var(--c), 0 6px 14px rgba(47,52,66,.2); background: #fff; }
+#ordre .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+#ordre .pips { margin-left: auto; display: flex; gap: 3px; }
+#ordre .pip { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+#ordre .pip.used { opacity: .2; }
+#ordre .sun { width: 15px; height: 15px; margin-left: auto; }
+#nuit { display: flex; align-items: center; gap: 6px; padding: 4px 6px 2px; border-top: 1px solid var(--glass-line); font-family: var(--display); font-size: .8rem; color: var(--night); }
+#nuit svg { width: 18px; height: 18px; flex: none; }
+#nuit .bar { flex: 1; height: 6px; border-radius: 3px; background: #e7e0d2; overflow: hidden; }
+#nuit .bar i { display: block; height: 100%; background: linear-gradient(90deg, #4b5591, var(--night)); }
+
+#bottom { left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); display: flex; justify-content: center; align-items: flex-end; gap: 12px; padding-inline: 16px; flex-wrap: wrap; }
+#hand { display: flex; gap: 8px; background: var(--glass); border: 1px solid var(--glass-line); border-radius: 18px; padding: 8px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 8px 26px rgba(30,36,70,.2); flex-wrap: wrap; justify-content: center; align-items: center; }
+#hand .sep { width: 1px; align-self: stretch; background: var(--glass-line); margin: 4px 2px; }
+.card { position: relative; width: 58px; height: 68px; border-radius: 12px; border: 1px solid var(--glass-line); background: #fffaf2; display: grid; place-items: center; cursor: pointer; transition: transform .15s ease, box-shadow .15s ease, background .15s; font: inherit; color: var(--ink); padding: 0; }
+.card svg { width: 30px; height: 30px; }
+.card.ile svg { width: 36px; height: 36px; }
+.card .n { position: absolute; top: 4px; right: 6px; font-family: var(--display); font-weight: 600; font-size: .8rem; color: var(--ink-soft); }
+.card:hover:not(:disabled) { transform: translateY(-3px); box-shadow: 0 6px 14px rgba(47,52,66,.15); }
+.card.armed { background: #fff1d6; box-shadow: 0 0 0 2px var(--gold), 0 6px 14px rgba(181,125,16,.25); transform: translateY(-4px); }
+.card:disabled { opacity: .3; cursor: default; }
+.card:focus-visible, .tool:focus-visible, .btn:focus-visible, .lvl:focus-visible, #fin:focus-visible { outline: 3px solid #3d7dd8; outline-offset: 2px; }
+#fin { height: 68px; padding: 0 18px; border-radius: 16px; border: 2px solid var(--who, var(--ink)); background: var(--ink); color: #fffaf2; font-family: var(--display); font-size: .95rem; font-weight: 500; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; box-shadow: 0 8px 22px rgba(30,36,70,.28); }
+#fin .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--who); }
+#fin:disabled { opacity: .4; cursor: default; }
+#tools { display: flex; gap: 6px; }
+.tool { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--glass-line); background: var(--glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); display: grid; place-items: center; cursor: pointer; color: var(--ink); padding: 0; }
+.tool svg { width: 20px; height: 20px; }
+.tool:hover:not(:disabled) { background: #fff; }
+.tool:disabled { opacity: .35; cursor: default; }
+
+[hidden] { display: none !important; }
+.veil { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: rgba(30,36,70,.32); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.sheet { width: min(500px, 100%); max-height: calc(100% - 32px); overflow: auto; background: #fffaf2; border-radius: 20px; padding: 22px 22px 18px; box-shadow: 0 24px 60px rgba(20,24,50,.35); display: flex; flex-direction: column; gap: 12px; }
+.sheet h2 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 1.45rem; text-wrap: balance; }
+.sheet p { margin: 0; line-height: 1.5; color: var(--ink-soft); }
+.rules { display: grid; grid-template-columns: 34px 1fr; gap: 10px 12px; align-items: start; margin: 4px 0; }
+.rules svg { width: 30px; height: 30px; }
+.rules div { line-height: 1.45; font-size: .93rem; min-width: 0; }
+.rules b { color: var(--ink); }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 6px; }
+.btn { font-family: var(--display); font-weight: 500; font-size: 1rem; border-radius: 999px; padding: 10px 18px; border: 1px solid var(--glass-line); background: #fff; color: var(--ink); cursor: pointer; }
+.btn.main { background: var(--ink); color: #fffaf2; border-color: var(--ink); }
+.emblem { width: 88px; height: 88px; margin: 0 auto; }
+.keys { font-size: .8rem; color: var(--ink-soft); }
+kbd { font-family: var(--display); font-size: .78rem; background: #f1e9db; border-radius: 5px; padding: 1px 6px; border: 1px solid var(--glass-line); }
+.lvls { display: flex; flex-direction: column; gap: 8px; }
+.lvl { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; text-align: left; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--glass-line); background: #fff; cursor: pointer; font: inherit; color: var(--ink); }
+.lvl b { font-family: var(--display); font-weight: 600; font-size: 1.05rem; }
+.lvl span { font-size: .82rem; color: var(--ink-soft); }
+.lvl .who { grid-row: span 2; display: flex; gap: 4px; }
+.lvl .who i { width: 14px; height: 14px; border-radius: 50%; }
+.lvl.done b::after { content: " ✓"; color: var(--gold-deep); }
+.team { display: flex; justify-content: center; gap: 8px; }
+.team i { width: 22px; height: 22px; border-radius: 50%; box-shadow: 0 2px 6px rgba(0,0,0,.15); }
+
+#toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 104px); transform: translateX(-50%); z-index: 4; pointer-events: none; font-family: var(--display); font-weight: 600; font-size: 1.15rem; color: #fffaf2; background: rgba(39,48,90,.88); padding: 10px 20px; border-radius: 999px; opacity: 0; transition: opacity .25s ease; white-space: nowrap; display: flex; align-items: center; gap: 8px; }
+#toast i { width: 14px; height: 14px; border-radius: 50%; }
+#toast.on { opacity: 1; }
+
+@media (max-width: 640px) {
+  #top { flex-direction: column; align-items: stretch; }
+  #ordre { align-self: flex-end; padding: 5px 6px; min-width: 0; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px; }
+  #ordre .row { padding: 3px 5px; gap: 4px; }
+  #ordre .row > span:nth-child(2) { display: none; }
+  #ordre .pips, #ordre .sun { margin-left: 0; }
+  #nuit { border-top: 0; border-left: 1px solid var(--glass-line); padding: 2px 4px 2px 8px; }
+  #nuit .bar { width: 40px; flex: none; }
+  .card { width: 50px; height: 60px; }
+  body.cercle .card { width: 35px; height: 50px; border-radius: 9px; }
+  body.cercle #hand .sep { margin: 4px 0; }
+  body.cercle .card svg { width: 22px; height: 22px; }
+  body.cercle .card.who .pawn { width: 17px; height: 20px; }
+  body.cercle .card.who .ri, body.cercle .card.who .ri svg { width: 12px; height: 12px; }
+  body.cercle #hand { gap: 3px; padding: 5px; }
+  body.cercle #bottom { padding-inline: 6px; }
+  #fin { height: 60px; padding: 0 12px; font-size: .85rem; }
+  #bottom { gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .card, #toast { transition: none; } }
+</style>
+
+<div id="scene"></div>
+<div id="toast"></div>
+
+<div class="hud" id="top">
+  <div class="title"><span id="t-name">Les Rouages</span><small>Rouages d'Ilyos · maquette coop</small></div>
+  <div id="ordre" aria-label="Ordre des Gardiens"></div>
+</div>
+
+<div class="hud" id="bottom">
+  <div id="hand"></div>
+  <button id="fin" title="Finir le tour (Entrée)"></button>
+  <div id="tools">
+    <button class="tool" id="t-undo" title="Annuler (Z)" aria-label="Annuler"></button>
+    <button class="tool" id="t-restart" title="Recommencer le niveau" aria-label="Recommencer"></button>
+    <button class="tool" id="t-lvls" title="Niveaux" aria-label="Niveaux"></button>
+    <button class="tool" id="t-help" title="Règles" aria-label="Règles"></button>
+  </div>
+</div>
+
+<div class="veil" id="v-help" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="h-help">
+    <h2 id="h-help">Les Rouages</h2>
+    <p>La nuit dévore l'archipel. Menez tous les Gardiens jusqu'au phare, ensemble.</p>
+    <div class="rules" id="rules"></div>
+    <p class="keys">Clic sur un geste, puis sur le plateau · <kbd>R</kbd> ou clic droit : tourner l'île à poser · <kbd>Z</kbd> annuler · <kbd>Entrée</kbd> finir le tour · glisser pour tourner la vue</p>
+    <div class="actions"><button class="btn main" id="b-help-ok">Compris</button></div>
+  </div>
+</div>
+
+<div class="veil" id="v-intro" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="h-intro">
+    <h2 id="h-intro"></h2>
+    <div class="team" id="intro-team"></div>
+    <p id="intro-text"></p>
+    <div class="actions"><button class="btn" id="b-intro-rules">Règles</button><button class="btn main" id="b-intro-go">Jouer</button></div>
+  </div>
+</div>
+
+<div class="veil" id="v-lvls" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="h-lvls">
+    <h2 id="h-lvls">Archipels</h2>
+    <p>Chaque archipel se joue seul (on joue chaque Gardien à tour de rôle) ou à plusieurs sur le même écran, un Gardien chacun.</p>
+    <div class="lvls" id="lvl-list"></div>
+  </div>
+</div>
+
+<div class="veil" id="v-win" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="h-win">
+    <svg class="emblem" id="win-emblem" viewBox="0 0 100 100" aria-hidden="true"></svg>
+    <h2 id="h-win">Tous au phare</h2>
+    <p id="win-text"></p>
+    <div class="actions"><button class="btn" id="b-again">Rejouer</button><button class="btn main" id="b-next">Archipel suivant</button></div>
+  </div>
+</div>
+
+<div class="veil" id="v-lost" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="h-lost">
+    <h2 id="h-lost">La nuit a pris un Gardien</h2>
+    <p id="lost-text">Personne ne reste en arrière. Reprenez la manche autrement.</p>
+    <div class="actions"><button class="btn" id="b-reset">Tout recommencer</button><button class="btn main" id="b-back">Revenir avant la nuit</button></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+/* Rouages — moteur pur (partagé entre la page et le solveur).
+   Règles :
+   - Chaque Gardien joue à son tour, 2 actions : marcher (jusqu'à 2 cases
+     orthogonales sur les îles, on traverse les amis sans s'y arrêter),
+     tourner une île (90/180/270 autour d'une de ses cases) SAUF celle où l'on
+     se tient, poser une île de la réserve commune sur du vide éclairé.
+   - Une île qui tourne emporte ceux qui sont dessus.
+   - Fin de manche (tous ont joué) : la nuit gagne une rangée. Toute île qui
+     touche la nuit tombe, avec ceux qui la portent (défaite).
+   - Le phare ne tourne pas. Victoire : tous les Gardiens sur le phare. */
+(function (root) {
+  const D4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  const SHAPES = {
+    mono: [[0, 0]], duo: [[0, 0], [0, 1]], line3: [[0, 0], [0, 1], [0, 2]], l3: [[0, 0], [1, 0], [1, 1]],
+    line4: [[0, 0], [0, 1], [0, 2], [0, 3]], t4: [[0, 0], [0, 1], [0, 2], [1, 1]], l4: [[0, 0], [1, 0], [2, 0], [2, 1]],
+    square: [[0, 0], [0, 1], [1, 0], [1, 1]], cross5: [[0, 1], [1, 0], [1, 1], [1, 2], [2, 1]],
+  };
+  const ORIENT = {};
+  for (const k in SHAPES) {
+    const seen = new Set(); const out = [];
+    let cells = SHAPES[k].map(([r, c]) => [c, r]);
+    for (let i = 0; i < 4; i++) {
+      const mx = Math.min(...cells.map(c => c[0])), my = Math.min(...cells.map(c => c[1]));
+      const n = cells.map(([x, y]) => [x - mx, y - my]).sort((a, b) => a[1] - b[1] || a[0] - b[0]);
+      const key = JSON.stringify(n); if (!seen.has(key)) { seen.add(key); out.push(n); }
+      cells = cells.map(([x, y]) => [-y, x]);
+    }
+    ORIENT[k] = out;
+  }
+  const ACTIONS = 2;
+  function init(L) {
+    const st = { w: L.w, h: L.h, night: L.nuit || 0, round: 1, turn: 0, left: ACTIONS, won: false, lost: null,
+      islands: L.islands.map(il => ({ cells: il.cells.map(c => c.slice()), phare: !!il.phare, ancre: !!il.ancre, posee: false })),
+      g: L.gardiens.map(([x, y], i) => ({ x, y, role: (L.roles && L.roles[i]) || null })), reserve: (L.reserve || []).slice(), simul: !!L.simul, cercle: !!L.cercle };
+    if (st.simul) st.lefts = st.g.map(() => ACTIONS);
+    grid(st); return st;
+  }
+  function grid(st) { const a = new Int16Array(st.w * st.h).fill(-1); st.islands.forEach((il, i) => { if (!il.gone) il.cells.forEach(([x, y]) => { a[y * st.w + x] = i; }); }); st.grid = a; }
+  function clone(st) {
+    return { w: st.w, h: st.h, night: st.night, round: st.round, turn: st.turn, left: st.left, won: st.won, lost: st.lost,
+      islands: st.islands.map(il => ({ cells: il.cells.map(c => c.slice()), phare: il.phare, ancre: il.ancre, posee: il.posee, gone: il.gone, forme: il.forme, lie: il.lie })),
+      g: st.g.map(q => ({ ...q })), reserve: st.reserve.slice(), grid: st.grid.slice(), simul: st.simul, cercle: st.cercle, lefts: st.lefts && st.lefts.slice() };
+  }
+  const inB = (st, x, y) => x >= 0 && y >= 0 && x < st.w && y < st.h;
+  // la nuit : par le bas (une rangée par manche) ou en cercle depuis les quatre bords (un anneau par manche)
+  const anneau = (st, x, y) => Math.min(x, y, st.w - 1 - x, st.h - 1 - y);
+  const dark = (st, x, y) => (st.cercle ? anneau(st, x, y) < st.night : y >= st.h - st.night);
+  const role = (st, gi) => st.g[gi] && st.g[gi].role;
+  const land = (st, x, y) => (inB(st, x, y) ? st.grid[y * st.w + x] : -1);
+  const gAt = (st, x, y) => st.g.findIndex(q => q.x === x && q.y === y);
+  const onPhare = (st, q) => { const i = land(st, q.x, q.y); return i >= 0 && st.islands[i].phare; };
+  // Cases atteignables en marchant (≤ 2 pas), avec leur chemin
+  function reach(st, gi, max = role(st, gi) === 'coureur' ? 3 : 2) {
+    const q = st.g[gi]; const out = new Map(); const seen = new Set([q.x + ',' + q.y]);
+    let front = [[[q.x, q.y]]];
+    for (let s = 0; s < max; s++) {
+      const nf = [];
+      for (const path of front) {
+        const [x, y] = path[path.length - 1];
+        for (const [dx, dy] of D4) {
+          const nx = x + dx, ny = y + dy, k = nx + ',' + ny;
+          if (seen.has(k) || land(st, nx, ny) < 0) continue;
+          seen.add(k); const p = path.concat([[nx, ny]]); nf.push(p);
+          if (gAt(st, nx, ny) < 0) out.set(k, p);
+        }
+      }
+      front = nf;
+    }
+    return out;
+  }
+  function marcher(st, a) {
+    const p = reach(st, st.turn).get(a.to[0] + ',' + a.to[1]); if (!p) return null;
+    const q = st.g[st.turn]; q.x = a.to[0]; q.y = a.to[1];
+    return { t: 'marcher', g: st.turn, path: p };
+  }
+  const rotOnce = (px, py) => ([x, y]) => [px - (y - py), py + (x - px)];
+  function rotCells(cells, px, py, k) { let c = cells; for (let i = 0; i < k; i++) c = c.map(rotOnce(px, py)); return c; }
+  // Peut-on tourner cette île ? (pas le phare, pas une île ancrée, pas celle du Gardien actif)
+  function tournable(st, i) {
+    const il = st.islands[i]; if (!il || il.gone || il.phare || il.ancre) return false;
+    if (role(st, st.turn) === 'tourneur') return true; // le Tourneur peut tourner l'île où il se tient
+    const q = st.g[st.turn]; return land(st, q.x, q.y) !== i;
+  }
+  function tourner(st, a) {
+    if (!tournable(st, a.ile)) return null;
+    const il = st.islands[a.ile];
+    if (!il.cells.some(c => c[0] === a.p[0] && c[1] === a.p[1])) return null;
+    const nc = rotCells(il.cells, a.p[0], a.p[1], a.k);
+    for (const [x, y] of nc) { if (!inB(st, x, y)) return null; const o = land(st, x, y); if (o >= 0 && o !== a.ile) return null; }
+    const on = (x, y) => land(st, x, y) === a.ile;
+    const carried = [];
+    st.g.forEach((q, i) => { if (on(q.x, q.y)) carried.push({ i, from: [q.x, q.y], to: rotCells([[q.x, q.y]], a.p[0], a.p[1], a.k)[0] }); });
+    il.cells = nc;
+    carried.forEach(m => { st.g[m.i].x = m.to[0]; st.g[m.i].y = m.to[1]; });
+    grid(st);
+    return { t: 'tourner', ile: a.ile, p: a.p, k: a.k, carried };
+  }
+  function poser(st, a) {
+    if (st.g.some(q => q.role === 'batisseur') && role(st, st.turn) !== 'batisseur') return null; // seul le Bâtisseur pose
+    const r = st.reserve.indexOf(a.forme); if (r < 0) return null;
+    const cells = ORIENT[a.forme][a.o].map(([cx, cy]) => [cx + a.x, cy + a.y]);
+    for (const [x, y] of cells) if (!inB(st, x, y) || land(st, x, y) >= 0 || dark(st, x, y)) return null;
+    st.reserve.splice(r, 1);
+    st.islands.push({ cells, phare: false, ancre: false, posee: true, forme: a.forme }); grid(st);
+    return { t: 'poser', ile: st.islands.length - 1, cells };
+  }
+  // L'Ancre retient une île : la prochaine nuit ne la fait pas tomber
+  function lier(st, a) {
+    if (role(st, st.turn) !== 'ancre') return null;
+    const il = st.islands[a.ile]; if (!il || il.gone || il.phare || il.lie) return null;
+    il.lie = true; return { t: 'lier', ile: a.ile, g: st.turn };
+  }
+  // Fin de tour du Gardien actif ; en fin de manche, la nuit avance
+  function finTour(st) {
+    const ev = { t: 'fin', from: st.turn, nuit: null };
+    if (st.simul) st.lefts = st.g.map(() => ACTIONS);
+    else { st.turn = (st.turn + 1) % st.g.length; st.left = ACTIONS; }
+    if (st.simul || st.turn === 0) {
+      st.round++; st.night++;
+      const tombe = [];
+      const retenues = [];
+      st.islands.forEach((il, i) => { if (!il.gone && !il.phare && il.cells.some(([x, y]) => dark(st, x, y))) { if (il.lie) retenues.push(i); else { il.gone = true; tombe.push(i); } } });
+      st.islands.forEach(il => { il.lie = false; });
+      const morts = st.g.map((q, i) => i).filter(i => { const q = st.g[i]; return tombe.includes(land(st, q.x, q.y)); });
+      grid(st);
+      ev.nuit = { tombe, morts, retenues };
+      if (morts.length) st.lost = morts;
+    }
+    return ev;
+  }
+  function agir(st, a) {
+    if (st.won || st.lost) return null;
+    if (a.t === 'fin') return finTour(st);
+    // manche simultanée : chacun dépense ses gestes quand il veut, dans l'ordre qu'on veut
+    if (st.simul) { if (a.g != null) st.turn = a.g; st.left = st.lefts[st.turn]; }
+    if (st.left <= 0) return null;
+    let ev = null;
+    if (a.t === 'marcher') ev = marcher(st, a);
+    else if (a.t === 'tourner') ev = tourner(st, a);
+    else if (a.t === 'poser') ev = poser(st, a);
+    else if (a.t === 'lier') ev = lier(st, a);
+    if (!ev) return null;
+    st.left--; if (st.simul) st.lefts[st.turn] = st.left;
+    if (st.g.every(q => onPhare(st, q))) st.won = true;
+    return ev;
+  }
+  // Toutes les actions possibles du Gardien actif (pour le solveur et les aides)
+  function actions(st) {
+    if (st.simul) {
+      const out = []; const keep = st.turn;
+      st.g.forEach((_, gi) => { if (st.lefts[gi] <= 0) return; st.turn = gi; st.left = st.lefts[gi]; actionsOf(st).forEach(a => { if (a.t !== 'fin') { a.g = gi; out.push(a); } }); });
+      st.turn = keep; st.left = st.lefts[keep]; out.push({ t: 'fin' }); return out;
+    }
+    return actionsOf(st);
+  }
+  function actionsOf(st) {
+    const out = [];
+    if (st.left > 0) {
+      for (const k of reach(st, st.turn).keys()) out.push({ t: 'marcher', to: k.split(',').map(Number) });
+      st.islands.forEach((il, i) => {
+        if (!tournable(st, i)) return;
+        il.cells.forEach(p => { for (let k = 1; k <= 3; k++) { const a = { t: 'tourner', ile: i, p, k }; if (tourner(clone(st), a)) out.push(a); } });
+      });
+      if (role(st, st.turn) === 'ancre') {
+        // seules les îles que la prochaine nuit toucherait valent la peine d'être retenues
+        const n1 = { ...st, night: st.night + 1 };
+        st.islands.forEach((il, i) => { if (!il.gone && !il.phare && !il.lie && il.cells.some(([x, y]) => dark(n1, x, y))) out.push({ t: 'lier', ile: i }); });
+      }
+      [...new Set(st.reserve)].forEach(f => ORIENT[f].forEach((cells, o) => {
+        for (let y = 0; y < st.h; y++) for (let x = 0; x < st.w; x++) { const a = { t: 'poser', forme: f, o, x, y }; if (poser(clone(st), a)) out.push(a); }
+      }));
+    }
+    out.push({ t: 'fin' });
+    return out;
+  }
+  const api = { D4, SHAPES, ORIENT, ACTIONS, init, clone, agir, actions, reach, tournable, rotCells, inB, land, gAt, dark, anneau, onPhare, grid };
+  if (typeof module !== 'undefined') module.exports = api; else root.R = api;
+})(this);
+
+function carte(rows, extra) {
+  const h = rows.length, w = rows[0].length; const by = new Map();
+  rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === '.') return; if (!by.has(ch)) by.set(ch, []); by.get(ch).push([x, y]); }));
+  const islands = []; for (const [ch, cells] of by) islands.push({ cells, phare: ch === 'P', ancre: ch === '#' || ch === '%' });
+  return Object.assign({ w, h, islands }, extra);
+}
+const LEVELS = [
+  { w: 13, h: 13, islands: [{"cells":[[6,5],[5,6],[7,6],[6,7]],"phare":true},{"cells":[[0,0],[1,0],[0,1]]},{"cells":[[2,3],[0,4],[1,4],[2,4]]},{"cells":[[5,3],[4,4],[5,4]]},{"cells":[[5,0],[5,1]]},{"cells":[[12,0],[12,1],[11,0]]},{"cells":[[9,2],[8,0],[8,1],[8,2]]},{"cells":[[9,5],[8,4],[8,5]]},{"cells":[[12,5],[11,5]]},{"cells":[[12,12],[11,12],[12,11]]},{"cells":[[10,9],[12,8],[11,8],[10,8]]},{"cells":[[7,9],[8,8],[7,8]]},{"cells":[[7,12],[7,11]]},{"cells":[[0,12],[0,11],[1,12]]},{"cells":[[3,10],[4,12],[4,11],[4,10]]},{"cells":[[3,7],[4,8],[4,7]]},{"cells":[[0,7],[1,7]]}], gardiens: [[0,0],[12,0],[12,12],[0,12]], roles: ['batisseur', 'tourneur', 'coureur', 'ancre'], reserve: ['duo', 'l3'],
+    cercle: true, simul: true, nuit: -3, id: 'cercle', nom: 'La Nuit tout autour',
+    court: 'Quatre joueurs en même temps · un rôle chacun · la nuit en cercle',
+    intro: "Quatre Gardiens partent des quatre coins, le phare brille au centre. La nuit se referme depuis les bords, un anneau à chaque manche. Pas de tour : jouez tous en même temps. Chacun a un rôle, et personne n'arrive seul." },
+  { w: 13, h: 13, islands: [{"cells":[[6,5],[5,6],[7,6],[6,7]],"phare":true},{"cells":[[0,0],[1,0],[0,1]]},{"cells":[[2,3],[0,4],[1,4],[2,4]]},{"cells":[[5,3],[4,4],[5,4]]},{"cells":[[5,0],[5,1]]},{"cells":[[12,0],[12,1],[11,0]]},{"cells":[[9,2],[8,0],[8,1],[8,2]]},{"cells":[[9,5],[8,4],[8,5]]},{"cells":[[12,5],[11,5]]},{"cells":[[12,12],[11,12],[12,11]]},{"cells":[[10,9],[12,8],[11,8],[10,8]]},{"cells":[[7,9],[8,8],[7,8]]},{"cells":[[7,12],[7,11]]},{"cells":[[0,12],[0,11],[1,12]]},{"cells":[[3,10],[4,12],[4,11],[4,10]]},{"cells":[[3,7],[4,8],[4,7]]},{"cells":[[0,7],[1,7]]}], gardiens: [[0,0],[12,0],[12,12],[0,12]], roles: ['batisseur', 'tourneur', 'coureur', 'ancre'], reserve: ['duo', 'l3'],
+    cercle: true, simul: true, nuit: -2, id: 'tempete', nom: 'La Nuit tout autour · tempête',
+    court: 'Le même archipel, une manche de moins : chaque geste compte',
+    intro: "Le même archipel, mais la nuit part une manche plus tôt. Il n'y a plus un geste à perdre : parlez-vous, et que chacun joue son rôle." },
+  carte([
+    '.......',
+    '..PPP..',
+    '.......',
+    '.......',
+    'CCC.FFF',
+    '.......',
+    '.......',
+    '...X...',
+    '..XXX..',
+    '...X...',
+    '.......',
+    'BBB.EEE',
+    '.......',
+    '.......',
+    'AAA.DDD'], { id: 'relais', nom: 'Le Relais', gardiens: [[0, 14], [6, 14]], reserve: [], nuit: 2, simul: true,
+    court: 'Deux joueurs en même temps · pas de tour, que du rythme',
+    intro: "Ici, pas de tour : jouez en même temps. Chacun a 2 gestes par manche, à placer quand il veut. Je te fais tourner, tu sautes, je te refais tourner… La nuit est déjà sous vos pieds, et au milieu, le manège vous attend tous les deux." }),
+  carte([
+    '.PPP.',
+    '.....',
+    '.....',
+    '.BBB.',
+    '.....',
+    '.AAA.',
+    '.....',
+    '.....',
+    '.SSS.'], { id: 'passerelles', nom: 'Les Passerelles', gardiens: [[1, 8], [3, 8]], reserve: [], nuit: -1,
+    court: 'Deux Gardiens · apprendre à se porter',
+    intro: "La nuit monte derrière vous. On ne tourne jamais l'île sous ses propres pieds : pour franchir le vide, faites-vous tourner l'un l'autre." }),
+  carte([
+    '.PPP.',
+    '.....',
+    '..A..',
+    'B.A.C',
+    'B...C',
+    'B...C',
+    '.DDD.',
+    '.....',
+    '.SSS.'], { id: 'portes', nom: 'Les Trois Portes', gardiens: [[1, 8], [3, 8]], reserve: [],
+    court: 'Deux Gardiens · trois portes, une seule à la fois',
+    intro: "Trois îles gardent le passage. Chacune peut s'ouvrir vers le phare, mais pas pour tout le monde en même temps." }),
+  carte([
+    '..PPP.',
+    '......',
+    '.AAA..',
+    '......',
+    '...B..',
+    '..BBB.',
+    '...B..',
+    '......',
+    '.CC...',
+    'SSS...'], { id: 'roue', nom: 'La Roue', gardiens: [[0, 9], [1, 9], [2, 9]], reserve: [], nuit: 1,
+    court: 'Trois Gardiens · un manège au milieu du vide',
+    intro: "Au centre, une île en croix tourne sur elle-même comme un manège. Montez dessus, et laissez un ami vous faire faire le tour." }),
+  carte([
+    '..PPPP.',
+    '.......',
+    '.AAA...',
+    '.......',
+    '...B...',
+    '..BBB..',
+    '...B...',
+    '.......',
+    '.CC..D.',
+    'SSSS.D.'], { id: 'quatre', nom: 'Le Grand Rouage', gardiens: [[0, 9], [1, 9], [2, 9], [3, 9]], reserve: ['duo'], nuit: 1,
+    court: 'Quatre Gardiens · une île à poser, à bon escient',
+    intro: "Quatre Gardiens, une seule île en réserve. Chacun a deux gestes : celui qui l'avance, et celui qui aide les autres." }),
+];
+if (typeof module !== 'undefined') module.exports = LEVELS;
+
+/* ===== Archipels (voir levels.js : vérifiés au solveur, hors de cette page) ===== */
+const G_COLORS = ['#3d7dd8', '#2e9e7a', '#e07a3a', '#c9508e'];
+const G_NAMES = ['Bleu', 'Vert', 'Orange', 'Rose'];
+
+/* ===== Icônes ===== */
+const ROLES = {
+  batisseur: { nom: 'Bâtisseur', aide: 'seul à poser les îles de la réserve', ico: c => `<svg viewBox="0 0 24 24"><rect x="3" y="13" width="8" height="5" rx="1" fill="${c}"/><rect x="13" y="13" width="8" height="5" rx="1" fill="${c}"/><rect x="8" y="7" width="8" height="5" rx="1" fill="${c}" opacity=".6"/></svg>` },
+  tourneur: { nom: 'Tourneur', aide: "peut tourner l'île où il se tient", ico: c => `<svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 1-7.5 5.2" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round"/><path d="M2.6 6.4 5 10l3.6-2" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="${c}"/></svg>` },
+  coureur: { nom: 'Coureur', aide: "marche jusqu'à 3 cases", ico: c => `<svg viewBox="0 0 24 24"><path d="M4 8h9M2 12h11M5 16h8" stroke="${c}" stroke-width="2.2" stroke-linecap="round" opacity=".55"/><path d="M14 6l6 6-6 6" fill="none" stroke="${c}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>` },
+  ancre: { nom: 'Ancre', aide: 'retient une île : la prochaine nuit ne la fait pas tomber', ico: c => `<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.2" fill="none" stroke="${c}" stroke-width="2"/><path d="M12 7.5V20M7 11h10M4.5 14.5a7.5 7.5 0 0 0 15 0" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/></svg>` },
+};
+const ICON = {
+  marcher: c => `<svg viewBox="0 0 32 32"><path d="M11 6c2.6 0 4 3 4 6.5S13.6 18 11.5 18 8 15.6 8 12.5 8.6 6 11 6z" fill="${c}"/><ellipse cx="11.6" cy="21.5" rx="2.6" ry="2" fill="${c}"/><path d="M21 12c2.4 0 3.6 2.6 3.6 5.6S23.4 22.5 21.5 22.5 18.4 20.4 18.4 17.6 18.8 12 21 12z" fill="${c}" opacity=".7"/><ellipse cx="21.4" cy="25.6" rx="2.3" ry="1.8" fill="${c}" opacity=".7"/></svg>`,
+  tourner: c => `<svg viewBox="0 0 32 32"><path d="M16 6a10 10 0 1 1-9.4 6.6" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round"/><path d="M3.8 8.6 L6.8 13 L11.2 10.4" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="16" r="2.6" fill="${c}"/></svg>`,
+  undo: c => `<svg viewBox="0 0 24 24"><path d="M9 7 L4 11.5 L9 16" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 11.5h9.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+  restart: c => `<svg viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/><path d="M18.5 3.5v4h-4" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  help: c => `<svg viewBox="0 0 24 24"><path d="M9 9.2a3 3 0 1 1 4.2 2.8c-.8.4-1.2 1-1.2 1.9v.6" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="18" r="1.3" fill="${c}"/></svg>`,
+  lvls: c => `<svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6" fill="none" stroke="${c}" stroke-width="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6" fill="none" stroke="${c}" stroke-width="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6" fill="none" stroke="${c}" stroke-width="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6" fill="${c}"/></svg>`,
+  lune: c => `<svg viewBox="0 0 24 24"><path d="M15.5 3.5a8.5 8.5 0 1 0 5 13.6A7 7 0 0 1 15.5 3.5z" fill="${c}"/></svg>`,
+  phare: (c, light) => `<svg viewBox="0 0 32 32"><path d="M12 28 L13.5 12 H18.5 L20 28 Z" fill="${c}"/><rect x="12.5" y="8" width="7" height="4" rx="1" fill="${light}"/><path d="M11.5 8 L16 4 L20.5 8 Z" fill="${c}"/><path d="M20 10 L29 6.5 V13.5 Z M12 10 L3 6.5 V13.5 Z" fill="${light}" opacity=".55"/><rect x="9" y="27" width="14" height="3" rx="1.2" fill="${c}"/></svg>`,
+  porter: c => `<svg viewBox="0 0 32 32"><rect x="4" y="20" width="18" height="6" rx="1.5" fill="#a89b86"/><circle cx="18" cy="15" r="4" fill="${c}"/><path d="M8 14 A 12 12 0 0 1 26 9" fill="none" stroke="#8f5bd0" stroke-width="2.4" stroke-linecap="round"/><path d="M24 5.5 L26.5 9.3 L22.4 10.4" fill="none" stroke="#8f5bd0" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  ancre: c => `<svg viewBox="0 0 32 32"><rect x="6" y="9" width="20" height="14" rx="2" fill="${c}"/><circle cx="16" cy="16" r="3.4" fill="#fffaf2"/><path d="M16 12.6 V19.4 M12.6 16 H19.4" stroke="${c}" stroke-width="1.6"/></svg>`,
+};
+function shapeIcon(forme, c, o = 0) {
+  const cells = R.ORIENT[forme][o % R.ORIENT[forme].length];
+  const w = Math.max(...cells.map(p => p[0])) + 1, h = Math.max(...cells.map(p => p[1])) + 1;
+  const s = 26 / Math.max(w, h, 2.4); const ox = 16 - (w * s) / 2, oy = 16 - (h * s) / 2;
+  return `<svg viewBox="0 0 32 32">${cells.map(([x, y]) => `<rect x="${ox + x * s + 1}" y="${oy + y * s + 1}" width="${s - 2}" height="${s - 2}" rx="2" fill="${c}"/>`).join('')}</svg>`;
+}
+
+/* ===== Scène 3D (rendu à la demande : rien ne tourne quand rien ne bouge) ===== */
+const host = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+host.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.1; controls.enablePan = false;
+controls.minDistance = 8; controls.maxDistance = 38; controls.minPolarAngle = 0.25; controls.maxPolarAngle = 1.2;
+let dirty = true; const redraw = () => { dirty = true; };
+controls.addEventListener('change', redraw);
+scene.add(new THREE.HemisphereLight(0xfff0dc, 0x4a4f7a, 0.72));
+const sun = new THREE.DirectionalLight(0xffe2b8, 0.95);
+sun.position.set(-4, 11, -8); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10 }); sun.shadow.bias = -0.0008; sun.shadow.radius = 3;
+scene.add(sun);
+const mat = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.85, metalness: 0, flatShading: true }, o));
+const flat = (c, op = 1) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide });
+function rng(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; }
+(function clouds() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const cx = cv.getContext('2d');
+  const gr = cx.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(255,240,225,.9)'); gr.addColorStop(1, 'rgba(255,240,225,0)');
+  cx.fillStyle = gr; cx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(cv); const r = rng(11);
+  for (let i = 0; i < 22; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.25 + r() * 0.3, depthWrite: false }));
+    const a = r() * Math.PI * 2, d = 11 + r() * 9; sp.position.set(Math.cos(a) * d, -4 - r() * 4, Math.sin(a) * d);
+    const s = 3 + r() * 5; sp.scale.set(s * 1.8, s, 1); scene.add(sp);
+  }
+})();
+
+let LV = null, W = 0, HH = 0;
+const wx = x => x - (W - 1) / 2, wz = y => y - (HH - 1) / 2;
+const cellPos = (x, y, out = new THREE.Vector3()) => out.set(wx(x), 0, wz(y));
+const world = new THREE.Group(); scene.add(world);
+const hints = new THREE.Group(); scene.add(hints);
+let islandGroups = [];
+const STYLE = {
+  nature: { top: 0x8cc7a6, side: 0x93806a, rock: 0x6c6274 },
+  posee: { top: 0xc9bfe0, side: 0x9d93b3, rock: 0x7d7491 },
+  phare: { top: 0xf0dcae, side: 0xb89a70, rock: 0x7f6a57 },
+  ancre: { top: 0xb9b4aa, side: 0x8a837a, rock: 0x6a645e },
+};
+const GEO = { top: new THREE.BoxGeometry(1, 0.16, 1), body: new THREE.BoxGeometry(0.96, 0.46, 0.96), tuft: new THREE.ConeGeometry(0.035, 0.12, 3), cone: new THREE.ConeGeometry(0.5, 1, 5) };
+const MATS = {};
+const M = c => MATS[c] || (MATS[c] = mat(c));
+function islandMesh(il, i) {
+  const kind = il.phare ? 'phare' : il.ancre ? 'ancre' : il.posee ? 'posee' : 'nature'; const s = STYLE[kind];
+  const g = new THREE.Group(); const r = rng(1000 + i * 37);
+  const mine = new Set(il.cells.map(c => c.join(',')));
+  // une nuance par île : on distingue deux îles voisines d'un coup d'œil
+  const base = new THREE.Color(s.top); if (kind === 'nature') base.offsetHSL(((i * 0.618) % 1 - 0.5) * 0.09, 0, ((i * 0.37) % 1 - 0.5) * 0.06);
+  il.cells.forEach(([x, y]) => {
+    const c = new THREE.Group(); cellPos(x, y, c.position);
+    const tint = base.clone().offsetHSL(0, 0, (r() - 0.5) * 0.04);
+    // chaque île garde ses bords : un joint entre deux îles qui se touchent
+    const same = (dx, dy) => mine.has((x + dx) + ',' + (y + dy));
+    const l = same(-1, 0) ? 0.5 : 0.455, rr = same(1, 0) ? 0.5 : 0.455, n = same(0, -1) ? 0.5 : 0.455, so = same(0, 1) ? 0.5 : 0.455;
+    const top = new THREE.Mesh(new THREE.BoxGeometry(l + rr, 0.16, n + so), M(tint.getHex())); top.position.set((rr - l) / 2, -0.08, (so - n) / 2); top.receiveShadow = true; c.add(top);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(l + rr - 0.04, 0.46, n + so - 0.04), M(s.side)); body.position.set((rr - l) / 2, -0.39, (so - n) / 2); body.castShadow = true; body.receiveShadow = true; c.add(body);
+    const hgt = 0.6 + r() * 0.9;
+    const cone = new THREE.Mesh(GEO.cone, M(s.rock)); cone.scale.y = hgt; cone.rotation.x = Math.PI; cone.rotation.y = r() * 3; cone.position.y = -0.62 - hgt / 2; c.add(cone);
+    if (kind === 'nature' && r() < 0.7) for (let k = 0; k < 3; k++) { const t = new THREE.Mesh(GEO.tuft, M(0x5f9e7f)); t.position.set((r() - 0.5) * 0.8, 0.05, (r() - 0.5) * 0.8); c.add(t); }
+    if (kind === 'posee') { const slab = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.02, 0.78), M(0xddd6ec)); slab.position.y = 0.005; slab.receiveShadow = true; c.add(slab); }
+    if (kind === 'ancre') { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.2, 6), M(0x6a645e)); b.position.set(0.32, 0.1, 0.32); b.castShadow = true; c.add(b); }
+    if (kind === 'phare') { const d = new THREE.Mesh(new THREE.CircleGeometry(0.36, 28), flat(0xffe2a0, 0.7)); d.rotation.x = -Math.PI / 2; d.position.y = 0.012; c.add(d); }
+    g.add(c);
+  });
+  // un rouage gravé au centre de chaque île tournable : on sait d'un coup d'œil ce qui pivote
+  if (kind === 'nature' || kind === 'posee') {
+    const [x, y] = il.cells[Math.floor(il.cells.length / 2)];
+    const gear = new THREE.Mesh(gearGeo, flat(kind === 'posee' ? 0x8a7fae : 0x5f8f74, 0.55)); gear.rotation.x = -Math.PI / 2; cellPos(x, y, gear.position); gear.position.y = 0.006; g.add(gear);
+  }
+  return g;
+}
+const gearGeo = (function () {
+  const sh = new THREE.Shape(); const n = 8, r0 = 0.15, r1 = 0.2;
+  for (let i = 0; i < n * 2; i++) { const a0 = (i / (n * 2)) * Math.PI * 2, a1 = ((i + 1) / (n * 2)) * Math.PI * 2; const r = i % 2 ? r0 : r1; if (i === 0) sh.moveTo(Math.cos(a0) * r, Math.sin(a0) * r); else sh.lineTo(Math.cos(a0) * r, Math.sin(a0) * r); sh.lineTo(Math.cos(a1) * r, Math.sin(a1) * r); }
+  const hole = new THREE.Path(); hole.absarc(0, 0, 0.07, 0, Math.PI * 2, true); sh.holes.push(hole);
+  return new THREE.ShapeGeometry(sh);
+})();
+
+/* Le phare, derrière l'île d'arrivée */
+const phareTower = new THREE.Group();
+(function () {
+  const white = M(0xf3ead8), red = M(0xc4573a), dark = M(0x5c5468);
+  const rock = new THREE.Mesh(new THREE.ConeGeometry(0.9, 2.4, 6), M(0x7f6a57)); rock.rotation.x = Math.PI; rock.position.y = -1.3; phareTower.add(rock);
+  const plat = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.2, 6), M(0xd9c79c)); plat.position.y = -0.1; plat.receiveShadow = true; phareTower.add(plat);
+  for (let k = 0; k < 4; k++) { const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.42 - k * 0.05 - 0.05, 0.42 - k * 0.05, 0.5, 12), k % 2 ? red : white); seg.position.y = 0.25 + k * 0.5; seg.castShadow = true; phareTower.add(seg); }
+  const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.32, 10), new THREE.MeshBasicMaterial({ color: 0xffe9a8 })); lamp.position.y = 2.16; phareTower.add(lamp);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.34, 10), dark); cap.position.y = 2.49; cap.castShadow = true; phareTower.add(cap);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const cx = cv.getContext('2d');
+  const gr = cx.createRadialGradient(64, 64, 2, 64, 64, 62); gr.addColorStop(0, 'rgba(255,236,170,.95)'); gr.addColorStop(.35, 'rgba(255,214,120,.35)'); gr.addColorStop(1, 'rgba(255,214,120,0)');
+  cx.fillStyle = gr; cx.fillRect(0, 0, 128, 128);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false })); halo.scale.set(2.6, 2.6, 1); halo.position.y = 2.16; phareTower.add(halo);
+})();
+scene.add(phareTower);
+
+/* La nuit : un voile sombre sur les rangées prises, et une lisière violette */
+const nightGroup = new THREE.Group(); scene.add(nightGroup);
+function gradTex(stops) { const cv = document.createElement('canvas'); cv.width = 4; cv.height = 128; const cx = cv.getContext('2d'); const gr = cx.createLinearGradient(0, 0, 0, 128); stops.forEach(([o, c]) => gr.addColorStop(o, c)); cx.fillStyle = gr; cx.fillRect(0, 0, 4, 128); return new THREE.CanvasTexture(cv); }
+// sol de la nuit : un gouffre sombre sous les îles prises
+const nightVeil = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: gradTex([[0, 'rgba(24,28,64,0.55)'], [0.2, 'rgba(18,22,52,0.9)'], [1, 'rgba(10,12,34,1)']]), transparent: true, depthWrite: false }));
+nightVeil.rotation.x = -Math.PI / 2; nightGroup.add(nightVeil);
+// rideau de brume au front de la nuit, transparent vers le haut
+const nightCurtain = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: gradTex([[0, 'rgba(60,52,120,0)'], [0.6, 'rgba(40,36,96,0.25)'], [1, 'rgba(20,22,60,0.7)']]), transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+nightGroup.add(nightCurtain);
+const nightEdge = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.06), new THREE.MeshBasicMaterial({ color: 0xb79bff, transparent: true, opacity: 0.9, depthWrite: false }));
+nightEdge.rotation.x = -Math.PI / 2; nightGroup.add(nightEdge);
+// nuit en cercle : quatre pans de gouffre, quatre rideaux et un liseré carré autour de la zone éclairée
+const ringNight = new THREE.Group(); scene.add(ringNight);
+const ringParts = [0, 1, 2, 3].map(k => {
+  const curtain = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), nightCurtain.material);
+  const edge = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.06), nightEdge.material); edge.rotation.x = -Math.PI / 2;
+  const holder = new THREE.Group(); holder.rotation.y = -k * Math.PI / 2; holder.add(curtain, edge); ringNight.add(holder);
+  return { curtain, edge };
+});
+// le gouffre : un seul grand plan percé d'un carré (pas de coutures aux coins)
+const ringVeil = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0x10142f, transparent: true, opacity: 0.88, depthWrite: false }));
+ringVeil.rotation.x = -Math.PI / 2; ringVeil.position.y = -1.1; ringNight.add(ringVeil);
+let ringVeilHalf = null;
+function shapeVeil(half) {
+  if (ringVeilHalf === half) return; ringVeilHalf = half;
+  const sh = new THREE.Shape(); const B = 40; sh.moveTo(-B, -B); sh.lineTo(B, -B); sh.lineTo(B, B); sh.lineTo(-B, B); sh.lineTo(-B, -B);
+  const h = Math.max(0.01, half); const hole = new THREE.Path(); hole.moveTo(-h, -h); hole.lineTo(-h, h); hole.lineTo(h, h); hole.lineTo(h, -h); hole.lineTo(-h, -h); sh.holes.push(hole);
+  ringVeil.geometry.dispose(); ringVeil.geometry = new THREE.ShapeGeometry(sh);
+}
+function placeNight(n) {
+  if (st && st.cercle) {
+    nightGroup.visible = false; ringNight.visible = true;
+    // chaque pan couvre son côté au-delà du bord de la zone éclairée (repère tourné : le bord est « devant »)
+    const half = W / 2 - n; const span = W + 40;
+    shapeVeil(half);
+    ringParts.forEach(({ curtain, edge }) => {
+      curtain.scale.set(Math.max(0.01, 2 * half), 2.2, 1); curtain.position.set(0, -0.15, half + 0.02);
+      edge.scale.set(Math.max(0.01, 2 * half), 1, 1); edge.position.set(0, 0.005, half); edge.visible = n > 0;
+    });
+    return;
+  }
+  nightGroup.visible = true; ringNight.visible = false;
+  // n rangées prises (peut être fractionnaire pendant l'animation)
+  const span = W + 40; const depth = n + 30;
+  const front = wz(HH - n) - 0.5; // bord de la nuit côté phare
+  nightVeil.scale.set(span, depth, 1); nightVeil.position.set(0, -1.1, front + depth / 2);
+  nightCurtain.scale.set(span, 2.2, 1); nightCurtain.position.set(0, -0.15, front + 0.02);
+  nightEdge.scale.set(W + 1, 1, 1); nightEdge.position.set(0, 0.005, front);
+  nightEdge.visible = n > 0;
+}
+
+/* Gardiens */
+const bodyGeo = new THREE.LatheGeometry([[0, 0], [0.25, 0.02], [0.26, 0.08], [0.21, 0.3], [0.15, 0.42], [0, 0.45]].map(p => new THREE.Vector2(p[0], p[1])), 10);
+const headGeo = new THREE.SphereGeometry(0.17, 12, 10);
+function makeGuardian(i) {
+  const col = new THREE.Color(G_COLORS[i]);
+  const g = new THREE.Group();
+  const m = new THREE.MeshStandardMaterial({ color: col, roughness: 0.6, flatShading: true });
+  const body = new THREE.Mesh(bodyGeo, m); body.castShadow = true; g.add(body);
+  const headM = new THREE.MeshStandardMaterial({ color: col.clone().lerp(new THREE.Color(0xffffff), 0.35), roughness: 0.55, flatShading: true });
+  const head = new THREE.Mesh(headGeo, headM); head.position.y = 0.55; head.castShadow = true; g.add(head);
+  const eyeM = new THREE.MeshBasicMaterial({ color: 0x2f3442 });
+  [-0.06, 0.06].forEach(ex => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 4), eyeM); e.position.set(ex, 0.57, 0.155); g.add(e); });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.37, 32), flat(col, 0.9)); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.015; g.add(ring);
+  // petite lanterne : brille quand c'est son tour
+  const lan = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffe9a8 })); lan.position.set(0.2, 0.4, 0.08); g.add(lan);
+  g.userData = { ring, lan };
+  scene.add(g); return g;
+}
+let gMeshes = [];
+
+/* ===== Animation ===== */
+const tweens = [];
+let fast = false; const speed = () => (fast ? 0.25 : 1);
+function tween(ms, fn) { return new Promise(res => { tweens.push({ t0: performance.now(), ms: ms * speed(), fn, res }); }); }
+const ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+const wait = ms => tween(ms, () => {});
+function toast(html, ms = 1400) { const t = document.getElementById('toast'); t.innerHTML = html; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), ms); }
+const whoChip = i => `<i style="background:${G_COLORS[i]}"></i>`;
+
+/* ===== État de partie ===== */
+let li = 0, st = null, busy = false, phase = 'intro';
+let history = [];      // instantanés : annuler revient d'un geste (une fin de tour automatique est défaite avec le geste qui l'a provoquée)
+let mode = 'marcher';  // marcher | tourner | poser
+let poseForme = null, poseO = 0, hoverCell = null, rotIle = -1, rotPivot = null;
+
+function syncAll() {
+  st.g.forEach((q, i) => {
+    const m = gMeshes[i]; m.visible = true; cellPos(q.x, q.y, m.position); m.scale.setScalar(1);
+    const now = i === st.turn && phase === 'play';
+    m.userData.ring.material.opacity = now ? 0.95 : 0.3; m.userData.ring.scale.setScalar(now ? 1.12 : 1);
+    m.userData.lan.visible = now;
+  });
+  placeNight(st.night);
+  updateHUD(); drawHints(); redraw();
+}
+
+/* ===== Aides visuelles (sans texte) ===== */
+function disc(x, y, color, op, r = 0.3) { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 28), flat(color, op)); m.rotation.x = -Math.PI / 2; cellPos(x, y, m.position); m.position.y = 0.03; hints.add(m); return m; }
+function ringAt(x, y, color, op, r0 = 0.28, r1 = 0.36) { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 32), flat(color, op)); m.rotation.x = -Math.PI / 2; cellPos(x, y, m.position); m.position.y = 0.035; hints.add(m); return m; }
+function tile(x, y, color, op, yy = 0.03) { const m = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.92), flat(color, op)); m.rotation.x = -Math.PI / 2; cellPos(x, y, m.position); m.position.y = yy; hints.add(m); return m; }
+const VIOLET = 0x8f5bd0;
+const withG = a => (st.simul && a.t !== 'fin' && a.g == null ? { ...a, g: st.turn } : a);
+function tryAct(a) { const s = R.clone(st); const ev = R.agir(s, withG(a)); return ev ? { s, ev } : null; }
+// Manche simultanée : on prend la main sur un Gardien qui a encore des gestes
+function selectG(i) {
+  if (!st.simul || busy || phase !== 'play' || st.lefts[i] <= 0 || i === st.turn) return;
+  st.turn = i; st.left = st.lefts[i]; rotIle = -1; rotPivot = null; if (mode === 'tourner') mode = 'marcher';
+  syncAll();
+}
+
+function optionsAt(x, y) {
+  const out = [];
+  if (st.left <= 0) return out;
+  if (mode === 'marcher') { const a = { t: 'marcher', to: [x, y] }; if (tryAct(a)) out.push(a); }
+  if (mode === 'tourner' && rotIle >= 0) {
+    for (let k = 1; k <= 3; k++) { const a = { t: 'tourner', ile: rotIle, p: rotPivot, k }; const r = tryAct(a); if (r && r.s.islands[rotIle].cells.some(c => c[0] === x && c[1] === y) && !st.islands[rotIle].cells.some(c => c[0] === x && c[1] === y)) out.push(a); }
+  }
+  if (mode === 'poser' && poseForme) {
+    const cells = R.ORIENT[poseForme][poseO]; const a = { t: 'poser', forme: poseForme, o: poseO, x: x - cells[0][0], y: y - cells[0][1] };
+    if (tryAct(a)) out.push(a);
+  }
+  return out;
+}
+
+function drawHints() {
+  while (hints.children.length) { const c = hints.children.pop(); if (c.geometry && c.geometry !== gearGeo) c.geometry.dispose(); }
+  if (!st) return;
+  // Ce que la prochaine nuit va prendre : la rangée menacée et les îles qui la touchent
+  const n1 = { ...st, night: st.night + 1 };
+  const menace = (x, y) => R.dark(n1, x, y) && !R.dark(st, x, y);
+  st.islands.forEach(il => {
+    if (il.gone || il.phare) return;
+    if (il.lie) { il.cells.forEach(([x, y]) => { tile(x, y, 0xf2b93b, 0.32, 0.022); ringAt(x, y, 0xf2b93b, 0.85, 0.1, 0.15); }); return; }
+    if (il.cells.some(([x, y]) => R.dark(n1, x, y))) il.cells.forEach(([x, y]) => tile(x, y, 0x2a2350, 0.38, 0.02));
+  });
+  for (let y = 0; y < HH; y++) for (let x = 0; x < W; x++) if (menace(x, y) && R.land(st, x, y) < 0) disc(x, y, 0xa98bff, 0.22, 0.05);
+  if (phase !== 'play' || busy || st.left <= 0) { redraw(); return; }
+  const q = st.g[st.turn]; const col = G_COLORS[st.turn];
+  if (mode === 'marcher') {
+    for (const [k, path] of R.reach(st, st.turn)) {
+      const [x, y] = k.split(',').map(Number); const hov = hoverCell && hoverCell[0] === x && hoverCell[1] === y;
+      disc(x, y, col, (path.length > 2 ? 0.2 : 0.3) + (hov ? 0.35 : 0), 0.28);
+      if (hov) path.slice(1, -1).forEach(([px, py]) => disc(px, py, col, 0.45, 0.08));
+    }
+  }
+  if (mode === 'tourner') {
+    if (rotIle < 0) {
+      const hi = hoverCell ? R.land(st, hoverCell[0], hoverCell[1]) : -1;
+      st.islands.forEach((il, i) => { if (!R.tournable(st, i)) return; il.cells.forEach(([x, y]) => tile(x, y, VIOLET, i === hi ? 0.32 : 0.12, 0.025)); });
+      if (hi >= 0 && R.tournable(st, hi)) ringAt(hoverCell[0], hoverCell[1], VIOLET, 0.85, 0.12, 0.19);
+    } else {
+      ringAt(rotPivot[0], rotPivot[1], VIOLET, 0.95, 0.12, 0.2);
+      let shown = null;
+      for (let k = 1; k <= 3; k++) {
+        const a = { t: 'tourner', ile: rotIle, p: rotPivot, k }; const r = tryAct(a); if (!r) continue;
+        const hov = hoverCell && optionsAt(hoverCell[0], hoverCell[1]).some(o => o.k === k);
+        r.s.islands[rotIle].cells.forEach(([x, y]) => { if (!st.islands[rotIle].cells.some(c => c[0] === x && c[1] === y)) tile(x, y, VIOLET, hov ? 0.5 : 0.18); });
+        if (hov && !shown) shown = r;
+      }
+      if (shown) shown.ev.carried.forEach(c => { ringAt(c.to[0], c.to[1], G_COLORS[c.i], 0.95, 0.24, 0.34); disc(c.to[0], c.to[1], G_COLORS[c.i], 0.35, 0.2); });
+    }
+  }
+  if (mode === 'lier') {
+    const hi = hoverCell ? R.land(st, hoverCell[0], hoverCell[1]) : -1;
+    st.islands.forEach((il, i) => { if (il.gone || il.phare || il.lie || !il.cells.some(([x, y]) => R.dark(n1, x, y))) return; il.cells.forEach(([x, y]) => ringAt(x, y, 0xf2b93b, i === hi ? 0.95 : 0.45, 0.2, 0.28)); });
+  }
+  if (mode === 'poser' && poseForme && hoverCell) {
+    const cells = R.ORIENT[poseForme][poseO]; const ax = hoverCell[0] - cells[0][0], ay = hoverCell[1] - cells[0][1];
+    const ok = !!tryAct({ t: 'poser', forme: poseForme, o: poseO, x: ax, y: ay });
+    cells.forEach(([cx, cy]) => { const x = cx + ax, y = cy + ay; if (R.inB(st, x, y)) tile(x, y, ok ? 0xc9bfe0 : 0xc4573a, ok ? 0.85 : 0.35); });
+  }
+  redraw();
+}
+
+/* ===== Gestes ===== */
+async function act(a, auto = false) {
+  if (busy || phase !== 'play' || !a) return false;
+  a = withG(a);
+  const before = { st: R.clone(st), auto };
+  const ev = R.agir(st, a); if (!ev) return false;
+  history.push(before);
+  busy = true; hoverCell = null; drawHints(); updateHUD();
+  await animate(ev, before.st);
+  rotIle = -1; rotPivot = null; if (a.t === 'lier') mode = 'marcher';
+  if (a.t === 'poser' && !st.reserve.includes(poseForme)) { poseForme = null; mode = 'marcher'; }
+  busy = false;
+  if (a.t === 'poser' || a.t === 'tourner' || ev.nuit) buildWorld(st);
+  if (st.won) { syncAll(); win(); return true; }
+  if (st.lost) { phase = 'lost'; syncAll(); lost(); return true; }
+  if (a.t === 'fin') { mode = 'marcher'; poseForme = null; if (st.simul) { st.turn = 0; st.left = st.lefts[0]; } syncAll(); toast(st.simul ? `${ICON.lune('#fffaf2').replace('<svg', '<svg width="18" height="18"')}Manche ${st.round}` : `${whoChip(st.turn)}Au tour de ${G_NAMES[st.turn]}`); return true; }
+  if (st.simul && st.left <= 0) { const k = st.lefts.findIndex(v => v > 0); if (k >= 0) { st.turn = k; st.left = st.lefts[k]; mode = 'marcher'; } }
+  syncAll();
+  if (st.left <= 0) { await wait(220); return act({ t: 'fin' }, true); }
+  return true;
+}
+async function animate(ev, s0) {
+  if (ev.t === 'marcher') {
+    const m = gMeshes[ev.g]; const pts = ev.path.map(p => cellPos(...p));
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i]; m.rotation.y = Math.atan2(b.x - a.x, b.z - a.z);
+      await tween(200, t => { m.position.lerpVectors(a, b, ease(t)); m.position.y = Math.sin(Math.PI * t) * 0.2; });
+    }
+    return;
+  }
+  if (ev.t === 'tourner') {
+    const grp = islandGroups[ev.ile]; const pv = cellPos(...ev.p);
+    const spin = new THREE.Group(); spin.position.copy(pv); scene.add(spin);
+    world.remove(grp); grp.position.sub(pv); spin.add(grp);
+    const riders = ev.carried.map(c => ({ o: gMeshes[c.i], off: cellPos(...c.from).sub(pv), r0: gMeshes[c.i].rotation.y }));
+    await tween(520 + ev.k * 160, t => {
+      const ang = -ease(t) * ev.k * Math.PI / 2; spin.rotation.y = ang; const c = Math.cos(ang), s = Math.sin(ang);
+      riders.forEach(r => { r.o.position.set(pv.x + r.off.x * c + r.off.z * s, 0, pv.z - r.off.x * s + r.off.z * c); r.o.rotation.y = r.r0 + ang; });
+    });
+    scene.remove(spin);
+    return;
+  }
+  if (ev.t === 'poser') {
+    const g = islandMesh(st.islands[ev.ile], ev.ile); world.add(g); islandGroups.push(g);
+    await tween(420, t => { g.position.y = (1 - ease(t)) * 2.2; });
+    return;
+  }
+  if (ev.t === 'fin' && ev.nuit) {
+    // la nuit avance d'une rangée ; ce qu'elle touche tombe
+    await tween(700, t => placeNight(s0.night + ease(t)));
+    if (ev.nuit.retenues && ev.nuit.retenues.length) toast(`${ROLES.ancre.ico('#f2b93b').replace('<svg', '<svg width="18" height="18"')}L'Ancre a retenu ${ev.nuit.retenues.length > 1 ? 'des îles' : 'une île'}`);
+    const falling = ev.nuit.tombe.map(i => islandGroups[i]).filter(Boolean);
+    const riders = ev.nuit.morts.map(i => gMeshes[i]);
+    if (falling.length) await tween(900, t => { const d = t * t * 8; falling.forEach(g => { g.position.y = -d; }); riders.forEach(m => { m.position.y = -d; }); });
+  }
+}
+function undo() {
+  if (busy || !history.length || phase === 'intro' || phase === 'won') return;
+  let h = history.pop();
+  while (h.auto && history.length) h = history.pop();
+  st = h.st; rotIle = -1; rotPivot = null; phase = 'play'; hide('v-lost');
+  if (poseForme && !st.reserve.includes(poseForme)) poseForme = null;
+  buildWorld(st); syncAll();
+}
+function buildWorld(s) {
+  while (world.children.length) world.remove(world.children[0]);
+  islandGroups = s.islands.map((il, i) => { if (il.gone) return null; const g = islandMesh(il, i); world.add(g); return g; });
+  redraw();
+}
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { } } };
+function win() {
+  phase = 'won'; updateHUD(); drawHints();
+  const done = store.get('rouages-v1') || {}; done[LV.id] = true; store.set('rouages-v1', done);
+  document.getElementById('win-emblem').innerHTML = `<circle cx="50" cy="50" r="46" fill="#fff1d6"/><circle cx="50" cy="50" r="46" fill="none" stroke="#e3a82b" stroke-width="3"/>` + ICON.phare('#5c5468', '#f2b93b').replace('<svg viewBox="0 0 32 32">', '<g transform="translate(18 16) scale(2)">').replace('</svg>', '</g>');
+  const manches = st.round; const marge = HH - 1 - st.night;
+  document.getElementById('win-text').textContent = `Tout le monde est arrivé en ${manches} manche${manches > 1 ? 's' : ''}. ${st.cercle ? 'La nuit a refermé son cercle derrière vous.' : `Il restait ${marge} rangée${marge > 1 ? 's' : ''} avant que la nuit n'atteigne le phare.`}`;
+  document.getElementById('b-next').hidden = li >= LEVELS.length - 1;
+  setTimeout(() => show('v-win'), 600);
+}
+function lost() {
+  const who = st.lost.map(i => G_NAMES[i]).join(' et ');
+  document.getElementById('h-lost').textContent = st.lost.length > 1 ? 'La nuit a pris des Gardiens' : 'La nuit a pris un Gardien';
+  document.getElementById('lost-text').textContent = `${who} ${st.lost.length > 1 ? 'sont tombés' : 'est tombé'} avec son île. Personne ne reste en arrière : reprenez la fin de manche autrement.`;
+  updateHUD(); setTimeout(() => show('v-lost'), 400);
+}
+function loadLevel(i, withIntro = true) {
+  li = i; LV = LEVELS[i]; W = LV.w; HH = LV.h;
+  gMeshes.forEach(m => scene.remove(m)); gMeshes = LV.gardiens.map((_, k) => makeGuardian(k));
+  st = R.init(LV); history = []; rotIle = -1; rotPivot = null; poseForme = null; mode = 'marcher';
+  const ph = st.islands.find(il => il.phare); const cx = ph.cells.reduce((a, c) => a + c[0], 0) / ph.cells.length;
+  if (LV.cercle) { phareTower.position.set(0, 0, 0); phareTower.scale.setScalar(0.62); } else { phareTower.position.set(wx(cx), 0, wz(-1.9)); phareTower.scale.setScalar(1); }
+  phase = 'intro'; buildWorld(st); controls.target.set(0, -0.2, 0.6); fitCamera(); syncAll();
+  document.getElementById('t-name').textContent = LV.nom;
+  document.body.classList.toggle('cercle', !!LV.cercle);
+  ['v-win', 'v-lost', 'v-lvls'].forEach(hide);
+  if (withIntro) {
+    document.getElementById('h-intro').textContent = LV.nom;
+    document.getElementById('intro-team').innerHTML = LV.gardiens.map((_, k) => whoChip(k)).join('');
+    document.getElementById('intro-text').textContent = LV.intro;
+    show('v-intro');
+  }
+}
+function startPlay() { hide('v-intro'); phase = 'play'; syncAll(); toast(st.simul ? `${LV.gardiens.map((_, k) => whoChip(k)).join('')}Jouez ensemble, dans l'ordre que vous voulez` : `${whoChip(st.turn)}Au tour de ${G_NAMES[st.turn]}`, 2200); }
+
+/* ===== Interface ===== */
+const INK = '#2f3442';
+function show(id) { document.getElementById(id).hidden = false; }
+function hide(id) { document.getElementById(id).hidden = true; }
+function setMode(m, forme) {
+  if (busy) return;
+  if (m === 'poser') { if (mode === 'poser' && poseForme === forme) poseO = (poseO + 1) % R.ORIENT[forme].length; else { poseForme = forme; poseO = 0; } }
+  else if (m === mode && m === 'tourner') m = 'marcher';
+  mode = m; if (m !== 'tourner') { rotIle = -1; rotPivot = null; }
+  updateHUD(); drawHints();
+}
+function updateHUD() {
+  const playing = phase === 'play' && !busy && st.left > 0;
+  const nightMax = st.cercle ? Math.floor((Math.min(W, HH) - 1) / 2) : HH - 1;
+  document.getElementById('ordre').innerHTML = st.g.map((q, i) => {
+    const now = i === st.turn && phase === 'play'; const safe = R.onPhare(st, q);
+    const left = st.simul ? st.lefts[i] : st.left;
+    const pips = `<span class="pips">${[0, 1].map(k => `<i class="pip${k >= left ? ' used' : ''}"></i>`).join('')}</span>`;
+    const right = (now || st.simul) ? pips : safe ? `<span class="sun">${ICON.phare(G_COLORS[i], '#f2b93b')}</span>` : '';
+    return `<div class="row${now ? ' now' : ''}${safe && !now ? ' safe' : ''}${st.simul ? ' pick' : ''}" data-g="${i}" style="color:${G_COLORS[i]}"><span class="dot" style="background:${G_COLORS[i]}"></span><span style="color:var(--ink)">${q.role ? ROLES[q.role].nom : G_NAMES[i]}</span>${q.role ? `<span class="role" title="${ROLES[q.role].aide}">${ROLES[q.role].ico(G_COLORS[i])}</span>` : ''}${right}</div>`;
+  }).join('') + `<div id="nuit" title="La nuit avance d'une rangée à chaque fin de manche">${ICON.lune('#27305a')}<span>Manche ${st.round}</span><span class="bar"><i style="width:${Math.max(0, Math.min(100, (st.night / nightMax) * 100))}%"></i></span></div>`;
+  if (st.simul) document.querySelectorAll('#ordre .row.pick').forEach(r => r.onclick = () => selectG(+r.dataset.g));
+  const cards = [];
+  if (st.simul) {
+    // qui agit : deux grands pions, on passe la main d'un toucher
+    st.g.forEach((q, i) => { const n = st.lefts[i]; cards.push(`<button class="card who${i === st.turn ? ' armed' : ''}" data-g="${i}" ${phase !== 'play' || busy || n <= 0 ? 'disabled' : ''} style="--c:${G_COLORS[i]}" title="Jouer ${G_NAMES[i]} (Tab)" aria-label="Jouer ${G_NAMES[i]}"><span class="pawn"></span>${q.role ? `<span class="ri">${ROLES[q.role].ico(G_COLORS[i])}</span>` : ''}<span class="pp">${[0, 1].map(k => `<i class="${k >= n ? 'used' : ''}"></i>`).join('')}</span></button>`); });
+    cards.push('<span class="sep"></span>');
+  }
+  cards.push(`<button class="card${mode === 'marcher' ? ' armed' : ''}" data-m="marcher" ${!playing ? 'disabled' : ''} title="Marcher : jusqu'à 2 cases" aria-label="Marcher">${ICON.marcher(INK)}</button>`);
+  cards.push(`<button class="card${mode === 'tourner' ? ' armed' : ''}" data-m="tourner" ${!playing ? 'disabled' : ''} title="Tourner une île (pas la tienne) : clique le pivot, puis la nouvelle place" aria-label="Tourner une île">${ICON.tourner('#8f5bd0')}</button>`);
+  const role = st.g[st.turn].role;
+  if (role === 'ancre') cards.push(`<button class="card${mode === 'lier' ? ' armed' : ''}" data-m="lier" ${!playing ? 'disabled' : ''} title="Retenir une île : la prochaine nuit ne la fera pas tomber" aria-label="Retenir une île">${ROLES.ancre.ico('#c08a1e')}</button>`);
+  const batisseur = st.g.findIndex(q => q.role === 'batisseur');
+  const res = batisseur >= 0 && batisseur !== st.turn ? [] : [...new Set(st.reserve)];
+  if (res.length) cards.push('<span class="sep"></span>');
+  res.forEach(f => { const n = st.reserve.filter(x => x === f).length; const armed = mode === 'poser' && poseForme === f; cards.push(`<button class="card ile${armed ? ' armed' : ''}" data-m="poser" data-f="${f}" ${!playing ? 'disabled' : ''} title="Poser cette île (re-clique ou R pour la tourner)" aria-label="Poser une île">${n > 1 ? `<span class="n">${n}</span>` : ''}${shapeIcon(f, '#8a7fae', armed ? poseO : 0)}</button>`); });
+  const hd = document.getElementById('hand'); hd.innerHTML = cards.join('');
+  hd.querySelectorAll('.card').forEach(b => b.onclick = () => (b.dataset.g != null ? selectG(+b.dataset.g) : setMode(b.dataset.m, b.dataset.f)));
+  const el = document.getElementById('fin'); el.style.setProperty('--who', G_COLORS[st.turn]);
+  el.innerHTML = st.simul ? `${ICON.lune('#fffaf2').replace('<svg', '<svg width="20" height="20"')}<span>Fin de manche</span>` : `<span class="dot"></span><span>Fin du tour</span>`;
+  if (st.simul) el.style.setProperty('--who', '#8f7bd8');
+  el.disabled = !(phase === 'play' && !busy);
+  document.getElementById('t-undo').disabled = busy || !history.length || phase === 'intro' || phase === 'won';
+}
+function renderLevels() {
+  const done = store.get('rouages-v1') || {};
+  document.getElementById('lvl-list').innerHTML = LEVELS.map((L, i) => `<button class="lvl${done[L.id] ? ' done' : ''}" data-i="${i}"><b>${L.nom}</b><span class="who">${L.gardiens.map((_, k) => whoChip(k)).join('')}</span><span>${L.court}</span></button>`).join('');
+  document.querySelectorAll('.lvl').forEach(el => el.onclick = () => loadLevel(+el.dataset.i));
+}
+document.getElementById('t-undo').innerHTML = ICON.undo(INK);
+document.getElementById('t-restart').innerHTML = ICON.restart(INK);
+document.getElementById('t-help').innerHTML = ICON.help(INK);
+document.getElementById('t-lvls').innerHTML = ICON.lvls(INK);
+document.getElementById('rules').innerHTML = [
+  [ICON.phare('#5c5468', '#f2b93b'), "<b>Le but.</b> Amener tous les Gardiens sur l'île du phare. On gagne ensemble ou on perd ensemble."],
+  [ICON.marcher(INK), "<b>À ton tour, 2 gestes</b> parmi trois. <b>Marcher</b> : jusqu'à 2 cases, sans diagonale. On passe à côté des amis, on ne s'arrête pas sur eux."],
+  [ICON.porter(G_COLORS[1]), "<b>Tourner une île</b> d'un quart, d'un demi ou de trois quarts de tour, autour de la case de ton choix. Elle emporte ceux qui sont dessus. <b>Jamais l'île où tu te tiens</b> : pour voyager ainsi, il faut qu'un ami te fasse tourner."],
+  [shapeIcon('duo', '#8a7fae'), "<b>Poser une île</b> de la réserve commune sur du vide éclairé. Une île posée se tourne comme les autres."],
+  [ICON.lune('#27305a'), "<b>La nuit</b> gagne une rangée quand tout le monde a joué. Une île qui la touche tombe, avec ceux qui la portent. La rangée menacée est marquée d'un pointillé violet, les îles qui vont tomber sont assombries."],
+  [`<svg viewBox="0 0 32 32"><circle cx="11" cy="16" r="6" fill="${G_COLORS[0]}"/><circle cx="21" cy="16" r="6" fill="${G_COLORS[1]}"/></svg>`, "<b>Manche simultanée</b> (certains archipels) : pas de tour. Chacun a ses 2 gestes pour la manche et les joue quand il veut : je te tourne, tu marches, je te retourne… Touche un pion pour lui passer la main. La nuit avance quand tous les gestes sont joués, ou avec <b>Fin de manche</b>."],
+  [ROLES.ancre.ico('#c08a1e'), "<b>Les rôles</b> (archipels à quatre) : le <b>Bâtisseur</b> est le seul à poser les îles, le <b>Tourneur</b> peut tourner l'île où il se tient, le <b>Coureur</b> marche jusqu'à 3 cases, l'<b>Ancre</b> retient une île (liseré doré) : la prochaine nuit ne la fait pas tomber."],
+  [ICON.ancre('#8a837a'), "<b>Le phare et les îles de pierre</b> ne tournent pas. Un Gardien arrivé au phare continue de jouer : ses gestes servent aux autres."],
+].map(([i, t]) => i + `<div>${t}</div>`).join('');
+document.getElementById('fin').onclick = () => act({ t: 'fin' });
+document.getElementById('t-undo').onclick = undo;
+document.getElementById('t-restart').onclick = () => { loadLevel(li, false); startPlay(); };
+document.getElementById('t-help').onclick = () => show('v-help');
+document.getElementById('t-lvls').onclick = () => { renderLevels(); show('v-lvls'); };
+document.getElementById('b-help-ok').onclick = () => hide('v-help');
+document.getElementById('b-intro-rules').onclick = () => show('v-help');
+document.getElementById('b-intro-go').onclick = startPlay;
+document.getElementById('b-again').onclick = () => { loadLevel(li, false); startPlay(); };
+document.getElementById('b-next').onclick = () => loadLevel(li + 1);
+document.getElementById('b-reset').onclick = () => { loadLevel(li, false); startPlay(); };
+document.getElementById('b-back').onclick = () => undo();
+document.getElementById('v-lvls').addEventListener('click', e => { if (e.target.id === 'v-lvls') hide('v-lvls'); });
+
+window.addEventListener('keydown', e => {
+  if ([...document.querySelectorAll('.veil')].some(v => !v.hidden)) return;
+  if (e.key === 'r' || e.key === 'R') { if (mode === 'poser' && poseForme) { poseO = (poseO + 1) % R.ORIENT[poseForme].length; updateHUD(); drawHints(); } }
+  else if (e.key === 'z' || e.key === 'Z' || e.key === 'Backspace') undo();
+  else if (e.key === 'Enter') act({ t: 'fin' });
+  else if (e.key === 'Tab' && st.simul) { e.preventDefault(); const n = st.g.length; for (let k = 1; k < n; k++) { const j = (st.turn + k) % n; if (st.lefts[j] > 0) { selectG(j); break; } } }
+  else if (e.key === 'Escape') setMode('marcher');
+  else if (e.key === '1') setMode('marcher');
+  else if (e.key === '2') setMode('tourner');
+});
+
+/* Clic sur le plateau : case visée par un rayon sur le plan du sol */
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0); let downAt = null;
+function cellAt(ev) {
+  const r = renderer.domElement.getBoundingClientRect(); mouse.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(mouse, camera);
+  const p = new THREE.Vector3(); if (!ray.ray.intersectPlane(ground, p)) return null;
+  const x = Math.round(p.x + (W - 1) / 2), y = Math.round(p.z + (HH - 1) / 2);
+  return R.inB(st, x, y) ? [x, y] : null;
+}
+function clickCell(c) {
+  if (!c || busy || phase !== 'play') return;
+  const [x, y] = c;
+  // simultané : toucher un autre Gardien, hors rotation, lui passe la main
+  if (st.simul && mode !== 'tourner') { const gi = R.gAt(st, x, y); if (gi >= 0 && gi !== st.turn && st.lefts[gi] > 0) { selectG(gi); return; } }
+  if (st.left <= 0) return;
+  if (mode === 'lier') { const i = R.land(st, x, y); if (i >= 0) act({ t: 'lier', ile: i }); return; }
+  if (mode === 'tourner' && (rotIle < 0 || optionsAt(x, y).length === 0)) {
+    const i = R.land(st, x, y);
+    if (i >= 0 && R.tournable(st, i)) { if (rotIle === i && rotPivot[0] === x && rotPivot[1] === y) { rotIle = -1; rotPivot = null; } else { rotIle = i; rotPivot = [x, y]; } }
+    else if (i >= 0 && i === R.land(st, st.g[st.turn].x, st.g[st.turn].y)) toast('Ton île, c\'est un ami qui la tourne', 1600);
+    drawHints(); return;
+  }
+  const opts = optionsAt(x, y); if (opts.length) act(opts[0]);
+}
+renderer.domElement.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', e => { if (!downAt || e.button === 2) return; const moved = Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]); downAt = null; if (moved > 6) return; const c = cellAt(e); hoverCell = c; clickCell(c); });
+renderer.domElement.addEventListener('pointermove', e => {
+  if (!st || phase !== 'play') return;
+  const c = cellAt(e); const same = c && hoverCell && c[0] === hoverCell[0] && c[1] === hoverCell[1];
+  if (same || (!c && !hoverCell)) return; hoverCell = c; drawHints();
+  renderer.domElement.style.cursor = c && (optionsAt(c[0], c[1]).length || mode === 'tourner') ? 'pointer' : 'grab';
+});
+renderer.domElement.addEventListener('contextmenu', e => { e.preventDefault(); if (mode === 'poser' && poseForme) { poseO = (poseO + 1) % R.ORIENT[poseForme].length; updateHUD(); drawHints(); } });
+
+function fitCamera() {
+  const w = window.innerWidth, h = window.innerHeight; camera.aspect = w / h; camera.fov = w / h < 0.8 ? 46 : 34; camera.updateProjectionMatrix();
+  const span = Math.max(W * 1.2, HH * 0.95);
+  const dir = new THREE.Vector3(0.3, 0.8, 0.52).normalize();
+  const dist = camera.aspect < 0.8 ? span * Math.max(2.2, 1.6 / camera.aspect) : span * 2.0 * Math.max(1, 1.3 / camera.aspect);
+  camera.position.copy(controls.target).addScaledVector(dir, Math.min(dist, 36));
+  redraw();
+}
+function resize() { renderer.setSize(window.innerWidth, window.innerHeight); if (LV) fitCamera(); }
+window.addEventListener('resize', resize); resize();
+
+function frame() {
+  const now = performance.now();
+  for (let i = tweens.length - 1; i >= 0; i--) { const tw = tweens[i]; const t = Math.min(1, (now - tw.t0) / Math.max(1, tw.ms)); tw.fn(t); if (t >= 1) { tweens.splice(i, 1); tw.res(); } }
+  const moved = controls.update();
+  if (dirty || moved || tweens.length) { renderer.render(scene, camera); dirty = false; }
+  requestAnimationFrame(frame);
+}
+(function () { const k = LEVELS.findIndex(L => "#" + L.id === location.hash); loadLevel(k >= 0 ? k : 0); })(); frame();
+
+/* Accès pour les tests automatiques */
+window.__rg = {
+  load: i => loadLevel(i, false), start: startPlay, setFast: v => { fast = v; }, act, mode: setMode, hover: c => { hoverCell = c; drawHints(); }, click: c => clickCell(c),
+  rot: (ile, p) => { mode = "tourner"; rotIle = ile; rotPivot = p; updateHUD(); drawHints(); },
+  state: () => ({ level: LV.id, phase, busy, turn: st.turn, left: st.left, round: st.round, night: st.night, won: st.won, lost: st.lost, g: st.g.map(q => [q.x, q.y]) }),
+};
+window.__rgState = () => st;
+</script>
