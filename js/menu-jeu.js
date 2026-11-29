@@ -163,6 +163,7 @@
         <div class="mj-grille-chocs">
           <button type="button" class="mj-choix" data-mj-apercu><b>Aperçu avant de jouer</b><small>Désactivé : un toucher joue tout de suite</small></button>
           <button type="button" class="mj-choix" data-mj-interface-tel><b>Interface une main</b><small>Désactivée : l'interface d'avant, avec les noms et la consigne</small></button>
+          <button type="button" class="mj-choix" data-mj-glisser><b>Glisser les gardiens</b><small>Désactivé : toucher le gardien, puis toucher la case</small></button>
         </div>`);
       /* Interface téléphone « une main » (css/portrait-mobile.css, fin du
          fichier) : même clé que js/version-bootstrap.js, qui la pose au
@@ -172,6 +173,18 @@
       boutonTel.addEventListener('click', () => {
         window.ILYOS_INTERFACE_TEL?.regler(!window.ILYOS_INTERFACE_TEL.active());
         majTel();
+      /* Glisser les gardiens (js/mobile-input-v1.js, ILYOS_GESTES). */
+      const boutonGlisser = toucher.querySelector('[data-mj-glisser]');
+      const glisserActif = () => window.ILYOS_GESTES ? window.ILYOS_GESTES.glisser()
+        : (() => { try { return localStorage.getItem('ilyosGestes') !== 'toucher'; } catch (_) { return true; } })();
+      const majGlisser = () => boutonGlisser.setAttribute('aria-pressed', String(glisserActif()));
+      boutonGlisser.addEventListener('click', () => {
+        const voulu = !glisserActif();
+        if (window.ILYOS_GESTES) window.ILYOS_GESTES.regler(voulu);
+        else { try { localStorage.setItem('ilyosGestes', voulu ? 'glisser' : 'toucher'); } catch (_) {} }
+        majGlisser();
+      });
+      majGlisser();
       });
       majTel();
       const bouton = toucher.querySelector('[data-mj-apercu]');
