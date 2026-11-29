@@ -162,7 +162,18 @@
       toucher.insertAdjacentHTML('beforeend', `
         <div class="mj-grille-chocs">
           <button type="button" class="mj-choix" data-mj-apercu><b>Aperçu avant de jouer</b><small>Désactivé : un toucher joue tout de suite</small></button>
+          <button type="button" class="mj-choix" data-mj-interface-tel><b>Interface une main</b><small>Désactivée : l'interface d'avant, avec les noms et la consigne</small></button>
         </div>`);
+      /* Interface téléphone « une main » (css/portrait-mobile.css, fin du
+         fichier) : même clé que js/version-bootstrap.js, qui la pose au
+         chargement. */
+      const boutonTel = toucher.querySelector('[data-mj-interface-tel]');
+      const majTel = () => boutonTel.setAttribute('aria-pressed', String(window.ILYOS_INTERFACE_TEL ? window.ILYOS_INTERFACE_TEL.active() : true));
+      boutonTel.addEventListener('click', () => {
+        window.ILYOS_INTERFACE_TEL?.regler(!window.ILYOS_INTERFACE_TEL.active());
+        majTel();
+      });
+      majTel();
       const bouton = toucher.querySelector('[data-mj-apercu]');
       /* Même clé que mobile-input-v1.js, qui peut se charger après ce menu. */
       const actif = () => { try { return localStorage.getItem('ilyosApercuTactile') !== 'off'; } catch (_) { return true; } };
@@ -483,6 +494,17 @@
   function quitterAccueil() {
     if (!estOuvert()) document.body.classList.remove('mj-accueil');
   }
+
+  /* Interface téléphone « une main » : le bouton MENU est masqué, la plaque
+     du tour l'ouvre à sa place (css/portrait-mobile.css). */
+  document.addEventListener('click', event => {
+    if (document.documentElement.dataset.interfaceTel !== 'on') return;
+    if (!event.target.closest?.('#ilyosHudOrganicV2 .ov2-turn')) return;
+    /* Après ce clic : ouvert pendant qu'il remonte, le menu se refermerait
+       aussitôt comme sur un clic à l'extérieur. */
+    event.stopPropagation();
+    if (!estOuvert()) setTimeout(() => { if (!estOuvert()) $('ov2Gear')?.click(); }, 0);
+  }, true);
 
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && document.body.classList.contains('mj-accueil') && estOuvert()) {
