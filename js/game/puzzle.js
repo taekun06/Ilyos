@@ -34,7 +34,9 @@
         III: "Acte III · La Dissonance",
         CONFLUENCE: "Confluence",
         IV: "Acte IV · Les Cimes",
-        V: "Acte V · Les Grands Archipels"
+        V: "Acte V · Les Grands Archipels",
+        VI: "Acte VI · Les Mécanismes",
+        VII: "Acte VII · Les Six Couleurs"
       };
 
       /* Les trois principes anciens ne sont JAMAIS présentés comme des
@@ -305,6 +307,7 @@
           islands: [], characters: [],
           artifact: { id: "crown-1", r: CENTER.r, c: CENTER.c, carrierId: null, active: false },
           secondArtifact: { id: "crown-2", r: CENTER.r, c: CENTER.c, carrierId: null, active: false },
+          extraArtifacts: [],
           phase: "ACTION_SELECT",
           /* disableSecondCrown : sans lui, activateSecondCrownIfNeeded()
              fait surgir une seconde couronne dès qu'un gardien ramasse la
@@ -380,13 +383,15 @@
           /* CHACUN SA COULEUR. Quand l'énigme attend chaque Gardien sur SA case
              (assignedCells), le chevalier prend la couleur de cette case :
              c'est le seul appariement, sans signe à déchiffrer. */
-          const rangCouleur = def.goal?.type === "assignedCells" && g.key
-            ? Object.keys(def.goal.pairs || {}).indexOf(g.key) + 1 : 0;
+          const rangCouleur = Number.isInteger(g.couleur) ? g.couleur
+            : def.goal?.type === "assignedCells" && g.key
+              ? Object.keys(def.goal.pairs || {}).indexOf(g.key) + 1 : 0;
           if (rangCouleur > 0 && PUZZLE_SCEAU_COLORS[rangCouleur] != null) char.teinte = PUZZLE_SCEAU_COLORS[rangCouleur];
           state.characters.push(char);
           if (g.key) PUZZLE.charsByKey[g.key] = char.id;
           if (g.crown) {
-            const crown = g.crown === 2 ? state.secondArtifact : state.artifact;
+            const crown = puzzleCrownSlot(g.crown);
+            if (PUZZLE_SCEAU_COLORS[g.crown] != null && def.goal?.type === "couleursAuTrone") crown.teinte = PUZZLE_SCEAU_COLORS[g.crown];
             crown.active = true;
             crown.carrierId = char.id;
             crown.r = g.r;
@@ -396,7 +401,8 @@
 
         /* Couronnes au sol. */
         (def.crowns || []).forEach(entry => {
-          const crown = entry.slot === 2 ? state.secondArtifact : state.artifact;
+          const crown = puzzleCrownSlot(entry.slot || 1);
+          if (PUZZLE_SCEAU_COLORS[entry.slot] != null && def.goal?.type === "couleursAuTrone") crown.teinte = PUZZLE_SCEAU_COLORS[entry.slot];
           crown.active = true;
           crown.carrierId = null;
           crown.r = entry.r;
@@ -506,6 +512,22 @@
         scored(def, goal) {
           const joueur = state.players[goal.player ?? 0];
           return !!joueur && (joueur.score || 0) >= (goal.count ?? 1);
+        },
+
+        /* LES SIX COULEURS : chaque Gardien teint (`couleur: k`) porte la
+           couronne de SA couleur (rang k) et se tient sur SON trône
+           (`goal.trones[k]`), tous en même temps. N'importe qui peut porter,
+           passer ou lancer n'importe quelle couronne en route : seule
+           l'arrivée est appariée. */
+        couleursAuTrone(def, goal) {
+          return Object.entries(goal.trones || {}).every(([rang, [r, c]]) => {
+            const char = characterAt(r, c);
+            if (!char || char.player !== (goal.player ?? 0)) return false;
+            const g = (def.guardians || []).find(x => PUZZLE.charsByKey[x.key] === char.id);
+            if (!g || g.couleur !== Number(rang)) return false;
+            const couronne = artifactCarriedBy(char.id);
+            return !!couronne && couronne.id === `crown-${rang}`;
+          });
         },
 
         /* Tous les objectifs listés, simultanément. Permet des énigmes à
@@ -1290,8 +1312,29 @@
         1: 0x2b9dff,   // bleu
         2: 0xff4d4d,   // rouge
         3: 0xffc93c,   // jaune — lisible depuis que la case porte son fond de nuit
-        4: 0xc86bff    // violet
+        4: 0xc86bff,   // violet
+        /* Énigmes des six couleurs : deux teintes de plus. Le vert, écarté
+           plus haut, reste lisible ici parce que la couleur est portée par la
+           couronne, le chevalier et le trône — jamais par la seule case. */
+        5: 0x3ddc84,   // vert
+        6: 0xff8a2b    // orange
       };
+
+      /* La couronne de rang k : les deux emplacements historiques d'abord,
+         puis les couronnes supplémentaires (state.extraArtifacts, lues par
+         artifactSlots). Créée à la demande, inactive tant qu'on ne la pose pas. */
+      function puzzleCrownSlot(rang) {
+        if (rang === 2) return state.secondArtifact;
+        if (!rang || rang === 1) return state.artifact;
+        state.extraArtifacts ||= [];
+        const id = `crown-${rang}`;
+        let couronne = state.extraArtifacts.find(a => a.id === id);
+        if (!couronne) {
+          couronne = { id, r: CENTER.r, c: CENTER.c, carrierId: null, active: false };
+          state.extraArtifacts.push(couronne);
+        }
+        return couronne;
+      }
 
       function puzzleGoalCellsFrom(goal, sortie = []) {
         if (!goal) return sortie;
@@ -1301,6 +1344,10 @@
           case "occupyCells": pousser(goal.cells, "guardian"); break;
           /* Le RANG distingue les sceaux entre eux : sans lui, quatre cases
              identiques ne diraient pas laquelle attend qui. */
+          case "couleursAuTrone":
+            Object.entries(goal.trones || {}).forEach(([rang, [r, c]]) =>
+              sortie.push({ r, c, kind: "trone", rang: Number(rang) }));
+            break;
           case "assignedCells":
             Object.values(goal.pairs || {}).forEach(([r, c], index) =>
               sortie.push({ r, c, kind: "sceau", rang: index + 1 }));
@@ -1802,10 +1849,51 @@
         groupe.add(colonne);
       }
 
+      /* Le TRÔNE des six couleurs : celui des Balises (rotationConstruireTrone),
+         sans estrade, teint à la couleur qu'il attend — liseré, coussin,
+         tenture et gemme. Il regarde le centre du plateau, comme en Balises. */
+      function puzzleAddTrone(groupe, r, c, rang) {
+        if (typeof rotationConstruireTrone !== "function") return;
+        const teinte = PUZZLE_SCEAU_COLORS[rang] ?? 0xffd98a;
+        const trone = rotationConstruireTrone(true);
+        const etat = trone.userData.rotationParties?.cadreMat;
+        if (etat) {
+          etat.color.set(teinte).convertSRGBToLinear();
+          etat.emissive.set(teinte).convertSRGBToLinear();
+          etat.emissiveIntensity = .5;
+        }
+        const p = kaykitCellPosition(r, c, 0);
+        trone.position.set(p.x, kaykitCellSurfaceY(r, c), p.z);
+        const centre = (GRID - 1) / 2;
+        const versCentre = kaykitCellPosition(centre, centre, 0);
+        trone.rotation.y = Math.atan2(versCentre.x - p.x, versCentre.z - p.z);
+        trone.traverse(o => { o.userData = { ...(o.userData || {}), ilyosTransient: true }; });
+        groupe.add(trone);
+      }
+
+      /* Assis sur son trône, couronne en tête : le trône de la bonne couleur
+         reçoit son Gardien comme celui des Balises. Les autres modes gardent
+         leur propre pose (chaîne vers la fonction précédente). */
+      const puzzlePoseAssiseAvant = kaykitPoseAssise;
+      kaykitPoseAssise = function puzzlePoseAssiseTrone(visual) {
+        if (!PUZZLE.active || PUZZLE.def?.goal?.type !== "couleursAuTrone") return puzzlePoseAssiseAvant(visual);
+        const g = (state.characters || []).find(x => String(x.id) === visual.id);
+        if (!g) return null;
+        const def = (PUZZLE.def.guardians || []).find(x => PUZZLE.charsByKey[x.key] === g.id);
+        const cible = def && PUZZLE.def.goal.trones?.[def.couleur];
+        if (!cible || cible[0] !== g.r || cible[1] !== g.c) return null;
+        const p = kaykitCellPosition(g.r, g.c, 0);
+        const centre = (GRID - 1) / 2;
+        const versCentre = kaykitCellPosition(centre, centre, 0);
+        const assise = ROTATION_TRONE_ASSISE * ROTATION_TRONE_ECHELLE;
+        return { facing: Math.atan2(versCentre.x - p.x, versCentre.z - p.z), hauteur: assise - .105, avance: .08, portee: true };
+      };
+
       function puzzleAddMarker(marque) {
         const groupe = puzzleMarkerGroup();
         if (!groupe) return;
         const { r, c, kind, rang } = marque;
+        if (kind === "trone") { puzzleAddTrone(groupe, r, c, rang); return; }
         const couleur = (kind === "sceau" && PUZZLE_SCEAU_COLORS[rang])
           || PUZZLE_MARKER_COLORS[kind] || PUZZLE_MARKER_COLORS.guardian;
         /* Hauteur du DESSUS DES ÎLES, y compris pour une case vide.
@@ -3475,7 +3563,10 @@
           return {
             action: { type: "POSE", shapeKey: step.forme, cells: step.cells, owner: 0, spawn: step.spawn },
             cout: ilesPayantes() ? COUT_ILE_PAYANTE : 0,
-            nouveau: step.key || null
+            nouveau: step.key || null,
+            /* `ile` : le nom sous lequel les coups suivants désignent l'île
+               posée (une rotation de l'île qu'on vient de poser). */
+            nouvelleIle: step.ile || null
           };
         }
         if (step.a === "MAGIC") {
@@ -3520,6 +3611,7 @@
                 return { id: def.id, ok: false, raison: `coup ${i + 1} refusé par le noyau (${resolu.action.type})`, journal };
               }
               if (resolu.nouveau && resultat.gardienId) PUZZLE.charsByKey[resolu.nouveau] = resultat.gardienId;
+              if (resolu.nouvelleIle && resultat.ileId != null) PUZZLE.islandsByKey[resolu.nouvelleIle] = resultat.ileId;
             }
             journal.push(`${resolu.action ? resolu.action.type : def.solution[i].a} ${resolu.cout}`);
           }
@@ -3577,6 +3669,7 @@
               return { id: def.id, ok: false, raison: `T${t + 1} coup ${i + 1} refusé par le noyau`, journal };
             }
             if (resolu.nouveau && resultat?.gardienId) PUZZLE.charsByKey[resolu.nouveau] = resultat.gardienId;
+            if (resolu.nouvelleIle && resultat?.ileId != null) PUZZLE.islandsByKey[resolu.nouvelleIle] = resultat.ileId;
             journal.push(`T${t + 1} ${resolu.action ? resolu.action.type : tours[t][i].a} ${resolu.cout}`);
             tutoRender();
           }
@@ -4127,6 +4220,26 @@
           ? puzzleVerifyLive(index, options)
           : puzzleVerify(index),
         verifyAll: puzzleVerifyAll,
+        /* Joue sur l'énigme EN COURS les n premiers coups de sa solution de
+           référence (une énigme d'un seul tour) : captures et mise au point,
+           sans cliquer chaque geste. Rend null, ou le message d'erreur. */
+        rejouer: (n, depuis = 0) => {
+          const def = PUZZLE.def;
+          if (!PUZZLE.active || !def || puzzleIsMultiTurn(def)) return "énigme d'un tour non lancée";
+          const coups = (def.solution || []).slice(depuis, Number.isFinite(n) ? n : undefined);
+          for (const step of coups) {
+            const resolu = puzzleResolveAction(step);
+            if (resolu.error) return resolu.error;
+            if (resolu.action) {
+              const resultat = appliquerActionNoyau(resolu.action);
+              if (!resultat) return `refusé : ${JSON.stringify(step)}`;
+              if (resolu.nouveau && resultat.gardienId) PUZZLE.charsByKey[resolu.nouveau] = resultat.gardienId;
+              if (resolu.nouvelleIle && resultat.ileId != null) PUZZLE.islandsByKey[resolu.nouvelleIle] = resultat.ileId;
+            }
+          }
+          tutoRender();
+          return null;
+        },
         /* Cherche le chemin le MOINS CHER vers l'objectif. Sert à établir les
            `par` sur preuve plutôt que sur la solution qu'on avait en tête. */
         solve: (index, plafond, secondesMax, noeudsMax) =>
@@ -4180,7 +4293,7 @@
             lastLand: [option.lastLandR, option.lastLandC]
           })),
           chars: (state?.characters || []).map(ch => ({ id: ch.id, p: ch.player, r: ch.r, c: ch.c })),
-          crowns: (state ? [state.artifact, state.secondArtifact] : [])
+          crowns: (state ? artifactSlots() : [])
             .filter(crown => crown && crown.active)
             .map(crown => ({ id: crown.id, r: crown.r, c: crown.c, carrierId: crown.carrierId }))
         })

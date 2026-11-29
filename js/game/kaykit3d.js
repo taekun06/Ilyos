@@ -4353,19 +4353,33 @@
         return group;
       }
 
-      function makeCrown() {
+      function makeCrown(teinte = null) {
         const group = new THREE.Group();
+        /* Couronne DE COULEUR (énigmes des six couleurs) : l'or reste, le
+           velours, le joyau et le halo prennent la couleur de son Gardien. */
+        const aTeinte = Number.isFinite(teinte);
         // Or plus poli (métalness élevée, faible rugosité), bonnet de velours visible
         // sous la bande, gemmes alternées rubis/saphir : lecture "objet précieux"
         // immédiate au lieu de la couronne plate d'origine. Bande à deux niveaux,
         // pointes de hauteurs alternées terminées par des perles, joyau central
         // plus gros et plus facetté, avec sa propre lueur : silhouette de
         // couronne royale plutôt qu'une simple étoile dorée.
-        const gold = kaykitMaterial(0xffcf3f, { roughness: .16, metalness: .9, emissive: 0x6b3f00, emissiveIntensity: .16 });
-        const goldTrim = kaykitMaterial(0xffe27a, { roughness: .10, metalness: .95, emissive: 0x8a5a00, emissiveIntensity: .22 });
-        const velvet = kaykitMaterial(0x7a1230, { roughness: .92, metalness: 0 });
-        const ruby = kaykitMaterial(0xff2f4d, { roughness: .12, metalness: .3, emissive: 0xb0002a, emissiveIntensity: .55 });
-        const sapphire = kaykitMaterial(0x3fa0ff, { roughness: .14, metalness: .28, emissive: 0x1257c9, emissiveIntensity: .5 });
+        /* Couronne teinte : le métal lui-même prend la couleur (un or nuancé
+           ne se lisait pas à distance de caméra : seules les gemmes changeaient). */
+        const melange = (base, part) => new THREE.Color(base).lerp(new THREE.Color(teinte), part).getHex();
+        const gold = aTeinte
+          ? kaykitMaterial(melange(0xffcf3f, .72), { roughness: .2, metalness: .75, emissive: melange(0x6b3f00, .8), emissiveIntensity: .28 })
+          : kaykitMaterial(0xffcf3f, { roughness: .16, metalness: .9, emissive: 0x6b3f00, emissiveIntensity: .16 });
+        const goldTrim = aTeinte
+          ? kaykitMaterial(melange(0xffe27a, .35), { roughness: .10, metalness: .95, emissive: 0x8a5a00, emissiveIntensity: .22 })
+          : kaykitMaterial(0xffe27a, { roughness: .10, metalness: .95, emissive: 0x8a5a00, emissiveIntensity: .22 });
+        const velvet = aTeinte
+          ? kaykitMaterial(new THREE.Color(teinte).multiplyScalar(.55).getHex(), { roughness: .92, metalness: 0 })
+          : kaykitMaterial(0x7a1230, { roughness: .92, metalness: 0 });
+        const ruby = aTeinte
+          ? kaykitMaterial(teinte, { roughness: .12, metalness: .3, emissive: teinte, emissiveIntensity: .6 })
+          : kaykitMaterial(0xff2f4d, { roughness: .12, metalness: .3, emissive: 0xb0002a, emissiveIntensity: .55 });
+        const sapphire = aTeinte ? ruby : kaykitMaterial(0x3fa0ff, { roughness: .14, metalness: .28, emissive: 0x1257c9, emissiveIntensity: .5 });
 
         const cap = new THREE.Mesh(kaykitGeometry("crown-cap-v1", () => new THREE.CylinderGeometry(.185, .20, .10, 14)), velvet);
         cap.position.y = .05; cap.castShadow = true; group.add(cap);
@@ -4406,12 +4420,12 @@
 
         const jewel = new THREE.Mesh(kaykitGeometry("crown-jewel-v3", () => new THREE.IcosahedronGeometry(.095, 0)), ruby);
         jewel.position.y = .47; jewel.scale.y = 1.25; jewel.castShadow = true; group.add(jewel);
-        const jewelLight = new THREE.PointLight(0xff4d6a, .55, 1.1, 2);
+        const jewelLight = new THREE.PointLight(aTeinte ? teinte : 0xff4d6a, .55, 1.1, 2);
         jewelLight.position.y = .47; group.add(jewelLight);
 
         const halo = new THREE.Mesh(
           kaykitGeometry("crown-gold-halo-v29", () => new THREE.TorusGeometry(.26, .022, 8, 24)),
-          new THREE.MeshBasicMaterial({ color: 0xffd96a, transparent: true, opacity: .46, depthWrite: false })
+          new THREE.MeshBasicMaterial({ color: aTeinte ? teinte : 0xffd96a, transparent: true, opacity: aTeinte ? .7 : .46, depthWrite: false })
         );
         halo.rotation.x = Math.PI / 2; halo.position.y = .07; halo.renderOrder = 28; group.add(halo);
         const hitProxy = new THREE.Mesh(
@@ -12501,7 +12515,7 @@
           masquer(visual.wrapper);
           masquer(visual.crown);
         });
-        [state.artifact, state.secondArtifact].filter(Boolean).forEach((artifact, idx) => {
+        artifactSlots().filter(Boolean).forEach((artifact, idx) => {
           if (!artifact.active || artifact.carrierId || !part(artifact.r, artifact.c)) return;
           const slot = artifact.id != null ? String(artifact.id) : (idx === 0 ? "primary" : "secondary");
           (kaykit3D.looseCrownRegistry.get(slot)?.objects || []).forEach(masquer);
@@ -12622,7 +12636,7 @@
         if (!kaykit3D?.packRepresentatives?.size || !state?.islands?.length) return reserved;
         const occupied = new Set();
         state.characters.forEach(character => occupied.add(key(character.r, character.c)));
-        [state.artifact, state.secondArtifact].filter(Boolean).forEach(artifact => {
+        artifactSlots().filter(Boolean).forEach(artifact => {
           if (artifact.active && !artifact.carrierId && Number.isFinite(artifact.r) && Number.isFinite(artifact.c)) occupied.add(key(artifact.r, artifact.c));
         });
         const candidates = [];
@@ -12998,9 +13012,10 @@
       /* ----------------------------------------------------------------
        * Couronne portée : ancrée sur l'os de la tête.
        * ---------------------------------------------------------------- */
-      function attachVisualCrown(visual) {
+      function attachVisualCrown(visual, teinte = null) {
         if (!visual || visual.crown) return;
-        const crown = makeCrown();
+        const crown = makeCrown(teinte);
+        visual.crownTeinte = teinte;
         crown.scale.setScalar(.62);
         // Portée, la couronne est petite et posée sur la tête : sa zone de
         // visée est élargie pour qu'on puisse la désigner sans viser au pixel.
@@ -13166,7 +13181,10 @@
           setCharacterSelected(visual, character.id === state.selectedCharId);
 
           const carries = artifactByCarrier.has(character.id);
-          if (carries && !visual.crown) attachVisualCrown(visual);
+          const teinteCouronne = carries ? (artifactByCarrier.get(character.id)?.teinte ?? null) : null;
+          // Une couronne d'une AUTRE couleur passée de main en main : on refait le modèle.
+          if (carries && visual.crown && (visual.crownTeinte ?? null) !== teinteCouronne) detachVisualCrown(visual);
+          if (carries && !visual.crown) attachVisualCrown(visual, teinteCouronne);
           else if (!carries && visual.crown) detachVisualCrown(visual);
 
           // Le gardien au repos revient à l'Idle adapté à sa situation.
@@ -14034,7 +14052,12 @@
           if (visual.plaque) visual.plaque.rotation.y = -visual.wrapper.rotation.y;
 
           /* --- 1 bis. Pose assise (trône des Balises, rotation.js) ---- */
-          kaykitAppliquerPoseAssise(visual, busy || visual.selected || visual.carrying ? null : kaykitPoseAssise(visual));
+          {
+            // Le trône des six couleurs (puzzle.js) accueille son Gardien
+            // couronne en tête : `portee` y autorise la pose assise.
+            const assise = busy || visual.selected ? null : kaykitPoseAssise(visual);
+            kaykitAppliquerPoseAssise(visual, assise && (!visual.carrying || assise.portee) ? assise : null);
+          }
 
           /* --- 2. Orientation --------------------------------------- */
           // Une rotation progressive, jamais instantanée : c'est l'anticipation
@@ -14524,7 +14547,7 @@
           refreshKayKitMagicHiddenIsland();
 
           const artifactByCarrier = new Map();
-          [state.artifact, state.secondArtifact].filter(Boolean).forEach(artifact => {
+          artifactSlots().filter(Boolean).forEach(artifact => {
             if (artifact.active && artifact.carrierId) artifactByCarrier.set(artifact.carrierId, artifact);
           });
 
@@ -14634,7 +14657,7 @@
 
           // Couronnes posées sur le plateau : mises à jour seulement si leur
           // position ou leur disponibilité a changé depuis la sync précédente.
-          [state.artifact, state.secondArtifact].filter(Boolean).forEach((artifact, idx) => {
+          artifactSlots().filter(Boolean).forEach((artifact, idx) => {
             const slot = artifact.id != null ? String(artifact.id) : (idx === 0 ? "primary" : "secondary");
             const active = !!(artifact.active && !artifact.carrierId && Number.isFinite(artifact.r) && Number.isFinite(artifact.c));
             /* Le NIVEAU DU SOL fait partie de la signature. Sans lui, une
@@ -14643,7 +14666,7 @@
                retrouvait incrustée dedans ; que l'île s'en aille et elle
                flottait. La case ne changeait pas, donc rien n'était reconstruit. */
             const signature = active
-              ? `${artifact.r},${artifact.c},${kaykitCellSurfaceY(artifact.r, artifact.c).toFixed(3)}`
+              ? `${artifact.r},${artifact.c},${kaykitCellSurfaceY(artifact.r, artifact.c).toFixed(3)},${artifact.teinte ?? ""}`
               : "";
             const existing = kaykit3D.looseCrownRegistry.get(slot);
             if (existing && existing.signature === signature) {
@@ -14661,14 +14684,14 @@
             if (!active) return;
             const p = kaykitCellPosition(artifact.r, artifact.c, 0);
             const surfaceY = kaykitCellSurfaceY(artifact.r, artifact.c);
-            const crown = makeCrown();
+            const crown = makeCrown(artifact.teinte ?? null);
             crown.scale.setScalar(.96);
             crown.position.set(p.x, surfaceY + .012, p.z);
             dynamic.add(crown);
             crown.userData.ilyosContour = "couronne";
             registerKayKitCellVisual(artifact.r, artifact.c, crown);
             registerKayKitInteractive(crown, "crown-loose", artifact.r, artifact.c);
-            const light = new THREE.PointLight(0xffcf52, .44, 1.8);
+            const light = new THREE.PointLight(Number.isFinite(artifact.teinte) ? artifact.teinte : 0xffcf52, .44, 1.8);
             light.position.set(p.x, surfaceY + .34, p.z);
             dynamic.add(light);
             kaykit3D.looseCrownRegistry.set(slot, { signature, crown, objects: [crown, light] });
@@ -14676,7 +14699,7 @@
           // Les créneaux de couronne qui n'existent plus dans state (couronne
           // désactivée en fin de partie) doivent tout de même être nettoyés.
           const activeCrownSlots = new Set(
-            [state.artifact, state.secondArtifact].filter(Boolean).map((a, i) => a.id != null ? String(a.id) : (i === 0 ? "primary" : "secondary"))
+            artifactSlots().filter(Boolean).map((a, i) => a.id != null ? String(a.id) : (i === 0 ? "primary" : "secondary"))
           );
           kaykit3D.looseCrownRegistry.forEach((entry, slot) => {
             if (activeCrownSlots.has(slot)) return;

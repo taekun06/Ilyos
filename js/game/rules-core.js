@@ -301,7 +301,7 @@
           gardiens: (source.characters || [])
             .map(ch => ({ id: ch.id, joueur: ch.player, r: ch.r, c: ch.c }))
             .sort((a, b) => String(a.id).localeCompare(String(b.id))),
-          couronnes: [source.artifact, source.secondArtifact].filter(Boolean).map(a => ({
+          couronnes: [source.artifact, source.secondArtifact, ...(source.extraArtifacts || [])].filter(Boolean).map(a => ({
             id: a.id,
             r: (source.characters || []).find(ch => ch.id === a.carrierId)?.r ?? a.r,
             c: (source.characters || []).find(ch => ch.id === a.carrierId)?.c ?? a.c,
@@ -406,6 +406,7 @@
           characters: source.characters,
           artifact: source.artifact,
           secondArtifact: source.secondArtifact,
+          extraArtifacts: source.extraArtifacts || [],
           couronnesEnAttente: source.couronnesEnAttente || [],
           phase: source.phase,
           islandPlacedThisTurn: !!source.islandPlacedThisTurn,
