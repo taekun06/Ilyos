@@ -3823,6 +3823,7 @@
         els.gameScreen.classList.remove("hidden");
         startAmbient();
         showAlternativeIntro();
+        if (pendingOnlineStartingBoard !== "symmetric" && pendingOnlineStartingBoard !== "custom") kaykitPlongeeOuverture();
 
         if (pendingOnlineStartingBoard === "symmetric" || pendingOnlineStartingBoard === "custom") {
           state.phase = "SETUP_SELECT";
@@ -4054,6 +4055,8 @@
         els.gameScreen.classList.remove("hidden");
         startAmbient();
         showAlternativeIntro();
+        // Plongée dans les nuages (kaykit3d.js) ; pas sous l'écran de mise en place.
+        if (startingBoardMode !== "symmetric" && startingBoardMode !== "custom") kaykitPlongeeOuverture();
 
         if (startingBoardMode === "symmetric" || startingBoardMode === "custom") {
           state.phase = "SETUP_SELECT";

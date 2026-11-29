@@ -6210,6 +6210,99 @@
         return !!kaykitCinematique;
       }
 
+      /* LA PLONGÉE DANS LES NUAGES — ouverture d'une partie (validée par Taekun
+         le 2026-11-30, fil « touche artistique et onirique »).
+
+         Même moteur que l'ouverture des Voies, en court : la caméra part très
+         haut, presque à la verticale, et descend en 2,4 s jusqu'au cadrage de
+         jeu, pendant qu'un voile de brume claire se dissipe. Rien n'est ajouté
+         à la scène 3D : un trajet de caméra et un calque CSS dont l'opacité
+         est écrite par le mouvement lui-même.
+
+         Le voile couvre aussi le chargement des modèles : on attend que la
+         scène soit prête (au plus `attenteMax`) avant de tomber, si bien que
+         le monde ne se construit jamais à l'écran. Un clic ou une touche pose
+         directement l'image d'arrivée. Coupée en mouvement réduit, en mode
+         Économie, en vue 2D, pendant les simulations et le pilote automatique. */
+      const KAYKIT_PLONGEON = {
+        duree: 2400,
+        /* `recul` est écrêté à maxZoom : l'altitude vient de la HAUTEUR visée.
+           La caméra regarde un point très au-dessus du plateau, presque à la
+           verticale, donc le plateau est dans l'axe, tout petit. */
+        depart: { recul: 25, inclinaison: 86, hauteur: 34, azimut: -38 },
+        garde: 700,        // laisse passer le preset FACE/AUTO de l'ouverture
+        attenteMax: 6000
+      };
+      let kaykitPlongeeJeton = 0;
+
+      function kaykitPlongeeVoile() {
+        let voile = els.gameScreen.querySelector(".plongee-voile");
+        if (!voile) {
+          voile = document.createElement("div");
+          voile.className = "plongee-voile";
+          voile.setAttribute("aria-hidden", "true");
+          els.gameScreen.appendChild(voile);
+        }
+        return voile;
+      }
+
+      function kaykitPlongeeOuverture() {
+        const jeton = ++kaykitPlongeeJeton;
+        if (ilyosSimulationActive || kaykitReducedMotion() || kaykitEconomieActive) return false;
+        if (typeof ILYOS_AUTOPLAY === "object" && ILYOS_AUTOPLAY?.active) return false;
+        if (typeof isKayKitBoardActive === "function" && !isKayKitBoardActive()) return false;
+        if (els.gameScreen.classList.contains("tutorial-discovery")) return false;
+
+        const voile = kaykitPlongeeVoile();
+        voile.style.transition = "none";
+        voile.style.opacity = "1";
+        els.gameScreen.classList.add("plongee-en-cours");
+        const debut = performance.now();
+        const adoucir = u => 1 - Math.pow(1 - u, 2.2);
+
+        let fini = false;
+        const finir = () => {
+          if (fini) return;
+          fini = true;
+          els.gameScreen.removeEventListener("pointerdown", passer, true);
+          window.removeEventListener("keydown", passer, true);
+          voile.style.transition = "opacity .35s ease";
+          voile.style.opacity = "0";
+          els.gameScreen.classList.remove("plongee-en-cours");
+        };
+        function passer() {
+          if (kaykitCinematiqueEnCours()) kaykitArreterCinematique();
+          else { kaykitPlongeeJeton++; finir(); }
+        }
+        els.gameScreen.addEventListener("pointerdown", passer, true);
+        window.addEventListener("keydown", passer, true);
+
+        const essayer = () => {
+          if (jeton !== kaykitPlongeeJeton || fini) return;
+          if (els.gameScreen.classList.contains("hidden")) { finir(); return; }
+          const ecoule = performance.now() - debut;
+          const pret = !!kaykit3D?.camera
+            && kaykit3D.loadedCount + kaykit3D.failedAssets.size >= kaykit3D.totalAssets;
+          if (ecoule < KAYKIT_PLONGEON.garde || (!pret && ecoule < KAYKIT_PLONGEON.attenteMax)) {
+            setTimeout(essayer, 100);
+            return;
+          }
+          if (!kaykit3D?.camera) { finir(); return; }
+          let recul = NaN;
+          try { recul = Number(window.ILYOS_frontCameraDistance?.()); } catch (_) { }
+          kaykitJouerCinematique({
+            depart: Object.assign({}, KAYKIT_PLONGEON.depart),
+            arrivee: { inclinaison: 37.2, hauteur: -.5, azimut: 0, recul: Number.isFinite(recul) ? recul : 17 },
+            duree: KAYKIT_PLONGEON.duree,
+            surAvancement(t) {
+              voile.style.opacity = String(1 - adoucir(Math.min(1, t / .6)));
+            }
+          }).then(finir, finir);
+        };
+        setTimeout(essayer, 100);
+        return true;
+      }
+
       /* Console : comparer deux courbes sans reconstruire le bundle.
          Sans argument, chaque fonction rend la valeur en place. */
       window.ILYOS_CINE = {
