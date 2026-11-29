@@ -739,7 +739,7 @@ body[data-plateau-tactique="on"] #kaykitPleinEcranBtn {
      - bas, sous le pouce : Annuler, Île, Déplacer, Pousser, Magie, FIN.
    L'attribut sur <html> ajoute un sélecteur d'attribut : ces règles passent
    devant celles du dessus sans nouvelle couche. */
-@media (orientation: portrait) and (max-width: 820px) {
+@media (orientation: portrait) and (max-width: 820px), (orientation: landscape) and (max-height: 500px) {
   html[data-interface-tel="on"] body #gameScreen {
     --tel-bas: max(14px, env(safe-area-inset-bottom));
     --tel-haut: max(8px, env(safe-area-inset-top));
@@ -954,7 +954,7 @@ body[data-plateau-tactique="on"] #kaykitPleinEcranBtn {
 
 /* Une main, suite : formes des boutons du pouce (les contours d'origine sont
    dessinés par ::before/::after et des fonds SVG, remplacés ici). */
-@media (orientation: portrait) and (max-width: 820px) {
+@media (orientation: portrait) and (max-width: 820px), (orientation: landscape) and (max-height: 500px) {
   html[data-interface-tel="on"] body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-action::before,
   html[data-interface-tel="on"] body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-action::after,
   html[data-interface-tel="on"] body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-undo::before,
@@ -990,5 +990,128 @@ body[data-plateau-tactique="on"] #kaykitPleinEcranBtn {
   html[data-interface-tel="on"] body #gameScreen .hud-v2-vignette-bottom {
     height: 150px !important;
     background: linear-gradient(0deg, rgba(7, 12, 30, .92) 0%, rgba(7, 12, 30, .75) 55%, rgba(7, 12, 30, 0) 100%) !important;
+  }
+}
+
+/* Une main, en paysage (choix de Taekun, 2026-11-29 : « les trois à la
+   fois ») : le plateau au centre, une colonne sous chaque pouce. À gauche :
+   médaillon, puis Annuler et l'île en bas ; à droite : médaillon adverse,
+   Déplacer / Pousser / Magie en colonne, FIN en bas. */
+@media (orientation: landscape) and (max-height: 500px) {
+  html[data-interface-tel="on"] body #gameScreen {
+    --tel-bas: max(10px, env(safe-area-inset-bottom));
+    --tel-g: max(12px, env(safe-area-inset-left));
+    --tel-d: max(12px, env(safe-area-inset-right));
+    --tel-pouce: 64px;
+  }
+  html[data-interface-tel="on"] body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-top {
+    transform: none !important;
+    left: var(--tel-g) !important;
+    right: var(--tel-d) !important;
+    width: auto !important;
+    top: max(8px, env(safe-area-inset-top)) !important;
+  }
+  html[data-interface-tel="on"] body[data-visual-mode]:not(.puzzle-mode) #gameScreen #ilyosHudOrganicV2 .ov2-top .ov2-turn {
+    min-width: 0 !important;
+    padding: 0 14px !important;
+  }
+  html[data-interface-tel="on"] body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-left { justify-self: start !important; width: 160px !important; }
+  html[data-interface-tel="on"] body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-right { justify-self: end !important; width: 160px !important; }
+
+  /* Vues : petits ronds sous le médaillon de gauche. */
+  html[data-interface-tel="on"] body #plateauTactiqueBtn {
+    top: calc(max(8px, env(safe-area-inset-top)) + 70px) !important;
+    left: var(--tel-g, 12px) !important;
+    right: auto !important;
+    transform: scale(.62) !important;
+    transform-origin: top left !important;
+  }
+  html[data-interface-tel="on"] body #kaykitEnsembleBtn {
+    top: calc(max(8px, env(safe-area-inset-top)) + 98px) !important;
+    transform: none !important;
+  }
+  html[data-interface-tel="on"] body #kaykitPleinEcranBtn,
+  html[data-interface-tel="on"] body #kaykitEnsembleBtn[hidden] ~ #kaykitPleinEcranBtn {
+    top: calc(max(8px, env(safe-area-inset-top)) + 136px) !important;
+    transform: none !important;
+  }
+  html[data-interface-tel="on"] body #toast {
+    top: calc(max(8px, env(safe-area-inset-top)) + 50px) !important;
+    max-width: 50vw !important;
+  }
+
+  /* Les cartouches gardent seulement les couronnes (le filet et le fond du
+     grand écran, css/menu-jeu.css, partent aussi). */
+  html[data-interface-tel="on"] body[data-visual-mode]:not(.puzzle-mode) #gameScreen #ilyosHudOrganicV2 .ov2-left .ov2-ribbon {
+    background: none !important;
+    left: 54px !important;
+    padding-left: 6px !important;
+  }
+  html[data-interface-tel="on"] body[data-visual-mode]:not(.puzzle-mode) #gameScreen #ilyosHudOrganicV2 .ov2-right .ov2-ribbon {
+    background: none !important;
+    right: 54px !important;
+    padding-right: 6px !important;
+  }
+
+  html[data-interface-tel="on"] body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-undo {
+    left: var(--tel-g) !important;
+    bottom: calc(var(--tel-bas) + 6px) !important;
+    top: auto !important;
+    right: auto !important;
+  }
+  /* Le dock couvre le bas de l'écran, transparent : l'île dans sa colonne de
+     gauche (à côté d'Annuler), les trois actions empilées dans celle de
+     droite, au-dessus de FIN. */
+  html[data-interface-tel="on"] body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-dock {
+    position: fixed !important;
+    left: calc(var(--tel-g) + 58px) !important;
+    right: calc(var(--tel-d) + 7px) !important;
+    top: auto !important;
+    bottom: var(--tel-bas) !important;
+    width: auto !important;
+    height: auto !important;
+    display: grid !important;
+    grid-template-columns: 60px 1fr 50px !important;
+    grid-template-rows: repeat(3, 54px) calc(var(--tel-pouce) + 6px) !important;
+    grid-auto-flow: row !important;
+    align-items: end !important;
+    gap: 0 !important;
+    transform: none !important;
+    background: none !important;
+    pointer-events: none !important;
+  }
+  html[data-interface-tel="on"] body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-dock > * { pointer-events: auto !important; }
+  html[data-interface-tel="on"] body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 #ov2Island { grid-column: 1 !important; grid-row: 4 !important; }
+  html[data-interface-tel="on"] body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 #ov2Move { grid-column: 3 !important; grid-row: 1 !important; }
+  html[data-interface-tel="on"] body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 #ov2Push { grid-column: 3 !important; grid-row: 2 !important; }
+  html[data-interface-tel="on"] body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 #ov2Magic { grid-column: 3 !important; grid-row: 3 !important; }
+  html[data-interface-tel="on"] body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-action:not(#ov2Island) {
+    width: 50px !important;
+    height: 54px !important;
+    flex-direction: column !important;
+    justify-content: center !important;
+    align-items: center !important;
+  }
+  html[data-interface-tel="on"] body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-end {
+    right: var(--tel-d) !important;
+    left: auto !important;
+    bottom: var(--tel-bas) !important;
+    top: auto !important;
+  }
+  html[data-interface-tel="on"] body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-end * { font-size: 0 !important; }
+  html[data-interface-tel="on"] body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-end svg { width: 24px !important; height: 24px !important; flex: 0 0 24px !important; }
+  html[data-interface-tel="on"] body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-end b::after { font-size: 11px !important; }
+  /* Pioche et défausse : à gauche de FIN, en petit. */
+  html[data-interface-tel="on"] body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-pile-hud {
+    top: auto !important;
+    bottom: calc(var(--tel-bas) + 2px) !important;
+    transform: scale(.62) !important;
+    transform-origin: bottom right !important;
+  }
+  html[data-interface-tel="on"] body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 #ov2DeckHud { right: calc(var(--tel-d) + var(--tel-pouce) + 40px) !important; left: auto !important; }
+  html[data-interface-tel="on"] body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 #ov2DiscardHud { right: calc(var(--tel-d) + var(--tel-pouce) + 6px) !important; left: auto !important; }
+  html[data-interface-tel="on"] body #gameScreen .hud-v2-vignette-bottom { display: none !important; }
+  html[data-interface-tel="on"] body[data-visual-mode] #gameScreen {
+    --ov2-rotation-bottom: calc(var(--tel-bas) + 8px);
   }
 }
