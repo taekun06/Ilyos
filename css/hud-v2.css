@@ -326,6 +326,20 @@ body[data-visual-mode="alternative"] .hud-v2-balise-icone i.vide {
   box-shadow: none;
 }
 
+/* Mode Rotation · Territoire : une petite île à la couleur du camp, puis
+   le nombre de cases reliées au château (js/game/rotation-territoire.js). */
+body[data-visual-mode="alternative"] .hud-v2-territoire-icone {
+  align-self: center;
+  width: 14px;
+  height: 10px;
+  margin-right: 4px;
+  border: 2.5px solid var(--camp, #e8c98a);
+  border-radius: 2px 2px 5px 5px;
+  box-sizing: border-box;
+  background: rgba(0, 0, 0, .35);
+  box-shadow: 0 0 5px color-mix(in srgb, var(--camp, #e8c98a) 55%, transparent);
+}
+
 /* Mode Rotation · Effondrement : trois emplacements comme les couronnes
    (effondrementScoreHud, js/game/rotation-effondrement.js). Chaque gardien
    adverse tombé en remplit un, couleur braise. */

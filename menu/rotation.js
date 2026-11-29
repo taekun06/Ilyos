@@ -71,7 +71,7 @@
     { id: 'effondrement', nom: 'Effondrement', ligne: 'L’archipel coule · 5 chutes', dispo: true },
     { id: 'traversee', nom: 'Traversée', ligne: 'Relie tes deux villages' },
     { id: 'pelerin', nom: 'Pèlerin', ligne: 'Pousse le pèlerin chez toi' },
-    { id: 'territoire', nom: 'Territoire', ligne: 'Le plus de cases' },
+    { id: 'territoire', nom: 'Territoire', ligne: 'Le plus de terres reliées', dispo: true },
     { id: 'moisson', nom: 'Moisson', ligne: 'Rapporte 5 cristaux' },
     { id: 'maree', nom: 'Marée', ligne: 'Coopératif contre les créatures' }
   ];
