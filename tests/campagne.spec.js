@@ -34,3 +34,22 @@ test('campagne coop · Exode chapitre 1', async ({ page }) => {
   }
   expect(erreurs).toEqual([]);
 });
+
+// Acte II (Les Feux) : nuit venue de l'ouest, but « balises ».
+test('campagne coop · Feux, mise en place', async ({ page }) => {
+  test.setTimeout(120000);
+  const erreurs = [];
+  page.on('pageerror', e => erreurs.push(e.message));
+  await page.goto('/?campagne');
+  await page.waitForSelector('#campagneVoile [data-acte="feux"]', { timeout: 60000 });
+  await page.click('[data-acte="feux"]');
+  await page.click('[data-onglet="recit"]');
+  await page.click('[data-chapitre="feux-1"]');
+  await page.waitForSelector('#campagneVoile [data-action="go"]', { timeout: 30000 });
+  const cp = await page.evaluate(() => ILYOS_CAMPAGNE.etat());
+  expect(cp.but).toBe('balises');
+  expect(cp.sens).toBe('gauche');
+  expect(cp.balises).toHaveLength(2);
+  expect(cp.gardiens).toHaveLength(2);
+  expect(erreurs).toEqual([]);
+});

@@ -123,7 +123,77 @@
             repit: 3
           }
         ]
+      }, {
+        /* Acte II · LES FEUX — la nuit arrive de l'ouest (colonne par
+           colonne). Gagner : chaque balise ✦ tenue par un gardien, toutes en
+           même temps. L'équipe doit donc se séparer. */
+        id: "feux", titre: "Acte II · Les Feux", but: "balises", sens: "gauche",
+        recit: "Au-delà du Refuge, les vieilles balises sont éteintes. Rallumez-les toutes à la fois : un gardien sur chaque feu, avant que la nuit venue de l'ouest ne vous rattrape.",
+        chapitres: [
+          {
+            id: "feux-1", titre: "Deux feux",
+            texte: "Deux balises, deux gardiens : il va falloir se séparer. La nuit arrive de l'ouest, une colonne par manche.",
+            carte: [
+              "...........",
+              ".......BBB.",
+              ".......B...",
+              ".....AAB...",
+              ".....A.....",
+              ".SSSAA.....",
+              ".SS..C.....",
+              ".....C.....",
+              ".....CCD...",
+              ".......DDD.",
+              "..........."
+            ],
+            balises: [[1, 9], [9, 9]],
+            gardiens: [[5, 1], [6, 1]],
+            repit: 3
+          },
+          {
+            id: "feux-2", titre: "Trois feux",
+            texte: "Trois balises éparpillées, trois gardiens. Un seul sentier au départ : celui qui traîne bloque les autres.",
+            carte: [
+              "...........",
+              "......AAA..",
+              "......A....",
+              "....BBA....",
+              "....B......",
+              ".SSSBBCCCC.",
+              ".SS..D.....",
+              ".....D.....",
+              ".....DEEE..",
+              "...........",
+              "..........."
+            ],
+            balises: [[1, 8], [5, 9], [8, 8]],
+            gardiens: [[5, 1], [5, 2], [6, 1]],
+            repit: 3
+          },
+          {
+            id: "feux-3", titre: "Le carrefour", fin: true,
+            texte: "Chapitre de fin. Trois feux, trois sentiers, et un seul carrefour pour s'y engager. Ne vous gênez pas : la nuit, elle, passe partout.",
+            carte: [
+              "...........",
+              "......GGG..",
+              "......G....",
+              "....FFG....",
+              "....F......",
+              ".SSSSKHHHH.",
+              "....I......",
+              "....I......",
+              "....IIJJ...",
+              ".......JJ..",
+              "..........."
+            ],
+            balises: [[1, 8], [5, 9], [9, 8]],
+            gardiens: [[5, 1], [5, 2], [5, 3]],
+            repit: 3
+          }
+        ]
       }];
+      // Actes annoncés, pas encore jouables.
+      const CAMPAGNE_ACTES_A_VENIR = ["Acte III · Le Siège", "Acte IV · La Nuit tout autour"];
 
       const CAMPAGNE_STOCKAGE = "ilyos-campagne-v1";
       let campagneDemande = null;
@@ -175,28 +245,35 @@
       };
 
       /* ---------- La nuit ------------------------------------------------- */
-      // Rangées noires : les `nuit` dernières.
-      function campagneNoire(r, source = state) {
+      /* Profondeur d'une case depuis le bord d'où vient la nuit (0 = la
+         première rangée ou colonne emportée). */
+      function campagneProfondeur(r, c, source = state) {
+        const sens = campagne(source)?.sens || "bas";
+        return sens === "gauche" ? c : sens === "droite" ? GRID - 1 - c : sens === "haut" ? r : GRID - 1 - r;
+      }
+
+      // Cases noires : les `nuit` premières rangées (ou colonnes) depuis le bord.
+      function campagneNoire(r, c, source = state) {
         const cp = campagne(source);
-        return !!cp && r >= GRID - cp.nuit;
+        return !!cp && campagneProfondeur(r, c, source) < cp.nuit;
       }
 
       // Ce que la prochaine avancée de la nuit emportera.
-      function campagneMenace(r, source = state) {
+      function campagneMenace(r, c, source = state) {
         const cp = campagne(source);
         // Pendant le répit, la prochaine manche n'apporte pas encore la nuit.
-        return !!cp && (source.round || 1) + 1 > cp.repit && r >= GRID - cp.nuit - 1;
+        return !!cp && (source.round || 1) + 1 > cp.repit && campagneProfondeur(r, c, source) < cp.nuit + 1;
       }
 
       function campagneIleMenacee(ile, source = state) {
-        return !ile.refuge && ile.cells.some(([r]) => campagneMenace(r, source));
+        return !ile.refuge && ile.cells.some(([r, c]) => campagneMenace(r, c, source));
       }
 
       function campagneAvancerNuit() {
         const cp = campagne();
         // Copie à l'écriture : un clone du planner peut partager l'objet.
         state.rules = { ...state.rules, campagne: { ...cp, nuit: cp.nuit + 1, manche: state.round } };
-        const tombees = state.islands.filter(ile => !ile.refuge && ile.cells.some(([r]) => campagneNoire(r)));
+        const tombees = state.islands.filter(ile => !ile.refuge && ile.cells.some(([r, c]) => campagneNoire(r, c)));
         if (!ilyosSimulationActive) {
           tombees.forEach(ile => effondrementAnimerChute(ile));
           playSfx("fall", { c: CENTER.c, delay: .05 });
@@ -204,7 +281,7 @@
         const sous = new Set();
         tombees.forEach(ile => ile.cells.forEach(([r, c]) => sous.add(`${r},${c}`)));
         state.islands = state.islands.filter(ile => !tombees.includes(ile));
-        (state.characters || []).filter(g => sous.has(`${g.r},${g.c}`) || campagneNoire(g.r)).forEach(g => {
+        (state.characters || []).filter(g => sous.has(`${g.r},${g.c}`) || campagneNoire(g.r, g.c)).forEach(g => {
           removeCharacterFromGame(g, g.r, g.c, { dr: 0, dc: 0, toR: g.r, toC: g.c });
         });
       }
@@ -229,10 +306,22 @@
         return !!ile && ile.cells.some(([r, c]) => r === g.r && c === g.c);
       }
 
+      // Balises tenues : une île dessous et un gardien dessus.
+      function campagneBalisesTenues(source = state) {
+        const cp = campagne(source);
+        return (cp?.balises || []).filter(([r, c]) => islandAtIn(source, r, c)
+          && campagneGardiens(source).some(g => g.r === r && g.c === c)).length;
+      }
+      function islandAtIn(source, r, c) {
+        return (source.islands || []).some(is => is.cells.some(([ir, ic]) => ir === r && ic === c));
+      }
+
       function campagneGagnee(source = state) {
         const cp = campagne(source);
         const gardiens = campagneGardiens(source);
-        return !!cp && gardiens.length === cp.total && gardiens.every(g => campagneSurRefuge(g, source));
+        if (!cp || gardiens.length !== cp.total) return false;
+        if (cp.but === "balises") return campagneBalisesTenues(source) === cp.balises.length;
+        return gardiens.every(g => campagneSurRefuge(g, source));
       }
 
       const campagneRemoveBase = removeCharacterFromGame;
@@ -243,7 +332,7 @@
         state.islands.forEach(ile => {
           if (ile.refuge || campagneIleMenacee(ile)) return;
           ile.cells.forEach(([r, c]) => {
-            if (campagneNoire(r) || state.characters.some(g => g !== char && g.r === r && g.c === c)) return;
+            if (campagneNoire(r, c) || state.characters.some(g => g !== char && g.r === r && g.c === c)) return;
             const d = Math.abs(r - char.r) + Math.abs(c - char.c);
             if (d < dMin) { dMin = d; meilleure = [r, c]; }
           });
@@ -257,7 +346,7 @@
           const secours = campagneCaseDeSecours(char);
           if (secours) {
             state.rules = { ...state.rules, campagne: { ...cpP, plume: cpP.plume - 1 } };
-            campagneExpeditionMaj(ex => { ex.reliques.plume = Math.max(0, (ex.reliques.plume || 0) - 1); });
+            campagneExpeditionMaj(campagneChapitre(cpP.chapitre)?.acte.id, ex => { ex.reliques.plume = Math.max(0, (ex.reliques.plume || 0) - 1); });
             [char.r, char.c] = secours;
             playSfx("victory");
             showToast("La Plume rattrape le gardien.");
@@ -295,19 +384,19 @@
       /* ---------- IA coéquipière ------------------------------------------ */
       // Distance de marche jusqu'au Refuge (cases de terre, sans compter les
       // gardiens) ; sans chemin, une distance à vol d'oiseau alourdie.
-      function campagneDistances(source = state) {
+      function campagneDistances(source = state, depart = null) {
         const n = GRID;
         const dist = new Array(n * n).fill(Infinity);
         const file = [];
-        const refuge = source.islands.find(is => is.refuge);
-        if (!refuge) return dist;
-        refuge.cells.forEach(([r, c]) => { dist[r * n + c] = 0; file.push([r, c]); });
+        const cases = depart || source.islands.find(is => is.refuge)?.cells;
+        if (!cases) return dist;
+        cases.forEach(([r, c]) => { if (!isLand(r, c)) return; dist[r * n + c] = 0; file.push([r, c]); });
         for (let i = 0; i < file.length; i++) {
           const [r, c] = file[i];
           for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
             const nr = r + dr, nc = c + dc;
             if (nr < 0 || nc < 0 || nr >= n || nc >= n || dist[nr * n + nc] !== Infinity) continue;
-            if (!isLand(nr, nc) || campagneNoire(nr, source)) continue;
+            if (!isLand(nr, nc) || campagneNoire(nr, nc, source)) continue;
             dist[nr * n + nc] = dist[r * n + c] + 1;
             file.push([nr, nc]);
           }
@@ -320,27 +409,46 @@
         const gardiens = campagneGardiens(state);
         if (gardiens.length < cp.total) return -1e7;
         if (campagneGagnee()) return 1e7;
-        const dist = campagneDistances();
         const refuge = state.islands.find(is => is.refuge);
-        let valeur = 0;
-        gardiens.forEach(g => {
+        // Coût de marche d'un gardien vers une cible (case ou cases).
+        const cout = (dist, g, cibles) => {
           const d = dist[g.r * GRID + g.c];
-          if (d === Infinity) {
-            const vol = refuge ? Math.min(...refuge.cells.map(([r, c]) => Math.abs(r - g.r) + Math.abs(c - g.c))) : 0;
-            valeur -= 900 + vol * 160;
-          } else {
-            // Au carré : le gardien resté en arrière pèse plus que celui qui
-            // a déjà de l'avance, l'équipe avance ensemble.
-            valeur -= d * 90 + d * d * 9;
-          }
-          if (campagneSurRefuge(g)) valeur += 400;
+          if (d !== Infinity) return d * 90 + d * d * 9;   // au carré : l'équipe avance ensemble
+          const vol = cibles.length ? Math.min(...cibles.map(([r, c]) => Math.abs(r - g.r) + Math.abs(c - g.c))) : 0;
+          return 900 + vol * 160;
+        };
+        let valeur = 0;
+        if (cp.but === "balises") {
+          // Meilleure répartition des gardiens sur les balises (≤ 3 : toutes
+          // les permutations).
+          const dists = cp.balises.map(b => campagneDistances(state, [b]));
+          const couts = gardiens.map(g => cp.balises.map((b, j) => cout(dists[j], g, [b])));
+          let meilleur = Infinity;
+          const essayer = (i, pris, somme) => {
+            if (somme >= meilleur) return;
+            if (i === gardiens.length || pris.size === cp.balises.length) { meilleur = Math.min(meilleur, somme); return; }
+            let place = false;
+            cp.balises.forEach((_, j) => { if (!pris.has(j)) { place = true; pris.add(j); essayer(i + 1, pris, somme + couts[i][j]); pris.delete(j); } });
+            if (!place) essayer(i + 1, pris, somme);
+          };
+          essayer(0, new Set(), 0);
+          valeur -= meilleur;
+          valeur += campagneBalisesTenues() * 400;
+        } else {
+          const dist = campagneDistances();
+          gardiens.forEach(g => {
+            valeur -= cout(dist, g, refuge ? refuge.cells : []);
+            if (campagneSurRefuge(g)) valeur += 400;
+          });
+        }
+        gardiens.forEach(g => {
           // La prochaine nuit l'emporterait : gardien perdu.
           const ile = islandAt(g.r, g.c);
-          if (campagneMenace(g.r) || (ile && campagneIleMenacee(ile))) { valeur -= 6000; return; }
-          // Marge avant la nuit : rangées entre le bas de son île et la nuit.
+          if (campagneMenace(g.r, g.c) || (ile && campagneIleMenacee(ile))) { valeur -= 6000; return; }
+          // Marge avant la nuit : rangées (ou colonnes) entre son île et la nuit.
           if (!campagneSurRefuge(g)) {
-            const bas = ile ? Math.max(...ile.cells.map(([r]) => r)) : g.r;
-            const marge = (GRID - cp.nuit - 1) - bas;
+            const prof = ile ? Math.min(...ile.cells.map(([r, c]) => campagneProfondeur(r, c))) : campagneProfondeur(g.r, g.c);
+            const marge = prof - cp.nuit;
             if (marge < 4) valeur -= (4 - marge) * 700;
           }
         });
@@ -362,15 +470,17 @@
       function campagneInstaller(demande) {
         const trouve = campagneChapitre(demande.chapitre);
         if (!trouve || !state) return;
-        const { chapitre } = trouve;
+        const { chapitre, acte } = trouve;
         // Expédition : les reliques gagnées s'appliquent au chapitre.
-        const rel = demande.expedition ? campagneExpedition()?.reliques || {} : {};
+        const rel = demande.expedition ? campagneExpedition(acte.id)?.reliques || {} : {};
         state.rules = {
           ...(state.rules || {}), disableSecondCrown: true, gardiensPartages: true,
           campagne: {
             chapitre: chapitre.id, nuit: 0, manche: 0, total: chapitre.gardiens.length,
             repit: (chapitre.repit || 1) + (rel.lanterne || 0),
-            expedition: !!demande.expedition, plume: rel.plume || 0, talisman: !!rel.talisman
+            expedition: !!demande.expedition, plume: rel.plume || 0, talisman: !!rel.talisman,
+            but: chapitre.but || acte.but || "refuge", sens: chapitre.sens || acte.sens || "bas",
+            balises: (chapitre.balises || []).map(b => [b[0], b[1]])
           }
         };
         state.islands = [];
@@ -450,6 +560,7 @@
         const cp = campagne();
         if (!cp) return campagneScoreHudBase(joueur);
         if (joueur.id === 0) {
+          if (cp.but === "balises") return `<span class="hud-v2-balises-score cp-hud" title="Balises tenues">✦ ${campagneBalisesTenues()}/${cp.balises.length}</span>`;
           const arrives = campagneGardiens().filter(g => campagneSurRefuge(g)).length;
           return `<span class="hud-v2-balises-score cp-hud" title="Gardiens au Refuge">⌂ ${arrives}/${cp.total}</span>`;
         }
@@ -484,7 +595,7 @@
         if (!kaykit3D?.dynamicGroup) return;
         const cp = campagne();
         const menacees = cp && state.winner === null ? state.islands.filter(ile => campagneIleMenacee(ile)) : [];
-        const cle = cp ? `${cp.nuit}|${state.winner}|${state.islands.map(is => `${is.id}:${is.cells.join(";")}`).join("/")}` : null;
+        const cle = cp ? `${cp.nuit}|${state.winner}|${state.islands.map(is => `${is.id}:${is.cells.join(";")}`).join("/")}|${cp.but === "balises" ? campagneGardiens().map(g => `${g.r},${g.c}`).join(";") : ""}` : null;
         const actuel = kaykit3D.campagneCalque;
         if (actuel && actuel.parent && actuel.userData.cle === cle) return;
         if (actuel) { disposeKayKitObjects([actuel]); kaykit3D.campagneCalque = null; }
@@ -494,24 +605,45 @@
         const refuge = state.islands.find(is => is.refuge);
         if (refuge) calque.add(campagneLisere(refuge, CAMPAGNE_OR));
         menacees.forEach(ile => calque.add(campagneLisere(ile, EFFONDREMENT_BRAISE)));
+        // Balises : cadre clair éteint, or quand un gardien la tient.
+        (cp.balises || []).forEach(([r, c]) => {
+          const terre = !!islandAt(r, c);
+          const tenue = terre && campagneGardiens().some(g => g.r === r && g.c === c);
+          const piece = rotationConstruireBalise(false);
+          const couleur = tenue ? CAMPAGNE_OR : terre ? ROTATION_BALISE_CLAIRE : 0x5d7a8c;
+          const { cadreMat, bornes } = piece.userData.rotationParties;
+          cadreMat.color.setHex(couleur);
+          cadreMat.emissive.setHex(couleur);
+          cadreMat.emissiveIntensity = tenue ? .55 : terre ? .35 : .1;
+          if (bornes) { bornes.visible = terre; bornes.scale.y = tenue ? 1.35 : 1; }
+          const pos = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c));
+          piece.position.set(pos.x, terre ? pos.y + .005 : KAYKIT_LEVELS.islandTop + .01, pos.z);
+          calque.add(piece);
+        });
         if (cp.nuit > 0) {
-          // Voile de nuit : une plaque sombre posée sur les rangées perdues.
-          const haut = kaykitCellPosition(GRID - cp.nuit, 0).z - KAYKIT_CELL_SPACING / 2;
-          const bas = kaykitCellPosition(GRID - 1, 0).z + KAYKIT_CELL_SPACING / 2;
-          const large = GRID * KAYKIT_CELL_SPACING + .6;
+          // Voile de nuit : une plaque sombre posée sur les rangées (ou
+          // colonnes) perdues, et une ligne bleue sur son front.
+          const S = KAYKIT_CELL_SPACING;
+          const noires = [];
+          for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) if (campagneNoire(r, c)) noires.push(kaykitCellPosition(r, c));
+          const minX = Math.min(...noires.map(p => p.x)) - S / 2, maxX = Math.max(...noires.map(p => p.x)) + S / 2;
+          const minZ = Math.min(...noires.map(p => p.z)) - S / 2, maxZ = Math.max(...noires.map(p => p.z)) + S / 2;
           const voile = new THREE.Mesh(
-            new THREE.BoxGeometry(large, .06, bas - haut + .3),
+            new THREE.BoxGeometry(maxX - minX + .3, .06, maxZ - minZ + .3),
             new THREE.MeshBasicMaterial({ color: 0x060914, transparent: true, opacity: .78, depthWrite: false, toneMapped: false })
           );
           voile.material.userData = { ilyosTransient: true };
-          voile.position.set(0, KAYKIT_LEVELS.islandTop + .2, (haut + bas) / 2 + .15);
+          voile.position.set((minX + maxX) / 2, KAYKIT_LEVELS.islandTop + .2, (minZ + maxZ) / 2);
           calque.add(voile);
+          const sens = cp.sens || "bas";
+          const vertical = sens === "gauche" || sens === "droite";
           const front = new THREE.Mesh(
-            new THREE.BoxGeometry(large, .04, .05),
+            vertical ? new THREE.BoxGeometry(.05, .04, maxZ - minZ + .3) : new THREE.BoxGeometry(maxX - minX + .3, .04, .05),
             new THREE.MeshBasicMaterial({ color: 0x6f86ff, toneMapped: false })
           );
           front.material.userData = { ilyosTransient: true };
-          front.position.set(0, KAYKIT_LEVELS.islandTop + .23, haut);
+          const bord = { bas: [(minX + maxX) / 2, minZ], haut: [(minX + maxX) / 2, maxZ], gauche: [maxX, (minZ + maxZ) / 2], droite: [minX, (minZ + maxZ) / 2] }[sens];
+          front.position.set(bord[0], KAYKIT_LEVELS.islandTop + .23, bord[1]);
           calque.add(front);
         }
         calque.traverse(o => { o.raycast = () => {}; });
@@ -610,20 +742,29 @@
         talisman: { nom: "Talisman du vent", icone: "✧", texte: "Au premier tour de chaque chapitre, chaque joueur reçoit une Magie de plus." }
       };
 
-      function campagneExpedition() {
-        try { return JSON.parse(localStorage.getItem(CAMPAGNE_EXPEDITION)) || null; } catch (_) { return null; }
+      // Acte affiché dans l'écran de la campagne.
+      let campagneActeId = CAMPAGNE_ACTES[0].id;
+      const campagneActe = (id = campagneActeId) => CAMPAGNE_ACTES.find(a => a.id === id) || CAMPAGNE_ACTES[0];
+      // Une expédition par acte (l'acte I garde la clé d'origine).
+      const campagneCleExpedition = acteId => acteId === CAMPAGNE_ACTES[0].id ? CAMPAGNE_EXPEDITION : `${CAMPAGNE_EXPEDITION}-${acteId}`;
+
+      function campagneExpedition(acteId = campagneActeId) {
+        try {
+          const ex = JSON.parse(localStorage.getItem(campagneCleExpedition(acteId))) || null;
+          return ex && ex.acte === acteId ? ex : null;
+        } catch (_) { return null; }
       }
       function campagneExpeditionEcrire(ex) {
-        try { ex ? localStorage.setItem(CAMPAGNE_EXPEDITION, JSON.stringify(ex)) : localStorage.removeItem(CAMPAGNE_EXPEDITION); } catch (_) { }
+        try { localStorage.setItem(campagneCleExpedition(ex.acte), JSON.stringify(ex)); } catch (_) { }
       }
-      function campagneExpeditionMaj(fn) {
-        const ex = campagneExpedition();
+      function campagneExpeditionMaj(acteId, fn) {
+        const ex = campagneExpedition(acteId);
         if (!ex) return null;
         fn(ex);
         campagneExpeditionEcrire(ex);
         return ex;
       }
-      function campagneExpeditionNouvelle(acte = CAMPAGNE_ACTES[0]) {
+      function campagneExpeditionNouvelle(acte = campagneActe()) {
         const reserve = acte.chapitres.filter(ch => !ch.fin).map(ch => ch.id);
         for (let i = reserve.length - 1; i > 0; i--) {
           const j = Math.floor(Math.random() * (i + 1));
@@ -631,7 +772,8 @@
         }
         const fin = acte.chapitres.find(ch => ch.fin).id;
         const ex = {
-          acte: acte.id, etapes: [reserve.slice(0, 2), reserve.slice(2, 4), [fin]],
+          // Étapes de deux îles au choix, puis le chapitre de fin.
+          acte: acte.id, etapes: [...Array.from({ length: Math.ceil(reserve.length / 2) }, (_, k) => reserve.slice(k * 2, k * 2 + 2)), [fin]],
           chemin: [], etat: "carte", reliques: { lanterne: 0, plume: 0, talisman: false },
           offre: null, depart: Date.now()
         };
@@ -639,7 +781,7 @@
         return ex;
       }
       function campagneExpeditionFinChapitre(id, victoire) {
-        campagneExpeditionMaj(ex => {
+        campagneExpeditionMaj(campagneChapitre(id)?.acte.id, ex => {
           if (!victoire) { ex.etat = "perdue"; return; }
           if (ex.chemin[ex.chemin.length - 1] !== id) ex.chemin.push(id);
           if (ex.chemin.length >= ex.etapes.length) { ex.etat = "gagnee"; return; }
@@ -655,6 +797,12 @@
         style.id = "campagneStyleCarte";
         style.textContent = `
           .cp-carte.is-large{width:min(720px,100%);padding:22px 24px 18px}
+          .cp-actes{display:flex;gap:6px;margin:0 0 10px;flex-wrap:wrap}
+          .cp-actes button{display:flex;align-items:baseline;gap:6px;padding:6px 12px;border-radius:10px;cursor:pointer;font:700 13px "Cinzel Decorative",Cinzel,Georgia,serif;
+            color:#e4dccb;background:rgba(255,255,255,.03);border:1px solid rgba(255,216,121,.2)}
+          .cp-actes button small{font:600 11.5px system-ui;color:#c9bfa9}
+          .cp-actes button[aria-pressed="true"]{border-color:#ffd879;background:rgba(255,216,121,.14);color:#fff6df}
+          .cp-actes button:disabled{opacity:.4;cursor:default}
           .cp-carte.is-large .cp-titre{margin:6px 0 12px}
           .cp-carte.is-large .cp-texte{margin:0 0 12px;font-size:14px}
           .cp-carte.is-large .cp-choix,.cp-carte.is-large .cp-reliques{margin-bottom:12px}
@@ -697,11 +845,12 @@
 
       function campagneCarteSvg(ex) {
         const W = 640, H = 360;
-        const X = [[160, 410], [160, 410], [300]];
-        const Y = [238, 138, 44];
+        const n = ex.etapes.length;
+        const X = ex.etapes.map(ids => ids.length === 1 ? [300] : [160, 410]);
+        const Y = ex.etapes.map((_, k) => n === 1 ? 44 : Math.round(238 - k * (194 / (n - 1))));
         const depart = [300, 326];
         const etapeCourante = ex.chemin.length;
-        const pos = (k, i) => [X[k][ex.etapes[k].length === 1 ? 0 : i], Y[k]];
+        const pos = (k, i) => [X[k][i] ?? X[k][0], Y[k]];
         const choisi = k => ex.chemin[k] ? ex.etapes[k].indexOf(ex.chemin[k]) : -1;
         // Chemins : or plein pour la route prise, pointillés pâles sinon.
         let routes = "";
@@ -732,7 +881,7 @@
             ${fait ? `<circle cx="${x + 30}" cy="${y - 14}" r="11" fill="#ffd879"/><path d="M${x + 25} ${y - 14} l4 4 l7 -8" fill="none" stroke="#1b1530" stroke-width="2.4" stroke-linecap="round"/>` : ""}
             <circle class="cp-anneau" cx="${x}" cy="${y + 6}" r="34" fill="none" stroke="${ouvert ? "#ffd879" : "transparent"}" stroke-width="2.2"/>
             <text x="${x + 46}" y="${y + 4}" text-anchor="start" fill="${ouvert || fait ? "#fff6df" : "#c9bfa9"}" font-family="'Cinzel Decorative',Cinzel,Georgia,serif" font-weight="700" font-size="15">${ch.titre}</text>
-            <text x="${x + 46}" y="${y + 21}" text-anchor="start" fill="#bfb49c" font-family="system-ui,sans-serif" font-size="11.5">${fin ? "Chapitre de fin · " : ""}${ch.gardiens.length} gardiens · répit ${ch.repit + (ex.reliques.lanterne || 0)}</text>
+            <text x="${x + 46}" y="${y + 21}" text-anchor="start" fill="#bfb49c" font-family="system-ui,sans-serif" font-size="11.5">${fin ? "Chapitre de fin · " : ""}${ch.gardiens.length} gardiens${ch.balises ? ` · ${ch.balises.length} feux` : ""} · répit ${ch.repit + (ex.reliques.lanterne || 0)}</text>
           </g>`;
         }));
         // La nuit monte derrière l'expédition.
@@ -787,7 +936,7 @@
       function campagneOuvrir(onglet = campagneOnglet) {
         campagneOnglet = onglet;
         campagneStyleCarte();
-        const acte = CAMPAGNE_ACTES[0];
+        const acte = campagneActe();
         let corps = "", large = false;
         if (onglet === "recit") {
           const progres = campagneProgres();
@@ -797,7 +946,7 @@
             const fait = progres[ch.id];
             return `<button type="button" class="cp-chap${ch.fin ? " is-fin" : ""}" data-chapitre="${ch.id}" ${ouvert ? "" : "disabled"}>
               <span class="cp-num">${ch.fin ? "★" : i + 1}</span>
-              <span><b>${ch.titre}</b><small>${ch.gardiens.length} gardiens · répit de ${ch.repit} manche${ch.repit > 1 ? "s" : ""}</small></span>
+              <span><b>${ch.titre}</b><small>${ch.gardiens.length} gardiens${ch.balises ? ` · ${ch.balises.length} feux` : ""} · répit de ${ch.repit} manche${ch.repit > 1 ? "s" : ""}</small></span>
               <span class="cp-etat">${fait ? `✓ en ${fait} manches` : ouvert ? "" : "🔒"}</span>
             </button>`;
           }).join("")}</div>`;
@@ -809,7 +958,7 @@
           const message = ex.etat === "perdue"
             ? "La nuit a rattrapé l'expédition. On repart du village, avec un nouveau tirage des îles."
             : ex.etat === "gagnee"
-              ? "L'expédition a atteint le Refuge. Une nouvelle expédition tire d'autres îles."
+              ? "L'expédition a franchi l'acte. Une nouvelle expédition tire d'autres îles."
               : ex.chemin.length === 0
                 ? "Choisissez votre route. Chaque île gagnée offre une relique, gardée jusqu'au bout de l'expédition. Un gardien perdu, et l'expédition repart du village."
                 : "Choisissez la prochaine île.";
@@ -820,6 +969,7 @@
         const carte = campagneVoile(`
           <div class="cp-kicker">Campagne coop · L'Archipel qui s'éteint</div>
           <h2 class="cp-titre">${acte.titre}</h2>
+          <div class="cp-actes" role="group" aria-label="Actes">${CAMPAGNE_ACTES.map((a, i) => `<button type="button" data-acte="${a.id}" aria-pressed="${a.id === acte.id}">${["I", "II", "III", "IV"][i]}<small>${a.titre.split("· ")[1]}</small></button>`).join("")}${CAMPAGNE_ACTES_A_VENIR.map((t, i) => `<button type="button" disabled>${["III", "IV"][i]}<small>${t.split("· ")[1]}</small></button>`).join("")}</div>
           ${campagneOngletsHtml(onglet)}
           ${corps}
           <div class="cp-actions">
@@ -836,6 +986,8 @@
         carte.addEventListener("click", ev => {
           const tab = ev.target.closest("[data-onglet]");
           if (tab) { campagneOuvrir(tab.dataset.onglet); return; }
+          const choixActe = ev.target.closest("[data-acte]");
+          if (choixActe) { campagneActeId = choixActe.dataset.acte; campagneOuvrir(onglet); return; }
           const mode = ev.target.closest("[data-mode]");
           if (mode) {
             campagneModeJoueurs = mode.dataset.mode;
@@ -870,7 +1022,7 @@
         carte.addEventListener("click", ev => {
           const choix = ev.target.closest("[data-relique]")?.dataset.relique;
           if (!choix) return;
-          campagneExpeditionMaj(e => {
+          campagneExpeditionMaj(ex.acte, e => {
             if (choix === "talisman") e.reliques.talisman = true;
             else e.reliques[choix] = (e.reliques[choix] || 0) + 1;
             e.offre = null;
@@ -888,7 +1040,7 @@
           <div class="cp-kicker">${acte.titre} · Expédition</div>
           <h2 class="cp-titre">${victoire ? "L'acte est gagné" : "La nuit vous a rattrapés"}</h2>
           <p class="cp-texte">${victoire
-            ? `${chapitre.titre} est franchi en ${state.round} manches : toute l'expédition a atteint le Refuge. La suite de la campagne arrive : Balises, Siège, puis la Nuit tout autour.`
+            ? `${chapitre.titre} est franchi en ${state.round} manches : l'expédition a gagné ${acte.titre}. ${campagneSuiteTexte(acte)}`
             : `Un gardien est tombé sur « ${chapitre.titre} ». L'expédition repart du village, avec un nouveau tirage des îles.`}</p>
           <div class="cp-actions">
             <button type="button" class="cp-btn" data-action="carte">Voir la carte</button>
@@ -901,7 +1053,14 @@
         });
       }
 
+      function campagneSuiteTexte(acte) {
+        const i = CAMPAGNE_ACTES.indexOf(acte);
+        const suivant = CAMPAGNE_ACTES[i + 1];
+        return suivant ? `${suivant.titre} vous attend.` : `La suite arrive : ${CAMPAGNE_ACTES_A_VENIR.join(", puis ")}.`;
+      }
+
       function campagneLancer(id, options = {}) {
+        campagneActeId = campagneChapitre(id)?.acte.id || campagneActeId;
         const champ = (cle, valeur) => {
           const el = document.getElementById(cle);
           if (!el) return;
@@ -929,8 +1088,10 @@
           <h2 class="cp-titre">${chapitre.titre}</h2>
           <p class="cp-texte">${chapitre.texte}</p>
           <div class="cp-regles">
-            <i>⌂</i><span>Gagné quand <b>tous</b> les gardiens sont sur le Refuge doré.</span>
-            <i>☾</i><span>La nuit monte d'une rangée par manche${chapitre.repit > 1 ? `, après ${chapitre.repit} manches de répit` : ""}. Les îles bordées de braise tombent à la prochaine.</span>
+            ${cp.but === "balises"
+              ? `<i>✦</i><span>Gagné quand <b>chaque</b> balise porte un gardien, toutes en même temps. Une balise sans île dessous est éteinte.</span>`
+              : `<i>⌂</i><span>Gagné quand <b>tous</b> les gardiens sont sur le Refuge doré.</span>`}
+            <i>☾</i><span>La nuit ${{ gauche: "arrive de l'ouest, une colonne", droite: "arrive de l'est, une colonne", haut: "descend du nord, une rangée" }[cp.sens] || "monte d'une rangée"} par manche${cp.repit > 1 ? `, après ${cp.repit} manches de répit` : ""}. Les îles bordées de braise tombent à la prochaine.</span>
             <i>✋</i><span>Un seul gardien perdu, et c'est fini. Vous jouez tous les gardiens, chacun avec ses cartes.</span>
           </div>
           <div class="cp-actions"><button type="button" class="cp-btn is-or" data-action="go">Commencer</button></div>`);
@@ -948,9 +1109,9 @@
         const suivant = victoire ? acte.chapitres[index + 1] : null;
         const carte = campagneVoile(`
           <div class="cp-kicker">${acte.titre} · ${chapitre.titre}</div>
-          <h2 class="cp-titre">${victoire ? (chapitre.fin ? "L'acte est gagné" : "Au Refuge !") : "La nuit vous a rattrapés"}</h2>
+          <h2 class="cp-titre">${victoire ? (chapitre.fin ? "L'acte est gagné" : cp.but === "balises" ? "Les feux brûlent !" : "Au Refuge !") : "La nuit vous a rattrapés"}</h2>
           <p class="cp-texte">${victoire
-            ? `Tous les gardiens ont atteint le Refuge en ${state.round} manches.${chapitre.fin ? " La suite de la campagne arrive : Balises, Siège, puis la Nuit tout autour." : ""}`
+            ? `${cp.but === "balises" ? "Toutes les balises brûlent" : "Tous les gardiens ont atteint le Refuge"} en ${state.round} manches.${chapitre.fin ? ` ${campagneSuiteTexte(acte)}` : ""}`
             : "Un gardien est tombé. On recommence le chapitre : la nuit, elle, ne change pas."}</p>
           <div class="cp-actions">
             <button type="button" class="cp-btn" data-action="chapitres">Chapitres</button>
