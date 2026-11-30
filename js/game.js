@@ -723,8 +723,16 @@
       let kaykitIlesDuProfil = null;
       let kaykitRocheDuProfil = null;
       let kaykitStyleIlesCle = null;
+      /* Réglages › Graphismes › « Rendus d'essai » (js/menu-jeu.js) range les
+         mêmes options que l'URL dans localStorage "ilyos-rendus-essai"
+         ("&rendu=…&iles=…&fondu=0") ; l'URL passe d'abord, car lue en premier. */
+      const KAYKIT_ESSAI_RECHERCHE = (() => {
+        let stocke = "";
+        try { stocke = localStorage.getItem("ilyos-rendus-essai") || ""; } catch (_) { }
+        try { return location.search + "&" + stocke; } catch (_) { return "&" + stocke; }
+      })();
       const KAYKIT_RENDU_FORCE = (() => {
-        try { return (/[?&]rendu=(ancien|archipel)(&|$)/.exec(location.search) || [])[1] || null; } catch (_) { return null; }
+        try { return (/[?&]rendu=(ancien|archipel)(&|$)/.exec(KAYKIT_ESSAI_RECHERCHE) || [])[1] || null; } catch (_) { return null; }
       })();
       /* ÎLES FLOTTANTES (rendu par défaut depuis le 2026-11-02) : plaque d'herbe
          fine (KayKit Mini-Game, legacy) posée sur des pointes rocheuses KayKit
@@ -742,7 +750,7 @@
          Le style est relu à chaque sync de scène : équiper des îles ou une roche
          dans la collection change le plateau sans recharger la page. */
       const KAYKIT_ILES_URL = (() => {
-        try { return (/[?&]iles=(prairie|roc|pierre|dalle|gazon|kaykit)(&|$)/.exec(location.search) || [])[1] || null; } catch (_) { return null; }
+        try { return (/[?&]iles=(prairie|roc|pierre|dalle|gazon|kaykit)(&|$)/.exec(KAYKIT_ESSAI_RECHERCHE) || [])[1] || null; } catch (_) { return null; }
       })();
       let ILYOS_ILES_ESSAI = null;
       // Styles où l'île n'a plus de coque : la roche pend directement sous les cases.
@@ -11327,7 +11335,7 @@
           : 0x17161b;
       }
       // Comparatif : &fondu=0 garde les pointes entières, sans fondu dans le ciel.
-      const ILYOS_ESSAI_FONDU = (() => { try { return !/[?&]fondu=0(&|$)/.test(location.search); } catch (_) { return true; } })();
+      const ILYOS_ESSAI_FONDU = (() => { try { return (/[?&]fondu=(\d)/.exec(KAYKIT_ESSAI_RECHERCHE) || [])[1] !== "0"; } catch (_) { return true; } })();
       function kaykitEssaiTerreDegrade(material, hautY, profondeur = 2.8) {
         const pal = KAYKIT_ESSAI_PALETTE;
         material.onBeforeCompile = shader => {
@@ -16794,6 +16802,7 @@
             <select id="teamVillagesSelect">
               <option value="solo" selected>Un village par joueur</option>
               <option value="team">Diagonale partagée par l’équipe</option>
+              <option value="teamSimul">Diagonale partagée · tour d’équipe simultané (essai)</option>
             </select>
           </label>
         `;
@@ -19804,7 +19813,10 @@
           : ({ ai24: [1, 3], ai234: [1, 2, 3] })[document.getElementById("teamSeatsSelect")?.value] || [];
         const estIA = i => (soloMode && i === 1) || siegesIA.includes(i);
         siegesIA.forEach(i => { if (names[i] === `JOUEUR ${i + 1}`) names[i] = `CPU ${i + 1}`; });
-        const villagesEquipe = teamMode && document.getElementById("teamVillagesSelect")?.value === "team";
+        const choixVillages = document.getElementById("teamVillagesSelect")?.value || "solo";
+        const villagesEquipe = teamMode && (choixVillages === "team" || choixVillages === "teamSimul");
+        // Essai : les deux coéquipiers jouent leur tour ensemble (equipe-simul.js).
+        const tourEquipe = villagesEquipe && choixVillages === "teamSimul";
         const villageAssignments = villagesEquipe
           ? [0, 1, 2, 3].map(i => i < 2 ? getVillageAssignments(2)[i] : [...getVillageAssignments(2)[i - 2]].reverse())
           : getVillageAssignments(count);
@@ -19872,6 +19884,7 @@
           // Règles optionnelles : jamais activées en classique. Le duel
           // symétrique peut les personnaliser via confirmSymmetricSetup().
           rules: { allowDissolve: false, islandLimitPerPlayer: 0, gardiensPartages: villagesEquipe },
+          tourEquipe,
           islandPlacedThisTurn: false,
           centerCrownTakenThisTurn: false,
           couronnesEnAttente: [],
@@ -42512,6 +42525,1423 @@
           });
         }
       };
+      /* ==================================================================
+         2 CONTRE 2 · TOUR D'ÉQUIPE SIMULTANÉ (essai, maquette jouable)
+
+         Menu 4 joueurs → Villages → « Diagonale partagée · tour d'équipe
+         simultané ». Les deux coéquipiers (J1+J3 ou J2+J4) jouent le MÊME
+         tour : chacun pioche sa main, les gardiens et couronnes sont communs
+         (confierGardiensEquipe, rules-core.js), et la main passe de l'un à
+         l'autre autant de fois qu'on veut, d'un toucher sur la barre
+         d'équipe. Le tour passe à l'équipe adverse quand les DEUX ont dit
+         « Prêt ».
+
+         - Une seule île par tour d'équipe, posée par l'un ou l'autre.
+         - Annuler ne remonte que les gestes de celui qui a la main depuis
+           qu'il l'a prise : on ne défait jamais le geste d'un coéquipier.
+         - Un coéquipier CPU joue quand l'humain a dit « Prêt ».
+         - Partie locale uniquement ; le CPU simule toujours un tour par
+           joueur dans ses calculs (approximation assumée pour l'essai).
+
+         Le pointeur de passage reste state.equipe.base : les tours d'équipe
+         s'enchaînent J1+J3, J2+J4, J3+J1, J4+J2 — chaque joueur joue à
+         chaque tour de son équipe, deux tours d'équipe par manche.
+      ================================================================== */
+      function tourEquipeActif() {
+        return !!state?.tourEquipe && gardiensPartages() && !state.onlineMode && !ilyosSimulationActive;
+      }
+
+      function equipePartenaire() {
+        const e = state?.equipe;
+        if (!e) return null;
+        return e.membres.find(id => id !== state.currentPlayer) ?? null;
+      }
+
+      function equipeRelaisEnCours() {
+        if (!tourEquipeActif() || !state.equipe) return false;
+        const partenaire = equipePartenaire();
+        return partenaire !== null && !state.equipe.prets[partenaire];
+      }
+
+      function equipeViderSelection() {
+        state.selectedActionCardId = null;
+        state.selectedActionType = null;
+        state.selectedActionCount = 1;
+        state.selectedCharId = null;
+        state.selectedIslandId = null;
+        state.selectedIslandShape = null;
+        state.placementCells = null;
+        state.hoverAnchor = null;
+        state.selectedMagicPivot = null;
+        clearMagicPreview();
+        clearUnifiedPushOptions();
+        state.pendingDirectMoveTarget = null;
+        state.actionHoverCell = null;
+        state.smartHoverType = null;
+        state.smartHoverPath = [];
+        state.reachable = new Set();
+        state.phase = "ACTION_SELECT";
+      }
+
+      /* La main passe au coéquipier, sans pioche ni passage de tour. */
+      function equipeDonnerLaMain(cible, { annonce = true } = {}) {
+        const e = state?.equipe;
+        if (!tourEquipeActif() || !e || state.winner !== null || state.turnTransitioning) return false;
+        if (!e.membres.includes(cible) || cible === state.currentPlayer || e.prets[cible]) return false;
+        if (state.phase !== "ACTION_SELECT" && !prepareActionSwitch()) return false;
+        const joueur = state.players[cible];
+        state.currentPlayer = cible;
+        confierGardiensEquipe(cible);
+        confierMinionNeutre(cible);
+        equipeViderSelection();
+        state.undoHistory = [];
+        state.aiThinking = !!joueur.isAI;
+        state.inputLocked = !!joueur.isAI;
+        els.gameScreen.classList.toggle("ai-turn", !!joueur.isAI);
+        resetKayKitPointerFeedback();
+        playSfx("select");
+        renderAll();
+        if (annonce) showToast(`${joueur.name} prend la main.`);
+        if (joueur.isAI) {
+          const token = ++aiRunToken;
+          setTimeout(() => runAITurn(token), 450);
+        } else {
+          kaykitFollowCurrentPlayer();
+        }
+        return true;
+      }
+
+      /* Ouverture d'un tour d'équipe : l'humain prend la main en premier, son
+         coéquipier pioche aussi sa propre main. */
+      const beginTurnAvantEquipe = beginTurn;
+      beginTurn = function beginTurnEquipe(...args) {
+        if (!tourEquipeActif()) {
+          if (state) state.equipe = null;
+          return beginTurnAvantEquipe(...args);
+        }
+        const base = state.currentPlayer;
+        const autre = (base + 2) % state.players.length;
+        const membres = state.players[base].isAI && !state.players[autre].isAI ? [autre, base] : [base, autre];
+        state.equipe = { base, membres, prets: {} };
+        state.currentPlayer = membres[0];
+        const resultat = beginTurnAvantEquipe(...args);
+        if (!state || state.winner !== null || !state.equipe) return resultat;
+        const second = state.players[membres[1]];
+        second.hand = [];
+        second.stash ||= { MOVE: 0, PUSH: 0, MAGIC: 0 };
+        drawCards(second, cartesPiocheesParTour());
+        renderAll();
+        return resultat;
+      };
+
+      /* Le passage de tour repart du pointeur de l'équipe, pas de celui qui
+         a joué en dernier. */
+      const passageAvantEquipe = applyPassageTourCore;
+      applyPassageTourCore = function applyPassageTourEquipe(...args) {
+        if (state?.equipe && !ilyosSimulationActive) {
+          state.currentPlayer = state.equipe.base;
+          state.equipe = null;
+        }
+        return passageAvantEquipe(...args);
+      };
+
+      /* Tant que le coéquipier n'a pas dit « Prêt », l'île n'est pas encore
+         due : il peut la poser. */
+      const obligationAvantEquipe = obligationIleRemplie;
+      obligationIleRemplie = function obligationIleRemplieEquipe(source = state) {
+        if (source === state && equipeRelaisEnCours()) return true;
+        return obligationAvantEquipe(source);
+      };
+
+      /* « Prêt » : ses cartes non jouées vont en réserve ou à la défausse,
+         puis la main passe au coéquipier. Le second « Prêt » finit le tour. */
+      const endTurnAvantEquipe = endTurn;
+      endTurn = async function endTurnEquipe(force = false) {
+        if (!equipeRelaisEnCours() || state.turnTransitioning) return endTurnAvantEquipe(force);
+        if (!force && state.phase !== "ACTION_SELECT") {
+          const annulable = state.phase === "SMART_CHAR" || (state.phase === "ACTION" && !!state.selectedActionType);
+          if (!annulable || !prepareActionSwitch()) return;
+        }
+        const joueur = currentPlayer();
+        const partenaire = equipePartenaire();
+        aiRunToken++;
+        state.inputLocked = true;
+        if ((joueur.hand || []).length) {
+          state.deckAnimationMode = "discard";
+          renderDeckDisplay();
+          await sleep(520);
+          if (!state || !state.equipe) return;
+        }
+        state.deckAnimationMode = null;
+        rangerEtDefausserFinDeTour(joueur);
+        state.equipe.prets[joueur.id] = true;
+        state.inputLocked = false;
+        playSfx("turn");
+        showToast(`${joueur.name} est prêt · à ${state.players[partenaire].name}.`);
+        equipeDonnerLaMain(partenaire, { annonce: false });
+      };
+
+      /* ---------- Barre d'équipe ---------------------------------------- */
+      function equipeBarreInstaller() {
+        if (document.getElementById("equipeRelais")) return;
+        const style = document.createElement("style");
+        style.textContent = `
+          #equipeRelais{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 118px);transform:translateX(-50%);
+            z-index:40;display:flex;align-items:center;gap:6px;padding:5px 6px;border-radius:999px;
+            background:rgba(10,13,26,.9);border:1px solid rgba(255,216,121,.45);box-shadow:0 6px 18px rgba(0,0,0,.35);
+            font:700 12.5px/1 system-ui,sans-serif;color:#fff3d6;letter-spacing:.02em;pointer-events:auto}
+          #equipeRelais.hidden{display:none}
+          #equipeRelais .er-membre{display:flex;align-items:center;gap:7px;padding:6px 12px 6px 6px;border-radius:999px;
+            border:1px solid transparent;background:transparent;color:inherit;font:inherit;cursor:pointer;opacity:.78;transition:opacity .15s,background .15s}
+          #equipeRelais .er-membre:hover:not(:disabled){opacity:.95;background:rgba(255,255,255,.06)}
+          #equipeRelais .er-membre:disabled{cursor:default;color:inherit;filter:none}
+          #equipeRelais .er-membre>span{white-space:nowrap}
+          #equipeRelais .er-pastille{width:20px;height:20px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 2px rgba(0,0,0,.25);
+            display:grid;place-items:center;font-size:11px;color:#14121c}
+          #equipeRelais .er-membre.is-main,#equipeRelais .er-membre.is-main:disabled{opacity:1 !important;background:linear-gradient(180deg,rgba(255,216,121,.24),rgba(255,216,121,.1));border-color:#ffd879;color:#fff}
+          #equipeRelais .er-membre.is-main .er-pastille{box-shadow:0 0 0 2px #14121c,0 0 0 4px var(--c)}
+          #equipeRelais .er-membre.is-pret{opacity:.5}
+          #equipeRelais .er-etat{font-weight:500;font-size:11px;color:#ffd879;opacity:.9}
+          #equipeRelais .er-lien{color:#ffd879;opacity:.8;font-size:14px}
+          @media (max-width:640px){#equipeRelais{font-size:11px}#equipeRelais .er-etat{display:none}
+            #equipeRelais .er-membre{padding:5px 9px 5px 5px}}
+        `;
+        document.head.appendChild(style);
+        const barre = document.createElement("div");
+        barre.id = "equipeRelais";
+        barre.className = "hidden";
+        barre.setAttribute("role", "group");
+        barre.setAttribute("aria-label", "Tour d'équipe");
+        barre.addEventListener("click", ev => {
+          const bouton = ev.target.closest("[data-membre]");
+          if (bouton && !bouton.disabled) equipeDonnerLaMain(Number(bouton.dataset.membre));
+        });
+        (els.gameScreen || document.body).appendChild(barre);
+      }
+
+      function equipeBarreRendre() {
+        equipeBarreInstaller();
+        const barre = document.getElementById("equipeRelais");
+        const e = state?.equipe;
+        if (!barre) return;
+        if (!tourEquipeActif() || !e || state.winner !== null) { barre.classList.add("hidden"); return; }
+        barre.classList.remove("hidden");
+        barre.textContent = "";
+        e.membres.forEach((id, i) => {
+          const j = state.players[id];
+          const aLaMain = state.currentPlayer === id;
+          const pret = !!e.prets[id];
+          const bouton = document.createElement("button");
+          bouton.type = "button";
+          bouton.className = `er-membre${aLaMain ? " is-main" : ""}${pret ? " is-pret" : ""}`;
+          bouton.dataset.membre = String(id);
+          bouton.style.setProperty("--c", j.color);
+          // On ne prend la main que d'un coéquipier humain, pas prêt, quand
+          // celui qui l'a n'est pas le CPU en train de jouer.
+          bouton.disabled = aLaMain || pret || j.isAI || !!currentPlayer()?.isAI;
+          bouton.title = aLaMain ? "A la main" : pret ? "Prêt" : j.isAI ? "Joue quand tu es prêt" : "Prendre la main";
+          const pastille = document.createElement("span");
+          pastille.className = "er-pastille";
+          pastille.style.background = j.color;
+          pastille.textContent = pret ? "✓" : "";
+          const nom = document.createElement("span");
+          nom.textContent = j.name;
+          const etat = document.createElement("span");
+          etat.className = "er-etat";
+          etat.textContent = aLaMain ? "joue" : pret ? "prêt"
+            : j.isAI ? (currentPlayer()?.isAI ? "attend" : "après ton Prêt") : `${(j.hand || []).length} cartes`;
+          bouton.append(pastille, nom, etat);
+          barre.appendChild(bouton);
+          if (i === 0) {
+            const lien = document.createElement("span");
+            lien.className = "er-lien";
+            lien.setAttribute("aria-hidden", "true");
+            lien.textContent = "⇄";
+            barre.appendChild(lien);
+          }
+        });
+      }
+
+      const renderControlsAvantEquipe = renderControls;
+      renderControls = function renderControlsEquipe(...args) {
+        const r = renderControlsAvantEquipe(...args);
+        if (equipeRelaisEnCours() && els.endTurnBtn) {
+          els.endTurnBtn.textContent = "Prêt";
+          els.endTurnBtn.title = `Ranger tes cartes et passer la main à ${state.players[equipePartenaire()].name}.`;
+        }
+        // Bouton du HUD organique (js/hud-organique-v2.js) : même libellé.
+        const libelle = document.querySelector("#ov2End b");
+        if (libelle && state?.tourEquipe) {
+          const voulu = equipeRelaisEnCours() ? "PRÊT" : "FIN DU TOUR";
+          if (libelle.textContent !== voulu) libelle.textContent = voulu;
+        }
+        equipeBarreRendre();
+        return r;
+      };
+
+      window.ILYOS_EQUIPE = {
+        actif: () => tourEquipeActif(),
+        etat: () => state?.equipe ? JSON.parse(JSON.stringify(state.equipe)) : null,
+        donnerLaMain: id => equipeDonnerLaMain(id)
+      };
+
+      /* =====================================================================
+         CAMPAGNE COOP — « L'Archipel qui s'éteint » (maquette, acte I)
+
+         Tous les joueurs sont dans le même camp : gardiens communs, aucune
+         couronne, aucun village à prendre. Chaque chapitre est un plateau
+         dessiné à la main.
+
+         Acte I · EXODE
+         — La nuit monte depuis le bas du plateau : une rangée de plus à
+           chaque nouvelle manche, après un répit propre au chapitre. Toute île
+           qui touche la nuit tombe, avec ceux qui sont dessus.
+         — Gagner : tous les gardiens sur le Refuge (île dorée, en haut), qui
+           ne tourne pas et ne tombe jamais.
+         — Perdre : un seul gardien tombe (nuit, ou poussée dans le vide).
+         — Pas de pose d'île : on avance avec Déplacer, on se pousse l'un
+           l'autre, et la Magie fait tourner les ponts.
+         — En solo, le second joueur est un CPU coéquipier.
+
+         Lancement : ?campagne dans l'adresse ouvre l'écran des chapitres
+         (window.ILYOS_CAMPAGNE.ouvrir()). L'état du chapitre vit dans
+         state.rules.campagne, que les clones du planner emportent : l'IA voit
+         la nuit avancer dans ses calculs.
+         ===================================================================== */
+      const CAMPAGNE_ACTES = [{
+        id: "exode", titre: "Acte I · L'Exode",
+        recit: "La nuit monte sur l'archipel. Quittez le village avant qu'elle ne vous rattrape : tous ensemble jusqu'au Refuge, là-haut.",
+        chapitres: [
+          {
+            id: "exode-1", titre: "Le dernier pont",
+            texte: "La nuit avance d'une rangée à chaque manche. Montez jusqu'au Refuge doré, tous les deux, sans laisser personne derrière.",
+            carte: [
+              "....RRR....",
+              "....RRR....",
+              ".....A.....",
+              ".....A.....",
+              "...BBA.....",
+              "...B.......",
+              "...BCC.....",
+              ".....C.....",
+              ".....CDD...",
+              "...SSSSD...",
+              "....SSS...."
+            ],
+            gardiens: [[9, 4], [9, 6]],
+            repit: 2
+          },
+          {
+            id: "exode-2", titre: "Le pont tournant",
+            texte: "Le chemin est coupé. Une seule île peut le refaire : faites-la tourner avec la Magie, puis passez tous les trois.",
+            carte: [
+              "....RRR....",
+              "....RRR....",
+              "......A....",
+              "......A....",
+              "...........",
+              ".....PPP...",
+              "...........",
+              "....BBBB...",
+              "....B......",
+              "...SSSS....",
+              "....SS....."
+            ],
+            gardiens: [[9, 3], [9, 4], [9, 5]],
+            repit: 3
+          },
+          /* Chapitres de réserve : seulement tirés sur la carte de
+             l'Expédition (mode hybride), jamais dans le Récit. */
+          {
+            id: "exode-a", titre: "Les marches", reserve: true,
+            texte: "Un long escalier d'îles qui serpente jusqu'au Refuge. Le chemin est entier : tout est une question de vitesse.",
+            carte: [
+              "....RRR....",
+              "....RRR....",
+              "......A....",
+              "......A....",
+              "....BBA....",
+              "....B......",
+              "..CCB......",
+              "..C........",
+              "..CDDD.....",
+              "...SSSD....",
+              "...SSS....."
+            ],
+            gardiens: [[9, 4], [9, 5]],
+            repit: 3
+          },
+          {
+            id: "exode-b", titre: "Les trois exilés", reserve: true,
+            texte: "Trois gardiens, un seul sentier. Celui qui traîne retarde tout le monde : poussez-vous en avant.",
+            carte: [
+              "....RRR....",
+              "....RRR....",
+              ".....A.....",
+              ".....A.....",
+              ".....ABB...",
+              ".......B...",
+              ".....CCB...",
+              ".....C.....",
+              "...DDC.....",
+              "...DSSSS...",
+              "....SSS...."
+            ],
+            gardiens: [[9, 5], [9, 6], [10, 5]],
+            repit: 3
+          },
+          {
+            id: "exode-3", titre: "Le col des vents", fin: true,
+            texte: "Chapitre de fin. Trois ponts à tourner, un Refuge étroit, et la nuit qui n'attend pas. Gardez vos Magies, poussez-vous l'un l'autre.",
+            carte: [
+              "....RRR....",
+              "...........",
+              "...AAA.....",
+              "...........",
+              ".....TTT...",
+              "......T....",
+              "...........",
+              "...BBB.....",
+              "...B.......",
+              "..SSSS.....",
+              "...SS......"
+            ],
+            gardiens: [[9, 2], [9, 3], [9, 4]],
+            repit: 3
+          }
+        ]
+      }, {
+        /* Acte II · LES FEUX — la nuit arrive de l'ouest (colonne par
+           colonne). Gagner : chaque balise ✦ tenue par un gardien, toutes en
+           même temps. L'équipe doit donc se séparer. */
+        id: "feux", titre: "Acte II · Les Feux", but: "balises", sens: "gauche",
+        recit: "Au-delà du Refuge, les vieilles balises sont éteintes. Rallumez-les toutes à la fois : un gardien sur chaque feu, avant que la nuit venue de l'ouest ne vous rattrape.",
+        chapitres: [
+          {
+            id: "feux-1", titre: "Deux feux",
+            texte: "Deux balises, deux gardiens : il va falloir se séparer. La nuit arrive de l'ouest, une colonne par manche.",
+            carte: [
+              "...........",
+              ".......BBB.",
+              ".......B...",
+              ".....AAB...",
+              ".....A.....",
+              ".SSSAA.....",
+              ".SS..C.....",
+              ".....C.....",
+              ".....CCD...",
+              ".......DDD.",
+              "..........."
+            ],
+            balises: [[1, 9], [9, 9]],
+            gardiens: [[5, 1], [6, 1]],
+            repit: 3
+          },
+          {
+            id: "feux-2", titre: "Trois feux",
+            texte: "Trois balises éparpillées, trois gardiens. Un seul sentier au départ : celui qui traîne bloque les autres.",
+            carte: [
+              "...........",
+              "......AAA..",
+              "......A....",
+              "....BBA....",
+              "....B......",
+              ".SSSBBCCCC.",
+              ".SS..D.....",
+              ".....D.....",
+              ".....DEEE..",
+              "...........",
+              "..........."
+            ],
+            balises: [[1, 8], [5, 9], [8, 8]],
+            gardiens: [[5, 1], [5, 2], [6, 1]],
+            repit: 3
+          },
+          {
+            id: "feux-3", titre: "Le carrefour", fin: true,
+            texte: "Chapitre de fin. Trois feux, trois sentiers, et un seul carrefour pour s'y engager. Ne vous gênez pas : la nuit, elle, passe partout.",
+            carte: [
+              "...........",
+              "......GGG..",
+              "......G....",
+              "....FFG....",
+              "....F......",
+              ".SSSSKHHHH.",
+              "....I......",
+              "....I......",
+              "....IIJJ...",
+              ".......JJ..",
+              "..........."
+            ],
+            balises: [[1, 8], [5, 9], [9, 8]],
+            gardiens: [[5, 1], [5, 2], [5, 3]],
+            repit: 3
+          }
+        ]
+      }];
+      // Actes annoncés, pas encore jouables.
+      const CAMPAGNE_ACTES_A_VENIR = ["Acte III · Le Siège", "Acte IV · La Nuit tout autour"];
+
+      const CAMPAGNE_STOCKAGE = "ilyos-campagne-v1";
+      let campagneDemande = null;
+      let campagneDerniere = null;
+
+      function campagne(source = state) {
+        return source?.rules?.campagne || null;
+      }
+
+      function campagneChapitre(id) {
+        for (const acte of CAMPAGNE_ACTES) {
+          const i = acte.chapitres.findIndex(ch => ch.id === id);
+          if (i >= 0) return { acte, chapitre: acte.chapitres[i], index: i };
+        }
+        return null;
+      }
+
+      /* ---------- Un seul camp ------------------------------------------- */
+      const campagneGardiensPartagesBase = gardiensPartages;
+      gardiensPartages = function gardiensPartagesCampagne() {
+        return campagne() ? true : campagneGardiensPartagesBase();
+      };
+      const campagneMemeEquipeBase = memeEquipe;
+      memeEquipe = function memeEquipeCampagne(a, b) {
+        return campagne() ? true : campagneMemeEquipeBase(a, b);
+      };
+      const campagneSansCouronnesBase = butSansCouronnes;
+      butSansCouronnes = function butSansCouronnesCampagne(source = state) {
+        return !!campagne(source) || campagneSansCouronnesBase(source);
+      };
+      const campagneIsSanctuaryBase = isSanctuary;
+      isSanctuary = function isSanctuaryCampagne(r, c) {
+        return campagne() ? false : campagneIsSanctuaryBase(r, c);
+      };
+      // Pas de pose d'île, et la partie ne s'arrête pas faute de place.
+      const campagneLimiteBase = islandLimitReachedForPlayer;
+      islandLimitReachedForPlayer = function islandLimitReachedForPlayerCampagne(playerId) {
+        return campagne() ? true : campagneLimiteBase(playerId);
+      };
+      const campagneFinPoseBase = finParPoseImpossible;
+      finParPoseImpossible = function finParPoseImpossibleCampagne(playerId) {
+        return campagne() ? false : campagneFinPoseBase(playerId);
+      };
+      // Le Refuge ne tourne pas.
+      const campagneRotationBase = calculateIslandRotationAroundPivot;
+      calculateIslandRotationAroundPivot = function calculateIslandRotationCampagne(island, ...args) {
+        if (campagne() && island?.refuge) return { valid: false, absCells: [], characterMoves: [], artifactMoves: [] };
+        return campagneRotationBase(island, ...args);
+      };
+
+      /* ---------- La nuit ------------------------------------------------- */
+      /* Profondeur d'une case depuis le bord d'où vient la nuit (0 = la
+         première rangée ou colonne emportée). */
+      function campagneProfondeur(r, c, source = state) {
+        const sens = campagne(source)?.sens || "bas";
+        return sens === "gauche" ? c : sens === "droite" ? GRID - 1 - c : sens === "haut" ? r : GRID - 1 - r;
+      }
+
+      // Cases noires : les `nuit` premières rangées (ou colonnes) depuis le bord.
+      function campagneNoire(r, c, source = state) {
+        const cp = campagne(source);
+        return !!cp && campagneProfondeur(r, c, source) < cp.nuit;
+      }
+
+      // Ce que la prochaine avancée de la nuit emportera.
+      function campagneMenace(r, c, source = state) {
+        const cp = campagne(source);
+        // Pendant le répit, la prochaine manche n'apporte pas encore la nuit.
+        return !!cp && (source.round || 1) + 1 > cp.repit && campagneProfondeur(r, c, source) < cp.nuit + 1;
+      }
+
+      function campagneIleMenacee(ile, source = state) {
+        return !ile.refuge && ile.cells.some(([r, c]) => campagneMenace(r, c, source));
+      }
+
+      function campagneAvancerNuit() {
+        const cp = campagne();
+        // Copie à l'écriture : un clone du planner peut partager l'objet.
+        state.rules = { ...state.rules, campagne: { ...cp, nuit: cp.nuit + 1, manche: state.round } };
+        const tombees = state.islands.filter(ile => !ile.refuge && ile.cells.some(([r, c]) => campagneNoire(r, c)));
+        if (!ilyosSimulationActive) {
+          tombees.forEach(ile => effondrementAnimerChute(ile));
+          playSfx("fall", { c: CENTER.c, delay: .05 });
+        }
+        const sous = new Set();
+        tombees.forEach(ile => ile.cells.forEach(([r, c]) => sous.add(`${r},${c}`)));
+        state.islands = state.islands.filter(ile => !tombees.includes(ile));
+        (state.characters || []).filter(g => sous.has(`${g.r},${g.c}`) || campagneNoire(g.r, g.c)).forEach(g => {
+          removeCharacterFromGame(g, g.r, g.c, { dr: 0, dc: 0, toR: g.r, toC: g.c });
+        });
+      }
+
+      const campagneDebutTourBase = scoreCrownsAtTurnStart;
+      scoreCrownsAtTurnStart = function scoreCrownsAtTurnStartCampagne(player, options = {}) {
+        const cp = campagne();
+        if (!cp) return campagneDebutTourBase(player, options);
+        if (options.immediat || state.winner !== null || cp.manche === state.round) return 0;
+        if (state.round > cp.repit) campagneAvancerNuit();
+        else state.rules = { ...state.rules, campagne: { ...cp, manche: state.round } };
+        return 0;
+      };
+
+      /* ---------- Issue ---------------------------------------------------- */
+      function campagneGardiens(source = state) {
+        return (source.characters || []).filter(g => !g.creature && !estNeutre(g));
+      }
+
+      function campagneSurRefuge(g, source = state) {
+        const ile = source.islands.find(is => is.refuge);
+        return !!ile && ile.cells.some(([r, c]) => r === g.r && c === g.c);
+      }
+
+      // Balises tenues : une île dessous et un gardien dessus.
+      function campagneBalisesTenues(source = state) {
+        const cp = campagne(source);
+        return (cp?.balises || []).filter(([r, c]) => islandAtIn(source, r, c)
+          && campagneGardiens(source).some(g => g.r === r && g.c === c)).length;
+      }
+      function islandAtIn(source, r, c) {
+        return (source.islands || []).some(is => is.cells.some(([ir, ic]) => ir === r && ic === c));
+      }
+
+      function campagneGagnee(source = state) {
+        const cp = campagne(source);
+        const gardiens = campagneGardiens(source);
+        if (!cp || gardiens.length !== cp.total) return false;
+        if (cp.but === "balises") return campagneBalisesTenues(source) === cp.balises.length;
+        return gardiens.every(g => campagneSurRefuge(g, source));
+      }
+
+      const campagneRemoveBase = removeCharacterFromGame;
+      // Plume (relique) : la chute est rattrapée, le gardien est reposé sur
+      // la case libre et sûre la plus proche (jamais le Refuge).
+      function campagneCaseDeSecours(char) {
+        let meilleure = null, dMin = Infinity;
+        state.islands.forEach(ile => {
+          if (ile.refuge || campagneIleMenacee(ile)) return;
+          ile.cells.forEach(([r, c]) => {
+            if (campagneNoire(r, c) || state.characters.some(g => g !== char && g.r === r && g.c === c)) return;
+            const d = Math.abs(r - char.r) + Math.abs(c - char.c);
+            if (d < dMin) { dMin = d; meilleure = [r, c]; }
+          });
+        });
+        return meilleure;
+      }
+
+      removeCharacterFromGame = function removeCharacterFromGameCampagne(char, ...args) {
+        const cpP = campagne();
+        if (cpP?.plume > 0 && char && !char.creature && !ilyosSimulationActive && state.winner === null) {
+          const secours = campagneCaseDeSecours(char);
+          if (secours) {
+            state.rules = { ...state.rules, campagne: { ...cpP, plume: cpP.plume - 1 } };
+            campagneExpeditionMaj(campagneChapitre(cpP.chapitre)?.acte.id, ex => { ex.reliques.plume = Math.max(0, (ex.reliques.plume || 0) - 1); });
+            [char.r, char.c] = secours;
+            playSfx("victory");
+            showToast("La Plume rattrape le gardien.");
+            renderAll();
+            return;
+          }
+        }
+        const resultat = campagneRemoveBase(char, ...args);
+        if (campagne() && char && !char.creature && !ilyosSimulationActive && state.winner === null) {
+          campagneTerminer(false);
+        }
+        return resultat;
+      };
+
+      function campagneTerminer(victoire) {
+        if (!state || state.winner !== null) return;
+        state.winner = victoire ? 0 : MATCH_NUL;
+        stopTurnTimer();
+        aiRunToken++;
+        state.inputLocked = true;
+        els.gameScreen.classList.remove("ai-turn");
+        const cp = campagne();
+        if (cp.expedition) campagneExpeditionFinChapitre(cp.chapitre, victoire);
+        if (victoire) {
+          campagneNoterVictoire(cp.chapitre, state.round);
+          playVictoryCelebration(0);
+          playSfx("victory");
+        } else {
+          playSfx("defeat");
+        }
+        if (!state.onlineMode) clearLocalSession();
+        setTimeout(() => cp.expedition ? campagneEcranFinExpedition(victoire, cp) : campagneEcranFin(victoire, cp), victoire ? 1300 : 900);
+      }
+
+      /* ---------- IA coéquipière ------------------------------------------ */
+      // Distance de marche jusqu'au Refuge (cases de terre, sans compter les
+      // gardiens) ; sans chemin, une distance à vol d'oiseau alourdie.
+      function campagneDistances(source = state, depart = null) {
+        const n = GRID;
+        const dist = new Array(n * n).fill(Infinity);
+        const file = [];
+        const cases = depart || source.islands.find(is => is.refuge)?.cells;
+        if (!cases) return dist;
+        cases.forEach(([r, c]) => { if (!isLand(r, c)) return; dist[r * n + c] = 0; file.push([r, c]); });
+        for (let i = 0; i < file.length; i++) {
+          const [r, c] = file[i];
+          for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nr = r + dr, nc = c + dc;
+            if (nr < 0 || nc < 0 || nr >= n || nc >= n || dist[nr * n + nc] !== Infinity) continue;
+            if (!isLand(nr, nc) || campagneNoire(nr, nc, source)) continue;
+            dist[nr * n + nc] = dist[r * n + c] + 1;
+            file.push([nr, nc]);
+          }
+        }
+        return dist;
+      }
+
+      function campagneEvaluer() {
+        const cp = campagne();
+        const gardiens = campagneGardiens(state);
+        if (gardiens.length < cp.total) return -1e7;
+        if (campagneGagnee()) return 1e7;
+        const refuge = state.islands.find(is => is.refuge);
+        // Coût de marche d'un gardien vers une cible (case ou cases).
+        const cout = (dist, g, cibles) => {
+          const d = dist[g.r * GRID + g.c];
+          if (d !== Infinity) return d * 90 + d * d * 9;   // au carré : l'équipe avance ensemble
+          const vol = cibles.length ? Math.min(...cibles.map(([r, c]) => Math.abs(r - g.r) + Math.abs(c - g.c))) : 0;
+          return 900 + vol * 160;
+        };
+        let valeur = 0;
+        if (cp.but === "balises") {
+          // Meilleure répartition des gardiens sur les balises (≤ 3 : toutes
+          // les permutations).
+          const dists = cp.balises.map(b => campagneDistances(state, [b]));
+          const couts = gardiens.map(g => cp.balises.map((b, j) => cout(dists[j], g, [b])));
+          let meilleur = Infinity;
+          const essayer = (i, pris, somme) => {
+            if (somme >= meilleur) return;
+            if (i === gardiens.length || pris.size === cp.balises.length) { meilleur = Math.min(meilleur, somme); return; }
+            let place = false;
+            cp.balises.forEach((_, j) => { if (!pris.has(j)) { place = true; pris.add(j); essayer(i + 1, pris, somme + couts[i][j]); pris.delete(j); } });
+            if (!place) essayer(i + 1, pris, somme);
+          };
+          essayer(0, new Set(), 0);
+          valeur -= meilleur;
+          valeur += campagneBalisesTenues() * 400;
+        } else {
+          const dist = campagneDistances();
+          gardiens.forEach(g => {
+            valeur -= cout(dist, g, refuge ? refuge.cells : []);
+            if (campagneSurRefuge(g)) valeur += 400;
+          });
+        }
+        gardiens.forEach(g => {
+          // La prochaine nuit l'emporterait : gardien perdu.
+          const ile = islandAt(g.r, g.c);
+          if (campagneMenace(g.r, g.c) || (ile && campagneIleMenacee(ile))) { valeur -= 6000; return; }
+          // Marge avant la nuit : rangées (ou colonnes) entre son île et la nuit.
+          if (!campagneSurRefuge(g)) {
+            const prof = ile ? Math.min(...ile.cells.map(([r, c]) => campagneProfondeur(r, c))) : campagneProfondeur(g.r, g.c);
+            const marge = prof - cp.nuit;
+            if (marge < 4) valeur -= (4 - marge) * 700;
+          }
+        });
+        if (plannerTraceEval) plannerTraceEval.push({ terme: "campagne", montant: valeur, note: null });
+        return valeur;
+      }
+
+      const campagneEvaluerBase = evaluerEtatStrategique;
+      evaluerEtatStrategique = function evaluerEtatStrategiqueCampagne(playerId) {
+        return campagne() ? campagneEvaluer() : campagneEvaluerBase(playerId);
+      };
+      const campagneAiConfigBase = aiConfig;
+      aiConfig = function aiConfigCampagne() {
+        const cfg = campagneAiConfigBase();
+        return campagne() && !cfg.globalPlanning ? { ...cfg, globalPlanning: true } : cfg;
+      };
+
+      /* ---------- Mise en place -------------------------------------------- */
+      function campagneInstaller(demande) {
+        const trouve = campagneChapitre(demande.chapitre);
+        if (!trouve || !state) return;
+        const { chapitre, acte } = trouve;
+        // Expédition : les reliques gagnées s'appliquent au chapitre.
+        const rel = demande.expedition ? campagneExpedition(acte.id)?.reliques || {} : {};
+        state.rules = {
+          ...(state.rules || {}), disableSecondCrown: true, gardiensPartages: true,
+          campagne: {
+            chapitre: chapitre.id, nuit: 0, manche: 0, total: chapitre.gardiens.length,
+            repit: (chapitre.repit || 1) + (rel.lanterne || 0),
+            expedition: !!demande.expedition, plume: rel.plume || 0, talisman: !!rel.talisman,
+            but: chapitre.but || acte.but || "refuge", sens: chapitre.sens || acte.sens || "bas",
+            balises: (chapitre.balises || []).map(b => [b[0], b[1]])
+          }
+        };
+        state.islands = [];
+        state.characters = [];
+        const parLettre = new Map();
+        chapitre.carte.forEach((ligne, r) => [...ligne].forEach((lettre, c) => {
+          if (lettre === ".") return;
+          if (!parLettre.has(lettre)) parLettre.set(lettre, []);
+          parLettre.get(lettre).push([r, c]);
+        }));
+        for (const [lettre, cases] of parLettre) {
+          const idIle = tutoAddIsland(cases, 0);
+          if (lettre === "R") state.islands.find(is => is.id === idIle).refuge = true;
+        }
+        chapitre.gardiens.forEach(([r, c], i) => {
+          state.characters.push({ id: `cp-${i}`, player: 0, proprietaire: i % state.players.length, r, c });
+        });
+        state.nextCharId = 300;
+        state.currentPlayer = 0;
+        state.islandPlacedThisTurn = true;
+        state.campagneIntro = true;
+        rotationRangerCouronnes();
+      }
+
+      const campagneStartBase = startLocalGame;
+      startLocalGame = function startLocalGameCampagne() {
+        const demande = campagneDemande;
+        campagneDemande = null;
+        if (demande) campagneDerniere = demande;
+        if (demande) campagneEnPreparation = demande;
+        try {
+          return campagneStartBase();
+        } finally {
+          campagneEnPreparation = null;
+        }
+      };
+      let campagneEnPreparation = null;
+
+      const campagneBeginTurnBase = beginTurn;
+      beginTurn = function beginTurnCampagne(...args) {
+        if (campagneEnPreparation && state && !campagne()) {
+          campagneInstaller(campagneEnPreparation);
+          campagneEnPreparation = null;
+        }
+        const resultat = campagneBeginTurnBase(...args);
+        // Talisman du vent : une Magie de plus au premier tour de chacun.
+        const cpT = campagne();
+        if (cpT?.talisman && !ilyosSimulationActive && state.winner === null) {
+          const joueur = currentPlayer();
+          const recus = state.campagneTalisman ||= {};
+          if (joueur && !recus[joueur.id]) {
+            recus[joueur.id] = true;
+            joueur.hand.push({ id: `CP-T${joueur.id}-${Date.now().toString(36)}`, action: "MAGIC", used: false });
+            renderAll();
+          }
+        }
+        if (campagne() && state.campagneIntro && !ilyosSimulationActive) {
+          state.campagneIntro = false;
+          campagneEcranIntro();
+        }
+        return resultat;
+      };
+
+      // Victoire : vérifiée après chaque geste, dès que l'écran se redessine.
+      const campagneRenderAllBase = renderAll;
+      renderAll = function renderAllCampagne(...args) {
+        const r = campagneRenderAllBase(...args);
+        if (campagne() && !ilyosSimulationActive && state.winner === null && campagneGagnee()) {
+          campagneTerminer(true);
+        }
+        return r;
+      };
+
+      // Rejouer depuis l'écran de fin d'une partie classique : sans effet ici.
+      const campagneScoreHudBase = rotationScoreHud;
+      rotationScoreHud = function rotationScoreHudCampagne(joueur) {
+        const cp = campagne();
+        if (!cp) return campagneScoreHudBase(joueur);
+        if (joueur.id === 0) {
+          if (cp.but === "balises") return `<span class="hud-v2-balises-score cp-hud" title="Balises tenues">✦ ${campagneBalisesTenues()}/${cp.balises.length}</span>`;
+          const arrives = campagneGardiens().filter(g => campagneSurRefuge(g)).length;
+          return `<span class="hud-v2-balises-score cp-hud" title="Gardiens au Refuge">⌂ ${arrives}/${cp.total}</span>`;
+        }
+        const avant = Math.max(0, cp.repit - state.round + 1);
+        return `<span class="hud-v2-balises-score cp-hud" title="La nuit">${avant > 0 ? `☾ dans ${avant}` : `☾ ${cp.nuit}`}</span>`;
+      };
+
+      /* ---------- Rendu 3D : la nuit, sa lisière, le Refuge ---------------- */
+      const CAMPAGNE_OR = 0xffd879;
+
+      function campagneLisere(ile, couleur) {
+        const groupe = new THREE.Group();
+        const matiere = new THREE.MeshBasicMaterial({ color: couleur, toneMapped: false });
+        matiere.userData = { ilyosTransient: true };
+        const L = KAYKIT_BLOCK_SIZE, e = .08, h = .05;
+        const barreH = kaykitGeometry("campagne-barre-h", () => new THREE.BoxGeometry(L, h, e));
+        const barreV = kaykitGeometry("campagne-barre-v", () => new THREE.BoxGeometry(e, h, L));
+        const dedans = new Set(ile.cells.map(([r, c]) => `${r},${c}`));
+        ile.cells.forEach(([r, c]) => {
+          const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c));
+          [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([dr, dc]) => {
+            if (dedans.has(`${r + dr},${c + dc}`)) return;
+            const barre = new THREE.Mesh(dr !== 0 ? barreH : barreV, matiere);
+            barre.position.set(p.x + dc * (L / 2 - e / 2), p.y + h / 2 + .004, p.z + dr * (L / 2 - e / 2));
+            groupe.add(barre);
+          });
+        });
+        return groupe;
+      }
+
+      function campagneSync3D() {
+        if (!kaykit3D?.dynamicGroup) return;
+        const cp = campagne();
+        const menacees = cp && state.winner === null ? state.islands.filter(ile => campagneIleMenacee(ile)) : [];
+        const cle = cp ? `${cp.nuit}|${state.winner}|${state.islands.map(is => `${is.id}:${is.cells.join(";")}`).join("/")}|${cp.but === "balises" ? campagneGardiens().map(g => `${g.r},${g.c}`).join(";") : ""}` : null;
+        const actuel = kaykit3D.campagneCalque;
+        if (actuel && actuel.parent && actuel.userData.cle === cle) return;
+        if (actuel) { disposeKayKitObjects([actuel]); kaykit3D.campagneCalque = null; }
+        if (!cp) return;
+        const calque = new THREE.Group();
+        calque.userData.cle = cle;
+        const refuge = state.islands.find(is => is.refuge);
+        if (refuge) calque.add(campagneLisere(refuge, CAMPAGNE_OR));
+        menacees.forEach(ile => calque.add(campagneLisere(ile, EFFONDREMENT_BRAISE)));
+        // Balises : cadre clair éteint, or quand un gardien la tient.
+        (cp.balises || []).forEach(([r, c]) => {
+          const terre = !!islandAt(r, c);
+          const tenue = terre && campagneGardiens().some(g => g.r === r && g.c === c);
+          const piece = rotationConstruireBalise(false);
+          const couleur = tenue ? CAMPAGNE_OR : terre ? ROTATION_BALISE_CLAIRE : 0x5d7a8c;
+          const { cadreMat, bornes } = piece.userData.rotationParties;
+          cadreMat.color.setHex(couleur);
+          cadreMat.emissive.setHex(couleur);
+          cadreMat.emissiveIntensity = tenue ? .55 : terre ? .35 : .1;
+          if (bornes) { bornes.visible = terre; bornes.scale.y = tenue ? 1.35 : 1; }
+          const pos = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c));
+          piece.position.set(pos.x, terre ? pos.y + .005 : KAYKIT_LEVELS.islandTop + .01, pos.z);
+          calque.add(piece);
+        });
+        if (cp.nuit > 0) {
+          // Voile de nuit : une plaque sombre posée sur les rangées (ou
+          // colonnes) perdues, et une ligne bleue sur son front.
+          const S = KAYKIT_CELL_SPACING;
+          const noires = [];
+          for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) if (campagneNoire(r, c)) noires.push(kaykitCellPosition(r, c));
+          const minX = Math.min(...noires.map(p => p.x)) - S / 2, maxX = Math.max(...noires.map(p => p.x)) + S / 2;
+          const minZ = Math.min(...noires.map(p => p.z)) - S / 2, maxZ = Math.max(...noires.map(p => p.z)) + S / 2;
+          const voile = new THREE.Mesh(
+            new THREE.BoxGeometry(maxX - minX + .3, .06, maxZ - minZ + .3),
+            new THREE.MeshBasicMaterial({ color: 0x060914, transparent: true, opacity: .78, depthWrite: false, toneMapped: false })
+          );
+          voile.material.userData = { ilyosTransient: true };
+          voile.position.set((minX + maxX) / 2, KAYKIT_LEVELS.islandTop + .2, (minZ + maxZ) / 2);
+          calque.add(voile);
+          const sens = cp.sens || "bas";
+          const vertical = sens === "gauche" || sens === "droite";
+          const front = new THREE.Mesh(
+            vertical ? new THREE.BoxGeometry(.05, .04, maxZ - minZ + .3) : new THREE.BoxGeometry(maxX - minX + .3, .04, .05),
+            new THREE.MeshBasicMaterial({ color: 0x6f86ff, toneMapped: false })
+          );
+          front.material.userData = { ilyosTransient: true };
+          const bord = { bas: [(minX + maxX) / 2, minZ], haut: [(minX + maxX) / 2, maxZ], gauche: [maxX, (minZ + maxZ) / 2], droite: [minX, (minZ + maxZ) / 2] }[sens];
+          front.position.set(bord[0], KAYKIT_LEVELS.islandTop + .23, bord[1]);
+          calque.add(front);
+        }
+        calque.traverse(o => { o.raycast = () => {}; });
+        kaykit3D.dynamicGroup.add(calque);
+        kaykit3D.campagneCalque = calque;
+      }
+
+      const campagneSyncSceneBase = syncKayKitScene;
+      syncKayKitScene = function syncKayKitSceneCampagne() {
+        campagneSyncSceneBase();
+        try { campagneSync3D(); } catch (erreur) { console.warn("[ILYOS] campagne 3D", erreur); }
+      };
+
+      /* ---------- Progression --------------------------------------------- */
+      function campagneProgres() {
+        try { return JSON.parse(localStorage.getItem(CAMPAGNE_STOCKAGE)) || {}; } catch (_) { return {}; }
+      }
+
+      function campagneNoterVictoire(id, manches) {
+        const p = campagneProgres();
+        p[id] = Math.min(p[id] || 99, manches);
+        try { localStorage.setItem(CAMPAGNE_STOCKAGE, JSON.stringify(p)); } catch (_) { }
+      }
+
+      /* ---------- Écrans ---------------------------------------------------- */
+      function campagneStyle() {
+        if (document.getElementById("campagneStyle")) return;
+        const style = document.createElement("style");
+        style.id = "campagneStyle";
+        style.textContent = `
+          .cp-voile{position:fixed;inset:0;z-index:2147483600;display:grid;place-items:center;padding:18px;
+            background:radial-gradient(ellipse at 50% 30%,rgba(26,32,70,.86),rgba(5,7,16,.94));font-family:system-ui,sans-serif;color:#f6ecd4}
+          .cp-carte{width:min(560px,100%);max-height:92vh;overflow:auto;padding:26px 26px 22px;border-radius:22px;
+            background:linear-gradient(180deg,rgba(24,28,52,.96),rgba(12,14,30,.97));border:1px solid rgba(255,216,121,.42);
+            box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.06)}
+          .cp-kicker{font:700 11px/1 system-ui;letter-spacing:.22em;color:#ffd879;opacity:.9;text-transform:uppercase}
+          .cp-titre{margin:8px 0 10px;font:700 30px/1.08 "Cinzel","Georgia",serif;letter-spacing:.02em;color:#fff6df}
+          .cp-texte{margin:0 0 18px;font-size:15px;line-height:1.5;color:#e4dccb}
+          .cp-liste{display:grid;gap:10px;margin:0 0 18px}
+          .cp-chap{display:flex;align-items:center;gap:14px;width:100%;padding:12px 14px;border-radius:14px;cursor:pointer;
+            background:rgba(255,255,255,.04);border:1px solid rgba(255,216,121,.18);color:inherit;font:inherit;text-align:left}
+          .cp-chap:hover:not(:disabled){background:rgba(255,216,121,.1);border-color:rgba(255,216,121,.55)}
+          .cp-chap:disabled{opacity:.42;cursor:default}
+          .cp-num{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:700 15px "Cinzel",Georgia,serif;
+            background:rgba(255,216,121,.14);color:#ffd879;border:1px solid rgba(255,216,121,.5)}
+          .cp-chap.is-fin .cp-num{background:#ffd879;color:#1b1530}
+          .cp-chap b{display:block;font-size:15px;color:#fff6df}
+          .cp-chap small{display:block;margin-top:3px;font-size:12.5px;color:#c9bfa9}
+          .cp-etat{margin-left:auto;font-size:12px;color:#ffd879;white-space:nowrap}
+          .cp-choix{display:flex;gap:8px;margin:0 0 18px;flex-wrap:wrap}
+          .cp-choix button{flex:1;min-width:140px;padding:10px 12px;border-radius:12px;cursor:pointer;font:600 13px system-ui;
+            background:rgba(255,255,255,.04);color:#e4dccb;border:1px solid rgba(255,216,121,.22)}
+          .cp-choix button[aria-pressed="true"]{background:rgba(255,216,121,.16);color:#fff6df;border-color:#ffd879}
+          .cp-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+          .cp-btn{padding:12px 20px;border-radius:999px;cursor:pointer;font:700 13px system-ui;letter-spacing:.08em;text-transform:uppercase;
+            background:transparent;color:#e4dccb;border:1px solid rgba(255,216,121,.35)}
+          .cp-btn.is-or{background:linear-gradient(180deg,#ffe29a,#e0b552);color:#1b1530;border-color:#ffe29a}
+          .cp-regles{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;margin:0 0 20px;font-size:13.5px;color:#d8cfbb}
+          .cp-regles i{font-style:normal;color:#ffd879;text-align:center}
+          .cp-hud{font:700 13px system-ui;letter-spacing:.04em;color:#ffe9b0;white-space:nowrap}
+        `;
+        document.head.appendChild(style);
+      }
+
+      function campagneFermer() {
+        document.getElementById("campagneVoile")?.remove();
+      }
+
+      function campagneVoile(contenu) {
+        campagneStyle();
+        campagneFermer();
+        const voile = document.createElement("div");
+        voile.id = "campagneVoile";
+        voile.className = "cp-voile";
+        const carte = document.createElement("div");
+        carte.className = "cp-carte";
+        carte.innerHTML = contenu;
+        voile.appendChild(carte);
+        document.body.appendChild(voile);
+        return carte;
+      }
+
+      let campagneModeJoueurs = "cpu";
+
+      /* ---------- Expédition (mode hybride) ----------------------------------
+         Une carte de l'archipel par acte : à chaque étape, deux îles au choix
+         tirées de la réserve de chapitres, puis le chapitre de fin, fixe.
+         Après chaque chapitre gagné, une relique au choix pour toute
+         l'expédition. Un gardien perdu : l'expédition est perdue, on repart
+         du village avec un nouveau tirage. Tout est sauvegardé sur
+         l'appareil (localStorage) : on reprend où on s'était arrêté. */
+      const CAMPAGNE_EXPEDITION = "ilyos-campagne-expedition-v1";
+      const CAMPAGNE_RELIQUES = {
+        lanterne: { nom: "Lanterne", icone: "✺", texte: "Une manche de répit de plus avant la nuit, à chaque chapitre. Se cumule." },
+        plume: { nom: "Plume", icone: "➶", texte: "La prochaine chute est rattrapée : le gardien est reposé sur la case sûre la plus proche." },
+        talisman: { nom: "Talisman du vent", icone: "✧", texte: "Au premier tour de chaque chapitre, chaque joueur reçoit une Magie de plus." }
+      };
+
+      // Acte affiché dans l'écran de la campagne.
+      let campagneActeId = CAMPAGNE_ACTES[0].id;
+      const campagneActe = (id = campagneActeId) => CAMPAGNE_ACTES.find(a => a.id === id) || CAMPAGNE_ACTES[0];
+      // Une expédition par acte (l'acte I garde la clé d'origine).
+      const campagneCleExpedition = acteId => acteId === CAMPAGNE_ACTES[0].id ? CAMPAGNE_EXPEDITION : `${CAMPAGNE_EXPEDITION}-${acteId}`;
+
+      function campagneExpedition(acteId = campagneActeId) {
+        try {
+          const ex = JSON.parse(localStorage.getItem(campagneCleExpedition(acteId))) || null;
+          return ex && ex.acte === acteId ? ex : null;
+        } catch (_) { return null; }
+      }
+      function campagneExpeditionEcrire(ex) {
+        try { localStorage.setItem(campagneCleExpedition(ex.acte), JSON.stringify(ex)); } catch (_) { }
+      }
+      function campagneExpeditionMaj(acteId, fn) {
+        const ex = campagneExpedition(acteId);
+        if (!ex) return null;
+        fn(ex);
+        campagneExpeditionEcrire(ex);
+        return ex;
+      }
+      function campagneExpeditionNouvelle(acte = campagneActe()) {
+        const reserve = acte.chapitres.filter(ch => !ch.fin).map(ch => ch.id);
+        for (let i = reserve.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [reserve[i], reserve[j]] = [reserve[j], reserve[i]];
+        }
+        const fin = acte.chapitres.find(ch => ch.fin).id;
+        const ex = {
+          // Étapes de deux îles au choix, puis le chapitre de fin.
+          acte: acte.id, etapes: [...Array.from({ length: Math.ceil(reserve.length / 2) }, (_, k) => reserve.slice(k * 2, k * 2 + 2)), [fin]],
+          chemin: [], etat: "carte", reliques: { lanterne: 0, plume: 0, talisman: false },
+          offre: null, depart: Date.now()
+        };
+        campagneExpeditionEcrire(ex);
+        return ex;
+      }
+      function campagneExpeditionFinChapitre(id, victoire) {
+        campagneExpeditionMaj(campagneChapitre(id)?.acte.id, ex => {
+          if (!victoire) { ex.etat = "perdue"; return; }
+          if (ex.chemin[ex.chemin.length - 1] !== id) ex.chemin.push(id);
+          if (ex.chemin.length >= ex.etapes.length) { ex.etat = "gagnee"; return; }
+          // Trois reliques au plus, sans redonner un talisman déjà porté.
+          ex.offre = ["lanterne", "plume", "talisman"].filter(r => r !== "talisman" || !ex.reliques.talisman);
+          ex.etat = "recompense";
+        });
+      }
+
+      function campagneStyleCarte() {
+        if (document.getElementById("campagneStyleCarte")) return;
+        const style = document.createElement("style");
+        style.id = "campagneStyleCarte";
+        style.textContent = `
+          .cp-carte.is-large{width:min(720px,100%);padding:22px 24px 18px}
+          .cp-actes{display:flex;gap:6px;margin:0 0 10px;flex-wrap:wrap}
+          .cp-actes button{display:flex;align-items:baseline;gap:6px;padding:6px 12px;border-radius:10px;cursor:pointer;font:700 13px "Cinzel Decorative",Cinzel,Georgia,serif;
+            color:#e4dccb;background:rgba(255,255,255,.03);border:1px solid rgba(255,216,121,.2)}
+          .cp-actes button small{font:600 11.5px system-ui;color:#c9bfa9}
+          .cp-actes button[aria-pressed="true"]{border-color:#ffd879;background:rgba(255,216,121,.14);color:#fff6df}
+          .cp-actes button:disabled{opacity:.4;cursor:default}
+          .cp-carte.is-large .cp-titre{margin:6px 0 12px}
+          .cp-carte.is-large .cp-texte{margin:0 0 12px;font-size:14px}
+          .cp-carte.is-large .cp-choix,.cp-carte.is-large .cp-reliques{margin-bottom:12px}
+          .cp-onglets{display:flex;gap:6px;margin:0 0 16px;padding:4px;border-radius:999px;background:rgba(0,0,0,.25);border:1px solid rgba(255,216,121,.16)}
+          .cp-onglets button{flex:1;padding:9px 10px;border-radius:999px;border:0;cursor:pointer;background:transparent;color:#c9bfa9;font:700 12px system-ui;letter-spacing:.1em;text-transform:uppercase}
+          .cp-onglets button[aria-selected="true"]{background:linear-gradient(180deg,#ffe29a,#e0b552);color:#1b1530}
+          .cp-onglets button:disabled{opacity:.45;cursor:default}
+          .cp-onglets small{display:block;margin-top:2px;font:600 9.5px system-ui;letter-spacing:.06em;opacity:.8;text-transform:none}
+          .cp-map{display:block;width:100%;height:auto;margin:0 0 14px;border-radius:16px;border:1px solid rgba(255,216,121,.2);background:#0a0d1e}
+          .cp-map .cp-noeud{cursor:pointer;outline:none}
+          .cp-map .cp-noeud.is-ferme{cursor:default}
+          .cp-map .cp-noeud.is-ouvert:hover .cp-anneau,.cp-map .cp-noeud.is-ouvert:focus-visible .cp-anneau{stroke-width:3.4;stroke:#fff1c4}
+          .cp-reliques{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px;min-height:34px;align-items:center}
+          .cp-relique{display:inline-flex;align-items:center;gap:7px;padding:6px 11px 6px 7px;border-radius:999px;font:600 12.5px system-ui;color:#fff1c4;
+            background:rgba(255,216,121,.1);border:1px solid rgba(255,216,121,.38)}
+          .cp-relique i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;background:#ffd879;color:#1b1530;font-size:13px}
+          .cp-reliques .cp-vide{font-size:12.5px;color:#9c937f}
+          .cp-offre{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 18px}
+          .cp-offre button{display:grid;justify-items:center;gap:8px;padding:18px 12px 16px;border-radius:16px;cursor:pointer;text-align:center;font:inherit;color:inherit;
+            background:linear-gradient(180deg,rgba(255,216,121,.1),rgba(255,255,255,.02));border:1px solid rgba(255,216,121,.3)}
+          .cp-offre button:hover,.cp-offre button:focus-visible{border-color:#ffd879;background:linear-gradient(180deg,rgba(255,216,121,.2),rgba(255,216,121,.04));outline:none}
+          .cp-offre i{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:26px;color:#1b1530;
+            background:radial-gradient(circle at 35% 30%,#fff3c8,#e0b552);box-shadow:0 0 0 4px rgba(255,216,121,.14)}
+          .cp-offre b{font-size:15px;color:#fff6df}
+          .cp-offre small{font-size:12.5px;line-height:1.4;color:#d0c6b0}
+        `;
+        document.head.appendChild(style);
+      }
+
+      // Une île flottante dessinée (herbe, flanc, pointes rocheuses).
+      function campagneIleSvg(x, y, taille, teinte) {
+        const l = taille, h = taille * .34;
+        return `<g transform="translate(${x},${y})">
+          <path d="M${-l} 0 Q${-l * .7} ${h * 2.1} 0 ${h * 3.4} Q${l * .7} ${h * 2.1} ${l} 0 Z" fill="url(#cpRoche)"/>
+          <path d="M${-l * .35} ${h * 2.2} L${-l * .2} ${h * 4.3} L${-l * .02} ${h * 2.6} Z" fill="#2a2440"/>
+          <ellipse cx="0" cy="0" rx="${l}" ry="${h}" fill="${teinte}"/>
+          <ellipse cx="${-l * .2}" cy="${-h * .25}" rx="${l * .55}" ry="${h * .45}" fill="#fff" opacity=".1"/>
+        </g>`;
+      }
+
+      function campagneCarteSvg(ex) {
+        const W = 640, H = 360;
+        const n = ex.etapes.length;
+        const X = ex.etapes.map(ids => ids.length === 1 ? [300] : [160, 410]);
+        const Y = ex.etapes.map((_, k) => n === 1 ? 44 : Math.round(238 - k * (194 / (n - 1))));
+        const depart = [300, 326];
+        const etapeCourante = ex.chemin.length;
+        const pos = (k, i) => [X[k][i] ?? X[k][0], Y[k]];
+        const choisi = k => ex.chemin[k] ? ex.etapes[k].indexOf(ex.chemin[k]) : -1;
+        // Chemins : or plein pour la route prise, pointillés pâles sinon.
+        let routes = "";
+        const relier = (a, b, pris) => {
+          routes += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${pris ? "#ffd879" : "rgba(255,230,170,.28)"}" stroke-width="${pris ? 3.2 : 2}" ${pris ? "" : 'stroke-dasharray="3 8"'} stroke-linecap="round"/>`;
+        };
+        ex.etapes[0].forEach((_, i) => relier(depart, pos(0, i), choisi(0) === i));
+        for (let k = 1; k < ex.etapes.length; k++) {
+          ex.etapes[k - 1].forEach((_, i) => ex.etapes[k].forEach((__, j) => {
+            const visible = choisi(k - 1) < 0 || choisi(k - 1) === i;
+            if (visible) relier(pos(k - 1, i), pos(k, j), choisi(k - 1) === i && choisi(k) === j);
+          }));
+        }
+        // Nœuds.
+        let noeuds = "";
+        ex.etapes.forEach((ids, k) => ids.forEach((id, i) => {
+          const [x, y] = pos(k, i);
+          const ch = campagneChapitre(id).chapitre;
+          const fait = choisi(k) === i;
+          const ouvert = k === etapeCourante && ex.etat === "carte";
+          const ecarte = k < etapeCourante && !fait;
+          const fin = !!ch.fin;
+          const teinte = fin ? "url(#cpOr)" : ecarte ? "#3a4a3e" : "url(#cpHerbe)";
+          noeuds += `<g class="cp-noeud ${ouvert ? "is-ouvert" : "is-ferme"}" ${ouvert ? `data-noeud="${id}" role="button" tabindex="0" aria-label="${ch.titre}"` : ""} opacity="${ecarte ? .35 : k > etapeCourante ? .62 : 1}">
+            ${ouvert ? `<circle cx="${x}" cy="${y + 6}" r="38" fill="url(#cpHalo)"/>` : ""}
+            ${campagneIleSvg(x, y, fin ? 34 : 28, teinte)}
+            ${fin ? `<path d="M${x - 9} ${y - 8} v-20 l9 -9 l9 9 v20 Z" fill="#fff1c4" stroke="#b98a2e" stroke-width="1.5"/><path d="M${x} ${y - 46} l4 7 h-8 Z" fill="#ffd879"/>` : ""}
+            ${fait ? `<circle cx="${x + 30}" cy="${y - 14}" r="11" fill="#ffd879"/><path d="M${x + 25} ${y - 14} l4 4 l7 -8" fill="none" stroke="#1b1530" stroke-width="2.4" stroke-linecap="round"/>` : ""}
+            <circle class="cp-anneau" cx="${x}" cy="${y + 6}" r="34" fill="none" stroke="${ouvert ? "#ffd879" : "transparent"}" stroke-width="2.2"/>
+            <text x="${x + 46}" y="${y + 4}" text-anchor="start" fill="${ouvert || fait ? "#fff6df" : "#c9bfa9"}" font-family="'Cinzel Decorative',Cinzel,Georgia,serif" font-weight="700" font-size="15">${ch.titre}</text>
+            <text x="${x + 46}" y="${y + 21}" text-anchor="start" fill="#bfb49c" font-family="system-ui,sans-serif" font-size="11.5">${fin ? "Chapitre de fin · " : ""}${ch.gardiens.length} gardiens${ch.balises ? ` · ${ch.balises.length} feux` : ""} · répit ${ch.repit + (ex.reliques.lanterne || 0)}</text>
+          </g>`;
+        }));
+        // La nuit monte derrière l'expédition.
+        const nuitY = etapeCourante === 0 ? H - 8 : Y[etapeCourante - 1] + 62;
+        return `<svg class="cp-map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Carte de l'expédition">
+          <defs>
+            <radialGradient id="cpCiel" cx="50%" cy="10%" r="90%"><stop offset="0" stop-color="#2a3170"/><stop offset=".55" stop-color="#141a3c"/><stop offset="1" stop-color="#090b1a"/></radialGradient>
+            <linearGradient id="cpNuit" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05060f" stop-opacity="0"/><stop offset=".35" stop-color="#05060f" stop-opacity=".78"/><stop offset="1" stop-color="#03040a" stop-opacity=".95"/></linearGradient>
+            <linearGradient id="cpHerbe" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fcf6a"/><stop offset="1" stop-color="#4c8f45"/></linearGradient>
+            <linearGradient id="cpOr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffeaa8"/><stop offset="1" stop-color="#d9a640"/></linearGradient>
+            <linearGradient id="cpRoche" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b4f74"/><stop offset="1" stop-color="#1c1830"/></linearGradient>
+            <radialGradient id="cpHalo"><stop offset="0" stop-color="#ffd879" stop-opacity=".32"/><stop offset="1" stop-color="#ffd879" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="${W}" height="${H}" fill="url(#cpCiel)"/>
+          ${Array.from({ length: 34 }, (_, i) => `<circle cx="${(i * 197) % W}" cy="${(i * 113) % (H - 120)}" r="${i % 5 === 0 ? 1.4 : .8}" fill="#fff" opacity="${.25 + (i % 4) * .12}"/>`).join("")}
+          ${routes}
+          ${campagneIleSvg(depart[0], depart[1], 24, "#5e7a52")}
+          <text x="${depart[0] + 36}" y="${depart[1] + 4}" text-anchor="start" fill="#e4dccb" font-family="system-ui,sans-serif" font-size="11" letter-spacing="2">LE VILLAGE</text>
+          ${noeuds}
+          <rect x="0" y="${nuitY - 60}" width="${W}" height="${H - nuitY + 60}" fill="url(#cpNuit)" pointer-events="none"/>
+          <line x1="0" x2="${W}" y1="${nuitY}" y2="${nuitY}" stroke="#6f86ff" stroke-opacity=".55" stroke-width="1.5" pointer-events="none"/>
+          <text x="${W - 14}" y="${nuitY - 8}" text-anchor="end" fill="#9fb0ff" font-family="system-ui,sans-serif" font-size="11" letter-spacing="1.5" pointer-events="none">☾ LA NUIT</text>
+        </svg>`;
+      }
+
+      function campagneReliquesHtml(ex) {
+        const r = ex.reliques;
+        const liste = [];
+        if (r.lanterne) liste.push(["lanterne", r.lanterne > 1 ? ` ×${r.lanterne}` : ""]);
+        if (r.plume) liste.push(["plume", r.plume > 1 ? ` ×${r.plume}` : ""]);
+        if (r.talisman) liste.push(["talisman", ""]);
+        return `<div class="cp-reliques">${liste.length
+          ? liste.map(([cle, n]) => `<span class="cp-relique" title="${CAMPAGNE_RELIQUES[cle].texte}"><i>${CAMPAGNE_RELIQUES[cle].icone}</i>${CAMPAGNE_RELIQUES[cle].nom}${n}</span>`).join("")
+          : `<span class="cp-vide">Aucune relique pour l'instant : chaque chapitre gagné en offre une.</span>`}</div>`;
+      }
+
+      const campagneChoixJoueursHtml = () => `
+          <div class="cp-choix" role="group" aria-label="Joueurs">
+            <button type="button" data-mode="cpu" aria-pressed="${campagneModeJoueurs === "cpu"}">Seul · avec un CPU coéquipier</button>
+            <button type="button" data-mode="duo" aria-pressed="${campagneModeJoueurs === "duo"}">À deux sur cet écran</button>
+          </div>`;
+      const campagneOngletsHtml = onglet => `
+          <div class="cp-onglets" role="tablist">
+            <button type="button" role="tab" data-onglet="recit" aria-selected="${onglet === "recit"}">Récit<small>Chapitres dans l'ordre</small></button>
+            <button type="button" role="tab" data-onglet="expedition" aria-selected="${onglet === "expedition"}">Expédition<small>Carte, choix, reliques</small></button>
+            <button type="button" role="tab" disabled>Roguelite<small>Bientôt</small></button>
+          </div>`;
+
+      let campagneOnglet = "expedition";
+
+      /** Écran de la campagne : Récit (chapitres dans l'ordre) ou Expédition (carte). */
+      function campagneOuvrir(onglet = campagneOnglet) {
+        campagneOnglet = onglet;
+        campagneStyleCarte();
+        const acte = campagneActe();
+        let corps = "", large = false;
+        if (onglet === "recit") {
+          const progres = campagneProgres();
+          const recit = acte.chapitres.filter(ch => !ch.reserve);
+          corps = `<p class="cp-texte">${acte.recit}</p>${campagneChoixJoueursHtml()}<div class="cp-liste">${recit.map((ch, i) => {
+            const ouvert = i === 0 || progres[recit[i - 1].id];
+            const fait = progres[ch.id];
+            return `<button type="button" class="cp-chap${ch.fin ? " is-fin" : ""}" data-chapitre="${ch.id}" ${ouvert ? "" : "disabled"}>
+              <span class="cp-num">${ch.fin ? "★" : i + 1}</span>
+              <span><b>${ch.titre}</b><small>${ch.gardiens.length} gardiens${ch.balises ? ` · ${ch.balises.length} feux` : ""} · répit de ${ch.repit} manche${ch.repit > 1 ? "s" : ""}</small></span>
+              <span class="cp-etat">${fait ? `✓ en ${fait} manches` : ouvert ? "" : "🔒"}</span>
+            </button>`;
+          }).join("")}</div>`;
+        } else {
+          large = true;
+          let ex = campagneExpedition();
+          if (!ex || ex.acte !== acte.id) ex = campagneExpeditionNouvelle(acte);
+          if (ex.etat === "recompense") return campagneEcranRecompense();
+          const message = ex.etat === "perdue"
+            ? "La nuit a rattrapé l'expédition. On repart du village, avec un nouveau tirage des îles."
+            : ex.etat === "gagnee"
+              ? "L'expédition a franchi l'acte. Une nouvelle expédition tire d'autres îles."
+              : ex.chemin.length === 0
+                ? "Choisissez votre route. Chaque île gagnée offre une relique, gardée jusqu'au bout de l'expédition. Un gardien perdu, et l'expédition repart du village."
+                : "Choisissez la prochaine île.";
+          corps = `<p class="cp-texte">${message}</p>${campagneCarteSvg(ex)}${campagneReliquesHtml(ex)}${campagneChoixJoueursHtml()}`;
+        }
+        const ex = campagneExpedition();
+        const termine = onglet === "expedition" && ex && (ex.etat === "perdue" || ex.etat === "gagnee");
+        const carte = campagneVoile(`
+          <div class="cp-kicker">Campagne coop · L'Archipel qui s'éteint</div>
+          <h2 class="cp-titre">${acte.titre}</h2>
+          <div class="cp-actes" role="group" aria-label="Actes">${CAMPAGNE_ACTES.map((a, i) => `<button type="button" data-acte="${a.id}" aria-pressed="${a.id === acte.id}">${["I", "II", "III", "IV"][i]}<small>${a.titre.split("· ")[1]}</small></button>`).join("")}${CAMPAGNE_ACTES_A_VENIR.map((t, i) => `<button type="button" disabled>${["III", "IV"][i]}<small>${t.split("· ")[1]}</small></button>`).join("")}</div>
+          ${campagneOngletsHtml(onglet)}
+          ${corps}
+          <div class="cp-actions">
+            ${onglet === "expedition" && ex && ex.chemin.length && !termine ? `<button type="button" class="cp-btn" data-action="abandon">Abandonner</button>` : ""}
+            <button type="button" class="cp-btn" data-action="fermer">Retour</button>
+            ${termine ? `<button type="button" class="cp-btn is-or" data-action="nouvelle">Nouvelle expédition</button>` : ""}
+          </div>`);
+        carte.classList.toggle("is-large", large);
+        const lancerNoeud = el => campagneLancer(el.dataset.noeud, { expedition: true });
+        carte.addEventListener("keydown", ev => {
+          const noeud = ev.target.closest?.("[data-noeud]");
+          if (noeud && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); lancerNoeud(noeud); }
+        });
+        carte.addEventListener("click", ev => {
+          const tab = ev.target.closest("[data-onglet]");
+          if (tab) { campagneOuvrir(tab.dataset.onglet); return; }
+          const choixActe = ev.target.closest("[data-acte]");
+          if (choixActe) { campagneActeId = choixActe.dataset.acte; campagneOuvrir(onglet); return; }
+          const mode = ev.target.closest("[data-mode]");
+          if (mode) {
+            campagneModeJoueurs = mode.dataset.mode;
+            carte.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", String(b === mode)));
+            return;
+          }
+          const noeud = ev.target.closest("[data-noeud]");
+          if (noeud) { lancerNoeud(noeud); return; }
+          const chap = ev.target.closest("[data-chapitre]");
+          if (chap && !chap.disabled) { campagneLancer(chap.dataset.chapitre); return; }
+          const action = ev.target.closest("[data-action]")?.dataset.action;
+          if (action === "nouvelle" || action === "abandon") { campagneExpeditionNouvelle(acte); campagneOuvrir("expedition"); }
+          else if (action === "fermer") campagneFermer();
+        });
+      }
+
+      /** Relique au choix après un chapitre gagné de l'expédition. */
+      function campagneEcranRecompense() {
+        campagneStyleCarte();
+        const ex = campagneExpedition();
+        if (!ex || ex.etat !== "recompense") return campagneOuvrir("expedition");
+        const dernier = campagneChapitre(ex.chemin[ex.chemin.length - 1])?.chapitre;
+        const carte = campagneVoile(`
+          <div class="cp-kicker">Expédition · ${dernier ? dernier.titre : ""} gagné</div>
+          <h2 class="cp-titre">Une relique pour la route</h2>
+          <p class="cp-texte">Elle reste avec l'équipe jusqu'au bout de l'expédition.</p>
+          <div class="cp-offre">${ex.offre.map(cle => {
+            const r = CAMPAGNE_RELIQUES[cle];
+            return `<button type="button" data-relique="${cle}"><i>${r.icone}</i><b>${r.nom}</b><small>${r.texte}</small></button>`;
+          }).join("")}</div>
+          ${campagneReliquesHtml(ex)}`);
+        carte.addEventListener("click", ev => {
+          const choix = ev.target.closest("[data-relique]")?.dataset.relique;
+          if (!choix) return;
+          campagneExpeditionMaj(ex.acte, e => {
+            if (choix === "talisman") e.reliques.talisman = true;
+            else e.reliques[choix] = (e.reliques[choix] || 0) + 1;
+            e.offre = null;
+            e.etat = "carte";
+          });
+          campagneOuvrir("expedition");
+        });
+      }
+
+      function campagneEcranFinExpedition(victoire, cp) {
+        const ex = campagneExpedition();
+        if (victoire && ex?.etat === "recompense") return campagneEcranRecompense();
+        const { acte, chapitre } = campagneChapitre(cp.chapitre);
+        const carte = campagneVoile(`
+          <div class="cp-kicker">${acte.titre} · Expédition</div>
+          <h2 class="cp-titre">${victoire ? "L'acte est gagné" : "La nuit vous a rattrapés"}</h2>
+          <p class="cp-texte">${victoire
+            ? `${chapitre.titre} est franchi en ${state.round} manches : l'expédition a gagné ${acte.titre}. ${campagneSuiteTexte(acte)}`
+            : `Un gardien est tombé sur « ${chapitre.titre} ». L'expédition repart du village, avec un nouveau tirage des îles.`}</p>
+          <div class="cp-actions">
+            <button type="button" class="cp-btn" data-action="carte">Voir la carte</button>
+            <button type="button" class="cp-btn is-or" data-action="nouvelle">Nouvelle expédition</button>
+          </div>`);
+        carte.addEventListener("click", ev => {
+          const action = ev.target.closest("[data-action]")?.dataset.action;
+          if (action === "nouvelle") { campagneExpeditionNouvelle(acte); campagneOuvrir("expedition"); }
+          else if (action === "carte") campagneOuvrir("expedition");
+        });
+      }
+
+      function campagneSuiteTexte(acte) {
+        const i = CAMPAGNE_ACTES.indexOf(acte);
+        const suivant = CAMPAGNE_ACTES[i + 1];
+        return suivant ? `${suivant.titre} vous attend.` : `La suite arrive : ${CAMPAGNE_ACTES_A_VENIR.join(", puis ")}.`;
+      }
+
+      function campagneLancer(id, options = {}) {
+        campagneActeId = campagneChapitre(id)?.acte.id || campagneActeId;
+        const champ = (cle, valeur) => {
+          const el = document.getElementById(cle);
+          if (!el) return;
+          el.value = valeur;
+        };
+        els.playerCount.value = campagneModeJoueurs === "duo" ? "2" : "1";
+        renderSetupFields();
+        champ("boardSizeSelect", "11");
+        champ("startingBoardSelect", "classic");
+        champ("turnTimerSelect", "0");
+        champ("aiDifficultySelect", "normal");
+        campagneFermer();
+        campagneDemande = { chapitre: id, expedition: !!options.expedition };
+        (document.getElementById("altStartBtn") || els.startBtn).click();
+      }
+
+      function campagneEcranIntro() {
+        const cp = campagne();
+        const trouve = cp && campagneChapitre(cp.chapitre);
+        if (!trouve) return;
+        const { acte, chapitre, index } = trouve;
+        state.inputLocked = true;
+        const carte = campagneVoile(`
+          <div class="cp-kicker">${acte.titre} · ${chapitre.fin ? "Chapitre de fin" : `Chapitre ${index + 1}`}</div>
+          <h2 class="cp-titre">${chapitre.titre}</h2>
+          <p class="cp-texte">${chapitre.texte}</p>
+          <div class="cp-regles">
+            ${cp.but === "balises"
+              ? `<i>✦</i><span>Gagné quand <b>chaque</b> balise porte un gardien, toutes en même temps. Une balise sans île dessous est éteinte.</span>`
+              : `<i>⌂</i><span>Gagné quand <b>tous</b> les gardiens sont sur le Refuge doré.</span>`}
+            <i>☾</i><span>La nuit ${{ gauche: "arrive de l'ouest, une colonne", droite: "arrive de l'est, une colonne", haut: "descend du nord, une rangée" }[cp.sens] || "monte d'une rangée"} par manche${cp.repit > 1 ? `, après ${cp.repit} manches de répit` : ""}. Les îles bordées de braise tombent à la prochaine.</span>
+            <i>✋</i><span>Un seul gardien perdu, et c'est fini. Vous jouez tous les gardiens, chacun avec ses cartes.</span>
+          </div>
+          <div class="cp-actions"><button type="button" class="cp-btn is-or" data-action="go">Commencer</button></div>`);
+        carte.querySelector("[data-action='go']").addEventListener("click", () => {
+          campagneFermer();
+          if (state && !currentPlayer()?.isAI) state.inputLocked = false;
+          renderAll();
+        });
+      }
+
+      function campagneEcranFin(victoire, cp) {
+        const trouve = campagneChapitre(cp.chapitre);
+        if (!trouve) return;
+        const { acte, chapitre, index } = trouve;
+        const suivant = victoire ? acte.chapitres[index + 1] : null;
+        const carte = campagneVoile(`
+          <div class="cp-kicker">${acte.titre} · ${chapitre.titre}</div>
+          <h2 class="cp-titre">${victoire ? (chapitre.fin ? "L'acte est gagné" : cp.but === "balises" ? "Les feux brûlent !" : "Au Refuge !") : "La nuit vous a rattrapés"}</h2>
+          <p class="cp-texte">${victoire
+            ? `${cp.but === "balises" ? "Toutes les balises brûlent" : "Tous les gardiens ont atteint le Refuge"} en ${state.round} manches.${chapitre.fin ? ` ${campagneSuiteTexte(acte)}` : ""}`
+            : "Un gardien est tombé. On recommence le chapitre : la nuit, elle, ne change pas."}</p>
+          <div class="cp-actions">
+            <button type="button" class="cp-btn" data-action="chapitres">Chapitres</button>
+            <button type="button" class="cp-btn${suivant ? "" : " is-or"}" data-action="rejouer">${victoire ? "Rejouer" : "Recommencer"}</button>
+            ${suivant ? `<button type="button" class="cp-btn is-or" data-action="suivant">Chapitre suivant</button>` : ""}
+          </div>`);
+        carte.addEventListener("click", ev => {
+          const action = ev.target.closest("[data-action]")?.dataset.action;
+          if (action === "rejouer") campagneLancer(chapitre.id);
+          else if (action === "suivant") campagneLancer(suivant.id);
+          else if (action === "chapitres") campagneOuvrir("recit");
+        });
+      }
+
+      window.ILYOS_CAMPAGNE = {
+        ouvrir: (onglet) => campagneOuvrir(onglet),
+        expedition: () => campagneExpedition(),
+        /* Banc : clôt le chapitre en cours comme gagné ou perdu. */
+        terminer: victoire => { if (campagne()) campagneTerminer(!!victoire); },
+        nouvelleExpedition: () => campagneExpeditionNouvelle(),
+        lancer: (id, mode = "cpu", options = {}) => { campagneModeJoueurs = mode; campagneLancer(id, options); },
+        etat: () => {
+          const cp = campagne();
+          return cp ? { ...cp, gardiens: campagneGardiens().map(g => ({ r: g.r, c: g.c, refuge: campagneSurRefuge(g) })), winner: state.winner } : null;
+        },
+        chapitres: () => CAMPAGNE_ACTES.flatMap(a => a.chapitres.map(ch => ch.id)),
+        repitChapitre: id => campagneChapitre(id)?.chapitre.repit ?? null,
+        /* Banc : tous les sièges au CPU, pour vérifier qu'un chapitre se
+           gagne sans aide. */
+        toutCPU: () => {
+          if (!campagne()) return false;
+          state.players.forEach(p => { p.isAI = true; p.aiDifficulty ||= "normal"; });
+          campagneFermer();
+          const token = ++aiRunToken;
+          setTimeout(() => runAITurn(token), 50);
+          return true;
+        }
+      };
+
+      if (/[?&]campagne\b/.test(location.search)) {
+        setTimeout(() => campagneOuvrir(), 900);
+      }
+
       /* =====================================================================
          TUTORIEL — « La Première Ascension »
 
@@ -61852,7 +63282,7 @@
         if (joueurs.length === 4) {
           const ia = joueurs.map((j, i) => j.isAI ? i : null).filter(i => i !== null).join("");
           fixer("teamSeatsSelect", ({ "13": "ai24", "123": "ai234" })[ia] || "none");
-          fixer("teamVillagesSelect", (joueurs[2]?.villages || []).length > 1 ? "team" : "solo");
+          fixer("teamVillagesSelect", (joueurs[2]?.villages || []).length > 1 ? (partie.tourEquipe ? "teamSimul" : "team") : "solo");
         }
         fixer("boardSizeSelect", GRID);
         fixer("startingBoardSelect", partie.startingBoardMode);

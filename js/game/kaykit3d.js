@@ -339,8 +339,16 @@
       let kaykitIlesDuProfil = null;
       let kaykitRocheDuProfil = null;
       let kaykitStyleIlesCle = null;
+      /* Réglages › Graphismes › « Rendus d'essai » (js/menu-jeu.js) range les
+         mêmes options que l'URL dans localStorage "ilyos-rendus-essai"
+         ("&rendu=…&iles=…&fondu=0") ; l'URL passe d'abord, car lue en premier. */
+      const KAYKIT_ESSAI_RECHERCHE = (() => {
+        let stocke = "";
+        try { stocke = localStorage.getItem("ilyos-rendus-essai") || ""; } catch (_) { }
+        try { return location.search + "&" + stocke; } catch (_) { return "&" + stocke; }
+      })();
       const KAYKIT_RENDU_FORCE = (() => {
-        try { return (/[?&]rendu=(ancien|archipel)(&|$)/.exec(location.search) || [])[1] || null; } catch (_) { return null; }
+        try { return (/[?&]rendu=(ancien|archipel)(&|$)/.exec(KAYKIT_ESSAI_RECHERCHE) || [])[1] || null; } catch (_) { return null; }
       })();
       /* ÎLES FLOTTANTES (rendu par défaut depuis le 2026-11-02) : plaque d'herbe
          fine (KayKit Mini-Game, legacy) posée sur des pointes rocheuses KayKit
@@ -358,7 +366,7 @@
          Le style est relu à chaque sync de scène : équiper des îles ou une roche
          dans la collection change le plateau sans recharger la page. */
       const KAYKIT_ILES_URL = (() => {
-        try { return (/[?&]iles=(prairie|roc|pierre|dalle|gazon|kaykit)(&|$)/.exec(location.search) || [])[1] || null; } catch (_) { return null; }
+        try { return (/[?&]iles=(prairie|roc|pierre|dalle|gazon|kaykit)(&|$)/.exec(KAYKIT_ESSAI_RECHERCHE) || [])[1] || null; } catch (_) { return null; }
       })();
       let ILYOS_ILES_ESSAI = null;
       // Styles où l'île n'a plus de coque : la roche pend directement sous les cases.
@@ -10943,7 +10951,7 @@
           : 0x17161b;
       }
       // Comparatif : &fondu=0 garde les pointes entières, sans fondu dans le ciel.
-      const ILYOS_ESSAI_FONDU = (() => { try { return !/[?&]fondu=0(&|$)/.test(location.search); } catch (_) { return true; } })();
+      const ILYOS_ESSAI_FONDU = (() => { try { return (/[?&]fondu=(\d)/.exec(KAYKIT_ESSAI_RECHERCHE) || [])[1] !== "0"; } catch (_) { return true; } })();
       function kaykitEssaiTerreDegrade(material, hautY, profondeur = 2.8) {
         const pal = KAYKIT_ESSAI_PALETTE;
         material.onBeforeCompile = shader => {
