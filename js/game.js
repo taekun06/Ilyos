@@ -4745,19 +4745,33 @@
         return group;
       }
 
-      function makeCrown() {
+      function makeCrown(teinte = null) {
         const group = new THREE.Group();
+        /* Couronne DE COULEUR (énigmes des six couleurs) : l'or reste, le
+           velours, le joyau et le halo prennent la couleur de son Gardien. */
+        const aTeinte = Number.isFinite(teinte);
         // Or plus poli (métalness élevée, faible rugosité), bonnet de velours visible
         // sous la bande, gemmes alternées rubis/saphir : lecture "objet précieux"
         // immédiate au lieu de la couronne plate d'origine. Bande à deux niveaux,
         // pointes de hauteurs alternées terminées par des perles, joyau central
         // plus gros et plus facetté, avec sa propre lueur : silhouette de
         // couronne royale plutôt qu'une simple étoile dorée.
-        const gold = kaykitMaterial(0xffcf3f, { roughness: .16, metalness: .9, emissive: 0x6b3f00, emissiveIntensity: .16 });
-        const goldTrim = kaykitMaterial(0xffe27a, { roughness: .10, metalness: .95, emissive: 0x8a5a00, emissiveIntensity: .22 });
-        const velvet = kaykitMaterial(0x7a1230, { roughness: .92, metalness: 0 });
-        const ruby = kaykitMaterial(0xff2f4d, { roughness: .12, metalness: .3, emissive: 0xb0002a, emissiveIntensity: .55 });
-        const sapphire = kaykitMaterial(0x3fa0ff, { roughness: .14, metalness: .28, emissive: 0x1257c9, emissiveIntensity: .5 });
+        /* Couronne teinte : le métal lui-même prend la couleur (un or nuancé
+           ne se lisait pas à distance de caméra : seules les gemmes changeaient). */
+        const melange = (base, part) => new THREE.Color(base).lerp(new THREE.Color(teinte), part).getHex();
+        const gold = aTeinte
+          ? kaykitMaterial(melange(0xffcf3f, .72), { roughness: .2, metalness: .75, emissive: melange(0x6b3f00, .8), emissiveIntensity: .28 })
+          : kaykitMaterial(0xffcf3f, { roughness: .16, metalness: .9, emissive: 0x6b3f00, emissiveIntensity: .16 });
+        const goldTrim = aTeinte
+          ? kaykitMaterial(melange(0xffe27a, .35), { roughness: .10, metalness: .95, emissive: 0x8a5a00, emissiveIntensity: .22 })
+          : kaykitMaterial(0xffe27a, { roughness: .10, metalness: .95, emissive: 0x8a5a00, emissiveIntensity: .22 });
+        const velvet = aTeinte
+          ? kaykitMaterial(new THREE.Color(teinte).multiplyScalar(.55).getHex(), { roughness: .92, metalness: 0 })
+          : kaykitMaterial(0x7a1230, { roughness: .92, metalness: 0 });
+        const ruby = aTeinte
+          ? kaykitMaterial(teinte, { roughness: .12, metalness: .3, emissive: teinte, emissiveIntensity: .6 })
+          : kaykitMaterial(0xff2f4d, { roughness: .12, metalness: .3, emissive: 0xb0002a, emissiveIntensity: .55 });
+        const sapphire = aTeinte ? ruby : kaykitMaterial(0x3fa0ff, { roughness: .14, metalness: .28, emissive: 0x1257c9, emissiveIntensity: .5 });
 
         const cap = new THREE.Mesh(kaykitGeometry("crown-cap-v1", () => new THREE.CylinderGeometry(.185, .20, .10, 14)), velvet);
         cap.position.y = .05; cap.castShadow = true; group.add(cap);
@@ -4798,12 +4812,12 @@
 
         const jewel = new THREE.Mesh(kaykitGeometry("crown-jewel-v3", () => new THREE.IcosahedronGeometry(.095, 0)), ruby);
         jewel.position.y = .47; jewel.scale.y = 1.25; jewel.castShadow = true; group.add(jewel);
-        const jewelLight = new THREE.PointLight(0xff4d6a, .55, 1.1, 2);
+        const jewelLight = new THREE.PointLight(aTeinte ? teinte : 0xff4d6a, .55, 1.1, 2);
         jewelLight.position.y = .47; group.add(jewelLight);
 
         const halo = new THREE.Mesh(
           kaykitGeometry("crown-gold-halo-v29", () => new THREE.TorusGeometry(.26, .022, 8, 24)),
-          new THREE.MeshBasicMaterial({ color: 0xffd96a, transparent: true, opacity: .46, depthWrite: false })
+          new THREE.MeshBasicMaterial({ color: aTeinte ? teinte : 0xffd96a, transparent: true, opacity: aTeinte ? .7 : .46, depthWrite: false })
         );
         halo.rotation.x = Math.PI / 2; halo.position.y = .07; halo.renderOrder = 28; group.add(halo);
         const hitProxy = new THREE.Mesh(
@@ -5106,6 +5120,11 @@
               if (route) playCharacterMove(visual, route, duration);
               break;
             }
+            case "jump": {
+              const route = depart && target ? [[depart.r, depart.c], [target.r, target.c]] : null;
+              if (route) playCharacterJump(visual, route, duration);
+              break;
+            }
             case "attack":
             case "push":
               playCharacterPush(visual, target, duration);
@@ -5117,7 +5136,7 @@
               kaykit3D._hitStagger = ((kaykit3D._hitStagger || 0) + 70) % 280;
               break;
             case "magic":
-              playCharacterMagic(visual, target);
+              playCharacterMagic(visual, target, duration);
               break;
             case "victory":
               playCharacterVictory(visual, Math.floor(visual.seed * 420));
@@ -5905,6 +5924,27 @@
           }
           return false;
         };
+        /* GLISSER UN GARDIEN (interface téléphone, js/mobile-input-v1.js).
+           Le doigt posé sur un de ses gardiens le saisit au lieu de tourner la
+           caméra ; le reste du geste rejoue les chemins existants (toucher le
+           gardien, survoler, toucher la case d'arrivée). Ici, seulement :
+           « ce point désigne-t-il un gardien que le joueur peut saisir ? » */
+        // Case visée sous un point de l'écran (harnais des gestes tactiles).
+        window.ILYOS_caseSous = (x, y) => {
+          const data = pick({ clientX: x, clientY: y })?.userData || {};
+          return Number.isInteger(data.r) ? { r: data.r, c: data.c, action: data.kaykitAction || null } : null;
+        };
+        window.ILYOS_gardienSaisissable = (x, y) => {
+          if (!kaykit3D || !state || state.winner !== null || state.inputLocked || !canLocalPlayerAct()) return null;
+          if (state.phase !== "ACTION_SELECT" && state.phase !== "SMART_CHAR") return null;
+          const hit = pick({ clientX: x, clientY: y });
+          const data = hit?.userData || {};
+          if (data.kaykitAction === "crown-carried") return null;
+          if (!Number.isInteger(data.r) || !Number.isInteger(data.c)) return null;
+          const gardien = characterAt(data.r, data.c);
+          if (!gardien || gardien.player !== state.currentPlayer) return null;
+          return { r: data.r, c: data.c, dejaChoisi: state.phase === "SMART_CHAR" && state.selectedCharId === gardien.id };
+        };
         const dispatchToCell = (type, r, c, event, bubbles = false) => {
           const cell = els.board.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
           if (!cell) return;
@@ -6600,6 +6640,99 @@
 
       function kaykitCinematiqueEnCours() {
         return !!kaykitCinematique;
+      }
+
+      /* LA PLONGÉE DANS LES NUAGES — ouverture d'une partie (validée par Taekun
+         le 2026-11-30, fil « touche artistique et onirique »).
+
+         Même moteur que l'ouverture des Voies, en court : la caméra part très
+         haut, presque à la verticale, et descend en 2,4 s jusqu'au cadrage de
+         jeu, pendant qu'un voile de brume claire se dissipe. Rien n'est ajouté
+         à la scène 3D : un trajet de caméra et un calque CSS dont l'opacité
+         est écrite par le mouvement lui-même.
+
+         Le voile couvre aussi le chargement des modèles : on attend que la
+         scène soit prête (au plus `attenteMax`) avant de tomber, si bien que
+         le monde ne se construit jamais à l'écran. Un clic ou une touche pose
+         directement l'image d'arrivée. Coupée en mouvement réduit, en mode
+         Économie, en vue 2D, pendant les simulations et le pilote automatique. */
+      const KAYKIT_PLONGEON = {
+        duree: 2400,
+        /* `recul` est écrêté à maxZoom : l'altitude vient de la HAUTEUR visée.
+           La caméra regarde un point très au-dessus du plateau, presque à la
+           verticale, donc le plateau est dans l'axe, tout petit. */
+        depart: { recul: 25, inclinaison: 86, hauteur: 34, azimut: -38 },
+        garde: 700,        // laisse passer le preset FACE/AUTO de l'ouverture
+        attenteMax: 6000
+      };
+      let kaykitPlongeeJeton = 0;
+
+      function kaykitPlongeeVoile() {
+        let voile = els.gameScreen.querySelector(".plongee-voile");
+        if (!voile) {
+          voile = document.createElement("div");
+          voile.className = "plongee-voile";
+          voile.setAttribute("aria-hidden", "true");
+          els.gameScreen.appendChild(voile);
+        }
+        return voile;
+      }
+
+      function kaykitPlongeeOuverture() {
+        const jeton = ++kaykitPlongeeJeton;
+        if (ilyosSimulationActive || kaykitReducedMotion() || kaykitEconomieActive) return false;
+        if (typeof ILYOS_AUTOPLAY === "object" && ILYOS_AUTOPLAY?.active) return false;
+        if (typeof isKayKitBoardActive === "function" && !isKayKitBoardActive()) return false;
+        if (els.gameScreen.classList.contains("tutorial-discovery")) return false;
+
+        const voile = kaykitPlongeeVoile();
+        voile.style.transition = "none";
+        voile.style.opacity = "1";
+        els.gameScreen.classList.add("plongee-en-cours");
+        const debut = performance.now();
+        const adoucir = u => 1 - Math.pow(1 - u, 2.2);
+
+        let fini = false;
+        const finir = () => {
+          if (fini) return;
+          fini = true;
+          els.gameScreen.removeEventListener("pointerdown", passer, true);
+          window.removeEventListener("keydown", passer, true);
+          voile.style.transition = "opacity .35s ease";
+          voile.style.opacity = "0";
+          els.gameScreen.classList.remove("plongee-en-cours");
+        };
+        function passer() {
+          if (kaykitCinematiqueEnCours()) kaykitArreterCinematique();
+          else { kaykitPlongeeJeton++; finir(); }
+        }
+        els.gameScreen.addEventListener("pointerdown", passer, true);
+        window.addEventListener("keydown", passer, true);
+
+        const essayer = () => {
+          if (jeton !== kaykitPlongeeJeton || fini) return;
+          if (els.gameScreen.classList.contains("hidden")) { finir(); return; }
+          const ecoule = performance.now() - debut;
+          const pret = !!kaykit3D?.camera
+            && kaykit3D.loadedCount + kaykit3D.failedAssets.size >= kaykit3D.totalAssets;
+          if (ecoule < KAYKIT_PLONGEON.garde || (!pret && ecoule < KAYKIT_PLONGEON.attenteMax)) {
+            setTimeout(essayer, 100);
+            return;
+          }
+          if (!kaykit3D?.camera) { finir(); return; }
+          let recul = NaN;
+          try { recul = Number(window.ILYOS_frontCameraDistance?.()); } catch (_) { }
+          kaykitJouerCinematique({
+            depart: Object.assign({}, KAYKIT_PLONGEON.depart),
+            arrivee: { inclinaison: 37.2, hauteur: -.5, azimut: 0, recul: Number.isFinite(recul) ? recul : 17 },
+            duree: KAYKIT_PLONGEON.duree,
+            surAvancement(t) {
+              voile.style.opacity = String(1 - adoucir(Math.min(1, t / .6)));
+            }
+          }).then(finir, finir);
+        };
+        setTimeout(essayer, 100);
+        return true;
       }
 
       /* Console : comparer deux courbes sans reconstruire le bundle.
@@ -7849,6 +7982,8 @@
          sa case et la RÉFÉRENCE de la zone (réaffectée à chaque changement,
          voir la zone de déplacement plus bas). */
       let kaykitTelephoneSuivi = null;
+      // Après une saisie au doigt sans glissé : recentrer comme un toucher simple.
+      window.ILYOS_telephoneResuivre = () => { kaykitTelephoneSuivi = null; };
       function kaykitTelephoneSuivreSelection(zone) {
         const gardien = state?.selectedCharId ? characterById(state.selectedCharId) : null;
         if (!gardien) { kaykitTelephoneSuivi = null; return; }
@@ -7856,6 +7991,8 @@
         if (suivi && suivi.id === gardien.id && suivi.r === gardien.r && suivi.c === gardien.c && suivi.zone === zone) return;
         kaykitTelephoneSuivi = { id: gardien.id, r: gardien.r, c: gardien.c, zone };
         if (ilyosSimulationActive) return;
+        // Gardien tiré du doigt : la caméra reste sous le doigt.
+        if (window.ILYOS_glisseEnCours) return;
         if (state.players?.[state.currentPlayer]?.isAI) return;
         const cases = [[gardien.r, gardien.c]];
         (zone ? [...zone] : []).forEach(k => cases.push(k.split(",").map(Number)));
@@ -12893,7 +13030,7 @@
           masquer(visual.wrapper);
           masquer(visual.crown);
         });
-        [state.artifact, state.secondArtifact].filter(Boolean).forEach((artifact, idx) => {
+        artifactSlots().filter(Boolean).forEach((artifact, idx) => {
           if (!artifact.active || artifact.carrierId || !part(artifact.r, artifact.c)) return;
           const slot = artifact.id != null ? String(artifact.id) : (idx === 0 ? "primary" : "secondary");
           (kaykit3D.looseCrownRegistry.get(slot)?.objects || []).forEach(masquer);
@@ -13014,7 +13151,7 @@
         if (!kaykit3D?.packRepresentatives?.size || !state?.islands?.length) return reserved;
         const occupied = new Set();
         state.characters.forEach(character => occupied.add(key(character.r, character.c)));
-        [state.artifact, state.secondArtifact].filter(Boolean).forEach(artifact => {
+        artifactSlots().filter(Boolean).forEach(artifact => {
           if (artifact.active && !artifact.carrierId && Number.isFinite(artifact.r) && Number.isFinite(artifact.c)) occupied.add(key(artifact.r, artifact.c));
         });
         const candidates = [];
@@ -13390,9 +13527,10 @@
       /* ----------------------------------------------------------------
        * Couronne portée : ancrée sur l'os de la tête.
        * ---------------------------------------------------------------- */
-      function attachVisualCrown(visual) {
+      function attachVisualCrown(visual, teinte = null) {
         if (!visual || visual.crown) return;
-        const crown = makeCrown();
+        const crown = makeCrown(teinte);
+        visual.crownTeinte = teinte;
         crown.scale.setScalar(.62);
         // Portée, la couronne est petite et posée sur la tête : sa zone de
         // visée est élargie pour qu'on puisse la désigner sans viser au pixel.
@@ -13558,11 +13696,27 @@
           setCharacterSelected(visual, character.id === state.selectedCharId);
 
           const carries = artifactByCarrier.has(character.id);
-          if (carries && !visual.crown) attachVisualCrown(visual);
+          const teinteCouronne = carries ? (artifactByCarrier.get(character.id)?.teinte ?? null) : null;
+          // Une couronne d'une AUTRE couleur passée de main en main : on refait le modèle.
+          if (carries && visual.crown && (visual.crownTeinte ?? null) !== teinteCouronne) detachVisualCrown(visual);
+          if (carries && !visual.crown) attachVisualCrown(visual, teinteCouronne);
           else if (!carries && visual.crown) detachVisualCrown(visual);
 
-          // Le gardien au repos revient à l'Idle adapté à sa situation.
-          if (visual.animator && !visual.animator.locked && !visual.move && !visual.fall) {
+          // Partie suivante (ou retour en arrière) : le gardien assis se relève.
+          if (visual.abattu && (state.winner === null || state.winner === undefined)) {
+            visual.abattu = false;
+            if (visual.animator && /^ABATTU/.test(visual.animator.state || "")) {
+              visual.animator.locked = false;
+              visual.animator.play(ANIM_STATES().IDLE, { fade: .2, force: true });
+            }
+          }
+          // Le gardien au repos revient à l'Idle adapté à sa situation. Assis
+          // sur un trône, il y reste : la pose assise est tenue image par
+          // image (kaykitAppliquerPoseAssise). Le remettre debout à chaque
+          // synchronisation le faisait se lever et se rasseoir en un éclair.
+          if (visual.animator && !visual.animator.locked && !visual.move && !visual.fall && !visual.abattu
+            && !(visual.canaliseJusqua > performance.now())
+            && !(visual.assis && visual.animator.state === "assis")) {
             visual.animator.toIdle({ selected: visual.selected, carrying: visual.carrying });
           }
 
@@ -13650,6 +13804,20 @@
         emitVisualEvent("characterMoved", { id: visual.id, from: route[0], to: route[route.length - 1], cells });
       }
 
+      /** Bond : le gardien pivote, disparaît, puis réapparaît sur la case
+       *  d'arrivée à la fin du trajet. C'est le rendu que donnait déjà un
+       *  saut de 2 cases et que Taekun a gardé (2026-11-22) : il vaut
+       *  désormais pour tout déplacement payé par un Bond, même d'une case. */
+      function playCharacterJump(visual, route, duration) {
+        if (ilyosSimulationActive) return;
+        if (!visual || route.length < 2) return;
+        playCharacterMove(visual, route, duration);
+        if (visual.move) {
+          visual.move.eclipse = true;
+          visual.eclipse = true;
+        }
+      }
+
       /** Poussée : anticipation, frappe, impact. */
       function playCharacterPush(visual, target, duration = 900) {
         if (ilyosSimulationActive) return;
@@ -13667,7 +13835,13 @@
         // dans une fenêtre de 900 ms, ils paraissaient mous et se faisaient
         // couper en plein geste. On les recale donc sur la durée réelle de
         // l'action, borné pour ne jamais devenir saccadé ni ridicule.
-        const clipDuration = animator.durationOf(states.PUSH);
+        /* Le geste dit la force, sans chiffre : poing (1), pied (2), grand
+           coup à deux mains (3 et plus). Clips déjà chargés : coût nul. */
+        const force = Math.max(1, Math.round(Number(target?.force) || 1));
+        const geste = force >= 3 && animator.hasState("PUSH_TRES_FORT") ? "PUSH_TRES_FORT"
+          : force === 2 && animator.hasState("PUSH_FORT") ? "PUSH_FORT"
+            : states.PUSH;
+        const clipDuration = animator.durationOf(geste);
         const targetSeconds = Math.max(.34, (duration / 1000) * .82);
         const timeScale = clipDuration > 0
           ? THREE.MathUtils.clamp(clipDuration / targetSeconds, 1, 2.6)
@@ -13676,7 +13850,7 @@
 
         // Recul d'armement calé sur la durée réellement jouée.
         visual.recoilPhase = { startedAt: performance.now(), duration: scaledMs };
-        animator.play(states.PUSH, {
+        animator.play(geste, {
           fade: 0.08,
           force: true,
           timeScale,
@@ -13712,21 +13886,55 @@
           if (source && Number.isFinite(source.r)) {
             visual.facingTarget = kaykitFacingRotation(visual.r, visual.c, source.r, source.c);
           }
-          visual.animator.play(states.HIT, { fade: 0.08, force: true, returnTo: states.IDLE });
+          const force = Math.max(1, Math.round(Number(source?.force) || 1));
+          const animator = visual.animator;
+          if (force >= 2 && animator.hasState("RENVERSE") && animator.hasState("RELEVE")) {
+            // Renversé : il tombe au sol, puis se relève de lui-même.
+            animator.play("RENVERSE", {
+              fade: 0.08,
+              force: true,
+              timeScale: 1.5,
+              onFinish: () => {
+                if (!kaykit3D?.characterVisuals.has(visual.id) || visual.fall || animator.state !== "RENVERSE") return;
+                animator.play("RELEVE", { fade: 0.12, force: true, timeScale: 1.9, returnTo: states.IDLE });
+              }
+            });
+            return;
+          }
+          if (force === 1 && animator.hasState("HIT_BLOQUE")) {
+            animator.play("HIT_BLOQUE", { fade: 0.08, force: true, timeScale: 1.2, returnTo: states.IDLE });
+            return;
+          }
+          animator.play(states.HIT, { fade: 0.08, force: true, returnTo: states.IDLE });
         };
         if (delay > 0) kaykit3D.visualSequences.push({ at: performance.now() + delay, run: trigger });
         else trigger();
       }
 
       /** Magie : le gardien lance réellement le sort. */
-      function playCharacterMagic(visual, target) {
+      function playCharacterMagic(visual, target, duration = 1100) {
         if (ilyosSimulationActive) return;
         if (!visual?.animator) return;
         const states = ANIM_STATES();
         if (target && Number.isFinite(target.r)) {
           visual.facingTarget = kaykitFacingRotation(visual.r, visual.c, target.r, target.c);
         }
-        visual.animator.play(states.MAGIC_CAST, { fade: 0.12, force: true, returnTo: states.IDLE });
+        const animator = visual.animator;
+        if (animator.hasState("MAGIC_CHANNEL")) {
+          animator.play("MAGIC_CHANNEL", { fade: 0.12, force: true });
+          // Boucle : sans cette date, la synchronisation qui suit la rotation
+          // ramènerait le mage au repos au bout d'une image.
+          visual.canaliseJusqua = performance.now() + Math.max(700, duration);
+          kaykit3D.visualSequences.push({
+            at: performance.now() + Math.max(700, duration),
+            run: () => {
+              if (!kaykit3D?.characterVisuals.has(visual.id) || animator.state !== "MAGIC_CHANNEL") return;
+              animator.play(visual.carrying ? states.CROWN_CARRY : states.IDLE, { fade: 0.2, force: true });
+            }
+          });
+        } else {
+          animator.play(states.MAGIC_CAST, { fade: 0.12, force: true, returnTo: states.IDLE });
+        }
         spawnCastAura(visual);
         emitVisualEvent("magicCast", { id: visual.id, target });
       }
@@ -13778,6 +13986,20 @@
           run: () => { if (visual.fall) visual.animator?.play(states.FALL, { fade: 0.1, force: true }); }
         });
         emitVisualEvent("characterFell", { id: visual.id, r: visual.r, c: visual.c });
+      }
+
+      /** Défaite : le gardien s'assoit par terre et y reste jusqu'à la partie suivante. */
+      function playCharacterAbattu(visual, delay = 0) {
+        if (ilyosSimulationActive) return;
+        if (!visual?.animator?.hasState("ABATTU_DESCENTE") || visual.fall) return;
+        visual.abattu = true;
+        kaykit3D.visualSequences.push({
+          at: performance.now() + delay,
+          run: () => {
+            if (!kaykit3D?.characterVisuals.has(visual.id) || !visual.abattu) return;
+            visual.animator.play("ABATTU_DESCENTE", { fade: 0.2, force: true, returnTo: "ABATTU" });
+          }
+        });
       }
 
       /** Célébration : les gardiens ne partent jamais tous sur la même image. */
@@ -13937,6 +14159,16 @@
        * allié ou projection. L'arc et la rotation évitent la lecture « la
        * couronne a été téléportée ».
        */
+      /** Passe de couronne : geste de lancer vers le receveur (clip Throw déjà chargé). */
+      function playCharacterThrow(characterId, toR, toC) {
+        if (ilyosSimulationActive || !kaykit3D) return;
+        const visual = kaykit3D.characterVisuals.get(String(characterId));
+        if (!visual?.animator || visual.fall) return;
+        const states = ANIM_STATES();
+        if (Number.isFinite(toR)) visual.facingTarget = kaykitFacingRotation(visual.r, visual.c, toR, toC);
+        visual.animator.play(visual.animator.hasState("LANCER") ? "LANCER" : states.CROWN_DROP, { fade: 0.08, force: true, timeScale: 1.6, returnTo: states.IDLE });
+      }
+
       function playCrownFlight(fromR, fromC, toR, toC, { arc = .9, duration = 420 } = {}) {
         if (ilyosSimulationActive) return;
         if (!kaykit3D || kaykitReducedMotion()) return;
@@ -13975,6 +14207,13 @@
         if (!visual) return;
         const gold = new THREE.Color(0xffcf52);
         spawnGroundBurst(visual.wrapper.position, gold, { radius: .68, duration: 760 });
+        // Les coéquipiers à 2 cases ou moins lèvent les bras avec le porteur.
+        kaykit3D.characterVisuals.forEach(autre => {
+          if (autre === visual || autre.fall || autre.move) return;
+          if (!memeEquipe(autre.playerId, visual.playerId)) return;
+          if (Math.abs(autre.r - visual.r) + Math.abs(autre.c - visual.c) > 2) return;
+          playCharacterVictory(autre, 120 + Math.floor(autre.seed * 260));
+        });
         if (!kaykitReducedMotion()) {
           const pool = kaykitFxSpritePool();
           if (pool) {
@@ -14064,8 +14303,13 @@
         if (!kaykit3D) return;
         const gold = new THREE.Color(0xffcf52);
         let index = 0;
+        let assis = 0;
         kaykit3D.characterVisuals.forEach(visual => {
-          if (visual.playerId !== playerId) return;
+          if (!memeEquipe(visual.playerId, playerId)) {
+            playCharacterAbattu(visual, 260 + assis * 120 + Math.floor(visual.seed * 200));
+            assis++;
+            return;
+          }
           playCharacterVictory(visual, index * 140 + Math.floor(visual.seed * 220));
           index++;
           if (kaykitReducedMotion()) return;
@@ -14172,6 +14416,9 @@
             case "fall": playCharacterFall(visual, options.direction || { dr: 0, dc: 1 }); break;
             case "spawn": playCharacterSpawn(visual); break;
             case "victory": playCharacterVictory(visual, options.delay || 0); break;
+            case "throw": playCharacterThrow(visual.id, target.r, target.c); break;
+            case "score": playCrownScore(visual.id); break;
+            case "abattu": playCharacterAbattu(visual, options.delay || 0); break;
             default: return `Séquence inconnue : ${kind}.`;
           }
           return `Séquence "${kind}" lancée sur ${characterId} (clip ${visual.animator?.currentClipName}).`;
@@ -14426,7 +14673,12 @@
           if (visual.plaque) visual.plaque.rotation.y = -visual.wrapper.rotation.y;
 
           /* --- 1 bis. Pose assise (trône des Balises, rotation.js) ---- */
-          kaykitAppliquerPoseAssise(visual, busy || visual.selected || visual.carrying ? null : kaykitPoseAssise(visual));
+          {
+            // Le trône des six couleurs (puzzle.js) accueille son Gardien
+            // couronne en tête : `portee` y autorise la pose assise.
+            const assise = busy || visual.selected ? null : kaykitPoseAssise(visual);
+            kaykitAppliquerPoseAssise(visual, assise && (!visual.carrying || assise.portee) ? assise : null, delta);
+          }
 
           /* --- 2. Orientation --------------------------------------- */
           // Une rotation progressive, jamais instantanée : c'est l'anticipation
@@ -14440,6 +14692,12 @@
           }
 
           /* --- 3. Déplacement --------------------------------------- */
+          // Bond : invisible pendant le trajet, visible au départ et à l'arrivée.
+          if (visual.eclipse) {
+            const cache = !!visual.move?.eclipse && now >= visual.move.startedAt;
+            if (visual.wrapper.visible === cache) visual.wrapper.visible = !cache;
+            if (!visual.move?.eclipse) visual.eclipse = false;
+          }
           if (visual.move) {
             const move = visual.move;
             if (now >= move.startedAt) {
@@ -14560,8 +14818,8 @@
               // Modèle animé : plus aucun balancement procédural. L'animation
               // squelette suffit, et la superposer produisait un flottement
               // parasite.
-              model.position.y = visual.baseModelY + settleOffset + (visual.assis?.hauteur || 0);
-              model.position.z = recoilOffset + (visual.assis?.avance || 0);
+              model.position.y = visual.baseModelY + settleOffset + (visual.assisDecalage?.hauteur || 0);
+              model.position.z = recoilOffset + (visual.assisDecalage?.avance || 0);
               model.scale.setScalar(visual.baseModelScale * spawnScale);
             } else {
               // Modèle de secours sans squelette : on conserve l'animation
@@ -14655,10 +14913,26 @@
          Sit_Chair_Pose est figée : rien ne tourne en continu. Le gardien se
          relève de lui-même dès qu'il est occupé ou sélectionné. */
       let kaykitPoseAssise = () => null;
-      function kaykitAppliquerPoseAssise(visual, pose) {
+      /* Fondu de la hauteur d'assise, calé sur le fondu du clip (0,2 s) : sans
+         lui, le gardien était hissé d'un coup sur le trône alors que ses
+         jambes étaient encore droites (il flottait un instant), et retombait
+         d'un coup en se levant. */
+      const KAYKIT_ASSIS_FONDU = .2;
+      function kaykitAssisFondu(visual, cible, delta) {
+        const pas = Math.max(0, Number(delta) || 0) / KAYKIT_ASSIS_FONDU;
+        const t = visual.assisT || 0;
+        visual.assisT = cible > t ? Math.min(cible, t + pas) : Math.max(cible, t - pas);
+        const pose = visual.assisPose;
+        visual.assisDecalage = pose && visual.assisT > 0
+          ? { hauteur: pose.hauteur * visual.assisT, avance: pose.avance * visual.assisT }
+          : null;
+      }
+      function kaykitAppliquerPoseAssise(visual, pose, delta = 0) {
         const anim = visual.animator;
         const clip = pose ? anim?.clipIndex?.get("Sit_Chair_Pose") : null;
         if (pose && clip) {
+          visual.assisPose = pose;
+          kaykitAssisFondu(visual, 1, delta);
           if (anim.state !== "assis") {
             const action = anim._action(clip);
             action.reset();
@@ -14674,6 +14948,9 @@
           visual.facingTarget = pose.facing;
           return;
         }
+        // En se levant (sélection, départ, poussée), il redescend du trône en
+        // même temps que ses jambes se déplient.
+        if (visual.assisT) kaykitAssisFondu(visual, 0, delta);
         if (!visual.assis && anim?.state !== "assis") return;
         visual.assis = null;
         // Encore figé dans la pose (plus sur un trône) : retour au repos.
@@ -14916,7 +15193,7 @@
           refreshKayKitMagicHiddenIsland();
 
           const artifactByCarrier = new Map();
-          [state.artifact, state.secondArtifact].filter(Boolean).forEach(artifact => {
+          artifactSlots().filter(Boolean).forEach(artifact => {
             if (artifact.active && artifact.carrierId) artifactByCarrier.set(artifact.carrierId, artifact);
           });
 
@@ -15026,7 +15303,7 @@
 
           // Couronnes posées sur le plateau : mises à jour seulement si leur
           // position ou leur disponibilité a changé depuis la sync précédente.
-          [state.artifact, state.secondArtifact].filter(Boolean).forEach((artifact, idx) => {
+          artifactSlots().filter(Boolean).forEach((artifact, idx) => {
             const slot = artifact.id != null ? String(artifact.id) : (idx === 0 ? "primary" : "secondary");
             const active = !!(artifact.active && !artifact.carrierId && Number.isFinite(artifact.r) && Number.isFinite(artifact.c));
             /* Le NIVEAU DU SOL fait partie de la signature. Sans lui, une
@@ -15035,7 +15312,7 @@
                retrouvait incrustée dedans ; que l'île s'en aille et elle
                flottait. La case ne changeait pas, donc rien n'était reconstruit. */
             const signature = active
-              ? `${artifact.r},${artifact.c},${kaykitCellSurfaceY(artifact.r, artifact.c).toFixed(3)}`
+              ? `${artifact.r},${artifact.c},${kaykitCellSurfaceY(artifact.r, artifact.c).toFixed(3)},${artifact.teinte ?? ""}`
               : "";
             const existing = kaykit3D.looseCrownRegistry.get(slot);
             if (existing && existing.signature === signature) {
@@ -15053,14 +15330,14 @@
             if (!active) return;
             const p = kaykitCellPosition(artifact.r, artifact.c, 0);
             const surfaceY = kaykitCellSurfaceY(artifact.r, artifact.c);
-            const crown = makeCrown();
+            const crown = makeCrown(artifact.teinte ?? null);
             crown.scale.setScalar(.96);
             crown.position.set(p.x, surfaceY + .012, p.z);
             dynamic.add(crown);
             crown.userData.ilyosContour = "couronne";
             registerKayKitCellVisual(artifact.r, artifact.c, crown);
             registerKayKitInteractive(crown, "crown-loose", artifact.r, artifact.c);
-            const light = new THREE.PointLight(0xffcf52, .44, 1.8);
+            const light = new THREE.PointLight(Number.isFinite(artifact.teinte) ? artifact.teinte : 0xffcf52, .44, 1.8);
             light.position.set(p.x, surfaceY + .34, p.z);
             dynamic.add(light);
             kaykit3D.looseCrownRegistry.set(slot, { signature, crown, objects: [crown, light] });
@@ -15068,7 +15345,7 @@
           // Les créneaux de couronne qui n'existent plus dans state (couronne
           // désactivée en fin de partie) doivent tout de même être nettoyés.
           const activeCrownSlots = new Set(
-            [state.artifact, state.secondArtifact].filter(Boolean).map((a, i) => a.id != null ? String(a.id) : (i === 0 ? "primary" : "secondary"))
+            artifactSlots().filter(Boolean).map((a, i) => a.id != null ? String(a.id) : (i === 0 ? "primary" : "secondary"))
           );
           kaykit3D.looseCrownRegistry.forEach((entry, slot) => {
             if (activeCrownSlots.has(slot)) return;
@@ -16565,6 +16842,15 @@
         return p; // CPU contre CPU
       }
 
+      /* Réserves du HUD du haut (js/hud-consolidation-v12.js) lues sur la
+         partie EN COURS, et non dans la sauvegarde : celle-ci n'est pas
+         écrite pendant le tour du CPU ni pendant le rejeu de son tour, et la
+         réserve adverse affichée restait périmée (Taekun, 2026-11-21).
+         Lecture seule, sans copie. */
+      window.ILYOS_HUD_JOUEURS = () => (state?.players?.length
+        ? { currentPlayer: state.currentPlayer, players: state.players }
+        : null);
+
       function sanitizeRoomCode(value) {
         return String(value || "")
           .toUpperCase()
@@ -17181,7 +17467,11 @@
 
       function artifactSlots() {
         ensureArtifactState();
-        return [state.artifact, state.secondArtifact];
+        /* Couronnes SUPPLÉMENTAIRES (énigmes des six couleurs) : au-delà des
+           deux emplacements historiques, une énigme peut en déclarer d'autres
+           dans state.extraArtifacts. Toutes les règles passent par ici. */
+        const extra = Array.isArray(state.extraArtifacts) ? state.extraArtifacts : [];
+        return extra.length ? [state.artifact, state.secondArtifact, ...extra] : [state.artifact, state.secondArtifact];
       }
 
       function activeArtifacts() {
@@ -17331,7 +17621,11 @@
         activateSecondCrownIfNeeded();
         if (previousCarrierId != null && previousCarrierId !== char.id) {
           const previous = characterById(previousCarrierId);
-          if (previous) playCrownFlight(previous.r, previous.c, char.r, char.c, { arc: .55, duration: 340 });
+          if (previous) {
+            // Passe entre alliés : le passeur fait vraiment le geste de lancer.
+            if (memeEquipe(previous.player, char.player) && typeof playCharacterThrow === "function") playCharacterThrow(previous.id, char.r, char.c);
+            playCrownFlight(previous.r, previous.c, char.r, char.c, { arc: .55, duration: 340 });
+          }
           // Une passe entre alliés reste douce ; une couronne arrachée à l'adversaire frappe.
           if (previous && previous.player !== char.player && typeof kaykitChoc === "function") kaykitChoc(2);
         }
@@ -19411,6 +19705,7 @@
         els.gameScreen.classList.remove("hidden");
         startAmbient();
         showAlternativeIntro();
+        if (pendingOnlineStartingBoard !== "symmetric" && pendingOnlineStartingBoard !== "custom") kaykitPlongeeOuverture();
 
         if (pendingOnlineStartingBoard === "symmetric" || pendingOnlineStartingBoard === "custom") {
           state.phase = "SETUP_SELECT";
@@ -19646,6 +19941,8 @@
         els.gameScreen.classList.remove("hidden");
         startAmbient();
         showAlternativeIntro();
+        // Plongée dans les nuages (kaykit3d.js) ; pas sous l'écran de mise en place.
+        if (startingBoardMode !== "symmetric" && startingBoardMode !== "custom") kaykitPlongeeOuverture();
 
         if (startingBoardMode === "symmetric" || startingBoardMode === "custom") {
           state.phase = "SETUP_SELECT";
@@ -21533,10 +21830,7 @@
           if (state.winner !== null) return;
           const artifact = artifactCarriedBy(char.id);
           if (!artifact) return;
-          queueKayKitActionAnimation(char.id, "victory", 1200);
-          animateCellPulse(char.r, char.c, "crown-burst");
-          playSfx("crown");
-          scoreCrownForPlayer(player, char, false, artifact, { immediat });
+          scoreCrownForPlayer(player, char, false, artifact, { immediat, auVillage: true });
           scored++;
         });
 
@@ -21672,6 +21966,7 @@
           characters: state.characters,
           artifact: state.artifact,
           secondArtifact: state.secondArtifact,
+          extraArtifacts: state.extraArtifacts || [],
           couronnesEnAttente: [...(state.couronnesEnAttente || [])],
           // Journal des coups du tour (regles.js) : l'annulation le ramène aussi.
           journalCoups: [...(state.journalCoups || [])],
@@ -21771,6 +22066,7 @@
         state.characters = snap.characters;
         state.artifact = snap.artifact;
         state.secondArtifact = snap.secondArtifact || { id: "crown-2", r: CENTER.r, c: CENTER.c, carrierId: null, active: false };
+        state.extraArtifacts = Array.isArray(snap.extraArtifacts) ? snap.extraArtifacts : [];
         state.couronnesEnAttente = [...(snap.couronnesEnAttente || [])];
         if (Array.isArray(snap.journalCoups)) state.journalCoups = [...snap.journalCoups];
         if (Array.isArray(snap.journalTourPrecedent)) state.journalTourPrecedent = [...snap.journalTourPrecedent];
@@ -26579,8 +26875,8 @@
         const force = forcePousseeCourante();
         if (reglesRefuserAuJoueur({ type: "PUSH", pusherId: pusher.id, r, c, force })) return;
         saveUndoSnapshot();
-        queueKayKitActionAnimation(pusher.id, "attack", 900, { r, c });
-        if (targetChar) queueKayKitActionAnimation(targetChar.id, "hurt", 850, { r: pusher.r, c: pusher.c });
+        queueKayKitActionAnimation(pusher.id, "attack", 900, { r, c, force });
+        if (targetChar) queueKayKitActionAnimation(targetChar.id, "hurt", 850, { r: pusher.r, c: pusher.c, force });
         /* Toute la conséquence de règle — ligne poussée, chutes, couronnes
            déplacées ET carte consommée — est appliquée ici, avant que quoi que
            ce soit ne soit raconté. La consommation traînait auparavant dans le
@@ -27693,53 +27989,36 @@
         return true;
       }
 
-      function scoreCrownForPlayer(player, char, throughExit = false, artifact = artifactCarriedBy(char?.id), { immediat = false } = {}) {
+      /* RÈGLE du point : le score, la victoire, la couronne et le gardien.
+         Tout ce qui se voit ou s'entend est annoncé (reglesAnnoncer,
+         regles.js) et présenté par presenterPoint / presenterVictoire, plus
+         bas ; en simulation, rien n'est présenté. Les annonces partent aux
+         mêmes moments que l'ancienne présentation : le gardien et la couronne
+         sont encore à leur place quand le point se montre. */
+      function scoreCrownForPlayer(player, char, throughExit = false, artifact = artifactCarriedBy(char?.id), { immediat = false, auVillage = false } = {}) {
         player.score++;
-        triggerScoreAnimation(player.id);
         /* Couronnes communes (2 contre 2, diagonale d'équipe) : le coéquipier
            marque avec lui, la victoire est celle de l'équipe. */
         const coequipier = gardiensPartages()
           ? state.players.find(j => j.id !== player.id && memeEquipe(j.id, player.id))
           : null;
-        if (coequipier) {
-          coequipier.score = player.score;
-          triggerScoreAnimation(coequipier.id);
-        }
-        const nomCamp = coequipier ? `${player.name} et ${coequipier.name}` : player.name;
-        if (char) playCrownScore(char.id);
-        // Poids du point : secousse moyenne, vibration, hameau qui s'illumine.
-        kaykitChoc(2);
-        kaykitHameauEclat(player.id);
-        // La couronne rejoint sa place dans le HUD (fin-partie.js), avec un
-        // bandeau « Couronne validée » qui remplace la notification.
-        const celebree = couronneCelebrer(player, char);
+        if (coequipier) coequipier.score = player.score;
+        reglesAnnoncer({
+          type: "point",
+          joueur: player.id,
+          coequipier: coequipier ? coequipier.id : null,
+          gardienId: char ? char.id : null,
+          score: player.score,
+          sortie: !!(throughExit && char),
+          immediat,
+          auVillage
+        });
         if (artifact) artifact.carrierId = null;
-
-        if (throughExit && char) {
-          respawnCharacter(char);
-          showToast(`${player.name} sort avec la couronne et marque un point ! (${player.score}/3)`);
-        } else if (!celebree) {
-          showToast(coequipier
-            ? `${nomCamp} valident une couronne pour l’équipe ! (${player.score}/3)`
-            : immediat ? `${player.name} valide une couronne en arrivant au village ! (${player.score}/3)`
-              : `${player.name} valide une couronne au début de son tour ! (${player.score}/3)`);
-        }
+        if (throughExit && char) respawnCharacter(char);
 
         if (player.score >= 3) {
           state.winner = player.id;
-          // Célébration sur le plateau AVANT l'écran de victoire : les gardiens
-          // gagnants fêtent le résultat pendant que l'interface se prépare.
-          /* Une victoire SIMULÉE ne doit rien montrer : le self-play joue des
-             milliers de parties dans l'ombre, et chacune ouvrirait sinon
-             l'écran de fin du jeu réel. */
-          if (!ilyosSimulationActive) {
-            playVictoryCelebration(player.id);
-            // Le coup gagnant se voit avant l'écran de fin : rapproché + ralenti.
-            if (char) kaykitMomentVictoire(char.r, char.c);
-            setTimeout(() => showVictory(player, coequipier
-              ? `${nomCamp} ont validé trois couronnes ensemble et prennent le contrôle d’ILYOS.`
-              : null), char ? 1700 : 450);
-          }
+          reglesAnnoncer({ type: "victoire", joueur: player.id, coequipier: coequipier ? coequipier.id : null, gardienId: char ? char.id : null });
         } else {
           // Le gardien qui valide une couronne reste sur son village. Seul le
           // mode personnalisé peut rétablir l'ancienne règle, où il quittait
@@ -27750,6 +28029,56 @@
           resetArtifactObject(artifact);
         }
       }
+
+      function presenterPoint(evenement) {
+        const player = state.players.find(j => j.id === evenement.joueur);
+        if (!player) return;
+        const char = evenement.gardienId === null ? null
+          : (state.characters || []).find(g => g.id === evenement.gardienId) || null;
+        const coequipier = evenement.coequipier === null ? null : state.players.find(j => j.id === evenement.coequipier);
+        if (char && evenement.auVillage) {
+          queueKayKitActionAnimation(char.id, "victory", 1200);
+          animateCellPulse(char.r, char.c, "crown-burst");
+          playSfx("crown");
+        }
+        triggerScoreAnimation(player.id);
+        if (coequipier) triggerScoreAnimation(coequipier.id);
+        if (char) playCrownScore(char.id);
+        // Poids du point : secousse moyenne, vibration, hameau qui s'illumine.
+        kaykitChoc(2);
+        kaykitHameauEclat(player.id);
+        // La couronne rejoint sa place dans le HUD (fin-partie.js), avec un
+        // bandeau « Couronne validée » qui remplace la notification.
+        const celebree = couronneCelebrer(player, char);
+        const nomCamp = coequipier ? `${player.name} et ${coequipier.name}` : player.name;
+        if (evenement.sortie) {
+          showToast(`${player.name} sort avec la couronne et marque un point ! (${player.score}/3)`);
+        } else if (!celebree) {
+          showToast(coequipier
+            ? `${nomCamp} valident une couronne pour l’équipe ! (${player.score}/3)`
+            : evenement.immediat ? `${player.name} valide une couronne en arrivant au village ! (${player.score}/3)`
+              : `${player.name} valide une couronne au début de son tour ! (${player.score}/3)`);
+        }
+      }
+
+      // Célébration sur le plateau AVANT l'écran de victoire : les gardiens
+      // gagnants fêtent le résultat pendant que l'interface se prépare.
+      function presenterVictoire(evenement) {
+        const player = state.players.find(j => j.id === evenement.joueur);
+        if (!player) return;
+        const char = evenement.gardienId === null ? null
+          : (state.characters || []).find(g => g.id === evenement.gardienId) || null;
+        const coequipier = evenement.coequipier === null ? null : state.players.find(j => j.id === evenement.coequipier);
+        playVictoryCelebration(player.id);
+        // Le coup gagnant se voit avant l'écran de fin : rapproché + ralenti.
+        if (char) kaykitMomentVictoire(char.r, char.c);
+        setTimeout(() => showVictory(player, coequipier
+          ? `${player.name} et ${coequipier.name} ont validé trois couronnes ensemble et prennent le contrôle d’ILYOS.`
+          : null), char ? 1700 : 450);
+      }
+
+      reglesAbonner("point", presenterPoint);
+      reglesAbonner("victoire", presenterVictoire);
 
       function resolveArtifactForCharacter(char) {
         if (!characterCarriesCrown(char.id)) {
@@ -28694,7 +29023,7 @@
           gardiens: (source.characters || [])
             .map(ch => ({ id: ch.id, joueur: ch.player, r: ch.r, c: ch.c }))
             .sort((a, b) => String(a.id).localeCompare(String(b.id))),
-          couronnes: [source.artifact, source.secondArtifact].filter(Boolean).map(a => ({
+          couronnes: [source.artifact, source.secondArtifact, ...(source.extraArtifacts || [])].filter(Boolean).map(a => ({
             id: a.id,
             r: (source.characters || []).find(ch => ch.id === a.carrierId)?.r ?? a.r,
             c: (source.characters || []).find(ch => ch.id === a.carrierId)?.c ?? a.c,
@@ -28799,6 +29128,7 @@
           characters: source.characters,
           artifact: source.artifact,
           secondArtifact: source.secondArtifact,
+          extraArtifacts: source.extraArtifacts || [],
           couronnesEnAttente: source.couronnesEnAttente || [],
           phase: source.phase,
           islandPlacedThisTurn: !!source.islandPlacedThisTurn,
@@ -29989,6 +30319,25 @@
         pousseeLongue: 4,
         // Gravité d'une expulsion selon la force requise (1, 2, 3+).
         graviteParForce: [1, 0.75, 0.6],
+        /* COÛT DU TRAJET (Taekun, 25/11) : tuer un gardien coûte aussi les
+           déplacements pour venir pousser, pas seulement la force. Facteur de
+           gravité selon les déplacements nécessaires (0, 1, 2, 3, 4+) ; un
+           pousseur déjà en place ou apparu sur une île garde 1. [] = ancien
+           calcul. */
+        graviteParTrajet: [1, 1, 0.9, 0.8, 0.7],
+        /* VALEUR CONTRE COÛT : un gardien éjectable coûte gardienExpose,
+           multiplié par (1 + exposeRole × rôle). Rôle : 1 s'il tient une case
+           d'un village adverse, 0,5 s'il garde une couronne au sol ou relaie
+           un porteur. Un gardien précieux et facile à tuer se protège en
+           priorité ; un gardien inutile compte peu. 0 = ancien calcul. */
+        exposeRole: 1,
+        /* PLACE D'INTERVENTION (Taekun, 25/11) : pouvoir encore poser une île
+           à 2 cases ou moins d'un village adverse, pour y faire apparaître un
+           gardien quand un porteur vient valider. Valeur par village, selon
+           le nombre de poses légales (0, 1, 2, 3+), pondérée par la menace
+           sur ce village ; le miroir compte contre moi. 0 = ignorée. */
+        placeIntervention: 800,
+        placeInterventionTable: [0, 0.6, 0.85, 1],
         /* Poussée longue prêtée à l'adversaire selon sa PIOCHE probable
            (plannerGraviteExpulsion). 0 = réserve seule, 1 = gardiens non
            porteurs, 2 = porteurs compris. Mesure REPRODUCTIBLE (départs
@@ -30415,9 +30764,11 @@
          recherches par nœud deviennent une. */
       function plannerPorteeReunie(ennemis, budgetMove) {
         const resultat = new Set();
+        const distances = new Map();
+        // Coût de marche de chaque case atteinte (plannerTrajetExpulsion).
+        resultat.couts = distances;
         if (!ennemis.length) return resultat;
         const occupees = new Set(state.characters.map(ch => key(ch.r, ch.c)));
-        const distances = new Map();
         const files = [[]];
         for (const e of ennemis) {
           distances.set(key(e.r, e.c), 0);
@@ -30493,7 +30844,12 @@
       function plannerGraviteExpulsion(playerId, r, c, pourGardien = false) {
         const table = PLAN_POIDS.graviteParForce || [1];
         const force = plannerForceExpulsion(playerId, r, c);
-        if (force) return table[Math.min(force, table.length) - 1];
+        if (force) {
+          const trajets = PLAN_POIDS.graviteParTrajet || [];
+          const facteur = trajets.length
+            ? trajets[Math.min(plannerDernierTrajetExpulsion, trajets.length - 1)] : 1;
+          return table[Math.min(force, table.length) - 1] * facteur;
+        }
         const adverse = plannerAdversaire(playerId);
         if (!adverse) return 0;
         const enReserve = (state.players[adverse.id] && state.players[adverse.id].stash || {}).PUSH || 0;
@@ -30562,29 +30918,45 @@
       const plannerPiocheCache = new Map();
       function plannerPiocheProchaine(joueurId) {
         const joueur = state.players[joueurId] || {};
+        /* Cartes du marché (mode Rotation, rotation-paquet.js) : Élan,
+           Bélier, Arcane valent 2 actions de leur type, Bond 1 Déplacer.
+           Les ignorer faisait croire l'adversaire bien plus faible qu'il
+           n'était (parties du 21/11 : ripostes prévues -5 400, constatées
+           -11 400). `n` porte la VALEUR par type, `cartes` le nombre de
+           cartes tirables, `nb` le nombre de cartes par type (pour les
+           probabilités de tirage). */
         const compter = cartes => {
-          const n = { MOVE: 0, PUSH: 0, MAGIC: 0 };
-          (cartes || []).forEach(c => { if (n[c.action] !== undefined) n[c.action]++; });
+          const n = { MOVE: 0, PUSH: 0, MAGIC: 0, cartes: 0, nb: { MOVE: 0, PUSH: 0, MAGIC: 0 } };
+          (cartes || []).forEach(c => {
+            const def = PLAN_TYPES_CARTES.includes(c.action) ? null : PAQUET_CARTES[c.action];
+            const type = def ? def.type : c.action;
+            if (n[type] === undefined) return;
+            n[type] += def ? def.valeur || 1 : 1;
+            n.nb[type]++;
+            n.cartes++;
+          });
           return n;
         };
         const pioche = compter(joueur.deck), defausse = compter(joueur.discard);
-        const taille = PLAN_TYPES_CARTES.reduce((s, t) => s + pioche[t], 0);
+        const taille = pioche.cartes;
         // Taille de la main : 5 en classique, de 5 à 8 en mode personnalisé.
         const MAIN = cartesPiocheesParTour();
-        const cle = MAIN + ":" + PLAN_TYPES_CARTES.map(t => pioche[t] + "," + defausse[t]).join("|");
+        const cle = MAIN + ":" + PLAN_TYPES_CARTES.map(t => pioche[t] + "," + defausse[t] + "," + pioche.nb[t] + "," + defausse.nb[t]).join("|");
         const connu = plannerPiocheCache.get(cle);
         if (connu) return connu;
 
-        const sures = taille >= MAIN ? { MOVE: 0, PUSH: 0, MAGIC: 0 } : pioche;
+        const vide = { MOVE: 0, PUSH: 0, MAGIC: 0, cartes: 0, nb: { MOVE: 0, PUSH: 0, MAGIC: 0 } };
+        const sures = taille >= MAIN ? vide : pioche;
         const tas = taille >= MAIN ? pioche : defausse;
-        const tasTotal = PLAN_TYPES_CARTES.reduce((s, t) => s + tas[t], 0);
+        const tasTotal = tas.cartes;
         const tirees = Math.min(taille >= MAIN ? MAIN : MAIN - taille, tasTotal);
 
-        // Main plausible : sûres + espérance du tirage, arrondie au plus fort reste.
-        const main = { ...sures };
+        // Main plausible : sûres + espérance du tirage (en valeur), arrondie au plus fort reste.
+        const main = { MOVE: sures.MOVE, PUSH: sures.PUSH, MAGIC: sures.MAGIC };
         const esperance = PLAN_TYPES_CARTES.map(t => [t, tasTotal ? tirees * tas[t] / tasTotal : 0]);
         esperance.forEach(([t, e]) => { main[t] += Math.floor(e); });
-        let reste = tirees - esperance.reduce((s, [, e]) => s + Math.floor(e), 0);
+        let reste = Math.round(esperance.reduce((s, [, e]) => s + e, 0))
+          - esperance.reduce((s, [, e]) => s + Math.floor(e), 0);
         esperance.sort((a, b) => (b[1] % 1) - (a[1] % 1))
           .forEach(([t]) => { if (reste > 0) { main[t]++; reste--; } });
 
@@ -30598,14 +30970,14 @@
         const auMoinsPush = [];
         for (let n = 0; n <= MAIN; n++) {
           let p = 0;
-          for (let k = Math.max(0, n - sures.PUSH); k <= Math.min(tas.PUSH, tirees); k++) {
-            p += comb(tas.PUSH, k) * comb(tasTotal - tas.PUSH, tirees - k) / comb(tasTotal, tirees);
+          for (let k = Math.max(0, n - sures.nb.PUSH); k <= Math.min(tas.nb.PUSH, tirees); k++) {
+            p += comb(tas.nb.PUSH, k) * comb(tasTotal - tas.nb.PUSH, tirees - k) / comb(tasTotal, tirees);
           }
-          auMoinsPush.push(n <= sures.PUSH ? 1 : tasTotal ? p : 0);
+          auMoinsPush.push(n <= sures.nb.PUSH ? 1 : tasTotal ? p : 0);
         }
         // P(au moins une MAGIE) : sûre, ou au moins une tirée.
-        const auMoinsMagie = sures.MAGIC > 0 ? 1
-          : tasTotal && tas.MAGIC > 0 ? 1 - comb(tasTotal - tas.MAGIC, tirees) / comb(tasTotal, tirees) : 0;
+        const auMoinsMagie = sures.nb.MAGIC > 0 ? 1
+          : tasTotal && tas.nb.MAGIC > 0 ? 1 - comb(tasTotal - tas.nb.MAGIC, tirees) / comb(tasTotal, tirees) : 0;
         const resultat = { main, auMoinsPush, auMoinsMagie };
         if (plannerPiocheCache.size > 256) plannerPiocheCache.clear();
         plannerPiocheCache.set(cle, resultat);
@@ -30688,6 +31060,8 @@
 
       /** Plus petite force de poussée avec laquelle un gardien adverse peut
        *  expulser ce qui se tient sur (r, c) à son prochain tour ; 0 si aucune. */
+      // Déplacements du pousseur pour la dernière expulsion trouvée.
+      let plannerDernierTrajetExpulsion = 0;
       function plannerForceExpulsion(playerId, r, c, budget) {
         const adverse = plannerAdversaire(playerId);
         if (!adverse) return 0;
@@ -30715,18 +31089,27 @@
         const portees = (budget && budget.portees) || plannerPorteesAdverses(playerId, budgetMove);
 
         let meilleure = 0;
+        let trajet = 0;
         for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
           const force = plannerVideAPortee(r, c, dr, dc, forceCertaine);
-          if (!force || (meilleure && force >= meilleure)) continue;
+          if (!force || (meilleure && force > meilleure)) continue;
           // Case d'où pousser, du côté opposé au vide.
           const [posteR, posteC, pousseurEnPlace] = plannerPosteDerriereBloc(playerId, r, c, dr, dc);
-          if (pousseurEnPlace) { meilleure = force; continue; }
+          if (pousseurEnPlace) {
+            if (!meilleure || force < meilleure || trajet > 0) { meilleure = force; trajet = 0; }
+            continue;
+          }
           if (!inside(posteR, posteC) || !isLand(posteR, posteC)) continue;
           if (characterAt(posteR, posteC)) continue;
           // Sinon, un gardien adverse peut-il rejoindre ce poste à temps ?
           const postePorte = key(posteR, posteC);
-          if (portees.some(portee => portee.has(postePorte))) meilleure = force;
+          for (const portee of portees) {
+            if (!portee.has(postePorte)) continue;
+            const pas = portee.couts ? portee.couts.get(postePorte) ?? 1 : 1;
+            if (!meilleure || force < meilleure || pas < trajet) { meilleure = force; trajet = pas; }
+          }
         }
+        plannerDernierTrajetExpulsion = trajet;
         return meilleure;
       }
 
@@ -31078,6 +31461,59 @@
           plannerCachePoseImpossible.set(cle, reponse);
         }
         return reponse;
+      }
+
+      /* PLACE D'INTERVENTION. Nombre de poses d'île légales (plafonné à
+         `plafond`) dont une case tombe à 2 cases ou moins d'une case du
+         village : c'est la place qui permet de faire apparaître un gardien
+         pour bloquer ou éjecter un porteur venu valider. Partie du 21/11
+         (n°2) : l'IA n'avait plus AUCUNE pose possible près du village humain
+         dès le tour 15, l'humain en gardait 5 à 10 près des siens ; ses deux
+         points tombent à ces moments-là. Ne dépend que du terrain et du
+         stock de formes : mis en cache. */
+      const plannerCachePlaceIntervention = new Map();
+      function plannerPlaceIntervention(joueurId, casesVillage, plafond = 3) {
+        /* Pas de condition sur canCreateGuardian : au plafond de gardiens,
+           l'île posée sert encore de passage aux gardiens présents, et
+           l'exiger aurait payé l'IA pour perdre des gardiens. */
+        if (islandLimitReachedForPlayer(joueurId)) return 0;
+        const limite = shapeLimitPerOwner();
+        const cle = plannerEmpreinteTerrain() + ":" + joueurId + ":" + limite + ":"
+          + state.islands.filter(i => i.owner === joueurId).map(i => i.shapeKey).sort().join(",")
+          + ":" + casesVillage.map(([r, c]) => r + "," + c).join("|") + ":" + plafond;
+        const connu = plannerCacheActif(8) ? plannerCachePlaceIntervention.get(cle) : undefined;
+        if (connu !== undefined) return connu;
+        const proche = (r, c) => casesVillage.some(([vr, vc]) => Math.abs(vr - r) + Math.abs(vc - c) <= 2);
+        const rMin = Math.min(...casesVillage.map(([r]) => r)), rMax = Math.max(...casesVillage.map(([r]) => r));
+        const cMin = Math.min(...casesVillage.map(([, c]) => c)), cMax = Math.max(...casesVillage.map(([, c]) => c));
+        const vues = new Set();
+        let n = 0;
+        for (const [shapeKey, shape] of Object.entries(SHAPES)) {
+          if (n >= plafond) break;
+          if (limite && shapeUsageCountForOwner(joueurId, shapeKey) >= limite) continue;
+          const depart = normalizeShape(shape.cells);
+          const orientations = shape.flippable ? [depart, normalizeShape(depart.map(([r, c]) => [r, -c]))] : [depart];
+          for (const base of orientations) {
+            let tournee = base;
+            for (let rot = 0; rot < 4 && n < plafond; rot++, tournee = normalizeShape(tournee.map(([r, c]) => [c, -r]))) {
+              const h = Math.max(...tournee.map(([r]) => r)), w = Math.max(...tournee.map(([, c]) => c));
+              for (let r = Math.max(0, rMin - 2 - h); r <= Math.min(GRID - 1 - h, rMax + 2) && n < plafond; r++) {
+                for (let c = Math.max(0, cMin - 2 - w); c <= Math.min(GRID - 1 - w, cMax + 2) && n < plafond; c++) {
+                  const cases = tournee.map(([dr, dc]) => [r + dr, c + dc]);
+                  if (!cases.some(([cr, cc]) => proche(cr, cc))) continue;
+                  if (cases.some(([cr, cc]) => isLand(cr, cc))) continue;
+                  const signature = cases.map(([cr, cc]) => cr + "," + cc).sort().join("|");
+                  if (vues.has(signature)) continue;
+                  vues.add(signature);
+                  n++;
+                }
+              }
+            }
+          }
+        }
+        if (plannerCachePlaceIntervention.size >= 256) plannerCachePlaceIntervention.clear();
+        plannerCachePlaceIntervention.set(cle, n);
+        return n;
       }
 
       /** Ce camp pourra-t-il encore porter une couronne un jour ? */
@@ -31514,7 +31950,15 @@
              coûtait RIEN. Or le perdre coûte une pose et un tempo pour le
              remplacer, et l'adversaire l'éjecte pour une seule carte. Le
              porteur a déjà son propre terme (porteurExpose). */
-          if (!characterCarriesCrown(g.id)) gardiensExposes += gravite;
+          if (!characterCarriesCrown(g.id)) {
+            let role = 0;
+            if (PLAN_POIDS.exposeRole) {
+              if (villagesAdverses.some(({ cases }) => cases.some(([vr, vc]) => vr === g.r && vc === g.c))) role = 1;
+              else if (couronnesLibres.some(a => Math.abs(a.r - g.r) + Math.abs(a.c - g.c) <= 1)
+                || porteursAmis.some(pg => Math.abs(pg.r - g.r) + Math.abs(pg.c - g.c) === 1)) role = 0.5;
+            }
+            gardiensExposes += gravite * (1 + (PLAN_POIDS.exposeRole || 0) * role);
+          }
         }
         ajouter("gardiensExposes", -gardiensExposes * PLAN_POIDS.gardienExpose,
           `${gardiensExposes.toFixed(2)} gardien(s) éjectable(s), pondérés par la force requise`);
@@ -31579,6 +32023,29 @@
             ajouter("presenceDefensive",
               menace * PLAN_POIDS.utiliteDefense * plannerProximite(d), `distance ${d}`);
           }
+        }
+
+        /* PLACE D'INTERVENTION (voir plannerPlaceIntervention) : pouvoir
+           encore poser une île près de chaque village adverse, et en priver
+           l'adversaire près des miens. Pondéré par la menace sur ce village,
+           avec un fond de 0,3 : la place se perd bien avant qu'un porteur
+           approche, et ne se reprend plus. */
+        if (adverse && PLAN_POIDS.placeIntervention) {
+          const table = PLAN_POIDS.placeInterventionTable || [0, 1];
+          const valeurPlace = n => table[Math.min(n, table.length - 1)];
+          let place = 0;
+          const notes = [];
+          for (const { cases, menace } of villagesAdverses) {
+            const n = plannerPlaceIntervention(playerId, cases);
+            place += PLAN_POIDS.placeIntervention * Math.max(0.3, menace) * valeurPlace(n);
+            notes.push("moi " + n);
+          }
+          for (const { cases, menace } of menacesParVillage(moi, marqueMoi, lieu => lieu.dm)) {
+            const n = plannerPlaceIntervention(adverse.id, cases);
+            place -= PLAN_POIDS.placeIntervention * Math.max(0.3, menace) * valeurPlace(n);
+            notes.push("lui " + n);
+          }
+          ajouter("placeIntervention", place, notes.join(" / "));
         }
 
         /* RESSOURCES : faibles, et à potentiel plafonné. Une carte doit être
@@ -34593,7 +35060,7 @@
          Les ÉVÉNEMENTS sont déduits de l'état avant/après (qui a bougé, qui
          est tombé, quelle couronne a changé de mains, quelles cartes sont
          parties) : ils disent ce qui s'est passé, quel que soit le mode qui
-         l'a produit. L'interface ne les consomme pas encore (étape suivante).
+         l'a produit. La présentation s'y abonne (reglesAbonner, plus bas).
 
          Rien ici ne dessine, ne joue de son ni n'attend : tout est appelé
          sous ilyosSimulationActive quand l'état n'est pas la partie réelle.
@@ -35088,6 +35555,44 @@
           reglesArbitre.ignores++;
           return null;
         }
+      }
+
+      /* ---------------------------------------------------------------------
+         ANNONCES (refonte, étape 5) : la règle dit ce qui s'est passé, la
+         présentation (3D, sons, HUD) s'y abonne.
+
+           reglesAbonner(type, presenter)   presenter(evenement) à chaque annonce
+           reglesAnnoncer(evenement)        appelée par la règle, au moment exact
+                                            où l'ancienne présentation s'exécutait
+
+         En simulation (planner, self-play, ILYOS_REGLES, Worker sans écran),
+         l'annonce ne fait RIEN : un seul garde, au lieu d'un garde dans chaque
+         fonction de présentation. Une présentation qui échoue ne casse jamais
+         la règle qui l'annonce.
+
+         La liste vit sur la fonction (déclaration remontée) : un fragment
+         chargé AVANT celui-ci (ui.js) peut s'abonner dès son chargement.
+         ------------------------------------------------------------------- */
+      function reglesAbonnes() {
+        return reglesAbonnes.liste || (reglesAbonnes.liste = new Map());
+      }
+
+      function reglesAbonner(type, presenter) {
+        if (typeof presenter !== "function") return;
+        const liste = reglesAbonnes();
+        if (!liste.has(type)) liste.set(type, []);
+        liste.get(type).push(presenter);
+      }
+
+      function reglesAnnoncer(evenement) {
+        if (ilyosSimulationActive || !evenement) return;
+        (reglesAbonnes().get(evenement.type) || []).forEach(presenter => {
+          try {
+            presenter(evenement);
+          } catch (erreur) {
+            console.warn(`[ILYOS] présentation de « ${evenement.type} » en échec`, erreur);
+          }
+        });
       }
 
       /* ---------------------------------------------------------------------
@@ -38395,7 +38900,7 @@
               .filter(mv => mv.chute && mv.kind !== "crown" && mv.id != null)
               .map(mv => ({ id: mv.id, direction: [mv.to[0] - mv.from[0], mv.to[1] - mv.from[1]] }));
             const touches = plan.mouvements.filter(mv => mv.kind !== "crown" && mv.id != null && !mv.chute).map(mv => mv.id);
-            tourAdverseAjouter({ type: "push", pusherId, cible: [r, c], de: plan.de, chutes, touches }, avant);
+            tourAdverseAjouter({ type: "push", pusherId, cible: [r, c], de: plan.de, chutes, touches, force }, avant);
           }
           return resultat;
         };
@@ -38600,14 +39105,14 @@
           const vers = e.chemin[e.chemin.length - 1];
           const duree = Math.min(1600, 140 + (e.chemin.length - 1) * 340);
           tourAdversePoser(e.apres, e.charId);
-          if (anime) queueKayKitActionAnimation(e.charId, "move", duree, { r: vers[0], c: vers[1] }, e.chemin.slice(1), null, e.chemin[0]);
+          if (anime) queueKayKitActionAnimation(e.charId, e.bond ? "jump" : "move", duree, { r: vers[0], c: vers[1] }, e.chemin.slice(1), null, e.chemin[0]);
           renderAll();
           return duree + 250;
         }
         if (e.type === "push") {
           if (anime) {
-            queueKayKitActionAnimation(e.pusherId, "attack", 900, { r: e.cible[0], c: e.cible[1] });
-            e.touches.forEach(id => queueKayKitActionAnimation(id, "hurt", 850, e.de ? { r: e.de[0], c: e.de[1] } : null));
+            queueKayKitActionAnimation(e.pusherId, "attack", 900, { r: e.cible[0], c: e.cible[1], force: e.force });
+            e.touches.forEach(id => queueKayKitActionAnimation(id, "hurt", 850, e.de ? { r: e.de[0], c: e.de[1], force: e.force } : { force: e.force }));
             e.chutes.forEach(ch => queueKayKitCharacterFall(ch.id, ch.direction));
           }
           tourAdversePoser(e.apres, e.pusherId);
@@ -39570,10 +40075,12 @@
            remplit aussitôt.
          — Affiner : en achetant, tu peux exiler un Déplacer de ta défausse.
            Le paquet ne descend jamais sous 8 cartes.
-         — Cartes fortes : Élan vaut 2 Déplacer, Bélier 2 Pousser, Arcane
-           2 Magie. Une carte forte se joue en premier, peut se jouer en deux
-           fois dans le tour, et ne va jamais en réserve : elle repart à la
-           défausse en fin de tour.
+         — Élan : ajoute 2 Déplacer à ta réserve ; Bélier : ajoute 2 Pousser
+           à ta réserve (Taekun, 2026-11-21). Jouée, la carte part aussitôt à
+           la défausse ; les 2 cartes ajoutées suivent la règle de la réserve
+           (5 par type au plus) et disparaissent une fois jouées.
+         — Arcane vaut 2 Magie : elle se joue en premier, peut se jouer en
+           deux fois dans le tour, et ne va jamais en réserve.
 
          Les cartes fortes portent leur propre nom d'action (ELAN, BELIER,
          ARCANE) : la réserve physique et l'ancien code les ignorent donc
@@ -39582,8 +40089,8 @@
          deux fonctions, en profite sans rien savoir de plus.
          ===================================================================== */
       const PAQUET_CARTES = {
-        ELAN: { type: "MOVE", valeur: 2, nom: "Élan", effet: "Vaut 2 Déplacer", texte: "Compte comme deux Déplacer." },
-        BELIER: { type: "PUSH", valeur: 2, nom: "Bélier", effet: "Vaut 2 Pousser", texte: "Compte comme deux Pousser." },
+        ELAN: { type: "MOVE", valeur: 2, reserve: true, nom: "Élan", effet: "+2 Déplacer en réserve", texte: "Ajoute 2 Déplacer à votre réserve." },
+        BELIER: { type: "PUSH", valeur: 2, reserve: true, nom: "Bélier", effet: "+2 Pousser en réserve", texte: "Ajoute 2 Pousser à votre réserve." },
         ARCANE: { type: "MAGIC", valeur: 2, nom: "Arcane", effet: "Vaut 2 Magie", texte: "Compte comme deux Magie." },
         /* Bond (doc des nouvelles cartes, validé par Taekun) : vaut 1
            Déplacer, ou un SAUT par-dessus une case (gardien, œuf ou vide)
@@ -39628,8 +40135,49 @@
       }
 
       function paquetCharges(type, player) {
-        return paquetCartesFortes(type, player)
+        return paquetCartesFortes(type, player).filter(c => !PAQUET_CARTES[c.action].reserve)
           .reduce((total, c) => total + (c.restant ?? PAQUET_CARTES[c.action].valeur), 0);
+      }
+
+      /* ---------- Élan et Bélier : +2 cartes en réserve ------------------
+         Les cartes ajoutées sont des cartes de base marquées `temporaire` :
+         elles vivent dans la réserve (limite de 5 par type) et ne passent
+         jamais par la défausse, sinon chaque Élan grossirait le paquet. */
+      const PAQUET_RESERVE_MAX = (window.ILYOS_REGLES_RESERVE && window.ILYOS_REGLES_RESERVE.parType) || 5;
+      function paquetCartesReserve(type, player) {
+        return (player?.hand || []).filter(c => carteForte(c) && PAQUET_CARTES[c.action].reserve
+          && PAQUET_CARTES[c.action].type === type);
+      }
+      function paquetPlaceReserve(type, player) {
+        return Math.max(0, PAQUET_RESERVE_MAX - storedActionCount(type, player));
+      }
+      /** Ce que les Élan / Bélier en main ajouteraient, joués maintenant. */
+      function paquetGainReserve(type, player) {
+        const total = paquetCartesReserve(type, player)
+          .reduce((t, c) => t + PAQUET_CARTES[c.action].valeur, 0);
+        return Math.min(total, paquetPlaceReserve(type, player));
+      }
+      /** Joue un Élan / Bélier : la carte part à la défausse, 2 cartes de
+       *  son type entrent dans la réserve. Faux si la réserve est pleine. */
+      function paquetJouerReserve(player, carte) {
+        const def = PAQUET_CARTES[carte?.action];
+        if (!player || !def?.reserve) return false;
+        const place = paquetPlaceReserve(def.type, player);
+        if (place <= 0) return false;
+        paquetDefausserForte(player, carte);
+        player.reserveCards = Array.isArray(player.reserveCards) ? player.reserveCards : [];
+        for (let i = 0; i < Math.min(def.valeur, place); i++) {
+          player.reserveCards.push({ id: `${carte.id}-R${i}-${gameRandom().toString(36).slice(2, 7)}`, action: def.type,
+            used: false, fromStash: false, fromReserve: true, temporaire: true });
+        }
+        storedActionCount(def.type, player); // resynchronise le miroir player.stash
+        return true;
+      }
+      /** Les cartes temporaires jouées disparaissent au lieu d'aller en défausse. */
+      function paquetOterTemporaires(player) {
+        if (Array.isArray(player?.discard) && player.discard.some(c => c?.temporaire)) {
+          player.discard = player.discard.filter(c => !c?.temporaire);
+        }
       }
 
       /** Toutes les cartes du joueur : pioche, main, défausse et réserve. */
@@ -39672,7 +40220,7 @@
           const armee = paquetCarteArmee(player);
           return armee && PAQUET_CARTES[armee.action].type === type ? paquetChargeDe(armee) : base;
         }
-        return base + paquetCharges(type, player);
+        return base + paquetCharges(type, player) + paquetGainReserve(type, player);
       };
 
       function paquetDefausserForte(player, carte) {
@@ -39683,14 +40231,34 @@
 
       const paquetConsumeBase = consumeAvailableActions;
       consumeAvailableActions = function consumeAvailableActionsPaquet(type, count = 1, player = currentPlayer()) {
+        try {
+          return paquetConsommer(type, count, player);
+        } finally {
+          paquetOterTemporaires(player);
+        }
+      };
+      function paquetConsommer(type, count, player) {
         if (!paquetActif() || !player || count < 1) return paquetConsumeBase(type, count, player);
+        /* L'IA joue ses Élan / Bélier quand l'action en demande plus que ses
+           autres cartes n'en offrent (le joueur, lui, les joue au clic). */
+        if (!paquetAuClic(player)) {
+          const sans = () => paquetAvailableBase(type, player) + paquetCharges(type, player);
+          for (const carte of paquetCartesReserve(type, player)) {
+            if (Math.floor(count) <= sans()) break;
+            paquetJouerReserve(player, carte);
+          }
+        }
         if (paquetAuClic(player)) {
           const armee = paquetCarteArmee(player);
           if (!armee || PAQUET_CARTES[armee.action].type !== type) return paquetConsumeBase(type, count, player);
           const pris = Math.min(Math.floor(count), paquetChargeDe(armee));
+          if (PAQUET_CARTES[armee.action].saut) paquetBondJoue = true;
           paquetDefausserForte(player, armee);
           paquetArmeeId = null;
           carteJoueeEnvol(type, player);
+          // La carte quitte la main à l'écran tout de suite, sans attendre
+          // la fin de l'animation du geste.
+          if (!ilyosSimulationActive) { try { paquetRendreMain(); } catch (_) { } }
           return pris;
         }
         let reste = Math.min(Math.floor(count), availableActionCount(type, player));
@@ -39699,7 +40267,7 @@
         /* Les cartes fortes d'abord : elles ne peuvent pas aller en réserve,
            les cartes simples si. Un Bond passe en premier pour un saut, en
            dernier sinon (on le garde pour sauter). */
-        const fortes = paquetCartesFortes(type, player)
+        const fortes = paquetCartesFortes(type, player).filter(c => !PAQUET_CARTES[c.action].reserve)
           .sort((a, b) => (PAQUET_CARTES[a.action].saut ? 1 : 0) - (PAQUET_CARTES[b.action].saut ? 1 : 0));
         if (paquetSautEnCours) fortes.reverse();
         for (const carte of fortes) {
@@ -39709,12 +40277,13 @@
           carte.restant = charge - pris;
           reste -= pris;
           forte = true;
+          if (PAQUET_CARTES[carte.action].saut) paquetBondJoue = true;
           if (carte.restant <= 0) paquetDefausserForte(player, carte);
         }
         if (reste > 0) reste -= paquetConsumeBase(type, reste, player);
         if (forte) carteJoueeEnvol(type, player);
         return demande - reste;
-      };
+      }
 
       /** Clic sur une carte de la main (dock) : une carte avancée s'arme et
        *  lance son action ; une carte de base désarme et lance la sienne.
@@ -39723,6 +40292,23 @@
         if (!canLocalPlayerAct()) return;
         const joueur = currentPlayer();
         const carte = carteForte({ action }) ? (joueur.hand || []).find(c => c.action === action && carteForte(c)) : null;
+        if (carte && PAQUET_CARTES[action].reserve) {
+          const def = PAQUET_CARTES[action];
+          if (state.phase !== "ACTION_SELECT" && state.phase !== "SMART_CHAR" && state.phase !== "ACTION") return;
+          if (paquetPlaceReserve(def.type, joueur) <= 0) {
+            showToast(`Réserve pleine : pas de place pour d’autres ${ACTIONS[def.type]?.name || def.type}.`);
+            return;
+          }
+          // Une action en cours a compté ses cases avant l'ajout : on la relâche.
+          if (state.phase !== "ACTION_SELECT") cancelSelectedCard();
+          saveUndoSnapshot();
+          paquetJouerReserve(joueur, carte);
+          carteJoueeEnvol(def.type, joueur);
+          playSfx("crownTake");
+          showToast(`${def.nom} : ${def.effet}.`);
+          renderAll();
+          return;
+        }
         const armee = paquetCarteArmee(joueur);
         const enCours = (state.phase === "ACTION" || state.phase === "SMART_CHAR") && !!state.selectedActionType;
         if (carte && armee && armee.action === action && enCours) {
@@ -39745,6 +40331,11 @@
 
       /* ---------- Bond : le saut ---------------------------------------- */
       let paquetSautEnCours = false;
+      /* Un déplacement payé par un Bond se joue en SAUT, même d'une seule
+         case (Taekun, 2026-11-21) : drapeau posé par la consommation,
+         lu par applyMoveCore puis par l'animation qui suit. */
+      let paquetBondJoue = false;
+      let paquetSautAnime = null;
 
       /** Le joueur de ce gardien a-t-il un Bond chargé en main ? */
       function paquetBondDispo(char) {
@@ -39786,10 +40377,18 @@
       const paquetCheminBase = shortestMovementPath;
       shortestMovementPath = function shortestMovementPathBond(char, r, c, maxCost) {
         const chemin = paquetCheminBase(char, r, c, maxCost);
-        const coutChemin = chemin ? chemin.reduce((t, pas) => t + (pas.stepCost || 1), 0) : Infinity;
+        const coutChemin = chemin ? (chemin.cost ?? chemin.length) : Infinity;
         if (maxCost >= 1 && coutChemin > 1 && paquetCasesSaut(char).some(([sr, sc]) => sr === r && sc === c)) {
-          // Un seul pas, la case sautée n'est pas traversée.
-          return [{ r, c, diagonal: false, stepCost: 1, saut: true }];
+          /* Un seul pas, la case sautée n'est pas traversée. Même forme que
+             le chemin de base (liste de [r, c] avec cost et steps) : un objet
+             {r, c} faisait planter la fin de l'animation, et la carte Bond
+             restait affichée jusqu'à l'action suivante. */
+          const saut = [[r, c]];
+          saut.cost = 1;
+          saut.hasDiagonal = false;
+          saut.steps = [{ r, c, diagonal: false, stepCost: 1, saut: true }];
+          saut.saut = true;
+          return saut;
         }
         return chemin;
       };
@@ -39798,13 +40397,37 @@
       applyMoveCore = function applyMoveCoreBond(charId, r, c, cost) {
         const saut = paquetEstSaut(characterById(charId), r, c, cost);
         paquetSautEnCours = saut;
+        paquetBondJoue = false;
+        if (!ilyosSimulationActive) paquetSautAnime = null;
         try {
           const resultat = paquetMoveCoreBase(charId, r, c, cost);
           if (resultat && saut) resultat.saut = true;
+          if (resultat && paquetBondJoue) {
+            resultat.bond = true;
+            if (!ilyosSimulationActive) {
+              paquetSautAnime = String(charId);
+              // Rejeu du tour adverse : l'étape relevée se rejoue en saut.
+              const etapes = tourAdverse.courant?.etapes;
+              const etape = etapes?.[etapes.length - 1];
+              if (etape?.type === "move" && String(etape.charId) === String(charId)) etape.bond = true;
+            }
+          }
           return resultat;
         } finally {
           paquetSautEnCours = false;
+          paquetBondJoue = false;
         }
+      };
+
+      /* L'animation de marche qui suit un Bond devient le saut du Bond
+         (disparition puis réapparition à l'arrivée, kaykit3d.js). */
+      const paquetAnimationBase = queueKayKitActionAnimation;
+      queueKayKitActionAnimation = function queueKayKitActionAnimationBond(characterId, intent, duration, ...reste) {
+        if (intent === "move" && paquetSautAnime !== null && String(characterId) === paquetSautAnime) {
+          paquetSautAnime = null;
+          return paquetAnimationBase.call(this, characterId, "jump", duration, ...reste);
+        }
+        return paquetAnimationBase.call(this, characterId, intent, duration, ...reste);
       };
 
       /* Les cartes avancées non jouées RESTENT en main d'un tour à l'autre
@@ -40196,7 +40819,7 @@
           const forte = def.valeur > 1;
           return `<button type="button" class="rt-mcarte rt-mcarte-${def.type.toLowerCase()}${forte ? " forte" : ""}" data-marche="${i}"
               ${refus ? "disabled" : ""} title="${refus || (butin ? `Prendre ${def.nom} gratuitement (butin)` : `Acheter ${def.nom} pour 2 cartes`)}">
-            <span class="rt-mcarte-ico">${paquetIcone(action)}${forte ? "<em>×2</em>" : def.saut ? "<em>↷</em>" : ""}</span>
+            <span class="rt-mcarte-ico">${paquetIcone(action)}${def.reserve ? "<em>+2</em>" : forte ? "<em>×2</em>" : def.saut ? "<em>↷</em>" : ""}</span>
             <b>${def.nom}</b><i>${def.effet}</i></button>`;
         }).join("");
         paquetPanneau.classList.toggle("butin", !!butin);
@@ -40251,7 +40874,7 @@
           return `<button type="button" class="rt-mcarte rt-ccarte${forte ? " forte" : ""}${prise ? " prise" : ""}" data-choix="${i}"
               ${ia || prise ? "disabled" : ""} ${preneur ? `style="--pc:${preneur.color}"` : ""}
               title="${preneur ? `Prise par ${defaitesEchapper(preneur.name)}` : `Prendre ${def.nom} (remplace un Déplacer)`}">
-            <span class="rt-mcarte-ico">${paquetIcone(action)}${forte ? "<em>×2</em>" : def.saut ? "<em>↷</em>" : ""}</span>
+            <span class="rt-mcarte-ico">${paquetIcone(action)}${def.reserve ? "<em>+2</em>" : forte ? "<em>×2</em>" : def.saut ? "<em>↷</em>" : ""}</span>
             <b>${def.nom}</b><i>${def.effet}</i>${preneur ? `<u>${defaitesEchapper(preneur.name)}</u>` : ""}</button>`;
         }).join("");
         const pris = state.players.map(p => {
@@ -40316,7 +40939,7 @@
       function paquetFaceSpeciale(action) {
         const def = PAQUET_CARTES[action];
         if (!def) return "";
-        const marque = def.valeur > 1 ? `×${def.valeur}` : def.saut ? "↷" : "";
+        const marque = def.reserve ? `+${def.valeur}` : def.valeur > 1 ? `×${def.valeur}` : def.saut ? "↷" : "";
         return `<span class="cc-logo"><span class="cc-logo-rond">${paquetIcone(action)}${marque ? `<em>${marque}</em>` : ""}</span></span>`
           + `<span class="cc-texte"><b>${def.nom}</b><i>${def.texte || def.effet}</i></span>`;
       }
@@ -40409,7 +41032,7 @@
          (js/deck-discard-viewer-v2.js), qui ne lisent que l'état sauvegardé. */
       window.ILYOS_CARTES_SPECIALES = Object.fromEntries([
         ...Object.entries(PAQUET_CARTES).filter(([, def]) => defSpeciale(def))
-          .map(([cle, def]) => [cle, { nom: def.nom, type: def.type, valeur: def.valeur, effet: def.effet, texte: def.texte || def.effet, get face() { return paquetFaceSpeciale(cle); } }]),
+          .map(([cle, def]) => [cle, { nom: def.nom, type: def.type, valeur: def.valeur, marque: def.reserve ? `+${def.valeur}` : def.valeur > 1 ? `×${def.valeur}` : def.saut ? "↷" : "", effet: def.effet, texte: def.texte || def.effet, get face() { return paquetFaceSpeciale(cle); } }]),
         ["BOUE", { nom: "Boue", type: null, valeur: 0, effet: "Ne fait rien" }]
       ]);
 
@@ -40433,6 +41056,21 @@
         /* Banc du Bond : cases de saut d'un gardien, puis le geste complet. */
         sauts: charId => paquetCasesSaut(characterById(charId)),
         deplacer: (charId, r, c) => performMoveToCell(characterById(charId), r, c),
+        /* Banc : met une carte du marché dans la main du joueur au trait. */
+        donner: action => {
+          const joueur = state && currentPlayer();
+          if (!joueur || !PAQUET_CARTES[action]) return false;
+          const carte = { id: `P${joueur.id}-B-${gameRandom().toString(36).slice(2, 7)}`, action, used: false };
+          if (carteForte(carte)) carte.restant = PAQUET_CARTES[action].valeur;
+          joueur.hand.push(carte);
+          renderAll();
+          return true;
+        },
+        reserve: playerId => {
+          const joueur = state?.players?.[playerId ?? state?.currentPlayer];
+          return joueur ? { MOVE: storedActionCount("MOVE", joueur), PUSH: storedActionCount("PUSH", joueur), MAGIC: storedActionCount("MAGIC", joueur),
+            defausse: (joueur.discard || []).map(c => c.action) } : null;
+        },
         choixIA: playerId => plannerChoisirAchat(playerId ?? state?.currentPlayer),
         paquet: playerId => {
           const joueur = state?.players?.[playerId ?? state?.currentPlayer];
@@ -40452,6 +41090,8 @@
          — Chaque éclosion fait apparaître un nouvel œuf (compte 2) au
            hasard sur une case libre de la croix du sanctuaire (ligne et
            colonne entières, hors balises).
+         — Jamais plus de 6 créatures en jeu : un œuf mûr attend alors
+           qu'une créature tombe.
          — Un œuf se pousse comme une couronne au sol, mais il flotte : il
            survole le vide sans tomber et s'arrête au bord du plateau.
          — Une poussée de force 3 ou plus tue la créature, même sans chute.
@@ -40484,6 +41124,9 @@
       /* Quand un œuf éclot, un nouvel œuf apparaît sur une case libre de la
          croix du sanctuaire, avec ce compte à rebours. */
       const CREATURES_COMPTE_RELEVE = 2;
+      /* Jamais plus de 6 créatures sur le plateau (Taekun, 2026-11-21) :
+         au-delà, un œuf mûr attend qu'une créature tombe pour éclore. */
+      const CREATURES_MAX = 6;
 
       function creaturesActives(source = state) {
         /* Les œufs (et les créatures qui en sortent) : couche Créatures avec
@@ -40929,12 +41572,15 @@
         if (!etat) return false;
         let eclos = false;
         const avant = etat.oeufs.length;
+        let vivantes = creaturesVivantes().length;
         etat.oeufs = etat.oeufs.filter(oeuf => {
           if (!oeufMur(oeuf)) return true;
+          if (vivantes >= CREATURES_MAX) return true; // plateau plein : il attend
           const naissance = creaturesCaseNaissance(oeuf);
           if (!naissance) return true; // case occupée : il attend
           const [r, c] = naissance;
           state.characters.push({ id: `creature-${etat.prochainId++}`, player: -1, creature: etat.espece, r, c });
+          vivantes++;
           animateCellPulse(r, c, "crown-burst");
           showToast(`Un œuf éclot : ${etat.espece === "vase" ? "une Vase" : "un " + CREATURES[etat.espece].nom} apparaît !`);
           eclos = true;
@@ -48813,7 +49459,9 @@
         III: "Acte III · La Dissonance",
         CONFLUENCE: "Confluence",
         IV: "Acte IV · Les Cimes",
-        V: "Acte V · Les Grands Archipels"
+        V: "Acte V · Les Grands Archipels",
+        VI: "Acte VI · Les Mécanismes",
+        VII: "Acte VII · Les Six Couleurs"
       };
 
       /* Les trois principes anciens ne sont JAMAIS présentés comme des
@@ -49084,6 +49732,7 @@
           islands: [], characters: [],
           artifact: { id: "crown-1", r: CENTER.r, c: CENTER.c, carrierId: null, active: false },
           secondArtifact: { id: "crown-2", r: CENTER.r, c: CENTER.c, carrierId: null, active: false },
+          extraArtifacts: [],
           phase: "ACTION_SELECT",
           /* disableSecondCrown : sans lui, activateSecondCrownIfNeeded()
              fait surgir une seconde couronne dès qu'un gardien ramasse la
@@ -49159,13 +49808,15 @@
           /* CHACUN SA COULEUR. Quand l'énigme attend chaque Gardien sur SA case
              (assignedCells), le chevalier prend la couleur de cette case :
              c'est le seul appariement, sans signe à déchiffrer. */
-          const rangCouleur = def.goal?.type === "assignedCells" && g.key
-            ? Object.keys(def.goal.pairs || {}).indexOf(g.key) + 1 : 0;
+          const rangCouleur = Number.isInteger(g.couleur) ? g.couleur
+            : def.goal?.type === "assignedCells" && g.key
+              ? Object.keys(def.goal.pairs || {}).indexOf(g.key) + 1 : 0;
           if (rangCouleur > 0 && PUZZLE_SCEAU_COLORS[rangCouleur] != null) char.teinte = PUZZLE_SCEAU_COLORS[rangCouleur];
           state.characters.push(char);
           if (g.key) PUZZLE.charsByKey[g.key] = char.id;
           if (g.crown) {
-            const crown = g.crown === 2 ? state.secondArtifact : state.artifact;
+            const crown = puzzleCrownSlot(g.crown);
+            if (PUZZLE_SCEAU_COLORS[g.crown] != null && def.goal?.type === "couleursAuTrone") crown.teinte = PUZZLE_SCEAU_COLORS[g.crown];
             crown.active = true;
             crown.carrierId = char.id;
             crown.r = g.r;
@@ -49175,7 +49826,8 @@
 
         /* Couronnes au sol. */
         (def.crowns || []).forEach(entry => {
-          const crown = entry.slot === 2 ? state.secondArtifact : state.artifact;
+          const crown = puzzleCrownSlot(entry.slot || 1);
+          if (PUZZLE_SCEAU_COLORS[entry.slot] != null && def.goal?.type === "couleursAuTrone") crown.teinte = PUZZLE_SCEAU_COLORS[entry.slot];
           crown.active = true;
           crown.carrierId = null;
           crown.r = entry.r;
@@ -49285,6 +49937,22 @@
         scored(def, goal) {
           const joueur = state.players[goal.player ?? 0];
           return !!joueur && (joueur.score || 0) >= (goal.count ?? 1);
+        },
+
+        /* LES SIX COULEURS : chaque Gardien teint (`couleur: k`) porte la
+           couronne de SA couleur (rang k) et se tient sur SON trône
+           (`goal.trones[k]`), tous en même temps. N'importe qui peut porter,
+           passer ou lancer n'importe quelle couronne en route : seule
+           l'arrivée est appariée. */
+        couleursAuTrone(def, goal) {
+          return Object.entries(goal.trones || {}).every(([rang, [r, c]]) => {
+            const char = characterAt(r, c);
+            if (!char || char.player !== (goal.player ?? 0)) return false;
+            const g = (def.guardians || []).find(x => PUZZLE.charsByKey[x.key] === char.id);
+            if (!g || g.couleur !== Number(rang)) return false;
+            const couronne = artifactCarriedBy(char.id);
+            return !!couronne && couronne.id === `crown-${rang}`;
+          });
         },
 
         /* Tous les objectifs listés, simultanément. Permet des énigmes à
@@ -50069,8 +50737,29 @@
         1: 0x2b9dff,   // bleu
         2: 0xff4d4d,   // rouge
         3: 0xffc93c,   // jaune — lisible depuis que la case porte son fond de nuit
-        4: 0xc86bff    // violet
+        4: 0xc86bff,   // violet
+        /* Énigmes des six couleurs : deux teintes de plus. Le vert, écarté
+           plus haut, reste lisible ici parce que la couleur est portée par la
+           couronne, le chevalier et le trône — jamais par la seule case. */
+        5: 0x3ddc84,   // vert
+        6: 0xff8a2b    // orange
       };
+
+      /* La couronne de rang k : les deux emplacements historiques d'abord,
+         puis les couronnes supplémentaires (state.extraArtifacts, lues par
+         artifactSlots). Créée à la demande, inactive tant qu'on ne la pose pas. */
+      function puzzleCrownSlot(rang) {
+        if (rang === 2) return state.secondArtifact;
+        if (!rang || rang === 1) return state.artifact;
+        state.extraArtifacts ||= [];
+        const id = `crown-${rang}`;
+        let couronne = state.extraArtifacts.find(a => a.id === id);
+        if (!couronne) {
+          couronne = { id, r: CENTER.r, c: CENTER.c, carrierId: null, active: false };
+          state.extraArtifacts.push(couronne);
+        }
+        return couronne;
+      }
 
       function puzzleGoalCellsFrom(goal, sortie = []) {
         if (!goal) return sortie;
@@ -50080,6 +50769,10 @@
           case "occupyCells": pousser(goal.cells, "guardian"); break;
           /* Le RANG distingue les sceaux entre eux : sans lui, quatre cases
              identiques ne diraient pas laquelle attend qui. */
+          case "couleursAuTrone":
+            Object.entries(goal.trones || {}).forEach(([rang, [r, c]]) =>
+              sortie.push({ r, c, kind: "trone", rang: Number(rang) }));
+            break;
           case "assignedCells":
             Object.values(goal.pairs || {}).forEach(([r, c], index) =>
               sortie.push({ r, c, kind: "sceau", rang: index + 1 }));
@@ -50581,10 +51274,51 @@
         groupe.add(colonne);
       }
 
+      /* Le TRÔNE des six couleurs : celui des Balises (rotationConstruireTrone),
+         sans estrade, teint à la couleur qu'il attend — liseré, coussin,
+         tenture et gemme. Il regarde le centre du plateau, comme en Balises. */
+      function puzzleAddTrone(groupe, r, c, rang) {
+        if (typeof rotationConstruireTrone !== "function") return;
+        const teinte = PUZZLE_SCEAU_COLORS[rang] ?? 0xffd98a;
+        const trone = rotationConstruireTrone(true);
+        const etat = trone.userData.rotationParties?.cadreMat;
+        if (etat) {
+          etat.color.set(teinte).convertSRGBToLinear();
+          etat.emissive.set(teinte).convertSRGBToLinear();
+          etat.emissiveIntensity = .5;
+        }
+        const p = kaykitCellPosition(r, c, 0);
+        trone.position.set(p.x, kaykitCellSurfaceY(r, c), p.z);
+        const centre = (GRID - 1) / 2;
+        const versCentre = kaykitCellPosition(centre, centre, 0);
+        trone.rotation.y = Math.atan2(versCentre.x - p.x, versCentre.z - p.z);
+        trone.traverse(o => { o.userData = { ...(o.userData || {}), ilyosTransient: true }; });
+        groupe.add(trone);
+      }
+
+      /* Assis sur son trône, couronne en tête : le trône de la bonne couleur
+         reçoit son Gardien comme celui des Balises. Les autres modes gardent
+         leur propre pose (chaîne vers la fonction précédente). */
+      const puzzlePoseAssiseAvant = kaykitPoseAssise;
+      kaykitPoseAssise = function puzzlePoseAssiseTrone(visual) {
+        if (!PUZZLE.active || PUZZLE.def?.goal?.type !== "couleursAuTrone") return puzzlePoseAssiseAvant(visual);
+        const g = (state.characters || []).find(x => String(x.id) === visual.id);
+        if (!g) return null;
+        const def = (PUZZLE.def.guardians || []).find(x => PUZZLE.charsByKey[x.key] === g.id);
+        const cible = def && PUZZLE.def.goal.trones?.[def.couleur];
+        if (!cible || cible[0] !== g.r || cible[1] !== g.c) return null;
+        const p = kaykitCellPosition(g.r, g.c, 0);
+        const centre = (GRID - 1) / 2;
+        const versCentre = kaykitCellPosition(centre, centre, 0);
+        const assise = ROTATION_TRONE_ASSISE * ROTATION_TRONE_ECHELLE;
+        return { facing: Math.atan2(versCentre.x - p.x, versCentre.z - p.z), hauteur: assise - .105, avance: .08, portee: true };
+      };
+
       function puzzleAddMarker(marque) {
         const groupe = puzzleMarkerGroup();
         if (!groupe) return;
         const { r, c, kind, rang } = marque;
+        if (kind === "trone") { puzzleAddTrone(groupe, r, c, rang); return; }
         const couleur = (kind === "sceau" && PUZZLE_SCEAU_COLORS[rang])
           || PUZZLE_MARKER_COLORS[kind] || PUZZLE_MARKER_COLORS.guardian;
         /* Hauteur du DESSUS DES ÎLES, y compris pour une case vide.
@@ -52254,7 +52988,10 @@
           return {
             action: { type: "POSE", shapeKey: step.forme, cells: step.cells, owner: 0, spawn: step.spawn },
             cout: ilesPayantes() ? COUT_ILE_PAYANTE : 0,
-            nouveau: step.key || null
+            nouveau: step.key || null,
+            /* `ile` : le nom sous lequel les coups suivants désignent l'île
+               posée (une rotation de l'île qu'on vient de poser). */
+            nouvelleIle: step.ile || null
           };
         }
         if (step.a === "MAGIC") {
@@ -52299,6 +53036,7 @@
                 return { id: def.id, ok: false, raison: `coup ${i + 1} refusé par le noyau (${resolu.action.type})`, journal };
               }
               if (resolu.nouveau && resultat.gardienId) PUZZLE.charsByKey[resolu.nouveau] = resultat.gardienId;
+              if (resolu.nouvelleIle && resultat.ileId != null) PUZZLE.islandsByKey[resolu.nouvelleIle] = resultat.ileId;
             }
             journal.push(`${resolu.action ? resolu.action.type : def.solution[i].a} ${resolu.cout}`);
           }
@@ -52356,6 +53094,7 @@
               return { id: def.id, ok: false, raison: `T${t + 1} coup ${i + 1} refusé par le noyau`, journal };
             }
             if (resolu.nouveau && resultat?.gardienId) PUZZLE.charsByKey[resolu.nouveau] = resultat.gardienId;
+            if (resolu.nouvelleIle && resultat?.ileId != null) PUZZLE.islandsByKey[resolu.nouvelleIle] = resultat.ileId;
             journal.push(`T${t + 1} ${resolu.action ? resolu.action.type : tours[t][i].a} ${resolu.cout}`);
             tutoRender();
           }
@@ -52906,6 +53645,26 @@
           ? puzzleVerifyLive(index, options)
           : puzzleVerify(index),
         verifyAll: puzzleVerifyAll,
+        /* Joue sur l'énigme EN COURS les n premiers coups de sa solution de
+           référence (une énigme d'un seul tour) : captures et mise au point,
+           sans cliquer chaque geste. Rend null, ou le message d'erreur. */
+        rejouer: (n, depuis = 0) => {
+          const def = PUZZLE.def;
+          if (!PUZZLE.active || !def || puzzleIsMultiTurn(def)) return "énigme d'un tour non lancée";
+          const coups = (def.solution || []).slice(depuis, Number.isFinite(n) ? n : undefined);
+          for (const step of coups) {
+            const resolu = puzzleResolveAction(step);
+            if (resolu.error) return resolu.error;
+            if (resolu.action) {
+              const resultat = appliquerActionNoyau(resolu.action);
+              if (!resultat) return `refusé : ${JSON.stringify(step)}`;
+              if (resolu.nouveau && resultat.gardienId) PUZZLE.charsByKey[resolu.nouveau] = resultat.gardienId;
+              if (resolu.nouvelleIle && resultat.ileId != null) PUZZLE.islandsByKey[resolu.nouvelleIle] = resultat.ileId;
+            }
+          }
+          tutoRender();
+          return null;
+        },
         /* Cherche le chemin le MOINS CHER vers l'objectif. Sert à établir les
            `par` sur preuve plutôt que sur la solution qu'on avait en tête. */
         solve: (index, plafond, secondesMax, noeudsMax) =>
@@ -52959,7 +53718,7 @@
             lastLand: [option.lastLandR, option.lastLandC]
           })),
           chars: (state?.characters || []).map(ch => ({ id: ch.id, p: ch.player, r: ch.r, c: ch.c })),
-          crowns: (state ? [state.artifact, state.secondArtifact] : [])
+          crowns: (state ? artifactSlots() : [])
             .filter(crown => crown && crown.active)
             .map(crown => ({ id: crown.id, r: crown.r, c: crown.c, carrierId: crown.carrierId }))
         })
@@ -52967,8 +53726,8 @@
       /* =====================================================================
          PUZZLES — la collection
 
-         Vingt-trois énigmes, de la leçon de poussée aux Grands Archipels, au-delà
-         des Cimes. Le moteur vit dans js/game/puzzle.js ; ce fragment ne
+         Trente et une énigmes, de la leçon de poussée aux Six Couleurs, au-delà
+         des Grands Archipels. Le moteur vit dans js/game/puzzle.js ; ce fragment ne
          contient que des données, et leur ORDRE est celui de la campagne :
          « Les Voies d'Ilyos » se joue de haut en bas de ce tableau, pas dans
          l'ordre des identifiants, qui ne dit plus que l'ancienneté.
@@ -54568,6 +55327,689 @@
               { a: "PUSH", who: "H", on: [3, 0], force: 1 },
               { a: "MOVE", who: "C", to: [1, 0] }
             ]
+          ]
+        },
+        /* =================================================================
+           ACTE VI — LES MÉCANISMES
+
+           Cinq énigmes, une mécanique chacune poussée à bout : la magie en
+           engrenage, la file entière, les passes, le vol, la pose d'île.
+           Chacune a été trouvée par une recherche qui durcit le plateau pas à
+           pas, et son optimum est PROUVÉ par une recherche exhaustive hors
+           moteur (règles recopiées, voir les outils dans le dossier du projet),
+           puis rejoué ici par l'oracle.
+           ================================================================= */
+
+        /* -----------------------------------------------------------------
+           LES DEUX ENGRENAGES — Acte VI, la magie.
+           La Roue part du nord, roule trois fois vers le sud-est et vient
+           CHERCHER le porteur ; une quatrième rotation le ramène au bord du rocher.
+           La couronne, posée sur le rocher, est poussée d'une case sur le Bras,
+           que le second Gardien fait pivoter deux fois jusqu'au village.
+
+           Optimum 10 PROUVÉ (793165 nœuds), solution unique. */
+        {
+          id: "p29-engrenages",
+          acte: "VI",
+          principe: "TRACE",
+          verite: "Une île qui tourne deux fois a marché.",
+          title: "Les deux engrenages",
+          tagline: "Ton porteur ne fera presque pas un pas. Les îles, si.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 4],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 1]],
+            [[1, 0]],
+            [[2, 2]],
+            [[3, 5]],
+            [[5, 7]],
+            [[6, 7]],
+            {key: "ROUE", cells: [[1, 4], [1, 5], [0, 5]]},
+            {key: "BRAS", cells: [[2, 3], [3, 3], [3, 4]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 5, c: 7, crown: 1},
+            {key: "H", p: 0, r: 2, c: 3}
+          ],
+          hand: {MOVE: 3, PUSH: 1, MAGIC: 6},
+          par: 10,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Les engrenages ont tourné",
+          winLine: "Ni l'un ni l'autre n'a traversé : ce sont les îles qui ont marché.",
+          failLine: "Une île devait encore tourner.",
+          solution: [
+            {a: "MAGIC", island: "ROUE", pivot: [1, 4], turns: 1, direction: 1},
+            {a: "MAGIC", island: "ROUE", pivot: [2, 5], turns: 2, direction: 1},
+            {a: "MAGIC", island: "ROUE", pivot: [3, 6], turns: 2, direction: 1},
+            {a: "MOVE", who: "G", to: [4, 7]},
+            {a: "MAGIC", island: "ROUE", pivot: [4, 6], turns: 1, direction: -1},
+            {a: "DROP", who: "G", on: [3, 5]},
+            {a: "PUSH", who: "G", on: [3, 5], force: 1},
+            {a: "MOVE", who: "H", to: [3, 3]},
+            {a: "PICKUP", who: "H", on: [3, 4]},
+            {a: "MAGIC", island: "BRAS", pivot: [2, 3], turns: 2, direction: 1},
+            {a: "MAGIC", island: "BRAS", pivot: [1, 2], turns: 1, direction: -1},
+            {a: "MOVE", who: "H", to: [0, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE CONVOI — Acte VI, la file entière.
+           Trois rivaux tiennent la colonne qui mène au village. Le porteur fait le
+           tour pour confier la couronne au Gardien du pied de colonne ; celui-ci
+           resserre la file, pose la couronne DEVANT lui et pousse le tout : la
+           colonne entière monte, les rivaux de tête passent par-dessus le bord, et
+           la couronne, qui ne tombe jamais, s'arrête la première et freine ceux qui la suivent.
+
+           Optimum 10 PROUVÉ (400276 nœuds), solution unique. */
+        {
+          id: "p30-convoi",
+          acte: "VI",
+          principe: "MESURE",
+          verite: "Une couronne dans la file en est le frein.",
+          title: "Le convoi",
+          tagline: "Une seule poussée pour toute la colonne. Encore faut-il savoir où elle s'arrêtera.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 2],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 1]],
+            [[1, 0]],
+            [[2, 0]],
+            [[3, 0]],
+            [[3, 1]],
+            [[3, 2]],
+            [[4, 0]],
+            [[4, 1]],
+            [[5, 0]],
+            [[6, 0]],
+            [[5, 1]],
+            [[3, 3]],
+            [[6, 1]],
+            [[3, 4]],
+            [[4, 3]],
+            [[3, 5]],
+            [[5, 3]],
+            [[6, 2]],
+            [[2, 3]],
+            [[3, 6]]
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 3, c: 3, crown: 1},
+            {key: "A", p: 0, r: 6, c: 0},
+            {key: "B", p: 0, r: 5, c: 0},
+            {key: "R", p: 1, r: 4, c: 0},
+            {key: "S", p: 1, r: 0, c: 1},
+            {key: "T", p: 1, r: 2, c: 0},
+            {key: "U", p: 1, r: 3, c: 2}
+          ],
+          hand: {MOVE: 4, PUSH: 6, MAGIC: 0},
+          par: 10,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le convoi est passé",
+          winLine: "Une poussée, toute une colonne, et la couronne pour frein.",
+          failLine: "La colonne ne s'est pas arrêtée au bon endroit.",
+          solution: [
+            {a: "MOVE", who: "G", to: [4, 3]},
+            {a: "MOVE", who: "G", to: [5, 3]},
+            {a: "MOVE", who: "G", to: [6, 2]},
+            {a: "DROP", who: "G", on: [6, 1]},
+            {a: "PICKUP", who: "A", on: [6, 1]},
+            {a: "PUSH", who: "A", on: [5, 0], force: 1},
+            {a: "DROP", who: "A", on: [5, 0]},
+            {a: "PUSH", who: "A", on: [5, 0], force: 4},
+            {a: "PICKUP", who: "B", on: [1, 0]},
+            {a: "PUSH", who: "B", on: [0, 1], force: 1}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LA CHAÎNE DES MAINS — Acte VI, les passes.
+           Un seul déplacement dans la main : la couronne change de mains cinq fois,
+           portée par les rotations du Bac et du Coude, déposée, ramassée, puis
+           poussée jusqu'au Coude retourné sous le village.
+
+           Optimum 7 PROUVÉ (1291021 nœuds), 4 fins optimales distinctes. */
+        {
+          id: "p31-chaine-des-mains",
+          acte: "VI",
+          principe: "CADENCE",
+          verite: "La couronne voyage plus vite que ceux qui la portent.",
+          title: "La chaîne des mains",
+          tagline: "Quatre Gardiens, une couronne, et un seul pas pour tout le monde.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[1, 2]],
+            [[1, 0]],
+            [[2, 0]],
+            [[3, 6]],
+            [[0, 3]],
+            {key: "BAC", cells: [[6, 4], [6, 5], [6, 6]]},
+            {key: "COUDE", cells: [[3, 3], [4, 3], [4, 4]]},
+            {key: "QUAI", cells: [[1, 3], [1, 4], [1, 5]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 6, c: 6, crown: 1},
+            {key: "A", p: 0, r: 1, c: 5},
+            {key: "B", p: 0, r: 1, c: 3},
+            {key: "C", p: 0, r: 6, c: 4},
+            {key: "R", p: 1, r: 1, c: 0}
+          ],
+          hand: {MOVE: 1, PUSH: 3, MAGIC: 4},
+          par: 7,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "La chaîne a tenu",
+          winLine: "Personne n'a fait le voyage : la couronne l'a fait, de main en main.",
+          failLine: "Il manquait une main au bon endroit.",
+          solution: [
+            {a: "DROP", who: "G", on: [6, 5]},
+            {a: "PICKUP", who: "C", on: [6, 5]},
+            {a: "MAGIC", island: "COUDE", pivot: [3, 3], turns: 2, direction: 1},
+            {a: "MAGIC", island: "BAC", pivot: [6, 4], turns: 1, direction: -1},
+            {a: "MAGIC", island: "BAC", pivot: [4, 4], turns: 2, direction: 1},
+            {a: "DROP", who: "C", on: [1, 4]},
+            {a: "PICKUP", who: "B", on: [1, 4]},
+            {a: "DROP", who: "B", on: [1, 2]},
+            {a: "MOVE", who: "C", to: [2, 3]},
+            {a: "PUSH", who: "B", on: [2, 3], force: 1},
+            {a: "MAGIC", island: "COUDE", pivot: [2, 2], turns: 2, direction: 1},
+            {a: "PUSH", who: "B", on: [1, 2], force: 1},
+            {a: "PICKUP", who: "C", on: [1, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE LARCIN — Acte VI, le vol de couronne.
+           Un rival tient la couronne au fond d'une impasse. La reprendre est gratuit,
+           encore faut-il se tenir à côté de lui ; puis il faut écarter le gardien
+           du passage, faire pivoter deux fois l'Échelle pour remonter, et chasser
+           d'une seule poussée le rival assis sur le village, par-dessus le coin.
+
+           Optimum 15 PROUVÉ (1807798 nœuds), solution unique. */
+        {
+          id: "p32-larcin",
+          acte: "VI",
+          principe: "TRACE",
+          verite: "Ce qu'un rival porte, un voisin le prend.",
+          title: "Le larcin",
+          tagline: "Ta couronne est sur une tête rivale. Approche-toi : la prendre ne coûte rien.",
+          brief: "Reprends la couronne et ramène-la jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 1]],
+            [[1, 0]],
+            [[4, 3]],
+            [[3, 4]],
+            [[6, 4]],
+            [[5, 4]],
+            [[5, 3]],
+            [[5, 0]],
+            [[3, 0]],
+            [[3, 3]],
+            [[6, 5]],
+            [[6, 2]],
+            [[0, 5]],
+            [[3, 2]],
+            [[5, 2]],
+            [[5, 5]],
+            [[4, 0]],
+            [[4, 1]],
+            [[4, 2]],
+            [[3, 1]],
+            [[2, 1]],
+            [[6, 1]],
+            {key: "ECHELLE", cells: [[2, 5], [1, 5], [3, 6], [2, 6]]}
+          ],
+          guardians: [
+            {key: "K", p: 1, r: 5, c: 2, crown: 1},
+            {key: "G", p: 0, r: 6, c: 5},
+            {key: "R", p: 1, r: 0, c: 1},
+            {key: "S", p: 1, r: 4, c: 3}
+          ],
+          hand: {MOVE: 10, PUSH: 5, MAGIC: 2},
+          par: 15,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le larcin a réussi",
+          winLine: "Rien ne coûte moins cher qu'une couronne reprise.",
+          failLine: "Le rival gardait encore le chemin.",
+          solution: [
+            {a: "MOVE", who: "G", to: [6, 4]},
+            {a: "MOVE", who: "G", to: [5, 3]},
+            {a: "TRANSFER", who: "K", to: "G"},
+            {a: "PUSH", who: "G", on: [4, 3], force: 1},
+            {a: "MOVE", who: "G", to: [4, 3]},
+            {a: "MAGIC", island: "ECHELLE", pivot: [1, 5], turns: 1, direction: 1},
+            {a: "MOVE", who: "G", to: [3, 4]},
+            {a: "MOVE", who: "G", to: [2, 4]},
+            {a: "MAGIC", island: "ECHELLE", pivot: [2, 3], turns: 1, direction: -1},
+            {a: "MOVE", who: "G", to: [0, 2]},
+            {a: "PUSH", who: "G", on: [0, 1], force: 2},
+            {a: "MOVE", who: "G", to: [0, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           L'ÎLE QUI MANQUAIT — Acte VI, la pose d'île.
+           Le porteur est seul sur son rocher. L'île posée à côté invoque le Gardien
+           qui prend la couronne ; puis c'est CETTE île, à peine posée, qui pivote et
+           l'emporte vers le village.
+
+           Optimum 8 PROUVÉ (759774 nœuds), solution unique. */
+        {
+          id: "p33-ile-posee",
+          acte: "VI",
+          principe: "MESURE",
+          verite: "Une île posée tourne comme les autres.",
+          title: "L'île qui manquait",
+          tagline: "Personne ne peut aller la chercher. Pose celui qui le fera.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          placement: {formes: {l3: 1}},
+          islands: [
+            [[0, 1]],
+            [[1, 0]],
+            [[1, 2]],
+            [[3, 3]],
+            [[4, 2]],
+            [[3, 4]],
+            [[6, 1]],
+            [[0, 6]],
+            [[0, 5]],
+            [[6, 5]],
+            [[6, 0]],
+            [[5, 5]],
+            {key: "CROIX", cells: [[2, 1], [2, 2], [2, 3], [3, 2]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 5, c: 5, crown: 1},
+            {key: "R", p: 1, r: 1, c: 0}
+          ],
+          hand: {MOVE: 6, PUSH: 2, MAGIC: 1},
+          par: 8,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "L'île a trouvé sa place",
+          winLine: "L'île que tu as posée a fait le voyage à ta place.",
+          failLine: "L'île n'était pas au bon endroit.",
+          solution: [
+            {a: "POSE", forme: "l3", cells: [[3, 5], [4, 5], [4, 6]], spawn: [4, 6], key: "N1", ile: "POSEE"},
+            {a: "DROP", who: "G", on: [4, 5]},
+            {a: "PICKUP", who: "N1", on: [4, 5]},
+            {a: "MAGIC", island: "POSEE", pivot: [3, 5], turns: 2, direction: 1},
+            {a: "MOVE", who: "N1", to: [2, 3]},
+            {a: "MOVE", who: "N1", to: [1, 2]},
+            {a: "MOVE", who: "N1", to: [0, 1]},
+            {a: "MOVE", who: "N1", to: [0, 0]},
+            {a: "PUSH", who: "N1", on: [1, 0], force: 1}
+          ]
+        },
+        /* =================================================================
+           ACTE VII — LES SIX COULEURS
+
+           Six Gardiens teints, six couronnes de leur couleur, six trônes. Le
+           but `couleursAuTrone` : chacun assis sur SON trône, SA couronne en
+           tête, tous en même temps. N'importe qui peut porter, passer ou lancer
+           n'importe quelle couronne en route. La main est exactement celle de
+           la meilleure solution connue : aucune carte de marge.
+           ================================================================= */
+
+        /* -----------------------------------------------------------------
+           LA TABLE TOURNANTE — Acte VII, les six couleurs.
+           Six Gardiens, six couronnes, six trônes. Chacun porte la couronne de son
+           voisin ; la Table, une croix, tourne sur elle-même et met chacun face à
+           sa sortie. Les couronnes se passent gratuitement de main en main par le
+           centre, à condition de laisser une case libre pour les poser.
+
+           Meilleure solution connue : 16 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p34-table-tournante",
+          acte: "VII",
+          principe: "CADENCE",
+          verite: "Six couleurs, une seule table.",
+          title: "La table tournante",
+          tagline: "Chacun tient la couronne d'un autre. La table, elle, tourne pour tout le monde.",
+          brief: "Assieds chaque Gardien sur le trône de sa couleur, sa propre couronne en tête.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {},
+          islands: [
+            [[3, 6]],
+            [[4, 6]],
+            [[5, 5]],
+            {key: "TABLE", cells: [[5, 6], [6, 5], [6, 6], [6, 7], [7, 6]]},
+            [[6, 3]],
+            [[6, 4]],
+            [[6, 8]],
+            [[6, 9]],
+            [[7, 7]],
+            [[8, 6]],
+            [[9, 6]]
+          ],
+          guardians: [
+            {key: "BL", p: 0, r: 6, c: 7, crown: 2, couleur: 1},
+            {key: "RO", p: 0, r: 9, c: 6, crown: 3, couleur: 2},
+            {key: "JA", p: 0, r: 6, c: 6, crown: 4, couleur: 3},
+            {key: "VI", p: 0, r: 5, c: 6, crown: 5, couleur: 4},
+            {key: "VE", p: 0, r: 7, c: 6, crown: 6, couleur: 5},
+            {key: "OR", p: 0, r: 6, c: 5, crown: 1, couleur: 6}
+          ],
+          hand: {MOVE: 13, PUSH: 0, MAGIC: 3},
+          par: 16,
+          goal: {type: "couleursAuTrone", trones: {1: [3, 6], 2: [6, 9], 3: [9, 6], 4: [6, 3], 5: [5, 5], 6: [7, 7]}},
+          winTitle: "Chacun sur son trône",
+          winLine: "Six couleurs, et chacune est rentrée chez elle.",
+          failLine: "Un Gardien n'avait pas sa couronne, ou pas son trône.",
+          solution: [
+            {a: "DROP", who: "OR", on: [5, 5]},
+            {a: "MAGIC", island: "TABLE", pivot: [6, 6], turns: 1, direction: -1},
+            {a: "DROP", who: "VE", on: [7, 7]},
+            {a: "MOVE", who: "OR", to: [7, 7]},
+            {a: "TRANSFER", who: "JA", to: "VE"},
+            {a: "TRANSFER", who: "BL", to: "JA"},
+            {a: "PICKUP", who: "BL", on: [5, 5]},
+            {a: "MOVE", who: "VI", to: [6, 4]},
+            {a: "MOVE", who: "BL", to: [4, 6]},
+            {a: "MAGIC", island: "TABLE", pivot: [6, 6], turns: 1, direction: -1},
+            {a: "DROP", who: "BL", on: [3, 6]},
+            {a: "DROP", who: "VE", on: [5, 5]},
+            {a: "TRANSFER", who: "JA", to: "VE"},
+            {a: "PICKUP", who: "BL", on: [3, 6]},
+            {a: "DROP", who: "VI", on: [6, 5]},
+            {a: "TRANSFER", who: "VE", to: "JA"},
+            {a: "DROP", who: "BL", on: [3, 6]},
+            {a: "DROP", who: "OR", on: [7, 6]},
+            {a: "DROP", who: "JA", on: [6, 7]},
+            {a: "PICKUP", who: "BL", on: [3, 6]},
+            {a: "PICKUP", who: "OR", on: [7, 6]},
+            {a: "MOVE", who: "RO", to: [8, 6]},
+            {a: "DROP", who: "BL", on: [3, 6]},
+            {a: "PICKUP", who: "JA", on: [6, 5]},
+            {a: "TRANSFER", who: "JA", to: "VE"},
+            {a: "PICKUP", who: "BL", on: [3, 6]},
+            {a: "DROP", who: "RO", on: [9, 6]},
+            {a: "MOVE", who: "RO", to: [7, 6]},
+            {a: "DROP", who: "BL", on: [3, 6]},
+            {a: "PICKUP", who: "JA", on: [6, 7]},
+            {a: "MAGIC", island: "TABLE", pivot: [6, 6], turns: 1, direction: -1},
+            {a: "TRANSFER", who: "JA", to: "RO"},
+            {a: "MOVE", who: "RO", to: [6, 8]},
+            {a: "DROP", who: "RO", on: [6, 9]},
+            {a: "TRANSFER", who: "VE", to: "JA"},
+            {a: "DROP", who: "JA", on: [5, 6]},
+            {a: "MOVE", who: "RO", to: [6, 9]},
+            {a: "MOVE", who: "BL", to: [3, 6]},
+            {a: "PICKUP", who: "VE", on: [5, 5]},
+            {a: "MOVE", who: "VI", to: [6, 3]},
+            {a: "DROP", who: "VE", on: [6, 4]},
+            {a: "PICKUP", who: "JA", on: [5, 6]},
+            {a: "TRANSFER", who: "JA", to: "VE"},
+            {a: "MOVE", who: "JA", to: [7, 6]},
+            {a: "DROP", who: "VE", on: [5, 5]},
+            {a: "PICKUP", who: "VI", on: [6, 4]},
+            {a: "MOVE", who: "JA", to: [8, 6]},
+            {a: "MOVE", who: "VE", to: [5, 5]},
+            {a: "MOVE", who: "JA", to: [9, 6]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE TRÉSOR ÉPARPILLÉ — Acte VII, les six couleurs.
+           Quatre couronnes reposent sur le Coffre, une croix au milieu du vide ;
+           les deux autres sont sur les mauvaises têtes. L'anneau qui relie les trônes
+           est brisé en quatre endroits : il faut tourner le Coffre, lancer, passer
+           et se relayer, chaque carte comptée.
+
+           Meilleure solution connue : 48 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p35-tresor-eparpille",
+          acte: "VII",
+          principe: "MESURE",
+          verite: "Une couronne lancée arrive avant celui qui la porte.",
+          title: "Le trésor éparpillé",
+          tagline: "Quatre couronnes au milieu du gouffre, deux sur les mauvaises têtes, et l'anneau est brisé.",
+          brief: "Assieds chaque Gardien sur le trône de sa couleur, sa propre couronne en tête.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {},
+          islands: [
+            [[3, 3]],
+            [[3, 4]],
+            [[3, 6]],
+            [[3, 7]],
+            [[3, 8]],
+            [[3, 9]],
+            [[4, 3]],
+            [[4, 9]],
+            [[5, 3]],
+            [[6, 3]],
+            [[6, 9]],
+            [[7, 9]],
+            [[8, 3]],
+            [[8, 9]],
+            [[9, 3]],
+            [[9, 4]],
+            [[9, 5]],
+            [[9, 6]],
+            [[9, 8]],
+            [[9, 9]],
+            {key: "COFFRE", cells: [[5, 6], [6, 5], [6, 6], [6, 7], [7, 6]]},
+            {key: "PONT", cells: [[10, 5], [10, 6], [10, 7]]}
+          ],
+          guardians: [
+            {key: "BL", couleur: 1, r: 9, c: 6},
+            {key: "RO", couleur: 2, r: 3, c: 6},
+            {key: "JA", couleur: 3, r: 6, c: 3},
+            {key: "VI", couleur: 4, r: 6, c: 9},
+            {key: "VE", couleur: 5, r: 6, c: 6, crown: 6},
+            {key: "OR", couleur: 6, r: 10, c: 6, crown: 5}
+          ],
+          crowns: [{r: 5, c: 6, slot: 1}, {r: 6, c: 7, slot: 2}, {r: 7, c: 6, slot: 3}, {r: 6, c: 5, slot: 4}],
+          hand: {MOVE: 40, PUSH: 4, MAGIC: 4},
+          par: 48,
+          goal: {type: "couleursAuTrone", trones: {1: [3, 8], 2: [9, 4], 3: [4, 9], 4: [8, 3], 5: [3, 3], 6: [9, 9]}},
+          winTitle: "Le trésor est rendu",
+          winLine: "Six couronnes éparpillées, six têtes, six trônes.",
+          failLine: "Un Gardien n'avait pas sa couronne, ou pas son trône.",
+          solution: [
+            {a: "TRANSFER", who: "OR", to: "BL"},
+            {a: "MOVE", who: "VI", to: [7, 9]},
+            {a: "MAGIC", island: "COFFRE", pivot: [6, 7], turns: 1, direction: -1},
+            {a: "PICKUP", who: "VI", on: [7, 8]},
+            {a: "DROP", who: "VI", on: [6, 9]},
+            {a: "DROP", who: "VE", on: [7, 8]},
+            {a: "PICKUP", who: "VE", on: [8, 7]},
+            {a: "MOVE", who: "VI", to: [7, 8]},
+            {a: "DROP", who: "VI", on: [7, 9]},
+            {a: "TRANSFER", who: "VE", to: "VI"},
+            {a: "MAGIC", island: "COFFRE", pivot: [7, 6], turns: 2, direction: 1},
+            {a: "PUSH", who: "VE", on: [8, 5], force: 1},
+            {a: "MOVE", who: "BL", to: [8, 5]},
+            {a: "TRANSFER", who: "BL", to: "VE"},
+            {a: "MOVE", who: "VI", to: [8, 3]},
+            {a: "MAGIC", island: "COFFRE", pivot: [6, 5], turns: 2, direction: 1},
+            {a: "MOVE", who: "JA", to: [5, 3]},
+            {a: "PICKUP", who: "JA", on: [5, 4]},
+            {a: "MOVE", who: "VE", to: [5, 4]},
+            {a: "MOVE", who: "VE", to: [4, 3]},
+            {a: "PUSH", who: "JA", on: [4, 3], force: 1},
+            {a: "MOVE", who: "JA", to: [5, 4]},
+            {a: "DROP", who: "JA", on: [5, 5]},
+            {a: "MAGIC", island: "COFFRE", pivot: [5, 6], turns: 2, direction: 1},
+            {a: "MOVE", who: "BL", to: [5, 7]},
+            {a: "MOVE", who: "JA", to: [6, 9]},
+            {a: "MOVE", who: "BL", to: [4, 7]},
+            {a: "MOVE", who: "BL", to: [3, 7]},
+            {a: "PUSH", who: "RO", on: [3, 7], force: 1},
+            {a: "PUSH", who: "JA", on: [7, 9], force: 1},
+            {a: "MOVE", who: "OR", to: [10, 7]},
+            {a: "MOVE", who: "JA", to: [5, 8]},
+            {a: "MOVE", who: "JA", to: [4, 9]},
+            {a: "MOVE", who: "RO", to: [4, 7]},
+            {a: "MOVE", who: "RO", to: [5, 8]},
+            {a: "MOVE", who: "RO", to: [6, 9]},
+            {a: "MOVE", who: "RO", to: [7, 9]},
+            {a: "MOVE", who: "RO", to: [8, 9]},
+            {a: "MOVE", who: "OR", to: [9, 8]},
+            {a: "DROP", who: "RO", on: [9, 9]},
+            {a: "MOVE", who: "OR", to: [9, 9]},
+            {a: "MOVE", who: "RO", to: [9, 8]},
+            {a: "MOVE", who: "RO", to: [10, 7]},
+            {a: "MOVE", who: "RO", to: [10, 6]},
+            {a: "MOVE", who: "RO", to: [9, 5]},
+            {a: "MOVE", who: "RO", to: [9, 4]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LES USURPATEURS — Acte VII, les six couleurs.
+           Six rivaux occupent les six trônes et portent les six couronnes. On les
+           dépouille d'un voisinage (le vol ne coûte rien), on les pousse dans le vide,
+           puis les couronnes doivent encore changer de mains pour que chaque couleur
+           retrouve la sienne. L'Arène, au centre, tourne et roule pour raccourcir les trajets.
+
+           Meilleure solution connue : 56 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p36-usurpateurs",
+          acte: "VII",
+          principe: "TRACE",
+          verite: "Un trône se reprend comme une couronne : par le voisin.",
+          title: "Les usurpateurs",
+          tagline: "Six rivaux sur six trônes, chacun avec une couronne qui n'est pas la sienne.",
+          brief: "Reprends les six couronnes, chasse les usurpateurs, et assieds chacun sur le trône de sa couleur.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {},
+          islands: [
+            [[3, 6]],
+            [[4, 6]],
+            [[6, 7]],
+            [[6, 8]],
+            [[6, 9]],
+            [[7, 6]],
+            [[8, 6]],
+            [[9, 6]],
+            [[6, 4]],
+            [[6, 3]],
+            [[3, 9]],
+            [[4, 8]],
+            [[5, 7]],
+            [[9, 3]],
+            [[8, 4]],
+            [[7, 5]],
+            [[2, 6]],
+            [[6, 10]],
+            [[10, 6]],
+            [[6, 2]],
+            [[2, 9]],
+            [[10, 3]],
+            {key: "ARENE", cells: [[5, 5], [5, 6], [6, 5], [6, 6]]}
+          ],
+          guardians: [
+            {key: "BL", couleur: 1, r: 5, c: 5},
+            {key: "RO", couleur: 2, r: 5, c: 6},
+            {key: "JA", couleur: 3, r: 6, c: 5},
+            {key: "VI", couleur: 4, r: 6, c: 6},
+            {key: "VE", couleur: 5, r: 4, c: 8},
+            {key: "OR", couleur: 6, r: 8, c: 4},
+            {key: "U1", p: 1, r: 2, c: 6, crown: 3},
+            {key: "U2", p: 1, r: 6, c: 10, crown: 6},
+            {key: "U3", p: 1, r: 10, c: 6, crown: 5},
+            {key: "U4", p: 1, r: 6, c: 2, crown: 2},
+            {key: "U5", p: 1, r: 2, c: 9, crown: 4},
+            {key: "U6", p: 1, r: 10, c: 3, crown: 1}
+          ],
+          hand: {MOVE: 40, PUSH: 16, MAGIC: 0},
+          par: 56,
+          goal: {type: "couleursAuTrone", trones: {1: [2, 6], 2: [6, 10], 3: [10, 6], 4: [6, 2], 5: [2, 9], 6: [10, 3]}},
+          winTitle: "Les trônes sont rendus",
+          winLine: "Six usurpateurs dans le vide, six couleurs chez elles.",
+          failLine: "Un trône est encore mal tenu.",
+          solution: [
+            {a: "PUSH", who: "BL", on: [6, 5], force: 1},
+            {a: "MOVE", who: "JA", to: [7, 6]},
+            {a: "PUSH", who: "RO", on: [6, 6], force: 1},
+            {a: "PUSH", who: "VI", on: [8, 6], force: 1},
+            {a: "TRANSFER", who: "U3", to: "JA"},
+            {a: "DROP", who: "JA", on: [8, 6]},
+            {a: "PICKUP", who: "VI", on: [8, 6]},
+            {a: "DROP", who: "VI", on: [6, 6]},
+            {a: "PICKUP", who: "RO", on: [6, 6]},
+            {a: "DROP", who: "RO", on: [5, 7]},
+            {a: "MOVE", who: "BL", to: [4, 6]},
+            {a: "PUSH", who: "RO", on: [4, 6], force: 1},
+            {a: "TRANSFER", who: "U1", to: "BL"},
+            {a: "DROP", who: "BL", on: [4, 6]},
+            {a: "PICKUP", who: "RO", on: [4, 6]},
+            {a: "DROP", who: "RO", on: [6, 6]},
+            {a: "PUSH", who: "JA", on: [10, 6], force: 1},
+            {a: "PICKUP", who: "VI", on: [6, 6]},
+            {a: "DROP", who: "VI", on: [8, 6]},
+            {a: "MOVE", who: "OR", to: [9, 3]},
+            {a: "TRANSFER", who: "U6", to: "OR"},
+            {a: "MOVE", who: "OR", to: [8, 4]},
+            {a: "PICKUP", who: "JA", on: [8, 6]},
+            {a: "MOVE", who: "OR", to: [7, 5]},
+            {a: "TRANSFER", who: "OR", to: "VI"},
+            {a: "MOVE", who: "VI", to: [6, 6]},
+            {a: "TRANSFER", who: "VI", to: "RO"},
+            {a: "MOVE", who: "JA", to: [10, 6]},
+            {a: "DROP", who: "RO", on: [4, 6]},
+            {a: "MOVE", who: "RO", to: [5, 7]},
+            {a: "DROP", who: "RO", on: [5, 6]},
+            {a: "PUSH", who: "VI", on: [5, 6], force: 1},
+            {a: "PICKUP", who: "BL", on: [3, 6]},
+            {a: "MOVE", who: "RO", to: [6, 7]},
+            {a: "PUSH", who: "VI", on: [6, 7], force: 2},
+            {a: "TRANSFER", who: "U2", to: "RO"},
+            {a: "MOVE", who: "RO", to: [6, 8]},
+            {a: "DROP", who: "RO", on: [6, 7]},
+            {a: "PUSH", who: "RO", on: [6, 7], force: 2},
+            {a: "PICKUP", who: "OR", on: [6, 5]},
+            {a: "MOVE", who: "VI", to: [6, 3]},
+            {a: "TRANSFER", who: "U4", to: "VI"},
+            {a: "MOVE", who: "VI", to: [6, 4]},
+            {a: "MOVE", who: "VI", to: [6, 5]},
+            {a: "MOVE", who: "VI", to: [6, 6]},
+            {a: "DROP", who: "VI", on: [6, 7]},
+            {a: "MOVE", who: "OR", to: [8, 4]},
+            {a: "PICKUP", who: "RO", on: [6, 7]},
+            {a: "MOVE", who: "VE", to: [3, 9]},
+            {a: "TRANSFER", who: "U5", to: "VE"},
+            {a: "MOVE", who: "VE", to: [4, 8]},
+            {a: "MOVE", who: "VE", to: [5, 7]},
+            {a: "DROP", who: "VE", on: [6, 7]},
+            {a: "PUSH", who: "RO", on: [6, 7], force: 2},
+            {a: "PICKUP", who: "VI", on: [6, 5]},
+            {a: "MOVE", who: "RO", to: [6, 9]},
+            {a: "PUSH", who: "RO", on: [6, 10], force: 1},
+            {a: "DROP", who: "RO", on: [6, 10]},
+            {a: "MOVE", who: "OR", to: [9, 3]},
+            {a: "PUSH", who: "OR", on: [10, 3], force: 1},
+            {a: "DROP", who: "OR", on: [10, 3]},
+            {a: "MOVE", who: "VE", to: [5, 6]},
+            {a: "PICKUP", who: "VE", on: [4, 6]},
+            {a: "MOVE", who: "VI", to: [6, 3]},
+            {a: "MOVE", who: "VE", to: [5, 7]},
+            {a: "MOVE", who: "VE", to: [4, 8]},
+            {a: "PUSH", who: "VI", on: [6, 2], force: 1},
+            {a: "DROP", who: "VI", on: [6, 2]},
+            {a: "MOVE", who: "VE", to: [3, 9]},
+            {a: "PUSH", who: "VE", on: [2, 9], force: 1},
+            {a: "MOVE", who: "VE", to: [2, 9]},
+            {a: "MOVE", who: "RO", to: [6, 10]},
+            {a: "MOVE", who: "VI", to: [6, 2]},
+            {a: "MOVE", who: "OR", to: [10, 3]}
           ]
         }
       );
@@ -63365,7 +64807,21 @@
         }
       }
 
+      /* Place d'intervention de `joueur` près de chaque village adverse
+         (plannerPlaceIntervention), sans plafond : outil de mesure. */
+      function selfplayPlace(json, joueur, plafond = 999) {
+        return withSimulatedState(JSON.parse(json), () => avecGrilleTerre(() => {
+          const adverse = plannerAdversaire(joueur);
+          if (!adverse) return [];
+          return villagesForPlayer(state.players[adverse.id]).map(v => {
+            const cases = cornerCrownCellsForVillage(v);
+            return { village: [v.r, v.c], poses: plannerPlaceIntervention(joueur, cases, plafond) };
+          });
+        }));
+      }
+
       window.ILYOS_SELFPLAY = {
+        place: selfplayPlace,
         exposes: selfplayExposes,
         evaluer: selfplayEvaluer,
         departPerso: selfplayDepartPerso,

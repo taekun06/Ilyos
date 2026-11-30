@@ -978,6 +978,15 @@
         return p; // CPU contre CPU
       }
 
+      /* Réserves du HUD du haut (js/hud-consolidation-v12.js) lues sur la
+         partie EN COURS, et non dans la sauvegarde : celle-ci n'est pas
+         écrite pendant le tour du CPU ni pendant le rejeu de son tour, et la
+         réserve adverse affichée restait périmée (Taekun, 2026-11-21).
+         Lecture seule, sans copie. */
+      window.ILYOS_HUD_JOUEURS = () => (state?.players?.length
+        ? { currentPlayer: state.currentPlayer, players: state.players }
+        : null);
+
       function sanitizeRoomCode(value) {
         return String(value || "")
           .toUpperCase()
@@ -1594,7 +1603,11 @@
 
       function artifactSlots() {
         ensureArtifactState();
-        return [state.artifact, state.secondArtifact];
+        /* Couronnes SUPPLÉMENTAIRES (énigmes des six couleurs) : au-delà des
+           deux emplacements historiques, une énigme peut en déclarer d'autres
+           dans state.extraArtifacts. Toutes les règles passent par ici. */
+        const extra = Array.isArray(state.extraArtifacts) ? state.extraArtifacts : [];
+        return extra.length ? [state.artifact, state.secondArtifact, ...extra] : [state.artifact, state.secondArtifact];
       }
 
       function activeArtifacts() {
@@ -1744,7 +1757,11 @@
         activateSecondCrownIfNeeded();
         if (previousCarrierId != null && previousCarrierId !== char.id) {
           const previous = characterById(previousCarrierId);
-          if (previous) playCrownFlight(previous.r, previous.c, char.r, char.c, { arc: .55, duration: 340 });
+          if (previous) {
+            // Passe entre alliés : le passeur fait vraiment le geste de lancer.
+            if (memeEquipe(previous.player, char.player) && typeof playCharacterThrow === "function") playCharacterThrow(previous.id, char.r, char.c);
+            playCrownFlight(previous.r, previous.c, char.r, char.c, { arc: .55, duration: 340 });
+          }
           // Une passe entre alliés reste douce ; une couronne arrachée à l'adversaire frappe.
           if (previous && previous.player !== char.player && typeof kaykitChoc === "function") kaykitChoc(2);
         }
@@ -3824,6 +3841,7 @@
         els.gameScreen.classList.remove("hidden");
         startAmbient();
         showAlternativeIntro();
+        if (pendingOnlineStartingBoard !== "symmetric" && pendingOnlineStartingBoard !== "custom") kaykitPlongeeOuverture();
 
         if (pendingOnlineStartingBoard === "symmetric" || pendingOnlineStartingBoard === "custom") {
           state.phase = "SETUP_SELECT";
@@ -4059,6 +4077,8 @@
         els.gameScreen.classList.remove("hidden");
         startAmbient();
         showAlternativeIntro();
+        // Plongée dans les nuages (kaykit3d.js) ; pas sous l'écran de mise en place.
+        if (startingBoardMode !== "symmetric" && startingBoardMode !== "custom") kaykitPlongeeOuverture();
 
         if (startingBoardMode === "symmetric" || startingBoardMode === "custom") {
           state.phase = "SETUP_SELECT";

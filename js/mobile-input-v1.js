@@ -145,6 +145,95 @@
     });
   }
 
+  /* GLISSER LES PIÈCES (interface téléphone, 2026-11-29).
+     Doigt posé sur un de ses gardiens : il est saisi (même effet qu'un
+     toucher : sa zone et ses poussées s'allument), la caméra ne tourne pas.
+     Le doigt qui glisse sert de survol : le fantôme suit. Lâcher ailleurs =
+     toucher cette case (déplacement, poussée sur une destination, cible de
+     poussée, couronne) ; lâcher sur le départ = rien, le gardien reste
+     choisi. Aucun calcul de règle ici : le moteur traite des touchers.
+     Réglage Menu › Partie › Toucher (clé ilyosGestes = "toucher" pour
+     revenir au toucher puis toucher). */
+  const GESTES_CLE = 'ilyosGestes';
+  window.ILYOS_GESTES = {
+    glisser(){
+      try { return localStorage.getItem(GESTES_CLE) !== 'toucher'; } catch (_) { return true; }
+    },
+    regler(glisser){
+      try { localStorage.setItem(GESTES_CLE, glisser ? 'glisser' : 'toucher'); } catch (_) {}
+    }
+  };
+  let glisse = null;
+  const GLISSE_PX = 12;
+  function survolGlisse(node,x,y){
+    try {
+      node.dispatchEvent(markSynthetic(new PointerEvent('pointermove',{
+        bubbles:true, cancelable:true, clientX:x, clientY:y,
+        pointerId:987655, pointerType:'touch', isPrimary:true, button:-1, buttons:0
+      }),'__ilyosGlisse'));
+    } catch (_) {}
+  }
+  document.addEventListener('pointerdown',event=>{
+    const node = canvas();
+    if (!node || event.target !== node || !isTouchPointer(event) || event.__ilyosGlisse) return;
+    if (glisse || pointers.size || !window.ILYOS_GESTES.glisser() || placementPanelOpen()) {
+      /* Un second doigt pendant une saisie : on lâche le gardien sans jouer. */
+      if (glisse && glisse.id !== event.pointerId) { glisse = null; window.ILYOS_glisseEnCours = false; }
+      return;
+    }
+    const prise = window.ILYOS_gardienSaisissable?.(event.clientX,event.clientY);
+    if (!prise) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    cancelPending();
+    apercuTactile = null;
+    glisse = { id:event.pointerId, x0:event.clientX, y0:event.clientY, moved:false };
+    window.ILYOS_glisseEnCours = true;   // la caméra ne recentre pas sous le doigt
+    try { node.setPointerCapture(event.pointerId); } catch (_) {}
+    if (!prise.dejaChoisi) dispatchGameplayClick(node,{ x:event.clientX, y:event.clientY },false);
+  },true);
+  document.addEventListener('pointermove',event=>{
+    if (!glisse || event.pointerId !== glisse.id || event.__ilyosGlisse) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (Math.hypot(event.clientX-glisse.x0,event.clientY-glisse.y0) > GLISSE_PX) glisse.moved = true;
+    const node = canvas();
+    if (glisse.moved && node) survolGlisse(node,event.clientX,event.clientY);
+  },true);
+  const finirGlisse = (event,jouer)=>{
+    if (!glisse || event.pointerId !== glisse.id) return;
+    event.preventDefault?.();
+    event.stopImmediatePropagation();
+    const g = glisse;
+    glisse = null;
+    const node = canvas();
+    try { node?.releasePointerCapture(event.pointerId); } catch (_) {}
+    const point = { x:event.clientX, y:event.clientY, at:performance.now() };
+    lastTouchRelease = point;   // le click natif de ce doigt sera ignoré
+    if (!jouer || !g.moved || !node) {
+      /* Simple toucher : la caméra suit le gardien choisi, comme avant. */
+      window.ILYOS_glisseEnCours = false;
+      window.ILYOS_telephoneResuivre?.();
+      if (node) survolGlisse(node,point.x,point.y);
+      return;
+    }
+    /* Deux images : le dernier survol a le temps de poser ses destinations. */
+    afterInteractionSettled(()=>{
+      dispatchGameplayClick(node,point,false);
+      window.ILYOS_glisseEnCours = false;
+    });
+  };
+  /* Les contrôles d'orbite écoutent aussi les événements touch : pendant une
+     saisie, le doigt ne doit pas faire tourner la caméra. */
+  const bloquerTouch = event=>{
+    if (!window.ILYOS_glisseEnCours || event.target !== canvas()) return;
+    event.stopImmediatePropagation();
+  };
+  ['touchstart','touchmove','touchend','touchcancel'].forEach(type=>
+    document.addEventListener(type,bloquerTouch,{ capture:true, passive:true }));
+  document.addEventListener('pointerup',event=>finirGlisse(event,true),true);
+  document.addEventListener('pointercancel',event=>finirGlisse(event,false),true);
+
   /* Une nouvelle forme ne doit jamais réutiliser le point de la précédente. */
   document.addEventListener('click',event=>{
     if (event.target?.closest?.('.island-choice')) {

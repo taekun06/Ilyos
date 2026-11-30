@@ -52,7 +52,7 @@ function ilyosLoadScriptOnce(marker, src) {
 }
 
 (function loadIlyosHudPolishTargetedV1() {
-  const VERSION = '20261105-cartes-clic';
+  const VERSION = '20261121-elan-belier';
 
   function install() {
     // Les onze anciennes feuilles des cartes et des piles, bout à bout dans leur ordre d'origine.
@@ -74,7 +74,7 @@ function ilyosLoadScriptOnce(marker, src) {
 
     /* Fiabilisation tactile : V2 neutralise le click natif du canvas après un
        touch et le rejoue une fois le drag OrbitControls stabilisé. */
-    ilyosLoadScriptOnce('mobile-input-v2', `./js/mobile-input-v1.js?v=${VERSION}-consigne`);
+    ilyosLoadScriptOnce('mobile-input-v2', `./js/mobile-input-v1.js?v=${VERSION}-glisser`);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install, { once: true });

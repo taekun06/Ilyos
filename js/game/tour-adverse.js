@@ -94,7 +94,7 @@
               .filter(mv => mv.chute && mv.kind !== "crown" && mv.id != null)
               .map(mv => ({ id: mv.id, direction: [mv.to[0] - mv.from[0], mv.to[1] - mv.from[1]] }));
             const touches = plan.mouvements.filter(mv => mv.kind !== "crown" && mv.id != null && !mv.chute).map(mv => mv.id);
-            tourAdverseAjouter({ type: "push", pusherId, cible: [r, c], de: plan.de, chutes, touches }, avant);
+            tourAdverseAjouter({ type: "push", pusherId, cible: [r, c], de: plan.de, chutes, touches, force }, avant);
           }
           return resultat;
         };
@@ -299,14 +299,14 @@
           const vers = e.chemin[e.chemin.length - 1];
           const duree = Math.min(1600, 140 + (e.chemin.length - 1) * 340);
           tourAdversePoser(e.apres, e.charId);
-          if (anime) queueKayKitActionAnimation(e.charId, "move", duree, { r: vers[0], c: vers[1] }, e.chemin.slice(1), null, e.chemin[0]);
+          if (anime) queueKayKitActionAnimation(e.charId, e.bond ? "jump" : "move", duree, { r: vers[0], c: vers[1] }, e.chemin.slice(1), null, e.chemin[0]);
           renderAll();
           return duree + 250;
         }
         if (e.type === "push") {
           if (anime) {
-            queueKayKitActionAnimation(e.pusherId, "attack", 900, { r: e.cible[0], c: e.cible[1] });
-            e.touches.forEach(id => queueKayKitActionAnimation(id, "hurt", 850, e.de ? { r: e.de[0], c: e.de[1] } : null));
+            queueKayKitActionAnimation(e.pusherId, "attack", 900, { r: e.cible[0], c: e.cible[1], force: e.force });
+            e.touches.forEach(id => queueKayKitActionAnimation(id, "hurt", 850, e.de ? { r: e.de[0], c: e.de[1], force: e.force } : { force: e.force }));
             e.chutes.forEach(ch => queueKayKitCharacterFall(ch.id, ch.direction));
           }
           tourAdversePoser(e.apres, e.pusherId);

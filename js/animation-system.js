@@ -103,11 +103,11 @@
     // La poussée est à mains nues dans ILYOS : un coup d'épaule/paume, pas un
     // coup d'épée. `Unarmed_Melee_Attack_Punch_*` est le geste le plus lisible.
     [STATES.PUSH]: {
+      // Force 1 = coup de poing seulement : le pied (force 2) et le grand coup
+      // à deux mains (force 3) disent la force sans chiffre.
       exact: [
         "Unarmed_Melee_Attack_Punch_A",
-        "Unarmed_Melee_Attack_Punch_B",
-        "1H_Melee_Attack_Stab",
-        "1H_Melee_Attack_Chop"
+        "Unarmed_Melee_Attack_Punch_B"
       ],
       pattern: [/punch/i, /attack/i, /strike/i, /melee/i, /push/i],
       loop: false
@@ -116,6 +116,67 @@
       exact: ["Idle", "Unarmed_Idle"],
       pattern: [/idle/i],
       loop: true
+    },
+    // Force 2 : coup de pied ; force 3 : grand coup à deux mains. On sent la
+    // force de la poussée sans lire de chiffre (même coût : clips déjà chargés).
+    // Passe de couronne : le passeur lance vraiment.
+    LANCER: {
+      exact: ["Throw"],
+      pattern: [/throw/i],
+      loop: false,
+      fixed: true
+    },
+    PUSH_FORT: {
+      exact: ["Unarmed_Melee_Attack_Kick"],
+      pattern: [/kick/i, /punch/i],
+      loop: false,
+      fixed: true
+    },
+    PUSH_TRES_FORT: {
+      exact: ["2H_Melee_Attack_Chop", "2H_Melee_Attack_Slice"],
+      pattern: [/2h_melee_attack/i, /attack/i],
+      loop: false,
+      fixed: true
+    },
+    // Gardien poussé par une force 1 : il encaisse derrière son bouclier.
+    HIT_BLOQUE: {
+      exact: ["Block_Hit", "Hit_A"],
+      pattern: [/block_hit/i, /^hit/i],
+      loop: false,
+      fixed: true
+    },
+    // Gardien poussé plus fort : il tombe au sol puis se relève.
+    RENVERSE: {
+      exact: ["Death_A", "Death_B"],
+      pattern: [/^death_a$/i],
+      loop: false,
+      fixed: true
+    },
+    RELEVE: {
+      exact: ["Lie_StandUp"],
+      pattern: [/standup/i],
+      loop: false,
+      fixed: true
+    },
+    // Magie : bras levés tant que l'île tourne.
+    MAGIC_CHANNEL: {
+      exact: ["Spellcasting", "Spellcast_Long"],
+      pattern: [/spellcasting/i, /spellcast/i],
+      loop: true,
+      fixed: true
+    },
+    // Fin de partie : les gardiens du perdant s'assoient par terre.
+    ABATTU_DESCENTE: {
+      exact: ["Sit_Floor_Down"],
+      pattern: [/sit_floor_down/i],
+      loop: false,
+      fixed: true
+    },
+    ABATTU: {
+      exact: ["Sit_Floor_Idle"],
+      pattern: [/sit_floor_idle/i],
+      loop: true,
+      fixed: true
     },
     [STATES.MAGIC_CAST]: {
       exact: ["Spellcast_Shoot", "Spellcast_Long", "Spellcasting", "Spellcast_Raise"],
@@ -417,6 +478,8 @@
         catch (error) { console.warn("[ILYOS_ANIM] onFinish en échec", error); }
       }
       if (this.destroyed) return;
+      // onFinish a enchaîné un autre geste (renversé → se relève) : on le laisse jouer.
+      if (this._pendingFinish || this.current !== pending.action) return;
       const next = returnTo || this.queuedIdleState || STATES.IDLE;
       if (CLIP_TABLE[next]?.loop) this.play(next, { fade: FADE.toIdle });
     }
