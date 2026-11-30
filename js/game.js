@@ -48556,7 +48556,8 @@
         VI: "Acte VI · Les Mécanismes",
         VII: "Acte VII · Les Six Couleurs",
         VIII: "Acte VIII · Les Trônes dispersés",
-        IX: "Acte IX · Les Bâtisseurs"
+        IX: "Acte IX · Les Bâtisseurs",
+        X: "Acte X · Les Murs étoilés"
       };
 
       /* Les trois principes anciens ne sont JAMAIS présentés comme des
@@ -48835,6 +48836,9 @@
           artifact: { id: "crown-1", r: CENTER.r, c: CENTER.c, carrierId: null, active: false },
           secondArtifact: { id: "crown-2", r: CENTER.r, c: CENTER.c, carrierId: null, active: false },
           extraArtifacts: [],
+          /* Murs étoilés (murs.js) : `def.murs` les pose au départ, chacun
+             nommé par sa `key` — c'est ce nom que les solutions emploient. */
+          murs: (def.murs || []).map((m, k) => ({ id: m.key || `MUR${k + 1}`, o: m.o, i: m.i, j: m.j, n: m.n })),
           phase: "ACTION_SELECT",
           /* disableSecondCrown : sans lui, activateSecondCrownIfNeeded()
              fait surgir une seconde couronne dès qu'un gardien ramasse la
@@ -52103,9 +52107,21 @@
           return {
             action: {
               type: "MAGIC", islandId, pivot: step.pivot,
-              direction: step.direction ?? 1, turns: step.turns ?? 2
+              direction: step.direction ?? 1, turns: step.turns ?? 2,
+              /* « mur » : le mur seul ; « deux » : l'île et ses murs. */
+              ...(step.mode ? { mode: step.mode } : {})
             },
             cout: 1
+          };
+        }
+        /* Poussée d'un mur : `mur` est sa key, `force` le nombre de crans. */
+        if (step.a === "POUSSER_MUR") {
+          const budget = availableActionCount("PUSH");
+          if (step.force > budget) return { error: `force ${step.force} > ${budget} cartes PUSH` };
+          if (!murParId(step.mur)) return { error: `mur ${step.mur} introuvable` };
+          return {
+            action: { type: "POUSSER_MUR", murId: step.mur, pusherId: charId, force: step.force },
+            cout: step.force
           };
         }
         return { error: `action inconnue ${step.a}` };
@@ -52354,6 +52370,35 @@
                 }
               });
             });
+            /* Une île qui porte un mur : tourner le mur seul, ou l'île et
+               ses murs ensemble. Le mur seul ne dépend que de l'extrémité
+               choisie : un coup par position d'arrivée. */
+            if (mursActifs() && mursPortesParIle(ile).length) {
+              const vusMur = new Set();
+              ile.cells.forEach(([pr, pc]) => {
+                [1, 2, 3].forEach(steps => {
+                  ["mur", "deux"].forEach(mode => {
+                    const plan = planMagieMurs(ile, [pr, pc], steps, mode);
+                    if (!plan?.valid) return;
+                    if (mode === "mur") {
+                      const cle = JSON.stringify(plan.murs.map(x => x.apres));
+                      if (vusMur.has(cle)) return;
+                      vusMur.add(cle);
+                    }
+                    const { direction, turns } = murCrans(steps);
+                    actions.push({ a: "MAGIC", islandId: ile.id, pivot: [pr, pc], direction, turns, mode, cout: 1 });
+                  });
+                });
+              });
+            }
+          });
+        }
+
+        if (mursActifs() && availableActionCount("PUSH") > 0) {
+          (state.characters || []).filter(aMoi).forEach(char => {
+            optionsPousseeMur(char, availableActionCount("PUSH")).forEach(option => {
+              actions.push({ a: "POUSSER_MUR", charId: char.id, murId: option.murId, force: option.force, cout: option.force });
+            });
           });
         }
 
@@ -52422,7 +52467,13 @@
         if (action.a === "MAGIC") {
           return !!appliquerActionNoyau({
             type: "MAGIC", islandId: action.islandId, pivot: action.pivot,
-            direction: action.direction, turns: action.turns
+            direction: action.direction, turns: action.turns,
+            ...(action.mode ? { mode: action.mode } : {})
+          });
+        }
+        if (action.a === "POUSSER_MUR") {
+          return !!appliquerActionNoyau({
+            type: "POUSSER_MUR", murId: action.murId, pusherId: action.charId, force: action.force
           });
         }
         return false;
@@ -52454,10 +52505,36 @@
         return true;
       }
 
+      /* Le chemin trouvé, réécrit dans le vocabulaire des définitions
+         (`solution`), pour le coller tel quel dans une énigme. */
+      function puzzleSearchEtapes(def, chemin, serie = null) {
+        try {
+          puzzleSearchBuild(def, serie);
+          const cleGardien = id => Object.keys(PUZZLE.charsByKey).find(k => PUZZLE.charsByKey[k] === id) || id;
+          const cleIle = id => Object.keys(PUZZLE.islandsByKey).find(k => PUZZLE.islandsByKey[k] === id) || id;
+          const etapes = [];
+          for (const action of chemin) {
+            let etape = null;
+            if (action.a === "MOVE") etape = { a: "MOVE", who: cleGardien(action.charId), to: [action.r, action.c] };
+            else if (action.a === "PUSH") etape = { a: "PUSH", who: cleGardien(action.pusherId), on: [action.r, action.c], force: action.force };
+            else if (action.a === "MAGIC") etape = { a: "MAGIC", island: cleIle(action.islandId), pivot: action.pivot, turns: action.turns, direction: action.direction, ...(action.mode ? { mode: action.mode } : {}) };
+            else if (action.a === "POUSSER_MUR") etape = { a: "POUSSER_MUR", who: cleGardien(action.charId), mur: action.murId, force: action.force };
+            else if (action.a === "PICKUP") { const c = artifactById(action.crownId); etape = { a: "PICKUP", who: cleGardien(action.charId), on: [c.r, c.c] }; }
+            else if (action.a === "TRANSFER") etape = { a: "TRANSFER", who: cleGardien(action.fromId), to: cleGardien(action.toId) };
+            else if (action.a === "DROP") etape = { a: "DROP", who: cleGardien(action.charId), on: [action.r, action.c] };
+            else return null;
+            etapes.push(etape);
+            if (!puzzleSearchApply(action)) return null;
+          }
+          return etapes;
+        } catch (_) { return null; }
+      }
+
       function puzzleSearchLabel(action) {
         if (action.a === "MOVE") return `MOVE ${action.charId}->${action.r},${action.c} (${action.cout})`;
         if (action.a === "PUSH") return `PUSH ${action.pusherId} sur ${action.r},${action.c} f${action.force}`;
-        if (action.a === "MAGIC") return `MAGIC île${action.islandId} pivot ${action.pivot} t${action.turns}d${action.direction}`;
+        if (action.a === "MAGIC") return `MAGIC île${action.islandId} pivot ${action.pivot} t${action.turns}d${action.direction}${action.mode ? " " + action.mode : ""}`;
+        if (action.a === "POUSSER_MUR") return `POUSSER_MUR ${action.charId} mur ${action.murId} f${action.force}`;
         if (action.a === "PICKUP") return `PICKUP ${action.charId}`;
         if (action.a === "TRANSFER") return `TRANSFER ${action.fromId}->${action.toId}`;
         if (action.a === "DROP") return `DROP ${action.charId} en ${action.r},${action.c}`;
@@ -52551,7 +52628,8 @@
                 return {
                   id: def.id, cout, noeuds,
                   secondes: Math.round((Date.now() - depart) / 100) / 10,
-                  chemin: chemin.map(puzzleSearchLabel)
+                  chemin: chemin.map(puzzleSearchLabel),
+                  etapes: puzzleSearchEtapes(def, chemin, serie)
                 };
               }
 
@@ -52771,6 +52849,13 @@
            `par` sur preuve plutôt que sur la solution qu'on avait en tête. */
         solve: (index, plafond, secondesMax, noeudsMax) =>
           puzzleSolve(index, plafond, secondesMax, noeudsMax),
+        /* Banc de conception : cherche sur une définition qui n'est pas
+           (encore) dans la campagne, puis la retire. N'écrit rien d'autre. */
+        essai: (def, plafond, secondesMax, noeudsMax) => {
+          PUZZLES.push(def);
+          try { return puzzleSolve(PUZZLES.length - 1, plafond, secondesMax, noeudsMax); }
+          finally { PUZZLES.pop(); }
+        },
         /* Topologie d'une énigme : rotations légales, ce qu'elles transportent,
            et ce qu'un Gardien atteint à pied. */
         audit: puzzleAudit,
@@ -52828,7 +52913,7 @@
       /* =====================================================================
          PUZZLES — la collection
 
-         Trente-sept énigmes, de la leçon de poussée aux Bâtisseurs, au-delà
+         Quarante énigmes, de la leçon de poussée aux Murs étoilés, au-delà
          des Grands Archipels. Le moteur vit dans js/game/puzzle.js ; ce fragment ne
          contient que des données, et leur ORDRE est celui de la campagne :
          « Les Voies d'Ilyos » se joue de haut en bas de ce tableau, pas dans
@@ -54772,7 +54857,7 @@
            sa sortie. Les couronnes se passent gratuitement de main en main par le
            centre, à condition de laisser une case libre pour les poser.
 
-           Meilleure solution connue : 16 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+           Meilleure solution connue : 16 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
         {
           id: "p34-table-tournante",
           acte: "VII",
@@ -54871,7 +54956,7 @@
            est brisé en quatre endroits : il faut tourner le Coffre, lancer, passer
            et se relayer, chaque carte comptée.
 
-           Meilleure solution connue : 48 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+           Meilleure solution connue : 48 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
         {
           id: "p35-tresor-eparpille",
           acte: "VII",
@@ -54979,7 +55064,7 @@
            puis les couronnes doivent encore changer de mains pour que chaque couleur
            retrouve la sienne. L'Arène, au centre, tourne et roule pour raccourcir les trajets.
 
-           Meilleure solution connue : 56 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+           Meilleure solution connue : 56 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
         {
           id: "p36-usurpateurs",
           acte: "VII",
@@ -55131,7 +55216,7 @@
            Passerelle, posés dans le même tour, sont les deux seuls ponts posables.
            Huit magies, deux rivaux dont un porteur.
 
-           Meilleure solution connue : 47 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+           Meilleure solution connue : 47 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
         {
           id: "p37-coins-du-vide",
           acte: "VIII",
@@ -55275,7 +55360,7 @@
            le Virage et le Carrefour, posés dans le même tour, doivent les relier
            à la rive ; les rotations rapprochent le reste. Trois rivaux, deux porteurs.
 
-           Meilleure solution connue : 40 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+           Meilleure solution connue : 40 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
         {
           id: "p38-lac-aux-trones",
           acte: "VIII",
@@ -55407,7 +55492,7 @@
            Deux trônes au fond de poches vides, au nord et à l'ouest. Le Serpent et
            la Croix creuse se posent dans le même tour. Trois rivaux, deux porteurs.
 
-           Meilleure solution connue : 49 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+           Meilleure solution connue : 49 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
         {
           id: "p39-damier-troue",
           acte: "VIII",
@@ -55564,7 +55649,7 @@
            invoque un Gardien, et une île posée tourne comme les autres : on voyage
            DESSUS, la couronne passant de main en main.
 
-           Meilleure solution connue : 10 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+           Meilleure solution connue : 10 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
         {
           id: "p40-radeau",
           acte: "IX",
@@ -55624,7 +55709,7 @@
            sur une île posée contre lui la prend gratuitement ; trois îles, trois
            rotations et un lancer la ramènent au nord-ouest.
 
-           Meilleure solution connue : 13 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+           Meilleure solution connue : 13 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
         {
           id: "p41-larcin-des-invoques",
           acte: "IX",
@@ -55684,7 +55769,7 @@
            tracent la route, puis la dernière, posée près du village, devient la
            piste où la couronne lancée retombe dans les mains d'un invoqué.
 
-           Meilleure solution connue : 15 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+           Meilleure solution connue : 15 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
         {
           id: "p42-atterrissage",
           acte: "IX",
@@ -55738,6 +55823,152 @@
             {a: "PUSH", who: "N1", on: [5, 2], force: 4},
             {a: "PICKUP", who: "N3", on: [1, 2]},
             {a: "MOVE", who: "N3", to: [0, 1]}
+          ]
+        },
+        /* =================================================================
+           ACTE X — LES MURS ÉTOILÉS
+
+           Les murs de murs.js entrent dans les énigmes (`def.murs`) : ils
+           bloquent le pas, la poussée et la couronne lancée, se poussent
+           (POUSSER_MUR, une carte Pousser par cran) et tournent à la Magie,
+           seuls (`mode: "mur"`) ou avec leur île (`mode: "deux"`). Plateaux
+           assez petits pour que le chercheur DU JEU prouve chaque optimum.
+           ================================================================= */
+
+        /* -----------------------------------------------------------------
+           LE NID SCELLÉ — Acte X, les murs étoilés.
+           Deux murs ferment le village, à l'est et au sud ; même la diagonale est
+           coupée. Le porteur traverse l'archipel par deux rotations, puis fait
+           glisser le mur de l'est d'un cran pour entrer.
+
+           Optimum 8 PROUVÉ par le chercheur du jeu lui-même (ILYOS_PUZZLE.solve : recherche exhaustive par coût croissant, règles réelles des murs, 281 841 nœuds), puis rejoué ici par l'oracle. Sans les murs, 7 suffisent. */
+        {
+          id: "p43-nid-scelle",
+          acte: "X",
+          principe: "TRACE",
+          verite: "Un mur qui ferme une porte peut aussi glisser.",
+          title: "Le nid scellé",
+          tagline: "Ton village est muré à l'est et au sud. Les murs ne s'ouvrent pas : ils se poussent.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            {key: "NID", cells: [[0, 0], [0, 1], [1, 0], [1, 1]]},
+            {key: "B", cells: [[0, 2], [0, 3], [0, 4], [1, 2], [1, 3], [1, 4]]},
+            {key: "C", cells: [[2, 0], [3, 0], [4, 0], [2, 1], [3, 1], [4, 1]]},
+            {key: "D", cells: [[2, 2], [2, 3], [3, 2], [3, 3]]},
+            {key: "E", cells: [[2, 5], [3, 5], [4, 5], [4, 4], [4, 3]]},
+            {key: "F", cells: [[5, 1], [6, 1], [6, 2], [6, 3]]},
+            {key: "QUAI", cells: [[5, 6], [6, 6], [6, 5], [7, 6]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 6, c: 6, crown: 1},
+            {key: "R", p: 1, r: 3, c: 3}
+          ],
+          murs: [{key: "EST", o: "v", i: 0, j: 2, n: 2}, {key: "SUD", o: "h", i: 2, j: 0, n: 2}],
+          hand: {MOVE: 5, PUSH: 1, MAGIC: 2},
+          par: 8,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le nid est ouvert",
+          winLine: "Un mur poussé d'un cran, et le village respire.",
+          failLine: "Il te manque une carte : le mur est resté en place.",
+          solution: [
+            {a: "MAGIC", island: "QUAI", pivot: [5, 6], turns: 2, direction: 1},
+            {a: "MOVE", who: "G", to: [4, 5]},
+            {a: "MAGIC", island: "E", pivot: [2, 5], turns: 2, direction: 1},
+            {a: "MOVE", who: "G", to: [0, 2]},
+            {a: "POUSSER_MUR", who: "G", mur: "EST", force: 1},
+            {a: "MOVE", who: "G", to: [0, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LES GARDE-FOUS — Acte X, les murs étoilés.
+           Trois rivaux occupent les trois cases du village. Au nord et à l'ouest,
+           deux murs longent le bord du plateau : pousser un rival vers le dehors
+           ne fait plus rien, le mur le retient. Il faut faire tourner le village
+           lui-même, rivaux compris, sans les murs.
+
+           Optimum 7 PROUVÉ par le chercheur du jeu lui-même (recherche exhaustive par coût croissant, règles réelles des murs, 53 831 nœuds), puis rejoué ici par l'oracle. Sans les garde-fous, 4 suffisent : les murs coûtent trois cartes. */
+        {
+          id: "p44-garde-fous",
+          acte: "X",
+          principe: "CADENCE",
+          verite: "Un garde-fou protège aussi tes ennemis.",
+          title: "Les garde-fous",
+          tagline: "Trois rivaux tiennent ton village, et deux murs les empêchent de tomber.",
+          brief: "Chasse les rivaux du village et ramène-y la couronne.",
+          board: 11,
+          sanctuary: false,
+          focus: [1, 1],
+          villages: {0: [[0, 0]]},
+          islands: [
+            {key: "NID", cells: [[0, 0], [0, 1], [1, 0], [1, 1]]},
+            {key: "QUAI", cells: [[0, 2], [1, 2], [2, 2], [2, 3], [2, 4]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 2, c: 4, crown: 1},
+            {key: "R1", p: 1, r: 0, c: 1},
+            {key: "R2", p: 1, r: 1, c: 0},
+            {key: "R3", p: 1, r: 0, c: 0}
+          ],
+          murs: [{key: "OUEST", o: "v", i: 0, j: 0, n: 2}, {key: "NORD", o: "h", i: 0, j: 0, n: 2}, {key: "SEUIL", o: "h", i: 2, j: 0, n: 2}],
+          hand: {MOVE: 4, PUSH: 1, MAGIC: 2},
+          par: 7,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Les garde-fous n'ont servi à rien",
+          winLine: "Le village a tourné, les rivaux avec.",
+          failLine: "Il te manque une carte : un rival est resté contre son mur.",
+          solution: [
+            {a: "MAGIC", island: "QUAI", pivot: [2, 3], turns: 2, direction: 1},
+            {a: "MAGIC", island: "NID", pivot: [1, 1], turns: 1, direction: 1},
+            {a: "MOVE", who: "G", to: [0, 0]},
+            {a: "PUSH", who: "G", on: [0, 1], force: 1}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LA PORTE TOURNANTE — Acte X, les murs étoilés.
+           Le Couloir longe le village, fermé par la Barre. Une Magie sur le Couloir
+           peut tourner l'île seule, le mur seul, ou les deux : seule la rotation
+           des DEUX emporte le porteur au pied du village ET la Barre avec lui.
+
+           Optimum 7 PROUVÉ par le chercheur du jeu lui-même (recherche exhaustive par coût croissant, règles réelles des murs, 409 299 nœuds), puis rejoué ici par l'oracle. Le piège : tourner l'île SANS son mur laisse la Barre en travers. */
+        {
+          id: "p45-porte-tournante",
+          acte: "X",
+          principe: "MESURE",
+          verite: "Une porte tourne avec son gond.",
+          title: "La porte tournante",
+          tagline: "Le couloir mène au village, mais la Barre en ferme le bout. Fais tourner la porte entière.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            {key: "NID", cells: [[0, 0], [0, 1], [1, 0], [1, 1]]},
+            {key: "COULOIR", cells: [[2, 0], [2, 1], [2, 2], [2, 3], [2, 4], [2, 5], [2, 6]]},
+            {key: "PORTE", cells: [[3, 5], [4, 5], [4, 4]]},
+            {key: "TOUR", cells: [[0, 4], [0, 5], [1, 5]]},
+            {key: "AILE", cells: [[4, 7], [5, 7], [5, 6], [6, 6]]},
+            {key: "SOCLE", cells: [[7, 3], [7, 4], [8, 4]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 6, c: 6, crown: 1}
+          ],
+          murs: [{key: "BARRE", o: "h", i: 2, j: 0, n: 2}, {key: "BATTANT", o: "h", i: 4, j: 4, n: 2}],
+          hand: {MOVE: 5, PUSH: 0, MAGIC: 2},
+          par: 7,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "La porte a tourné",
+          winLine: "L'île et son mur ont tourné ensemble.",
+          failLine: "Il te manque une carte : la Barre est restée en travers.",
+          solution: [
+            {a: "MAGIC", island: "AILE", pivot: [5, 7], turns: 1, direction: 1},
+            {a: "MOVE", who: "G", to: [2, 5]},
+            {a: "MAGIC", island: "COULOIR", pivot: [2, 3], turns: 2, direction: 1, mode: "deux"},
+            {a: "MOVE", who: "G", to: [1, 0]}
           ]
         }
       );

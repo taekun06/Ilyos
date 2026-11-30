@@ -38,7 +38,8 @@
         VI: "Acte VI · Les Mécanismes",
         VII: "Acte VII · Les Six Couleurs",
         VIII: "Acte VIII · Les Trônes dispersés",
-        IX: "Acte IX · Les Bâtisseurs"
+        IX: "Acte IX · Les Bâtisseurs",
+        X: "Acte X · Les Murs étoilés"
       };
 
       /* Les trois principes anciens ne sont JAMAIS présentés comme des
@@ -317,6 +318,9 @@
           artifact: { id: "crown-1", r: CENTER.r, c: CENTER.c, carrierId: null, active: false },
           secondArtifact: { id: "crown-2", r: CENTER.r, c: CENTER.c, carrierId: null, active: false },
           extraArtifacts: [],
+          /* Murs étoilés (murs.js) : `def.murs` les pose au départ, chacun
+             nommé par sa `key` — c'est ce nom que les solutions emploient. */
+          murs: (def.murs || []).map((m, k) => ({ id: m.key || `MUR${k + 1}`, o: m.o, i: m.i, j: m.j, n: m.n })),
           phase: "ACTION_SELECT",
           /* disableSecondCrown : sans lui, activateSecondCrownIfNeeded()
              fait surgir une seconde couronne dès qu'un gardien ramasse la
@@ -3585,9 +3589,21 @@
           return {
             action: {
               type: "MAGIC", islandId, pivot: step.pivot,
-              direction: step.direction ?? 1, turns: step.turns ?? 2
+              direction: step.direction ?? 1, turns: step.turns ?? 2,
+              /* « mur » : le mur seul ; « deux » : l'île et ses murs. */
+              ...(step.mode ? { mode: step.mode } : {})
             },
             cout: 1
+          };
+        }
+        /* Poussée d'un mur : `mur` est sa key, `force` le nombre de crans. */
+        if (step.a === "POUSSER_MUR") {
+          const budget = availableActionCount("PUSH");
+          if (step.force > budget) return { error: `force ${step.force} > ${budget} cartes PUSH` };
+          if (!murParId(step.mur)) return { error: `mur ${step.mur} introuvable` };
+          return {
+            action: { type: "POUSSER_MUR", murId: step.mur, pusherId: charId, force: step.force },
+            cout: step.force
           };
         }
         return { error: `action inconnue ${step.a}` };
@@ -3836,6 +3852,35 @@
                 }
               });
             });
+            /* Une île qui porte un mur : tourner le mur seul, ou l'île et
+               ses murs ensemble. Le mur seul ne dépend que de l'extrémité
+               choisie : un coup par position d'arrivée. */
+            if (mursActifs() && mursPortesParIle(ile).length) {
+              const vusMur = new Set();
+              ile.cells.forEach(([pr, pc]) => {
+                [1, 2, 3].forEach(steps => {
+                  ["mur", "deux"].forEach(mode => {
+                    const plan = planMagieMurs(ile, [pr, pc], steps, mode);
+                    if (!plan?.valid) return;
+                    if (mode === "mur") {
+                      const cle = JSON.stringify(plan.murs.map(x => x.apres));
+                      if (vusMur.has(cle)) return;
+                      vusMur.add(cle);
+                    }
+                    const { direction, turns } = murCrans(steps);
+                    actions.push({ a: "MAGIC", islandId: ile.id, pivot: [pr, pc], direction, turns, mode, cout: 1 });
+                  });
+                });
+              });
+            }
+          });
+        }
+
+        if (mursActifs() && availableActionCount("PUSH") > 0) {
+          (state.characters || []).filter(aMoi).forEach(char => {
+            optionsPousseeMur(char, availableActionCount("PUSH")).forEach(option => {
+              actions.push({ a: "POUSSER_MUR", charId: char.id, murId: option.murId, force: option.force, cout: option.force });
+            });
           });
         }
 
@@ -3904,7 +3949,13 @@
         if (action.a === "MAGIC") {
           return !!appliquerActionNoyau({
             type: "MAGIC", islandId: action.islandId, pivot: action.pivot,
-            direction: action.direction, turns: action.turns
+            direction: action.direction, turns: action.turns,
+            ...(action.mode ? { mode: action.mode } : {})
+          });
+        }
+        if (action.a === "POUSSER_MUR") {
+          return !!appliquerActionNoyau({
+            type: "POUSSER_MUR", murId: action.murId, pusherId: action.charId, force: action.force
           });
         }
         return false;
@@ -3936,10 +3987,36 @@
         return true;
       }
 
+      /* Le chemin trouvé, réécrit dans le vocabulaire des définitions
+         (`solution`), pour le coller tel quel dans une énigme. */
+      function puzzleSearchEtapes(def, chemin, serie = null) {
+        try {
+          puzzleSearchBuild(def, serie);
+          const cleGardien = id => Object.keys(PUZZLE.charsByKey).find(k => PUZZLE.charsByKey[k] === id) || id;
+          const cleIle = id => Object.keys(PUZZLE.islandsByKey).find(k => PUZZLE.islandsByKey[k] === id) || id;
+          const etapes = [];
+          for (const action of chemin) {
+            let etape = null;
+            if (action.a === "MOVE") etape = { a: "MOVE", who: cleGardien(action.charId), to: [action.r, action.c] };
+            else if (action.a === "PUSH") etape = { a: "PUSH", who: cleGardien(action.pusherId), on: [action.r, action.c], force: action.force };
+            else if (action.a === "MAGIC") etape = { a: "MAGIC", island: cleIle(action.islandId), pivot: action.pivot, turns: action.turns, direction: action.direction, ...(action.mode ? { mode: action.mode } : {}) };
+            else if (action.a === "POUSSER_MUR") etape = { a: "POUSSER_MUR", who: cleGardien(action.charId), mur: action.murId, force: action.force };
+            else if (action.a === "PICKUP") { const c = artifactById(action.crownId); etape = { a: "PICKUP", who: cleGardien(action.charId), on: [c.r, c.c] }; }
+            else if (action.a === "TRANSFER") etape = { a: "TRANSFER", who: cleGardien(action.fromId), to: cleGardien(action.toId) };
+            else if (action.a === "DROP") etape = { a: "DROP", who: cleGardien(action.charId), on: [action.r, action.c] };
+            else return null;
+            etapes.push(etape);
+            if (!puzzleSearchApply(action)) return null;
+          }
+          return etapes;
+        } catch (_) { return null; }
+      }
+
       function puzzleSearchLabel(action) {
         if (action.a === "MOVE") return `MOVE ${action.charId}->${action.r},${action.c} (${action.cout})`;
         if (action.a === "PUSH") return `PUSH ${action.pusherId} sur ${action.r},${action.c} f${action.force}`;
-        if (action.a === "MAGIC") return `MAGIC île${action.islandId} pivot ${action.pivot} t${action.turns}d${action.direction}`;
+        if (action.a === "MAGIC") return `MAGIC île${action.islandId} pivot ${action.pivot} t${action.turns}d${action.direction}${action.mode ? " " + action.mode : ""}`;
+        if (action.a === "POUSSER_MUR") return `POUSSER_MUR ${action.charId} mur ${action.murId} f${action.force}`;
         if (action.a === "PICKUP") return `PICKUP ${action.charId}`;
         if (action.a === "TRANSFER") return `TRANSFER ${action.fromId}->${action.toId}`;
         if (action.a === "DROP") return `DROP ${action.charId} en ${action.r},${action.c}`;
@@ -4033,7 +4110,8 @@
                 return {
                   id: def.id, cout, noeuds,
                   secondes: Math.round((Date.now() - depart) / 100) / 10,
-                  chemin: chemin.map(puzzleSearchLabel)
+                  chemin: chemin.map(puzzleSearchLabel),
+                  etapes: puzzleSearchEtapes(def, chemin, serie)
                 };
               }
 
@@ -4253,6 +4331,13 @@
            `par` sur preuve plutôt que sur la solution qu'on avait en tête. */
         solve: (index, plafond, secondesMax, noeudsMax) =>
           puzzleSolve(index, plafond, secondesMax, noeudsMax),
+        /* Banc de conception : cherche sur une définition qui n'est pas
+           (encore) dans la campagne, puis la retire. N'écrit rien d'autre. */
+        essai: (def, plafond, secondesMax, noeudsMax) => {
+          PUZZLES.push(def);
+          try { return puzzleSolve(PUZZLES.length - 1, plafond, secondesMax, noeudsMax); }
+          finally { PUZZLES.pop(); }
+        },
         /* Topologie d'une énigme : rotations légales, ce qu'elles transportent,
            et ce qu'un Gardien atteint à pied. */
         audit: puzzleAudit,
