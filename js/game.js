@@ -39254,7 +39254,7 @@
       /* Buts sans couronnes (Balises, Effondrement) : les deux couronnes
          restent hors du terrain toute la partie. */
       function butSansCouronnes(source = state) {
-        return butBalises(source) || butEffondrement(source);
+        return butBalises(source) || butEffondrement(source) || butTerritoire(source) || butTraversee(source);
       }
 
       /* Les balises sont des CASES du plateau, fixées à la mise en place. */
@@ -39337,7 +39337,7 @@
       /* Une demande valide : un but connu, des couches connues. Couronnes
          sans couche, c'est la partie classique : pas de Rotation. */
       function rotationNormaliser(demande) {
-        const but = ["balises", "effondrement"].includes(demande?.but) ? demande.but : "couronnes";
+        const but = ["balises", "effondrement", "territoire", "traversee"].includes(demande?.but) ? demande.but : "couronnes";
         const couches = (Array.isArray(demande?.couches) ? demande.couches : []).filter(c => ROTATION_COUCHES.includes(c));
         /* Couche Créatures : les œufs (espèces qui en sortent) et les
            personnages neutres sont choisis séparément (Taekun, 2026-11-12).
@@ -39369,6 +39369,8 @@
           ...(voulue.creatures ? { choixCreatures: voulue.creatures } : {})
         };
         if (voulue.but === "effondrement") effondrementInstaller(voulue.variante);
+        if (voulue.but === "territoire") territoireInstaller();
+        if (voulue.but === "traversee") traverseeInstaller();
         if (voulue.but !== "balises") { rotationIntituleBilan(); return; }
         Object.assign(state.rotation, {
           cible: ROTATION_CIBLE_BALISES,
@@ -39414,8 +39416,8 @@
 
       /* Le bilan de fin compte des points, plus des couronnes. */
       function rotationIntituleBilan() {
-        const colonne = BILAN_COLONNES.find(col => ["Couronnes", "Points", "Éjectés"].includes(col.titre));
-        if (colonne) colonne.titre = butBalises() ? "Points" : butEffondrement() ? "Éjectés" : "Couronnes";
+        const colonne = BILAN_COLONNES.find(col => ["Couronnes", "Points", "Éjectés", "Cases", "Traversées"].includes(col.titre));
+        if (colonne) colonne.titre = butBalises() ? "Points" : butEffondrement() ? "Éjectés" : butTerritoire() ? "Cases" : butTraversee() ? "Traversées" : "Couronnes";
       }
 
       /* Décompte AU DÉBUT DU TOUR (Taekun, 2026-11-08) : le joueur qui prend
@@ -42511,6 +42513,747 @@
             return snapshotState();
           });
         }
+      };
+      /* =====================================================================
+         MODE ROTATION — but TERRITOIRE (maquette du 29/11, règles du doc
+         « Deckbuilding dans Ilyos — propositions », section Territoire).
+
+         — Une île appartient au camp qui a le plus de gardiens dessus ; à
+           égalité ou vide, à celui qui l'a posée. Le sanctuaire est neutre.
+         — Décompte C « archipel relié » : seules comptent les cases des îles
+           à toi reliées à ton village (ses 3 cases du coin) par une chaîne
+           de tes îles (côte à côte). Couper la chaîne adverse lui fait perdre tout ce qui est
+           au-delà. Le décompte A (toutes les cases de tes îles) reste
+           disponible pour comparer : state.rotation.comptage = "cases".
+         — Fin : plus de place pour poser une île, ou au bout de 12 manches.
+           Le plus de cases gagne ; égalité : le plus de gardiens debout,
+           sinon match nul.
+         — Pose classique : une île par tour, qui fait apparaître un gardien.
+         — Pas de couronnes (butSansCouronnes, rotation.js).
+
+         Le HUD montre le décompte en direct ; `player.score` n'est écrit
+         qu'à l'ouverture du tour et à la fin (même moment en partie et dans
+         l'anticipation du planner, sinon il croit l'état réel différent).
+         ===================================================================== */
+      const TERRITOIRE_MANCHES = 12;
+
+      function butTerritoire(source = state) {
+        return source?.rotation?.but === "territoire";
+      }
+
+      /* Appelé par rotationInstaller (rotation.js). */
+      function territoireInstaller() {
+        Object.assign(state.rotation, { manches: TERRITOIRE_MANCHES, comptage: "relie" });
+        state.rules = { ...(state.rules || {}), disableSecondCrown: true };
+        rotationRangerCouronnes();
+      }
+
+      /** Camp d'un joueur : lui seul, ou son équipe en 2 contre 2. */
+      function territoireCamp(playerId) {
+        return gardiensPartages() ? playerId % 2 : playerId;
+      }
+
+      function territoireGardiens(source = state) {
+        return (source.characters || []).filter(g => !g.creature && !estNeutre(g) && source.players[g.player]);
+      }
+
+      /** Propriétaire (camp) de chaque île : Map id → camp ou null. */
+      function territoireProprietaires(source = state) {
+        const parCase = new Map();
+        territoireGardiens(source).forEach(g => parCase.set(`${g.r},${g.c}`, territoireCamp(g.player)));
+        const proprio = new Map();
+        (source.islands || []).forEach(ile => {
+          const compte = new Map();
+          ile.cells.forEach(([r, c]) => {
+            const camp = parCase.get(`${r},${c}`);
+            if (camp !== undefined) compte.set(camp, (compte.get(camp) || 0) + 1);
+          });
+          let meilleur = 0, tete = [];
+          compte.forEach((n, camp) => {
+            if (n > meilleur) { meilleur = n; tete = [camp]; } else if (n === meilleur) tete.push(camp);
+          });
+          const poseur = Number.isInteger(ile.owner) ? territoireCamp(ile.owner) : null;
+          proprio.set(ile.id, tete.length === 1 ? tete[0] : poseur);
+        });
+        return proprio;
+      }
+
+      /** Pour chaque camp : cases comptées (reliées à un village) et cases
+       *  possédées mais coupées. */
+      function territoireCarte(source = state) {
+        const proprio = territoireProprietaires(source);
+        const camps = new Map();
+        const caseCamp = new Map();
+        (source.islands || []).forEach(ile => {
+          const camp = proprio.get(ile.id);
+          if (camp === null || camp === undefined) return;
+          ile.cells.forEach(([r, c]) => caseCamp.set(`${r},${c}`, camp));
+        });
+        const relie = source.rotation?.comptage !== "cases";
+        (source.players || []).forEach(p => {
+          const camp = territoireCamp(p.id);
+          if (!camps.has(camp)) camps.set(camp, { comptees: new Set(), coupees: new Set(), chateaux: [] });
+          camps.get(camp).chateaux.push(...villagesForPlayer(p).flatMap(v => cornerCrownCellsForVillage(v)));
+        });
+        camps.forEach((zone, camp) => {
+          const miennes = [...caseCamp].filter(([, k]) => k === camp).map(([cle]) => cle);
+          if (!relie) { miennes.forEach(cle => zone.comptees.add(cle)); return; }
+          const file = zone.chateaux.map(([r, c]) => [r, c]);
+          const vues = new Set(file.map(([r, c]) => `${r},${c}`));
+          while (file.length) {
+            const [r, c] = file.shift();
+            [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dr, dc]) => {
+              const cle = `${r + dr},${c + dc}`;
+              if (vues.has(cle) || caseCamp.get(cle) !== camp) return;
+              vues.add(cle);
+              zone.comptees.add(cle);
+              file.push([r + dr, c + dc]);
+            });
+          }
+          miennes.forEach(cle => { if (!zone.comptees.has(cle)) zone.coupees.add(cle); });
+        });
+        return camps;
+      }
+
+      function territoireScores(source = state) {
+        const carte = territoireCarte(source);
+        return (source.players || []).map(p => carte.get(territoireCamp(p.id))?.comptees.size || 0);
+      }
+
+      function territoireMettreAJour(source = state) {
+        if (!butTerritoire(source)) return;
+        const scores = territoireScores(source);
+        source.players.forEach((p, i) => { p.score = scores[i]; });
+      }
+
+      /** Index du vainqueur, ou null (match nul). Égalité de cases : le
+       *  plus de gardiens debout. */
+      function territoireVainqueur() {
+        territoireMettreAJour();
+        const joueurs = gardiensPartages() ? state.players.slice(0, 2) : state.players;
+        const debout = id => territoireGardiens().filter(g => memeEquipe(g.player, id)).length;
+        const cles = joueurs.map(p => [p.score || 0, debout(p.id)]);
+        let tete = [0];
+        for (let i = 1; i < cles.length; i++) {
+          const [s, d] = cles[i], [ts, td] = cles[tete[0]];
+          if (s > ts || (s === ts && d > td)) tete = [i];
+          else if (s === ts && d === td) tete.push(i);
+        }
+        return tete.length === 1 ? joueurs[tete[0]].id : null;
+      }
+
+      function territoireFin(cause) {
+        if (ilyosSimulationActive) return;
+        stopTurnTimer();
+        const scores = state.players.map(p => `${p.name} ${p.score || 0}`).join(" · ");
+        if (state.winner === MATCH_NUL) { setTimeout(() => showEgalite(scores), 900); return; }
+        const gagnant = state.players[state.winner];
+        if (!gagnant) return;
+        const egalite = state.players.some(p => !memeEquipe(p.id, gagnant.id) && (p.score || 0) === (gagnant.score || 0));
+        playVictoryCelebration(gagnant.id);
+        setTimeout(() => showVictory(gagnant, `${cause} : ${gagnant.name} tient ${gagnant.score || 0} cases d’archipel reliées à ses villages`
+          + (egalite ? ", à égalité de cases mais avec plus de gardiens debout." : ".")), 1500);
+      }
+
+      /* Ouverture de tour : décompte, puis fin au bout des manches. */
+      const territoireScoreDebutBase = scoreCrownsAtTurnStart;
+      scoreCrownsAtTurnStart = function scoreCrownsAtTurnStartTerritoire(player, options = {}) {
+        if (!butTerritoire()) return territoireScoreDebutBase(player, options);
+        territoireMettreAJour();
+        if (options.immediat || state.winner !== null) return 0;
+        if ((state.round || 1) > (state.rotation.manches || TERRITOIRE_MANCHES)) {
+          const v = territoireVainqueur();
+          state.winner = v === null ? MATCH_NUL : v;
+          territoireFin(`${state.rotation.manches || TERRITOIRE_MANCHES} manches jouées`);
+        }
+        return 0;
+      };
+
+      /* Plus de place pour poser : même décompte, même départage. */
+      const territoireVainqueurBase = vainqueurAuxCouronnes;
+      vainqueurAuxCouronnes = function vainqueurAuxCouronnesTerritoire() {
+        return butTerritoire() ? territoireVainqueur() : territoireVainqueurBase();
+      };
+      const territoirePleinBase = terminerPartiePlateauPlein;
+      terminerPartiePlateauPlein = function terminerPartiePlateauPleinTerritoire() {
+        if (!butTerritoire()) return territoirePleinBase();
+        territoireFin(plateauSansPlace() ? "Plus aucune île ne peut être posée" : `${currentPlayer()?.name || "Un joueur"} ne peut plus poser d’île`);
+      };
+
+      /* HUD : une petite île à la couleur du camp, puis le nombre de cases. */
+      const territoireScoreHudBase = rotationScoreHud;
+      rotationScoreHud = function rotationScoreHudTerritoire(joueur) {
+        if (!butTerritoire() || !joueur) return territoireScoreHudBase(joueur);
+        const couleur = joueur.color || PLAYER_COLORS[joueur.id] || "#e8c98a";
+        const enDirect = territoireScores()[state.players.indexOf(joueur)] ?? (joueur.score || 0);
+        return `<span class="hud-v2-balises-score hud-v2-territoire-score" title="Cases d’archipel reliées à tes villages">`
+          + `<span class="hud-v2-territoire-icone" aria-hidden="true" style="--camp:${couleur}"></span>`
+          + `<b>${enDirect}</b></span>`;
+      };
+
+      /* Annonces : premier tour, puis dernière manche. */
+      const territoireBeginTurnBase = beginTurn;
+      beginTurn = function beginTurnTerritoire() {
+        const resultat = territoireBeginTurnBase();
+        if (!butTerritoire() || ilyosSimulationActive || state.winner !== null) return resultat;
+        const manches = state.rotation.manches || TERRITOIRE_MANCHES;
+        if (state.turn === 1 && !state.rotation.annonce) {
+          state.rotation.annonce = true;
+          setTimeout(() => showToast(`Rotation · Territoire : une île est à qui a le plus de gardiens dessus. Seules comptent tes îles reliées à tes villages. ${manches} manches.`), 1400);
+        } else if (state.round === manches && state.currentPlayer === 0 && !state.rotation.derniereManche) {
+          state.rotation.derniereManche = true;
+          setTimeout(() => showToast("Dernière manche : chaque case compte."), 1200);
+        }
+        return resultat;
+      };
+
+      /* ---------- IA ------------------------------------------------------- */
+      /* Évaluation provisoire de la maquette : cases reliées, cases coupées,
+         gardiens en jeu et gardiens exposés au vide. À régler au banc si le
+         mode est validé. */
+      const TERRITOIRE_POIDS = { case: 320, coupee: 70, gardien: 260, expose: 380, cible: 220 };
+
+      function territoireEvaluer(playerId) {
+        const moi = state.players[playerId];
+        if (!moi) return 0;
+        if (state.winner !== null && state.winner !== undefined) {
+          if (state.winner === MATCH_NUL) return 0;
+          return memeEquipe(state.winner, playerId) ? 1e7 : -1e7;
+        }
+        const carte = territoireCarte();
+        const monCamp = territoireCamp(playerId);
+        let valeur = 0;
+        carte.forEach((zone, camp) => {
+          const signe = camp === monCamp ? 1 : -1;
+          valeur += signe * (zone.comptees.size * TERRITOIRE_POIDS.case + zone.coupees.size * TERRITOIRE_POIDS.coupee);
+        });
+        const gardiens = territoireGardiens();
+        const miens = gardiens.filter(g => memeEquipe(g.player, playerId));
+        const siens = gardiens.filter(g => !memeEquipe(g.player, playerId));
+        valeur += (miens.length - siens.length) * TERRITOIRE_POIDS.gardien;
+        const adverse = state.players.find(p => !memeEquipe(p.id, playerId));
+        avecGrilleTerre(() => {
+          miens.forEach(g => { valeur -= plannerGraviteExpulsion(playerId, g.r, g.c, true) * TERRITOIRE_POIDS.expose; });
+          if (adverse) siens.forEach(g => { valeur += plannerGraviteExpulsion(adverse.id, g.r, g.c, true) * TERRITOIRE_POIDS.cible; });
+        });
+        if (plannerTraceEval) plannerTraceEval.push({ terme: "territoire", montant: valeur, note: null });
+        return valeur;
+      }
+
+      const territoireEvaluerEtatBase = evaluerEtatStrategique;
+      evaluerEtatStrategique = function evaluerEtatStrategiqueTerritoire(playerId) {
+        return butTerritoire() ? territoireEvaluer(playerId) : territoireEvaluerEtatBase(playerId);
+      };
+
+      const territoireAiConfigBase = aiConfig;
+      aiConfig = function aiConfigTerritoire() {
+        const cfg = territoireAiConfigBase();
+        return butTerritoire() && !cfg.globalPlanning ? { ...cfg, globalPlanning: true } : cfg;
+      };
+
+      /* ---------- Rendu 3D ------------------------------------------------- */
+      /* Un liseré à la couleur du camp longe le pourtour de son territoire
+         RELIÉ (plusieurs îles côte à côte forment une seule zone). Les îles
+         à lui mais coupées de leurs villages portent un liseré fin et sombre : on
+         voit sans texte ce qui ne compte plus. Statique, rien qui tourne. */
+      function territoireConstruire(carte) {
+        const groupe = new THREE.Group();
+        groupe.name = "territoire-liseres";
+        const L = KAYKIT_BLOCK_SIZE;
+        const sombre = new THREE.MeshStandardMaterial({ color: 0x10141c, roughness: .9, metalness: 0 });
+        sombre.userData = { ilyosTransient: true };
+        const tracer = (cases, chateaux, couleur, epais) => {
+          if (!cases.size) return;
+          const matiere = new THREE.MeshBasicMaterial({ color: couleur, toneMapped: false });
+          matiere.userData = { ilyosTransient: true };
+          const e = epais ? .12 : .055, h = epais ? .055 : .035;
+          const nom = epais ? "fort" : "fin";
+          const barreH = kaykitGeometry(`territoire-${nom}-h`, () => new THREE.BoxGeometry(L, h, e));
+          const barreV = kaykitGeometry(`territoire-${nom}-v`, () => new THREE.BoxGeometry(e, h, L));
+          const ombreH = kaykitGeometry(`territoire-${nom}-oh`, () => new THREE.BoxGeometry(L + .02, h * .6, e + .04));
+          const ombreV = kaykitGeometry(`territoire-${nom}-ov`, () => new THREE.BoxGeometry(e + .04, h * .6, L + .02));
+          cases.forEach(cle => {
+            const [r, c] = cle.split(",").map(Number);
+            const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c));
+            [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([dr, dc]) => {
+              const voisine = `${r + dr},${c + dc}`;
+              if (cases.has(voisine) || chateaux.has(voisine)) return;
+              const horizontale = dr !== 0;
+              const x = p.x + dc * (L / 2 - e / 2);
+              const z = p.z + dr * (L / 2 - e / 2);
+              const ombre = new THREE.Mesh(horizontale ? ombreH : ombreV, sombre);
+              ombre.position.set(x, p.y + h * .3, z);
+              const barre = new THREE.Mesh(horizontale ? barreH : barreV, matiere);
+              barre.position.set(x, p.y + h / 2 + .004, z);
+              groupe.add(ombre, barre);
+            });
+          });
+        };
+        carte.forEach((zone, camp) => {
+          const joueur = state.players[camp];
+          const couleur = new THREE.Color(joueur?.color || PLAYER_COLORS[camp] || "#ffffff");
+          const chateaux = new Set(zone.chateaux.map(([r, c]) => `${r},${c}`));
+          tracer(zone.comptees, chateaux, couleur, true);
+          tracer(zone.coupees, new Set(), couleur.clone().multiplyScalar(.45), false);
+        });
+        groupe.traverse(o => { o.raycast = () => {}; });
+        return groupe;
+      }
+
+      function territoireSync3D() {
+        if (!kaykit3D?.dynamicGroup) return;
+        const actif = butTerritoire() && !state.draft;
+        const carte = actif ? territoireCarte() : null;
+        const cle = carte ? [...carte].map(([camp, z]) => `${camp}:${[...z.comptees].sort().join(";")}|${[...z.coupees].sort().join(";")}`).join("/")
+          + `@${(state.islands || []).map(is => is.cells.join(";")).join("/")}` : null;
+        const actuel = kaykit3D.territoireLiseres;
+        if (actuel && actuel.parent && actuel.userData.cle === cle) return;
+        if (actuel) {
+          disposeKayKitObjects([actuel]);
+          kaykit3D.territoireLiseres = null;
+        }
+        if (!carte) return;
+        const groupe = territoireConstruire(carte);
+        groupe.userData.cle = cle;
+        kaykit3D.dynamicGroup.add(groupe);
+        kaykit3D.territoireLiseres = groupe;
+      }
+
+      const territoireSyncSceneBase = syncKayKitScene;
+      syncKayKitScene = function syncKayKitSceneTerritoire() {
+        territoireSyncSceneBase();
+        try {
+          territoireSync3D();
+        } catch (erreur) {
+          console.warn("[ILYOS] territoire 3D", erreur);
+        }
+      };
+
+      window.ILYOS_TERRITOIRE = {
+        scores: () => (butTerritoire() ? territoireScores() : null),
+        proprietaires: () => (butTerritoire() ? Object.fromEntries(territoireProprietaires()) : null),
+        comptage(mode) {
+          if (!butTerritoire()) return null;
+          state.rotation.comptage = mode === "cases" ? "cases" : "relie";
+          renderAll();
+          return state.rotation.comptage;
+        },
+        /* Banc et captures : raccourcir la partie. */
+        manches(n) {
+          if (!butTerritoire()) return null;
+          state.rotation.manches = Math.max(1, Number(n) || TERRITOIRE_MANCHES);
+          return state.rotation.manches;
+        },
+        evaluer: playerId => (butTerritoire() ? Math.round(territoireEvaluer(playerId)) : null)
+      };
+      /* =====================================================================
+         MODE ROTATION — but TRAVERSÉE (maquette du 30/11, règles du doc
+         « Deckbuilding dans Ilyos — propositions », section Traversée).
+
+         — Un de tes gardiens est « en route » dès qu'il se tient sur une des
+           3 cases d'un de tes villages : ce village devient son départ.
+         — Il entre sur une des 3 cases de TON AUTRE village : tu gagnes.
+         — Pose classique (une île par tour), pas de couronnes. Le chemin se
+           construit île par île ; l'adversaire le casse (magie, poussée,
+           barrage).
+         — Fin de secours : plus de place pour poser, ou 12 manches. Gagne le
+           camp dont un gardien en route est le plus près de son arrivée ;
+           égalité : match nul.
+
+         `state.rotation.enRoute` : id du gardien → index (dans
+         villagesForPlayer) de son village de départ. Mis à jour après chaque
+         coup par les noyaux de règles, donc aussi dans l'anticipation du
+         planner, toujours par copie (un clone peut partager l'objet).
+         ===================================================================== */
+      const TRAVERSEE_MANCHES = 12;
+      // Coût d'une case vide dans la distance : il faudra y poser une île.
+      const TRAVERSEE_COUT_VIDE = 3;
+
+      function butTraversee(source = state) {
+        return source?.rotation?.but === "traversee";
+      }
+
+      /* Appelé par rotationInstaller (rotation.js). */
+      function traverseeInstaller() {
+        Object.assign(state.rotation, { manches: TRAVERSEE_MANCHES, enRoute: {} });
+        state.rules = { ...(state.rules || {}), disableSecondCrown: true };
+        rotationRangerCouronnes();
+      }
+
+      function traverseeGardiens(source = state) {
+        return (source.characters || []).filter(g => !g.creature && !estNeutre(g) && source.players[g.player]);
+      }
+
+      /** Index du village du joueur sur lequel se tient la case, ou -1. */
+      function traverseeVillageDe(joueur, r, c) {
+        return villagesForPlayer(joueur).findIndex(v =>
+          cornerCrownCellsForVillage(v).some(([vr, vc]) => vr === r && vc === c));
+      }
+
+      /* Après chaque coup : départs et arrivées. Rend le gardien arrivé, ou
+         null. */
+      function traverseeApres() {
+        if (!butTraversee() || !state || (state.winner !== null && state.winner !== undefined)) return null;
+        const avant = state.rotation.enRoute || {};
+        const apres = {};
+        let arrive = null;
+        traverseeGardiens().forEach(g => {
+          const joueur = state.players[proprietaireGardien(g)] || state.players[g.player];
+          const ici = traverseeVillageDe(joueur, g.r, g.c);
+          const depart = avant[g.id];
+          if (ici >= 0 && depart !== undefined && depart !== ici && !arrive) arrive = g;
+          apres[g.id] = ici >= 0 ? (depart !== undefined && depart !== ici ? depart : ici) : depart;
+          if (apres[g.id] === undefined) delete apres[g.id];
+        });
+        const change = Object.keys(apres).length !== Object.keys(avant).length
+          || Object.keys(apres).some(id => apres[id] !== avant[id]);
+        if (change) state.rotation = { ...state.rotation, enRoute: apres };
+        if (arrive) traverseeVictoire(arrive);
+        return arrive;
+      }
+
+      function traverseeVictoire(gardien) {
+        const gagnant = state.players[gardien.player];
+        if (!gagnant) return;
+        state.players.forEach(p => { if (memeEquipe(p.id, gagnant.id)) p.score = 1; });
+        state.winner = gagnant.id;
+        if (ilyosSimulationActive) return;
+        stopTurnTimer();
+        triggerScoreAnimation(gagnant.id);
+        playVictoryCelebration(gagnant.id);
+        setTimeout(() => showVictory(gagnant,
+          `${gagnant.name} a traversé l’archipel d’un village à l’autre.`), 1500);
+      }
+
+      /* Les noyaux de règles : partie réelle, self-play et planner. */
+      [
+        ["applyMoveCore", f => (applyMoveCore = f), () => applyMoveCore],
+        ["applyPushCore", f => (applyPushCore = f), () => applyPushCore],
+        ["applyMagicRotationCore", f => (applyMagicRotationCore = f), () => applyMagicRotationCore],
+        ["applyIslandPlacementCore", f => (applyIslandPlacementCore = f), () => applyIslandPlacementCore]
+      ].forEach(([, ecrire, lire]) => {
+        const base = lire();
+        ecrire(function traverseeNoyau() {
+          const resultat = base.apply(this, arguments);
+          if (resultat && butTraversee()) traverseeApres();
+          return resultat;
+        });
+      });
+
+      /* ---------- Distances ----------------------------------------------- */
+      /** Coût du plus court chemin d'une case à un ensemble de cases : 1 par
+       *  case de terre, TRAVERSEE_COUT_VIDE par case vide à combler. */
+      function traverseeDistance(r0, c0, cibles) {
+        const N = GRID;
+        const dist = new Float64Array(N * N).fill(Infinity);
+        const fin = new Set(cibles.map(([r, c]) => r * N + c));
+        const terre = new Uint8Array(N * N);
+        for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) terre[r * N + c] = isLand(r, c) ? 1 : 0;
+        // File à seaux : coûts entiers et petits.
+        const seaux = [[r0 * N + c0]];
+        dist[r0 * N + c0] = 0;
+        for (let d = 0; d < seaux.length; d++) {
+          const seau = seaux[d];
+          if (!seau) continue;
+          for (const i of seau) {
+            if (dist[i] !== d) continue;
+            if (fin.has(i)) return d;
+            const r = Math.floor(i / N), c = i % N;
+            for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+              const nr = r + dr, nc = c + dc;
+              if (nr < 0 || nc < 0 || nr >= N || nc >= N) continue;
+              const j = nr * N + nc;
+              const nd = d + (terre[j] ? 1 : TRAVERSEE_COUT_VIDE);
+              if (nd < dist[j]) { dist[j] = nd; (seaux[nd] ||= []).push(j); }
+            }
+          }
+        }
+        return Infinity;
+      }
+
+      /** Distance qui reste au gardien : jusqu'à son arrivée s'il est en
+       *  route, sinon jusqu'à un de ses villages plus la traversée entière. */
+      function traverseeReste(g) {
+        const joueur = state.players[proprietaireGardien(g)] || state.players[g.player];
+        const villages = villagesForPlayer(joueur);
+        if (villages.length < 2) return Infinity;
+        const depart = state.rotation.enRoute?.[g.id];
+        if (depart !== undefined) {
+          const cibles = villages.filter((_, i) => i !== depart).flatMap(v => cornerCrownCellsForVillage(v));
+          return traverseeDistance(g.r, g.c, cibles);
+        }
+        const traversee = Math.abs(villages[0].r - villages[1].r) + Math.abs(villages[0].c - villages[1].c) - 2;
+        return traverseeDistance(g.r, g.c, villages.flatMap(v => cornerCrownCellsForVillage(v))) + traversee;
+      }
+
+      /** Meilleure distance restante de chaque joueur (Infinity sans gardien). */
+      function traverseeMeilleures() {
+        const gardiens = traverseeGardiens();
+        return state.players.map(p => {
+          let best = Infinity;
+          gardiens.filter(g => memeEquipe(g.player, p.id)).forEach(g => { best = Math.min(best, traverseeReste(g)); });
+          return best;
+        });
+      }
+
+      /** Fin de secours : le gardien en route le plus près de son arrivée. */
+      function traverseeVainqueurSecours() {
+        const gardiens = traverseeGardiens().filter(g => state.rotation.enRoute?.[g.id] !== undefined);
+        const parJoueur = state.players.map(p => {
+          let best = Infinity;
+          gardiens.filter(g => memeEquipe(g.player, p.id)).forEach(g => { best = Math.min(best, traverseeReste(g)); });
+          return best;
+        });
+        const joueurs = gardiensPartages() ? state.players.slice(0, 2) : state.players;
+        const meilleur = Math.min(...joueurs.map(p => parJoueur[p.id]));
+        if (!Number.isFinite(meilleur)) return null;
+        const tete = joueurs.filter(p => parJoueur[p.id] === meilleur);
+        return tete.length === 1 ? tete[0].id : null;
+      }
+
+      function traverseeFinSecours(cause) {
+        if (ilyosSimulationActive) return;
+        stopTurnTimer();
+        if (state.winner === MATCH_NUL) {
+          setTimeout(() => showEgalite("Aucun gardien plus près de son arrivée que l’autre"), 900);
+          return;
+        }
+        const gagnant = state.players[state.winner];
+        if (!gagnant) return;
+        const reste = traverseeMeilleures()[gagnant.id];
+        playVictoryCelebration(gagnant.id);
+        setTimeout(() => showVictory(gagnant, `${cause} : le gardien en route de ${gagnant.name} était le plus près de son arrivée${Number.isFinite(reste) ? ` (${reste} cases)` : ""}.`), 1500);
+      }
+
+      const traverseeScoreDebutBase = scoreCrownsAtTurnStart;
+      scoreCrownsAtTurnStart = function scoreCrownsAtTurnStartTraversee(player, options = {}) {
+        if (!butTraversee()) return traverseeScoreDebutBase(player, options);
+        if (options.immediat || state.winner !== null) return 0;
+        if ((state.round || 1) > (state.rotation.manches || TRAVERSEE_MANCHES)) {
+          const v = traverseeVainqueurSecours();
+          state.winner = v === null ? MATCH_NUL : v;
+          traverseeFinSecours(`${state.rotation.manches || TRAVERSEE_MANCHES} manches jouées`);
+        }
+        return 0;
+      };
+
+      const traverseeVainqueurBase = vainqueurAuxCouronnes;
+      vainqueurAuxCouronnes = function vainqueurAuxCouronnesTraversee() {
+        return butTraversee() ? traverseeVainqueurSecours() : traverseeVainqueurBase();
+      };
+      const traverseePleinBase = terminerPartiePlateauPlein;
+      terminerPartiePlateauPlein = function terminerPartiePlateauPleinTraversee() {
+        if (!butTraversee()) return traverseePleinBase();
+        traverseeFinSecours(plateauSansPlace() ? "Plus aucune île ne peut être posée" : `${currentPlayer()?.name || "Un joueur"} ne peut plus poser d’île`);
+      };
+
+      /* HUD : une flamme, pleine si un gardien est en route, et la distance
+         qui reste au mieux placé. */
+      const traverseeScoreHudBase = rotationScoreHud;
+      rotationScoreHud = function rotationScoreHudTraversee(joueur) {
+        if (!butTraversee() || !joueur) return traverseeScoreHudBase(joueur);
+        const couleur = joueur.color || PLAYER_COLORS[joueur.id] || "#e8c98a";
+        const enRoute = traverseeGardiens().some(g => memeEquipe(g.player, joueur.id) && state.rotation.enRoute?.[g.id] !== undefined);
+        const reste = traverseeMeilleures()[state.players.indexOf(joueur)];
+        return `<span class="hud-v2-balises-score hud-v2-traversee-score" title="Cases qui restent au gardien le mieux placé">`
+          + `<span class="hud-v2-traversee-flamme${enRoute ? "" : " vide"}" aria-hidden="true" style="--camp:${couleur}"></span>`
+          + `<b>${Number.isFinite(reste) ? reste : "–"}</b></span>`;
+      };
+
+      const traverseeBeginTurnBase = beginTurn;
+      beginTurn = function beginTurnTraversee() {
+        const resultat = traverseeBeginTurnBase();
+        if (!butTraversee() || ilyosSimulationActive || state.winner !== null) return resultat;
+        const manches = state.rotation.manches || TRAVERSEE_MANCHES;
+        if (state.turn === 1 && !state.rotation.annonce) {
+          state.rotation.annonce = true;
+          setTimeout(() => showToast(`Rotation · Traversée : fais entrer un gardien dans un de tes villages, puis amène-le dans ton autre village. ${manches} manches.`), 1400);
+        } else if (state.round === manches && state.currentPlayer === 0 && !state.rotation.derniereManche) {
+          state.rotation.derniereManche = true;
+          setTimeout(() => showToast("Dernière manche : le gardien le plus près de son arrivée l’emporte."), 1200);
+        }
+        return resultat;
+      };
+
+      /* ---------- IA ------------------------------------------------------- */
+      /* Évaluation provisoire de la maquette : distance qui reste aux deux
+         camps, gardiens en jeu, gardiens exposés au vide. */
+      const TRAVERSEE_POIDS = { distance: 260, enRoute: 400, gardien: 220, expose: 380, cible: 220 };
+
+      function traverseeEvaluer(playerId) {
+        if (!state.players[playerId]) return 0;
+        if (state.winner !== null && state.winner !== undefined) {
+          if (state.winner === MATCH_NUL) return 0;
+          return memeEquipe(state.winner, playerId) ? 1e7 : -1e7;
+        }
+        const gardiens = traverseeGardiens();
+        const miens = gardiens.filter(g => memeEquipe(g.player, playerId));
+        const siens = gardiens.filter(g => !memeEquipe(g.player, playerId));
+        const meilleur = liste => Math.min(40, ...liste.map(traverseeReste));
+        let valeur = (meilleur(siens) - meilleur(miens)) * TRAVERSEE_POIDS.distance;
+        const enRoute = liste => liste.some(g => state.rotation.enRoute?.[g.id] !== undefined) ? 1 : 0;
+        valeur += (enRoute(miens) - enRoute(siens)) * TRAVERSEE_POIDS.enRoute;
+        valeur += (miens.length - siens.length) * TRAVERSEE_POIDS.gardien;
+        const adverse = state.players.find(p => !memeEquipe(p.id, playerId));
+        avecGrilleTerre(() => {
+          miens.forEach(g => { valeur -= plannerGraviteExpulsion(playerId, g.r, g.c, true) * TRAVERSEE_POIDS.expose; });
+          if (adverse) siens.forEach(g => { valeur += plannerGraviteExpulsion(adverse.id, g.r, g.c, true) * TRAVERSEE_POIDS.cible; });
+        });
+        if (plannerTraceEval) plannerTraceEval.push({ terme: "traversee", montant: valeur, note: null });
+        return valeur;
+      }
+
+      /* Coups proposés au planner : aller dans un de ses villages (pour
+         partir), puis vers l'autre (pour arriver), et bloquer l'arrivée d'un
+         gardien adverse en route. Sans intention, le coup n'est jamais généré
+         et l'évaluation ne peut pas le choisir. */
+      const traverseeIntentionsBase = plannerIntentionsGardien;
+      plannerIntentionsGardien = function plannerIntentionsGardienTraversee(playerId, gardien) {
+        const intentions = traverseeIntentionsBase(playerId, gardien);
+        if (!butTraversee()) return intentions;
+        const joueur = state.players[proprietaireGardien(gardien)] || state.players[playerId];
+        const villages = villagesForPlayer(joueur);
+        const depart = state.rotation.enRoute?.[gardien.id];
+        const cibles = villages.filter((_, i) => depart === undefined || i !== depart)
+          .flatMap(v => cornerCrownCellsForVillage(v)).filter(([r, c]) => isLand(r, c));
+        if (cibles.length) intentions.push({ but: depart === undefined ? "depart" : "arrivee", cibles });
+        const barrage = [];
+        traverseeGardiens().filter(g => !memeEquipe(g.player, playerId) && state.rotation.enRoute?.[g.id] !== undefined).forEach(g => {
+          const sien = state.players[proprietaireGardien(g)] || state.players[g.player];
+          villagesForPlayer(sien).forEach((v, i) => {
+            if (i !== state.rotation.enRoute[g.id]) cornerCrownCellsForVillage(v).filter(([r, c]) => isLand(r, c)).forEach(x => barrage.push(x));
+          });
+        });
+        if (barrage.length) intentions.push({ but: "barrage", cibles: barrage });
+        return intentions;
+      };
+
+      const traverseeEvaluerEtatBase = evaluerEtatStrategique;
+      evaluerEtatStrategique = function evaluerEtatStrategiqueTraversee(playerId) {
+        return butTraversee() ? traverseeEvaluer(playerId) : traverseeEvaluerEtatBase(playerId);
+      };
+
+      const traverseeAiConfigBase = aiConfig;
+      aiConfig = function aiConfigTraversee() {
+        const cfg = traverseeAiConfigBase();
+        return butTraversee() && !cfg.globalPlanning ? { ...cfg, globalPlanning: true } : cfg;
+      };
+
+      /* ---------- Rendu 3D ------------------------------------------------- */
+      /* Une petite flamme à la couleur du camp au-dessus de chaque gardien en
+         route, et un liseré à sa couleur autour du village qu'il doit
+         atteindre. Statique, rien qui tourne. */
+      function traverseeFlamme(couleur) {
+        const groupe = new THREE.Group();
+        groupe.name = "traversee-flamme";
+        const vive = new THREE.MeshBasicMaterial({ color: couleur, toneMapped: false });
+        const coeur = new THREE.MeshBasicMaterial({ color: 0xfff3c4, toneMapped: false });
+        vive.userData = coeur.userData = { ilyosTransient: true };
+        const corps = new THREE.Mesh(kaykitGeometry("traversee-flamme-corps", () => new THREE.SphereGeometry(.075, 12, 8)), vive);
+        corps.scale.set(1, 1.6, 1);
+        const pointe = new THREE.Mesh(kaykitGeometry("traversee-flamme-pointe", () => new THREE.ConeGeometry(.055, .16, 12)), vive);
+        pointe.position.y = .14;
+        const centre = new THREE.Mesh(kaykitGeometry("traversee-flamme-coeur", () => new THREE.SphereGeometry(.035, 10, 6)), coeur);
+        centre.position.y = -.01;
+        groupe.add(corps, pointe, centre);
+        groupe.position.y = 1.02;
+        groupe.scale.setScalar(1.5);
+        groupe.traverse(o => { o.raycast = () => {}; });
+        return groupe;
+      }
+
+      function traverseeConstruireArrivees(cibles) {
+        const groupe = new THREE.Group();
+        groupe.name = "traversee-arrivees";
+        const L = KAYKIT_BLOCK_SIZE, e = .11, h = .055;
+        const barreH = kaykitGeometry("traversee-barre-h", () => new THREE.BoxGeometry(L, h, e));
+        const barreV = kaykitGeometry("traversee-barre-v", () => new THREE.BoxGeometry(e, h, L));
+        cibles.forEach(({ cases, couleur }) => {
+          const matiere = new THREE.MeshBasicMaterial({ color: couleur, toneMapped: false });
+          matiere.userData = { ilyosTransient: true };
+          const dedans = new Set(cases.map(([r, c]) => `${r},${c}`));
+          cases.forEach(([r, c]) => {
+            const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c));
+            [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([dr, dc]) => {
+              if (dedans.has(`${r + dr},${c + dc}`)) return;
+              const horizontale = dr !== 0;
+              const barre = new THREE.Mesh(horizontale ? barreH : barreV, matiere);
+              barre.position.set(p.x + dc * (L / 2 - e / 2), p.y + h / 2 + .004, p.z + dr * (L / 2 - e / 2));
+              groupe.add(barre);
+            });
+          });
+        });
+        groupe.traverse(o => { o.raycast = () => {}; });
+        return groupe;
+      }
+
+      function traverseeSync3D() {
+        if (!kaykit3D?.dynamicGroup || !kaykit3D.characterVisuals) return;
+        const actif = butTraversee() && !state.draft;
+        const enRoute = actif ? (state.rotation.enRoute || {}) : {};
+        // Flammes : une par gardien en route, enfant de son visuel.
+        kaykit3D.characterVisuals.forEach((visual, id) => {
+          const voulue = enRoute[id] !== undefined;
+          const flamme = visual.traverseeFlamme;
+          if (voulue && (!flamme || flamme.parent !== visual.wrapper)) {
+            const nouvelle = traverseeFlamme(visual.teamColor || 0xffffff);
+            visual.wrapper.add(nouvelle);
+            visual.traverseeFlamme = nouvelle;
+          } else if (!voulue && flamme) {
+            disposeKayKitObjects([flamme]);
+            visual.traverseeFlamme = null;
+          }
+        });
+        // Villages d'arrivée allumés.
+        const cibles = [];
+        if (actif) {
+          traverseeGardiens().forEach(g => {
+            const depart = enRoute[g.id];
+            if (depart === undefined) return;
+            const joueur = state.players[proprietaireGardien(g)] || state.players[g.player];
+            villagesForPlayer(joueur).forEach((v, i) => {
+              if (i === depart) return;
+              const cle = `${v.r},${v.c}`;
+              if (cibles.some(x => x.cle === cle)) return;
+              cibles.push({ cle, cases: cornerCrownCellsForVillage(v).filter(([r, c]) => isLand(r, c)), couleur: new THREE.Color(joueur.color || PLAYER_COLORS[joueur.id] || "#ffffff") });
+            });
+          });
+        }
+        const cle = cibles.map(x => x.cle).sort().join("/");
+        const actuel = kaykit3D.traverseeArrivees;
+        if (actuel && actuel.parent && actuel.userData.cle === cle) return;
+        if (actuel) { disposeKayKitObjects([actuel]); kaykit3D.traverseeArrivees = null; }
+        if (!cibles.length) return;
+        const groupe = traverseeConstruireArrivees(cibles);
+        groupe.userData.cle = cle;
+        kaykit3D.dynamicGroup.add(groupe);
+        kaykit3D.traverseeArrivees = groupe;
+      }
+
+      const traverseeSyncSceneBase = syncKayKitScene;
+      syncKayKitScene = function syncKayKitSceneTraversee() {
+        traverseeSyncSceneBase();
+        try {
+          traverseeSync3D();
+        } catch (erreur) {
+          console.warn("[ILYOS] traversée 3D", erreur);
+        }
+      };
+
+      window.ILYOS_TRAVERSEE = {
+        enRoute: () => (butTraversee() ? { ...(state.rotation.enRoute || {}) } : null),
+        /* Banc : gardiens et villages de chaque joueur. */
+        plateau: () => ({
+          gardiens: traverseeGardiens().map(g => ({ id: g.id, j: g.player, r: g.r, c: g.c })),
+          villages: state.players.map(p => villagesForPlayer(p).map(v => cornerCrownCellsForVillage(v)))
+        }),
+        restes: () => (butTraversee() ? traverseeMeilleures() : null),
+        manches(n) {
+          if (!butTraversee()) return null;
+          state.rotation.manches = Math.max(1, Number(n) || TRAVERSEE_MANCHES);
+          return state.rotation.manches;
+        },
+        evaluer: playerId => (butTraversee() ? Math.round(traverseeEvaluer(playerId)) : null)
       };
       /* =====================================================================
          TUTORIEL — « La Première Ascension »
