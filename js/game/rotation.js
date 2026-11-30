@@ -44,7 +44,7 @@
       /* Buts sans couronnes (Balises, Effondrement) : les deux couronnes
          restent hors du terrain toute la partie. */
       function butSansCouronnes(source = state) {
-        return butBalises(source) || butEffondrement(source) || butTerritoire(source);
+        return butBalises(source) || butEffondrement(source) || butTerritoire(source) || butTraversee(source);
       }
 
       /* Les balises sont des CASES du plateau, fixées à la mise en place. */
@@ -127,7 +127,7 @@
       /* Une demande valide : un but connu, des couches connues. Couronnes
          sans couche, c'est la partie classique : pas de Rotation. */
       function rotationNormaliser(demande) {
-        const but = ["balises", "effondrement", "territoire"].includes(demande?.but) ? demande.but : "couronnes";
+        const but = ["balises", "effondrement", "territoire", "traversee"].includes(demande?.but) ? demande.but : "couronnes";
         const couches = (Array.isArray(demande?.couches) ? demande.couches : []).filter(c => ROTATION_COUCHES.includes(c));
         /* Couche Créatures : les œufs (espèces qui en sortent) et les
            personnages neutres sont choisis séparément (Taekun, 2026-11-12).
@@ -160,6 +160,7 @@
         };
         if (voulue.but === "effondrement") effondrementInstaller(voulue.variante);
         if (voulue.but === "territoire") territoireInstaller();
+        if (voulue.but === "traversee") traverseeInstaller();
         if (voulue.but !== "balises") { rotationIntituleBilan(); return; }
         Object.assign(state.rotation, {
           cible: ROTATION_CIBLE_BALISES,
@@ -205,8 +206,8 @@
 
       /* Le bilan de fin compte des points, plus des couronnes. */
       function rotationIntituleBilan() {
-        const colonne = BILAN_COLONNES.find(col => ["Couronnes", "Points", "Éjectés", "Cases"].includes(col.titre));
-        if (colonne) colonne.titre = butBalises() ? "Points" : butEffondrement() ? "Éjectés" : butTerritoire() ? "Cases" : "Couronnes";
+        const colonne = BILAN_COLONNES.find(col => ["Couronnes", "Points", "Éjectés", "Cases", "Traversées"].includes(col.titre));
+        if (colonne) colonne.titre = butBalises() ? "Points" : butEffondrement() ? "Éjectés" : butTerritoire() ? "Cases" : butTraversee() ? "Traversées" : "Couronnes";
       }
 
       /* Décompte AU DÉBUT DU TOUR (Taekun, 2026-11-08) : le joueur qui prend

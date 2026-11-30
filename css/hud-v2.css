@@ -340,6 +340,26 @@ body[data-visual-mode="alternative"] .hud-v2-territoire-icone {
   box-shadow: 0 0 5px color-mix(in srgb, var(--camp, #e8c98a) 55%, transparent);
 }
 
+/* Mode Rotation · Traversée : une flamme à la couleur du camp (pleine si
+   un gardien est en route), puis les cases qui restent au mieux placé
+   (js/game/rotation-traversee.js). */
+body[data-visual-mode="alternative"] .hud-v2-traversee-flamme {
+  align-self: center;
+  width: 9px;
+  height: 13px;
+  margin-right: 4px;
+  border-radius: 50% 50% 45% 45% / 62% 62% 38% 38%;
+  background: var(--camp, #e8c98a);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--camp, #e8c98a) 65%, transparent);
+}
+
+body[data-visual-mode="alternative"] .hud-v2-traversee-flamme.vide {
+  background: transparent;
+  border: 2px solid color-mix(in srgb, var(--camp, #e8c98a) 55%, transparent);
+  box-shadow: none;
+  box-sizing: border-box;
+}
+
 /* Mode Rotation · Effondrement : trois emplacements comme les couronnes
    (effondrementScoreHud, js/game/rotation-effondrement.js). Chaque gardien
    adverse tombé en remplit un, couleur braise. */

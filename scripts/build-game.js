@@ -56,6 +56,9 @@ const fragmentNames = [
   // But Territoire : enveloppe le passage de tour, la fin au décompte, le
   // HUD, l'évaluation et la sync 3D, comme Effondrement.
   'rotation-territoire.js',
+  // But Traversée : enveloppe les noyaux de coups, le passage de tour, le HUD,
+  // l'évaluation et la sync 3D.
+  'rotation-traversee.js',
   // Moteur/scénario historique « La Première Ascension ».
   'tutorial.js',
   // Nouvelle première découverte. Réutilise le moteur ci-dessus et conserve
