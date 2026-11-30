@@ -3277,8 +3277,8 @@
         const force = forcePousseeCourante();
         if (reglesRefuserAuJoueur({ type: "PUSH", pusherId: pusher.id, r, c, force })) return;
         saveUndoSnapshot();
-        queueKayKitActionAnimation(pusher.id, "attack", 900, { r, c });
-        if (targetChar) queueKayKitActionAnimation(targetChar.id, "hurt", 850, { r: pusher.r, c: pusher.c });
+        queueKayKitActionAnimation(pusher.id, "attack", 900, { r, c, force });
+        if (targetChar) queueKayKitActionAnimation(targetChar.id, "hurt", 850, { r: pusher.r, c: pusher.c, force });
         /* Toute la conséquence de règle — ligne poussée, chutes, couronnes
            déplacées ET carte consommée — est appliquée ici, avant que quoi que
            ce soit ne soit raconté. La consommation traînait auparavant dans le

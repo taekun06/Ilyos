@@ -1752,7 +1752,11 @@
         activateSecondCrownIfNeeded();
         if (previousCarrierId != null && previousCarrierId !== char.id) {
           const previous = characterById(previousCarrierId);
-          if (previous) playCrownFlight(previous.r, previous.c, char.r, char.c, { arc: .55, duration: 340 });
+          if (previous) {
+            // Passe entre alliés : le passeur fait vraiment le geste de lancer.
+            if (memeEquipe(previous.player, char.player) && typeof playCharacterThrow === "function") playCharacterThrow(previous.id, char.r, char.c);
+            playCrownFlight(previous.r, previous.c, char.r, char.c, { arc: .55, duration: 340 });
+          }
           // Une passe entre alliés reste douce ; une couronne arrachée à l'adversaire frappe.
           if (previous && previous.player !== char.player && typeof kaykitChoc === "function") kaykitChoc(2);
         }

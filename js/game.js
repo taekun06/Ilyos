@@ -5114,7 +5114,7 @@
               kaykit3D._hitStagger = ((kaykit3D._hitStagger || 0) + 70) % 280;
               break;
             case "magic":
-              playCharacterMagic(visual, target);
+              playCharacterMagic(visual, target, duration);
               break;
             case "victory":
               playCharacterVictory(visual, Math.floor(visual.seed * 420));
@@ -13558,11 +13558,20 @@
           if (carries && !visual.crown) attachVisualCrown(visual);
           else if (!carries && visual.crown) detachVisualCrown(visual);
 
+          // Partie suivante (ou retour en arrière) : le gardien assis se relève.
+          if (visual.abattu && (state.winner === null || state.winner === undefined)) {
+            visual.abattu = false;
+            if (visual.animator && /^ABATTU/.test(visual.animator.state || "")) {
+              visual.animator.locked = false;
+              visual.animator.play(ANIM_STATES().IDLE, { fade: .2, force: true });
+            }
+          }
           // Le gardien au repos revient à l'Idle adapté à sa situation. Assis
           // sur un trône, il y reste : la pose assise est tenue image par
           // image (kaykitAppliquerPoseAssise). Le remettre debout à chaque
           // synchronisation le faisait se lever et se rasseoir en un éclair.
-          if (visual.animator && !visual.animator.locked && !visual.move && !visual.fall
+          if (visual.animator && !visual.animator.locked && !visual.move && !visual.fall && !visual.abattu
+            && !(visual.canaliseJusqua > performance.now())
             && !(visual.assis && visual.animator.state === "assis")) {
             visual.animator.toIdle({ selected: visual.selected, carrying: visual.carrying });
           }
@@ -13682,7 +13691,13 @@
         // dans une fenêtre de 900 ms, ils paraissaient mous et se faisaient
         // couper en plein geste. On les recale donc sur la durée réelle de
         // l'action, borné pour ne jamais devenir saccadé ni ridicule.
-        const clipDuration = animator.durationOf(states.PUSH);
+        /* Le geste dit la force, sans chiffre : poing (1), pied (2), grand
+           coup à deux mains (3 et plus). Clips déjà chargés : coût nul. */
+        const force = Math.max(1, Math.round(Number(target?.force) || 1));
+        const geste = force >= 3 && animator.hasState("PUSH_TRES_FORT") ? "PUSH_TRES_FORT"
+          : force === 2 && animator.hasState("PUSH_FORT") ? "PUSH_FORT"
+            : states.PUSH;
+        const clipDuration = animator.durationOf(geste);
         const targetSeconds = Math.max(.34, (duration / 1000) * .82);
         const timeScale = clipDuration > 0
           ? THREE.MathUtils.clamp(clipDuration / targetSeconds, 1, 2.6)
@@ -13691,7 +13706,7 @@
 
         // Recul d'armement calé sur la durée réellement jouée.
         visual.recoilPhase = { startedAt: performance.now(), duration: scaledMs };
-        animator.play(states.PUSH, {
+        animator.play(geste, {
           fade: 0.08,
           force: true,
           timeScale,
@@ -13727,21 +13742,55 @@
           if (source && Number.isFinite(source.r)) {
             visual.facingTarget = kaykitFacingRotation(visual.r, visual.c, source.r, source.c);
           }
-          visual.animator.play(states.HIT, { fade: 0.08, force: true, returnTo: states.IDLE });
+          const force = Math.max(1, Math.round(Number(source?.force) || 1));
+          const animator = visual.animator;
+          if (force >= 2 && animator.hasState("RENVERSE") && animator.hasState("RELEVE")) {
+            // Renversé : il tombe au sol, puis se relève de lui-même.
+            animator.play("RENVERSE", {
+              fade: 0.08,
+              force: true,
+              timeScale: 1.5,
+              onFinish: () => {
+                if (!kaykit3D?.characterVisuals.has(visual.id) || visual.fall || animator.state !== "RENVERSE") return;
+                animator.play("RELEVE", { fade: 0.12, force: true, timeScale: 1.9, returnTo: states.IDLE });
+              }
+            });
+            return;
+          }
+          if (force === 1 && animator.hasState("HIT_BLOQUE")) {
+            animator.play("HIT_BLOQUE", { fade: 0.08, force: true, timeScale: 1.2, returnTo: states.IDLE });
+            return;
+          }
+          animator.play(states.HIT, { fade: 0.08, force: true, returnTo: states.IDLE });
         };
         if (delay > 0) kaykit3D.visualSequences.push({ at: performance.now() + delay, run: trigger });
         else trigger();
       }
 
       /** Magie : le gardien lance réellement le sort. */
-      function playCharacterMagic(visual, target) {
+      function playCharacterMagic(visual, target, duration = 1100) {
         if (ilyosSimulationActive) return;
         if (!visual?.animator) return;
         const states = ANIM_STATES();
         if (target && Number.isFinite(target.r)) {
           visual.facingTarget = kaykitFacingRotation(visual.r, visual.c, target.r, target.c);
         }
-        visual.animator.play(states.MAGIC_CAST, { fade: 0.12, force: true, returnTo: states.IDLE });
+        const animator = visual.animator;
+        if (animator.hasState("MAGIC_CHANNEL")) {
+          animator.play("MAGIC_CHANNEL", { fade: 0.12, force: true });
+          // Boucle : sans cette date, la synchronisation qui suit la rotation
+          // ramènerait le mage au repos au bout d'une image.
+          visual.canaliseJusqua = performance.now() + Math.max(700, duration);
+          kaykit3D.visualSequences.push({
+            at: performance.now() + Math.max(700, duration),
+            run: () => {
+              if (!kaykit3D?.characterVisuals.has(visual.id) || animator.state !== "MAGIC_CHANNEL") return;
+              animator.play(visual.carrying ? states.CROWN_CARRY : states.IDLE, { fade: 0.2, force: true });
+            }
+          });
+        } else {
+          animator.play(states.MAGIC_CAST, { fade: 0.12, force: true, returnTo: states.IDLE });
+        }
         spawnCastAura(visual);
         emitVisualEvent("magicCast", { id: visual.id, target });
       }
@@ -13793,6 +13842,20 @@
           run: () => { if (visual.fall) visual.animator?.play(states.FALL, { fade: 0.1, force: true }); }
         });
         emitVisualEvent("characterFell", { id: visual.id, r: visual.r, c: visual.c });
+      }
+
+      /** Défaite : le gardien s'assoit par terre et y reste jusqu'à la partie suivante. */
+      function playCharacterAbattu(visual, delay = 0) {
+        if (ilyosSimulationActive) return;
+        if (!visual?.animator?.hasState("ABATTU_DESCENTE") || visual.fall) return;
+        visual.abattu = true;
+        kaykit3D.visualSequences.push({
+          at: performance.now() + delay,
+          run: () => {
+            if (!kaykit3D?.characterVisuals.has(visual.id) || !visual.abattu) return;
+            visual.animator.play("ABATTU_DESCENTE", { fade: 0.2, force: true, returnTo: "ABATTU" });
+          }
+        });
       }
 
       /** Célébration : les gardiens ne partent jamais tous sur la même image. */
@@ -13952,6 +14015,16 @@
        * allié ou projection. L'arc et la rotation évitent la lecture « la
        * couronne a été téléportée ».
        */
+      /** Passe de couronne : geste de lancer vers le receveur (clip Throw déjà chargé). */
+      function playCharacterThrow(characterId, toR, toC) {
+        if (ilyosSimulationActive || !kaykit3D) return;
+        const visual = kaykit3D.characterVisuals.get(String(characterId));
+        if (!visual?.animator || visual.fall) return;
+        const states = ANIM_STATES();
+        if (Number.isFinite(toR)) visual.facingTarget = kaykitFacingRotation(visual.r, visual.c, toR, toC);
+        visual.animator.play(visual.animator.hasState("LANCER") ? "LANCER" : states.CROWN_DROP, { fade: 0.08, force: true, timeScale: 1.6, returnTo: states.IDLE });
+      }
+
       function playCrownFlight(fromR, fromC, toR, toC, { arc = .9, duration = 420 } = {}) {
         if (ilyosSimulationActive) return;
         if (!kaykit3D || kaykitReducedMotion()) return;
@@ -13990,6 +14063,13 @@
         if (!visual) return;
         const gold = new THREE.Color(0xffcf52);
         spawnGroundBurst(visual.wrapper.position, gold, { radius: .68, duration: 760 });
+        // Les coéquipiers à 2 cases ou moins lèvent les bras avec le porteur.
+        kaykit3D.characterVisuals.forEach(autre => {
+          if (autre === visual || autre.fall || autre.move) return;
+          if (!memeEquipe(autre.playerId, visual.playerId)) return;
+          if (Math.abs(autre.r - visual.r) + Math.abs(autre.c - visual.c) > 2) return;
+          playCharacterVictory(autre, 120 + Math.floor(autre.seed * 260));
+        });
         if (!kaykitReducedMotion()) {
           const pool = kaykitFxSpritePool();
           if (pool) {
@@ -14079,8 +14159,13 @@
         if (!kaykit3D) return;
         const gold = new THREE.Color(0xffcf52);
         let index = 0;
+        let assis = 0;
         kaykit3D.characterVisuals.forEach(visual => {
-          if (visual.playerId !== playerId) return;
+          if (!memeEquipe(visual.playerId, playerId)) {
+            playCharacterAbattu(visual, 260 + assis * 120 + Math.floor(visual.seed * 200));
+            assis++;
+            return;
+          }
           playCharacterVictory(visual, index * 140 + Math.floor(visual.seed * 220));
           index++;
           if (kaykitReducedMotion()) return;
@@ -14187,6 +14272,9 @@
             case "fall": playCharacterFall(visual, options.direction || { dr: 0, dc: 1 }); break;
             case "spawn": playCharacterSpawn(visual); break;
             case "victory": playCharacterVictory(visual, options.delay || 0); break;
+            case "throw": playCharacterThrow(visual.id, target.r, target.c); break;
+            case "score": playCrownScore(visual.id); break;
+            case "abattu": playCharacterAbattu(visual, options.delay || 0); break;
             default: return `Séquence inconnue : ${kind}.`;
           }
           return `Séquence "${kind}" lancée sur ${characterId} (clip ${visual.animator?.currentClipName}).`;
@@ -17379,7 +17467,11 @@
         activateSecondCrownIfNeeded();
         if (previousCarrierId != null && previousCarrierId !== char.id) {
           const previous = characterById(previousCarrierId);
-          if (previous) playCrownFlight(previous.r, previous.c, char.r, char.c, { arc: .55, duration: 340 });
+          if (previous) {
+            // Passe entre alliés : le passeur fait vraiment le geste de lancer.
+            if (memeEquipe(previous.player, char.player) && typeof playCharacterThrow === "function") playCharacterThrow(previous.id, char.r, char.c);
+            playCrownFlight(previous.r, previous.c, char.r, char.c, { arc: .55, duration: 340 });
+          }
           // Une passe entre alliés reste douce ; une couronne arrachée à l'adversaire frappe.
           if (previous && previous.player !== char.player && typeof kaykitChoc === "function") kaykitChoc(2);
         }
@@ -26620,8 +26712,8 @@
         const force = forcePousseeCourante();
         if (reglesRefuserAuJoueur({ type: "PUSH", pusherId: pusher.id, r, c, force })) return;
         saveUndoSnapshot();
-        queueKayKitActionAnimation(pusher.id, "attack", 900, { r, c });
-        if (targetChar) queueKayKitActionAnimation(targetChar.id, "hurt", 850, { r: pusher.r, c: pusher.c });
+        queueKayKitActionAnimation(pusher.id, "attack", 900, { r, c, force });
+        if (targetChar) queueKayKitActionAnimation(targetChar.id, "hurt", 850, { r: pusher.r, c: pusher.c, force });
         /* Toute la conséquence de règle — ligne poussée, chutes, couronnes
            déplacées ET carte consommée — est appliquée ici, avant que quoi que
            ce soit ne soit raconté. La consommation traînait auparavant dans le
@@ -38644,7 +38736,7 @@
               .filter(mv => mv.chute && mv.kind !== "crown" && mv.id != null)
               .map(mv => ({ id: mv.id, direction: [mv.to[0] - mv.from[0], mv.to[1] - mv.from[1]] }));
             const touches = plan.mouvements.filter(mv => mv.kind !== "crown" && mv.id != null && !mv.chute).map(mv => mv.id);
-            tourAdverseAjouter({ type: "push", pusherId, cible: [r, c], de: plan.de, chutes, touches }, avant);
+            tourAdverseAjouter({ type: "push", pusherId, cible: [r, c], de: plan.de, chutes, touches, force }, avant);
           }
           return resultat;
         };
@@ -38855,8 +38947,8 @@
         }
         if (e.type === "push") {
           if (anime) {
-            queueKayKitActionAnimation(e.pusherId, "attack", 900, { r: e.cible[0], c: e.cible[1] });
-            e.touches.forEach(id => queueKayKitActionAnimation(id, "hurt", 850, e.de ? { r: e.de[0], c: e.de[1] } : null));
+            queueKayKitActionAnimation(e.pusherId, "attack", 900, { r: e.cible[0], c: e.cible[1], force: e.force });
+            e.touches.forEach(id => queueKayKitActionAnimation(id, "hurt", 850, e.de ? { r: e.de[0], c: e.de[1], force: e.force } : { force: e.force }));
             e.chutes.forEach(ch => queueKayKitCharacterFall(ch.id, ch.direction));
           }
           tourAdversePoser(e.apres, e.pusherId);
