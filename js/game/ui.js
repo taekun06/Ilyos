@@ -2246,7 +2246,7 @@
           return;
         }
 
-        state.islandPlacedThisTurn = true;
+        state.islandPlacedThisTurn = !puzzlePoseEncoreOuverte();
         reglesNoter({
           type: "POSE", shapeKey: island.shapeKey, cells: island.cells, owner: island.owner,
           relCells: island.relCells, anchor: island.anchor
@@ -2276,7 +2276,7 @@
 
         // Le contexte de tour affiche déjà "Invocation obligatoire · Placer le
         // gardien" : un toast ici ne ferait que répéter la même instruction.
-        if (!canCreateGuardian(state.currentPlayer)) {
+        if (!canCreateGuardian(state.currentPlayer) && !state.puzzle) {
           showToast(`Île posée. Limite atteinte : ${MAX_GUARDIANS_PER_PLAYER} gardiens maximum.`);
         }
       }

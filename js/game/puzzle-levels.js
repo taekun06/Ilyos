@@ -1,7 +1,7 @@
       /* =====================================================================
          PUZZLES — la collection
 
-         Trente et une énigmes, de la leçon de poussée aux Six Couleurs, au-delà
+         Quarante énigmes, de la leçon de poussée aux Murs étoilés, au-delà
          des Grands Archipels. Le moteur vit dans js/game/puzzle.js ; ce fragment ne
          contient que des données, et leur ORDRE est celui de la campagne :
          « Les Voies d'Ilyos » se joue de haut en bas de ce tableau, pas dans
@@ -1945,7 +1945,7 @@
            sa sortie. Les couronnes se passent gratuitement de main en main par le
            centre, à condition de laisser une case libre pour les poser.
 
-           Meilleure solution connue : 16 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+           Meilleure solution connue : 16 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
         {
           id: "p34-table-tournante",
           acte: "VII",
@@ -2044,7 +2044,7 @@
            est brisé en quatre endroits : il faut tourner le Coffre, lancer, passer
            et se relayer, chaque carte comptée.
 
-           Meilleure solution connue : 48 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+           Meilleure solution connue : 48 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
         {
           id: "p35-tresor-eparpille",
           acte: "VII",
@@ -2152,7 +2152,7 @@
            puis les couronnes doivent encore changer de mains pour que chaque couleur
            retrouve la sienne. L'Arène, au centre, tourne et roule pour raccourcir les trajets.
 
-           Meilleure solution connue : 56 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+           Meilleure solution connue : 56 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
         {
           id: "p36-usurpateurs",
           acte: "VII",
@@ -2285,6 +2285,778 @@
             {a: "MOVE", who: "RO", to: [6, 10]},
             {a: "MOVE", who: "VI", to: [6, 2]},
             {a: "MOVE", who: "OR", to: [10, 3]}
+          ]
+        },
+        /* =================================================================
+           ACTE VIII — LES TRÔNES DISPERSÉS
+
+           Les six couleurs sur un archipel troué qui couvre tout le plateau :
+           trônes et couronnes partout, et deux îles à poser dans le même tour
+           (placement.plusieursParTour). Les deux poses sont gratuites mais
+           comptées ; la main reste exactement celle de la meilleure solution
+           connue.
+           ================================================================= */
+
+        /* -----------------------------------------------------------------
+           LES COINS DU VIDE — Acte VIII, les trônes dispersés.
+           Un archipel troué couvre tout le plateau. Deux trônes, au nord-ouest et
+           au sud-est, sont séparés de la terre par le vide : le Virage et la
+           Passerelle, posés dans le même tour, sont les deux seuls ponts posables.
+           Huit magies, deux rivaux dont un porteur.
+
+           Meilleure solution connue : 47 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p37-coins-du-vide",
+          acte: "VIII",
+          principe: "MESURE",
+          verite: "Un pont posé au bon moment vaut dix pas.",
+          title: "Les coins du vide",
+          tagline: "Deux trônes flottent au bord du gouffre. Tu as deux îles : pas une de plus.",
+          brief: "Assieds chaque Gardien sur le trône de sa couleur, sa propre couronne en tête.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {},
+          placement: {formes: {line3: 1, l3: 1}, plusieursParTour: true},
+          islands: [
+            [[0, 0]],
+            [[2, 12]],
+            [[6, 6]],
+            [[9, 0]],
+            [[12, 4]],
+            [[12, 12]],
+            {key: "A", cells: [[0, 4], [0, 5], [0, 6], [1, 5]]},
+            {key: "B", cells: [[0, 8], [0, 9], [1, 8], [1, 9]]},
+            {key: "C", cells: [[0, 10], [0, 11], [0, 12]]},
+            {key: "D", cells: [[1, 4], [2, 4], [2, 5]]},
+            {key: "E", cells: [[1, 7], [2, 6], [2, 7], [3, 7]]},
+            {key: "F", cells: [[1, 11], [2, 10], [2, 11], [3, 11]]},
+            [[1, 12]],
+            {key: "H", cells: [[2, 9], [3, 9], [4, 9]]},
+            {key: "I", cells: [[3, 0], [3, 1], [4, 1]]},
+            {key: "J", cells: [[3, 2], [3, 3], [3, 4]]},
+            {key: "K", cells: [[3, 6], [4, 5], [4, 6]]},
+            {key: "L", cells: [[3, 8], [4, 8], [5, 8]]},
+            {key: "M", cells: [[3, 12], [4, 12], [5, 12]]},
+            {key: "N", cells: [[4, 0], [5, 0], [5, 1]]},
+            {key: "O", cells: [[4, 3], [5, 2], [5, 3]]},
+            [[4, 4]],
+            {key: "Q", cells: [[4, 10], [4, 11], [5, 10], [5, 11]]},
+            {key: "R", cells: [[5, 5], [6, 4], [6, 5], [7, 5]]},
+            {key: "S", cells: [[5, 6], [5, 7], [6, 7], [6, 8]]},
+            {key: "T", cells: [[6, 0], [7, 0], [7, 1]]},
+            {key: "U", cells: [[6, 2], [6, 3], [7, 2]]},
+            {key: "V", cells: [[6, 9], [7, 9], [8, 9]]},
+            {key: "W", cells: [[6, 10], [7, 10], [7, 11], [8, 10]]},
+            {key: "X", cells: [[6, 12], [7, 12], [8, 12]]},
+            {key: "Y", cells: [[7, 4], [8, 3], [8, 4], [8, 5], [9, 4]]},
+            {key: "Z", cells: [[7, 6], [7, 7], [8, 7]]},
+            {key: "A1", cells: [[8, 0], [8, 1], [8, 2], [9, 1]]},
+            {key: "B1", cells: [[8, 8], [9, 7], [9, 8], [9, 9]]},
+            [[8, 11]],
+            {key: "D1", cells: [[9, 3], [10, 2], [10, 3], [10, 4]]},
+            {key: "E1", cells: [[9, 6], [10, 5], [10, 6]]},
+            {key: "F1", cells: [[10, 0], [10, 1], [11, 0], [11, 1]]},
+            {key: "G1", cells: [[10, 7], [11, 6], [11, 7], [12, 7]]},
+            {key: "H1", cells: [[11, 3], [11, 4], [12, 3]]},
+            {key: "I1", cells: [[11, 5], [12, 5], [12, 6]]},
+            {key: "J1", cells: [[12, 0], [12, 1], [12, 2]]}
+          ],
+          guardians: [
+            {key: "BL", couleur: 1, r: 4, c: 6},
+            {key: "RO", couleur: 2, r: 5, c: 12},
+            {key: "JA", couleur: 3, r: 11, c: 3},
+            {key: "VI", couleur: 4, r: 9, c: 1},
+            {key: "VE", couleur: 5, r: 9, c: 8},
+            {key: "OR", couleur: 6, r: 12, c: 6},
+            {key: "U1", p: 1, r: 5, c: 8, crown: 5},
+            {key: "U2", p: 1, r: 11, c: 7, crown: 1},
+            {key: "U3", p: 1, r: 8, c: 7}
+          ],
+          crowns: [{r: 7, c: 10, slot: 2}, {r: 8, c: 4, slot: 3}, {r: 9, c: 3, slot: 4}, {r: 12, c: 7, slot: 6}],
+          hand: {MOVE: 37, PUSH: 2, MAGIC: 8},
+          par: 47,
+          goal: {type: "couleursAuTrone", trones: {1: [0, 0], 2: [2, 12], 3: [6, 6], 4: [9, 0], 5: [12, 4], 6: [12, 12]}},
+          winTitle: "Les six trônes sont occupés",
+          winLine: "Deux îles posées, et le vide n'avait plus de coins.",
+          failLine: "Il te manque une carte : un pont mal placé, ou un pas de trop.",
+          solution: [
+            {a: "POSE", forme: "line3", cells: [[0, 1], [1, 1], [2, 1]], ile: "POSEE1"},
+            {a: "POSE", forme: "l3", cells: [[10, 10], [10, 11], [11, 11]], ile: "POSEE2"},
+            {a: "MOVE", who: "OR", to: [11, 6]},
+            {a: "TRANSFER", who: "U2", to: "OR"},
+            {a: "MOVE", who: "JA", to: [11, 4]},
+            {a: "DROP", who: "OR", on: [11, 5]},
+            {a: "PICKUP", who: "JA", on: [11, 5]},
+            {a: "MOVE", who: "JA", to: [10, 4]},
+            {a: "MOVE", who: "JA", to: [9, 4]},
+            {a: "MAGIC", island: "Y", pivot: [8, 4], turns: 2, direction: 1},
+            {a: "DROP", who: "JA", on: [6, 4]},
+            {a: "PICKUP", who: "JA", on: [8, 4]},
+            {a: "MOVE", who: "BL", to: [4, 5]},
+            {a: "MOVE", who: "JA", to: [6, 5]},
+            {a: "DROP", who: "JA", on: [5, 5]},
+            {a: "PICKUP", who: "JA", on: [6, 4]},
+            {a: "PICKUP", who: "BL", on: [5, 5]},
+            {a: "DROP", who: "BL", on: [4, 6]},
+            {a: "DROP", who: "JA", on: [5, 5]},
+            {a: "PICKUP", who: "BL", on: [5, 5]},
+            {a: "MOVE", who: "BL", to: [3, 4]},
+            {a: "MAGIC", island: "J", pivot: [3, 2], turns: 1, direction: -1},
+            {a: "DROP", who: "BL", on: [1, 1]},
+            {a: "MAGIC", island: "G1", pivot: [11, 7], turns: 1, direction: 1},
+            {a: "MAGIC", island: "G1", pivot: [11, 8], turns: 2, direction: 1},
+            {a: "MAGIC", island: "X", pivot: [8, 12], turns: 2, direction: 1},
+            {a: "MAGIC", island: "W", pivot: [7, 11], turns: 1, direction: 1},
+            {a: "MOVE", who: "RO", to: [6, 12]},
+            {a: "PICKUP", who: "RO", on: [6, 11]},
+            {a: "MOVE", who: "RO", to: [5, 12]},
+            {a: "MAGIC", island: "M", pivot: [4, 12], turns: 2, direction: 1},
+            {a: "MOVE", who: "JA", to: [5, 6]},
+            {a: "PICKUP", who: "JA", on: [4, 6]},
+            {a: "MAGIC", island: "Z", pivot: [7, 7], turns: 1, direction: -1},
+            {a: "DROP", who: "JA", on: [6, 6]},
+            {a: "MOVE", who: "BL", to: [1, 1]},
+            {a: "MOVE", who: "BL", to: [0, 0]},
+            {a: "MOVE", who: "JA", to: [5, 7]},
+            {a: "TRANSFER", who: "U1", to: "JA"},
+            {a: "MOVE", who: "JA", to: [6, 7]},
+            {a: "MOVE", who: "JA", to: [7, 7]},
+            {a: "MOVE", who: "VE", to: [9, 7]},
+            {a: "DROP", who: "JA", on: [8, 7]},
+            {a: "MOVE", who: "VI", to: [9, 0]},
+            {a: "PICKUP", who: "VE", on: [8, 7]},
+            {a: "MOVE", who: "VE", to: [9, 6]},
+            {a: "MOVE", who: "VE", to: [10, 5]},
+            {a: "MOVE", who: "VE", to: [9, 4]},
+            {a: "PUSH", who: "VE", on: [9, 3], force: 2},
+            {a: "PICKUP", who: "VI", on: [9, 1]},
+            {a: "MOVE", who: "OR", to: [11, 10]},
+            {a: "DROP", who: "OR", on: [11, 11]},
+            {a: "MOVE", who: "RO", to: [2, 12]},
+            {a: "MOVE", who: "VE", to: [10, 4]},
+            {a: "MOVE", who: "VE", to: [11, 4]},
+            {a: "MOVE", who: "VE", to: [12, 4]},
+            {a: "MOVE", who: "OR", to: [11, 11]},
+            {a: "MOVE", who: "OR", to: [12, 12]},
+            {a: "MOVE", who: "JA", to: [6, 6]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE LAC AUX TRÔNES — Acte VIII, les trônes dispersés.
+           Un anneau de terre trouée entoure un lac. Deux trônes y flottent seuls :
+           le Virage et le Carrefour, posés dans le même tour, doivent les relier
+           à la rive ; les rotations rapprochent le reste. Trois rivaux, deux porteurs.
+
+           Meilleure solution connue : 40 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p38-lac-aux-trones",
+          acte: "VIII",
+          principe: "TRACE",
+          verite: "Au milieu du lac, on n'arrive qu'en apportant la rive.",
+          title: "Le lac aux trônes",
+          tagline: "Deux trônes au milieu de l'eau, quatre sur la rive, et les couronnes aux quatre coins.",
+          brief: "Assieds chaque Gardien sur le trône de sa couleur, sa propre couronne en tête.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {},
+          placement: {formes: {l3: 1, t4: 1}, plusieursParTour: true},
+          islands: [
+            [[2, 12]],
+            [[6, 1]],
+            [[5, 5]],
+            [[7, 8]],
+            [[10, 0]],
+            [[12, 11]],
+            {key: "A", cells: [[0, 0], [0, 1], [0, 2]]},
+            {key: "B", cells: [[0, 3], [1, 2], [1, 3], [2, 2]]},
+            {key: "C", cells: [[0, 4], [1, 4], [1, 5], [2, 5]]},
+            {key: "D", cells: [[0, 6], [1, 6], [2, 6]]},
+            {key: "E", cells: [[0, 7], [0, 8], [0, 9]]},
+            {key: "F", cells: [[0, 11], [0, 12], [1, 11], [1, 12]]},
+            {key: "G", cells: [[1, 0], [2, 0], [2, 1], [3, 1]]},
+            {key: "H", cells: [[1, 8], [2, 7], [2, 8]]},
+            {key: "I", cells: [[1, 9], [1, 10], [2, 10]]},
+            [[2, 4]],
+            [[2, 11]],
+            [[3, 0]],
+            {key: "M", cells: [[3, 2], [4, 2], [5, 2]]},
+            [[3, 3]],
+            {key: "O", cells: [[3, 9], [3, 10], [4, 10], [4, 11]]},
+            {key: "P", cells: [[3, 12], [4, 12], [5, 12]]},
+            {key: "Q", cells: [[4, 1], [5, 0], [5, 1], [6, 0]]},
+            {key: "R", cells: [[5, 10], [5, 11], [6, 11], [6, 12]]},
+            {key: "S", cells: [[6, 2], [7, 1], [7, 2]]},
+            {key: "T", cells: [[7, 0], [8, 0], [9, 0]]},
+            {key: "U", cells: [[7, 11], [7, 12], [8, 12]]},
+            {key: "V", cells: [[8, 1], [9, 1], [10, 1]]},
+            {key: "W", cells: [[8, 10], [9, 9], [9, 10], [10, 9]]},
+            {key: "X", cells: [[9, 2], [9, 3], [10, 3], [10, 4]]},
+            {key: "Y", cells: [[9, 11], [9, 12], [10, 12]]},
+            {key: "Z", cells: [[10, 5], [11, 5], [11, 6]]},
+            {key: "A1", cells: [[10, 7], [10, 8], [11, 8], [11, 9]]},
+            {key: "B1", cells: [[10, 11], [11, 11], [11, 12], [12, 12]]},
+            {key: "C1", cells: [[11, 0], [11, 1], [12, 0]]},
+            {key: "D1", cells: [[11, 2], [11, 3], [12, 2]]},
+            {key: "E1", cells: [[11, 7], [12, 6], [12, 7]]},
+            {key: "F1", cells: [[11, 10], [12, 9], [12, 10]]},
+            {key: "G1", cells: [[12, 3], [12, 4], [12, 5]]}
+          ],
+          guardians: [
+            {key: "BL", couleur: 1, r: 1, c: 8},
+            {key: "RO", couleur: 2, r: 11, c: 10},
+            {key: "JA", couleur: 3, r: 9, c: 0},
+            {key: "VI", couleur: 4, r: 10, c: 7},
+            {key: "VE", couleur: 5, r: 11, c: 1},
+            {key: "OR", couleur: 6, r: 11, c: 6},
+            {key: "U1", p: 1, r: 3, c: 1, crown: 2},
+            {key: "U2", p: 1, r: 0, c: 6, crown: 5},
+            {key: "U3", p: 1, r: 0, c: 3}
+          ],
+          crowns: [{r: 0, c: 11, slot: 1}, {r: 6, c: 2, slot: 3}, {r: 7, c: 11, slot: 4}, {r: 11, c: 5, slot: 6}],
+          hand: {MOVE: 30, PUSH: 2, MAGIC: 8},
+          par: 40,
+          goal: {type: "couleursAuTrone", trones: {1: [2, 12], 2: [6, 1], 3: [5, 5], 4: [7, 8], 5: [10, 0], 6: [12, 11]}},
+          winTitle: "Le lac est traversé",
+          winLine: "Deux îles posées, six couronnes assises.",
+          failLine: "Il te manque une carte : le lac a gardé un trône.",
+          solution: [
+            {a: "PICKUP", who: "OR", on: [11, 5]},
+            {a: "DROP", who: "OR", on: [11, 7]},
+            {a: "POSE", forme: "l3", cells: [[6, 6], [6, 7], [7, 6]], ile: "POSEE1"},
+            {a: "POSE", forme: "t4", cells: [[7, 4], [8, 4], [8, 5], [9, 4]], ile: "POSEE2"},
+            {a: "MAGIC", island: "D", pivot: [2, 6], turns: 2, direction: 1},
+            {a: "MOVE", who: "OR", to: [11, 7]},
+            {a: "MAGIC", island: "E1", pivot: [12, 7], turns: 1, direction: 1},
+            {a: "MOVE", who: "RO", to: [11, 9]},
+            {a: "DROP", who: "OR", on: [12, 9]},
+            {a: "MAGIC", island: "A1", pivot: [10, 7], turns: 2, direction: 1},
+            {a: "MOVE", who: "RO", to: [8, 5]},
+            {a: "MAGIC", island: "POSEE2", pivot: [7, 4], turns: 2, direction: 1},
+            {a: "PICKUP", who: "RO", on: [6, 2]},
+            {a: "MAGIC", island: "POSEE2", pivot: [5, 4], turns: 2, direction: 1},
+            {a: "DROP", who: "RO", on: [5, 5]},
+            {a: "TRANSFER", who: "U2", to: "RO"},
+            {a: "MAGIC", island: "POSEE2", pivot: [5, 4], turns: 2, direction: 1},
+            {a: "MOVE", who: "RO", to: [6, 2]},
+            {a: "MOVE", who: "RO", to: [6, 1]},
+            {a: "MOVE", who: "JA", to: [8, 1]},
+            {a: "DROP", who: "RO", on: [7, 1]},
+            {a: "PICKUP", who: "JA", on: [7, 1]},
+            {a: "MOVE", who: "VE", to: [10, 1]},
+            {a: "DROP", who: "JA", on: [9, 1]},
+            {a: "PICKUP", who: "VE", on: [9, 1]},
+            {a: "MOVE", who: "VE", to: [10, 0]},
+            {a: "MOVE", who: "BL", to: [1, 9]},
+            {a: "MOVE", who: "BL", to: [1, 10]},
+            {a: "MOVE", who: "BL", to: [1, 11]},
+            {a: "PICKUP", who: "BL", on: [0, 11]},
+            {a: "MOVE", who: "OR", to: [12, 9]},
+            {a: "MOVE", who: "OR", to: [12, 10]},
+            {a: "MOVE", who: "OR", to: [12, 11]},
+            {a: "MAGIC", island: "W", pivot: [9, 9], turns: 2, direction: 1},
+            {a: "MOVE", who: "BL", to: [2, 12]},
+            {a: "MOVE", who: "VI", to: [9, 8]},
+            {a: "MAGIC", island: "W", pivot: [8, 9], turns: 2, direction: 1},
+            {a: "PICKUP", who: "VI", on: [7, 11]},
+            {a: "MOVE", who: "VI", to: [7, 9]},
+            {a: "DROP", who: "VI", on: [7, 8]},
+            {a: "MOVE", who: "RO", to: [5, 1]},
+            {a: "MOVE", who: "RO", to: [4, 1]},
+            {a: "TRANSFER", who: "U1", to: "RO"},
+            {a: "MOVE", who: "RO", to: [5, 1]},
+            {a: "MOVE", who: "RO", to: [6, 1]},
+            {a: "MOVE", who: "VI", to: [7, 8]},
+            {a: "MOVE", who: "JA", to: [7, 1]},
+            {a: "MOVE", who: "JA", to: [6, 2]},
+            {a: "PUSH", who: "RO", on: [6, 2], force: 2},
+            {a: "MOVE", who: "JA", to: [5, 5]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE DAMIER TROUÉ — Acte VIII, les trônes dispersés.
+           Trous partout, îles de neuf formes (dominos et V en diagonale compris).
+           Deux trônes au fond de poches vides, au nord et à l'ouest. Le Serpent et
+           la Croix creuse se posent dans le même tour. Trois rivaux, deux porteurs.
+
+           Meilleure solution connue : 49 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p39-damier-troue",
+          acte: "VIII",
+          principe: "CADENCE",
+          verite: "Une île creuse se traverse en diagonale.",
+          title: "Le damier troué",
+          tagline: "Un plateau percé de partout. Le Serpent et la Croix creuse sont tes seuls raccourcis.",
+          brief: "Assieds chaque Gardien sur le trône de sa couleur, sa propre couronne en tête.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {},
+          placement: {formes: {s4: 1, crossHollow: 1}, plusieursParTour: true},
+          islands: [
+            [[0, 7]],
+            [[4, 12]],
+            [[6, 0]],
+            [[8, 1]],
+            [[11, 4]],
+            [[12, 12]],
+            {key: "A", cells: [[0, 0], [1, 0], [2, 0]]},
+            {key: "B", cells: [[0, 1], [1, 2]]},
+            {key: "C", cells: [[0, 3], [0, 4], [1, 3]]},
+            {key: "D", cells: [[0, 5], [1, 5], [2, 5]]},
+            {key: "E", cells: [[0, 9], [1, 9], [2, 9]]},
+            {key: "F", cells: [[0, 10], [0, 11], [1, 11]]},
+            [[0, 12]],
+            {key: "H", cells: [[1, 12], [2, 12], [3, 12]]},
+            {key: "I", cells: [[2, 1], [3, 1], [3, 2]]},
+            {key: "J", cells: [[2, 2], [3, 3]]},
+            {key: "K", cells: [[2, 4], [3, 4], [4, 4]]},
+            {key: "L", cells: [[2, 10], [3, 10], [4, 10]]},
+            {key: "M", cells: [[3, 6], [4, 5], [4, 6], [5, 6]]},
+            {key: "N", cells: [[3, 7], [3, 8], [3, 9]]},
+            {key: "O", cells: [[3, 11], [4, 11], [5, 11]]},
+            {key: "P", cells: [[4, 0], [4, 1], [5, 1]]},
+            {key: "Q", cells: [[4, 3], [5, 2], [5, 3], [6, 2]]},
+            {key: "R", cells: [[4, 8], [5, 7], [5, 9], [6, 8]]},
+            {key: "S", cells: [[5, 0], [6, 1]]},
+            {key: "T", cells: [[5, 5], [6, 4], [6, 5], [7, 4]]},
+            {key: "U", cells: [[5, 8], [6, 9]]},
+            {key: "V", cells: [[5, 12], [6, 11]]},
+            {key: "W", cells: [[6, 6], [7, 6], [7, 7]]},
+            {key: "X", cells: [[6, 10], [7, 10], [7, 11], [8, 10]]},
+            {key: "Y", cells: [[7, 3], [8, 3], [9, 3]]},
+            {key: "Z", cells: [[7, 8], [8, 9]]},
+            {key: "A1", cells: [[7, 12], [8, 12], [9, 12]]},
+            {key: "B1", cells: [[8, 4], [8, 5], [9, 5]]},
+            {key: "C1", cells: [[8, 6], [9, 6], [9, 7], [10, 7]]},
+            {key: "D1", cells: [[8, 8], [9, 8], [10, 8]]},
+            {key: "E1", cells: [[9, 10], [10, 10], [11, 10]]},
+            {key: "F1", cells: [[9, 11], [10, 12]]},
+            {key: "G1", cells: [[10, 0], [10, 1], [10, 2]]},
+            {key: "H1", cells: [[10, 3], [10, 4], [10, 5]]},
+            {key: "I1", cells: [[10, 9], [11, 9], [12, 9]]},
+            {key: "J1", cells: [[11, 0], [12, 0], [12, 1]]},
+            {key: "K1", cells: [[11, 2], [11, 3], [12, 2]]},
+            {key: "L1", cells: [[11, 5], [11, 6], [12, 5]]},
+            {key: "M1", cells: [[11, 7], [12, 6], [12, 7], [12, 8]]},
+            {key: "N1", cells: [[11, 11], [11, 12], [12, 11]]},
+            [[12, 4]]
+          ],
+          guardians: [
+            {key: "BL", couleur: 1, r: 3, c: 1},
+            {key: "RO", couleur: 2, r: 2, c: 12},
+            {key: "JA", couleur: 3, r: 5, c: 7},
+            {key: "VI", couleur: 4, r: 4, c: 0},
+            {key: "VE", couleur: 5, r: 10, c: 4},
+            {key: "OR", couleur: 6, r: 11, c: 7},
+            {key: "U1", p: 1, r: 12, c: 7, crown: 1},
+            {key: "U2", p: 1, r: 7, c: 10, crown: 6},
+            {key: "U3", p: 1, r: 5, c: 9}
+          ],
+          crowns: [{r: 4, c: 8, slot: 2}, {r: 6, c: 2, slot: 3}, {r: 2, c: 1, slot: 4}, {r: 8, c: 4, slot: 5}],
+          hand: {MOVE: 37, PUSH: 4, MAGIC: 8},
+          par: 49,
+          goal: {type: "couleursAuTrone", trones: {1: [0, 7], 2: [4, 12], 3: [6, 0], 4: [8, 1], 5: [11, 4], 6: [12, 12]}},
+          winTitle: "Le damier est rempli",
+          winLine: "Six couleurs, six trônes, pas une carte de reste.",
+          failLine: "Il te manque une carte : un trou de trop sur ton chemin.",
+          solution: [
+            {a: "TRANSFER", who: "U1", to: "OR"},
+            {a: "PICKUP", who: "BL", on: [2, 1]},
+            {a: "DROP", who: "BL", on: [4, 1]},
+            {a: "PICKUP", who: "VI", on: [4, 1]},
+            {a: "POSE", forme: "s4", cells: [[1, 7], [1, 8], [2, 6], [2, 7]], ile: "POSEE1"},
+            {a: "POSE", forme: "crossHollow", cells: [[7, 1], [8, 0], [8, 2], [9, 1]], ile: "POSEE2"},
+            {a: "MOVE", who: "VI", to: [5, 0]},
+            {a: "MAGIC", island: "S", pivot: [6, 1], turns: 2, direction: 1},
+            {a: "DROP", who: "VI", on: [7, 1]},
+            {a: "PICKUP", who: "VI", on: [6, 2]},
+            {a: "MOVE", who: "OR", to: [10, 7]},
+            {a: "DROP", who: "OR", on: [9, 7]},
+            {a: "MAGIC", island: "S", pivot: [6, 1], turns: 1, direction: 1},
+            {a: "MAGIC", island: "Z", pivot: [7, 8], turns: 1, direction: 1},
+            {a: "DROP", who: "VI", on: [6, 0]},
+            {a: "PUSH", who: "OR", on: [9, 7], force: 1},
+            {a: "MAGIC", island: "Z", pivot: [7, 8], turns: 1, direction: 1},
+            {a: "PICKUP", who: "JA", on: [6, 7]},
+            {a: "MAGIC", island: "K1", pivot: [11, 2], turns: 1, direction: 1},
+            {a: "MAGIC", island: "H1", pivot: [10, 3], turns: 1, direction: 1},
+            {a: "MAGIC", island: "B1", pivot: [9, 5], turns: 1, direction: -1},
+            {a: "PICKUP", who: "VI", on: [7, 1]},
+            {a: "MOVE", who: "VE", to: [11, 4]},
+            {a: "PICKUP", who: "VE", on: [10, 4]},
+            {a: "MOVE", who: "RO", to: [3, 12]},
+            {a: "MOVE", who: "VI", to: [8, 1]},
+            {a: "MAGIC", island: "M", pivot: [4, 6], turns: 1, direction: 1},
+            {a: "MOVE", who: "JA", to: [4, 7]},
+            {a: "PUSH", who: "JA", on: [4, 8], force: 3},
+            {a: "MOVE", who: "RO", to: [4, 12]},
+            {a: "PICKUP", who: "RO", on: [4, 11]},
+            {a: "MOVE", who: "BL", to: [3, 2]},
+            {a: "MOVE", who: "BL", to: [3, 3]},
+            {a: "MOVE", who: "BL", to: [3, 4]},
+            {a: "MOVE", who: "BL", to: [2, 5]},
+            {a: "MOVE", who: "BL", to: [2, 6]},
+            {a: "MOVE", who: "BL", to: [2, 7]},
+            {a: "DROP", who: "JA", on: [3, 7]},
+            {a: "PICKUP", who: "BL", on: [3, 7]},
+            {a: "MOVE", who: "BL", to: [1, 7]},
+            {a: "MOVE", who: "BL", to: [0, 7]},
+            {a: "MOVE", who: "OR", to: [10, 8]},
+            {a: "MOVE", who: "OR", to: [10, 9]},
+            {a: "MOVE", who: "OR", to: [9, 10]},
+            {a: "MOVE", who: "OR", to: [8, 10]},
+            {a: "TRANSFER", who: "U2", to: "OR"},
+            {a: "MOVE", who: "OR", to: [9, 10]},
+            {a: "MOVE", who: "OR", to: [10, 10]},
+            {a: "MOVE", who: "JA", to: [4, 6]},
+            {a: "MOVE", who: "JA", to: [4, 5]},
+            {a: "MOVE", who: "JA", to: [4, 4]},
+            {a: "MOVE", who: "JA", to: [4, 3]},
+            {a: "MOVE", who: "OR", to: [11, 11]},
+            {a: "MOVE", who: "JA", to: [5, 2]},
+            {a: "MOVE", who: "JA", to: [5, 1]},
+            {a: "MOVE", who: "OR", to: [12, 12]},
+            {a: "MOVE", who: "JA", to: [6, 0]}
+          ]
+        },
+        /* =================================================================
+           ACTE IX — LES BÂTISSEURS
+
+           La pose d'île au cœur de l'énigme : trois îles posées dans le même
+           tour, chacune invoque un Gardien. Une île posée se fait tourner,
+           porte un voleur contre un rival, ou devient la piste où retombe une
+           couronne lancée. Main exacte de la meilleure solution connue.
+           ================================================================= */
+
+        /* -----------------------------------------------------------------
+           LE RADEAU — Acte IX, les bâtisseurs.
+           Le porteur attend sur un rocher au sud-est, le village est au nord-ouest,
+           et rien ne les relie. Trois îles se posent dans le même tour ; chacune
+           invoque un Gardien, et une île posée tourne comme les autres : on voyage
+           DESSUS, la couronne passant de main en main.
+
+           Meilleure solution connue : 10 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p40-radeau",
+          acte: "IX",
+          principe: "TRACE",
+          verite: "Une île posée sous tes pieds est aussi un bateau.",
+          title: "Le radeau",
+          tagline: "Ton porteur est seul au bout du monde. Trois îles à poser, et elles savent tourner.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {0: [[0, 0]]},
+          placement: {formes: {line3: 1, l3: 1, t4: 1}, plusieursParTour: true},
+          islands: [
+            [[0, 0]],
+            [[0, 1]],
+            [[1, 0]],
+            [[12, 12]],
+            {key: "A", cells: [[1, 1], [1, 2], [2, 1]]},
+            {key: "B", cells: [[2, 6], [2, 7], [3, 6]]},
+            {key: "C", cells: [[4, 3], [4, 4], [5, 3]]},
+            {key: "D", cells: [[5, 8], [5, 9], [5, 10], [6, 10]]},
+            {key: "E", cells: [[7, 1], [7, 2], [8, 2]]},
+            {key: "F", cells: [[7, 5], [8, 5], [8, 6]]},
+            {key: "G", cells: [[8, 11], [9, 11]]},
+            {key: "H", cells: [[10, 8], [11, 8], [11, 9]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 12, c: 12, crown: 1},
+            {key: "R", p: 1, r: 5, c: 9}
+          ],
+          hand: {MOVE: 6, PUSH: 1, MAGIC: 3},
+          par: 10,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le radeau a touché terre",
+          winLine: "Trois îles posées, et l'océan a traversé pour toi.",
+          failLine: "Il te manque une carte : une île posée au mauvais endroit.",
+          solution: [
+            {a: "POSE", forme: "line3", cells: [[9, 12], [10, 12], [11, 12]], spawn: [11, 12], key: "N1", ile: "POSEE1"},
+            {a: "TRANSFER", who: "G", to: "N1"},
+            {a: "MAGIC", island: "POSEE1", pivot: [9, 12], turns: 2, direction: 1},
+            {a: "POSE", forme: "l3", cells: [[6, 11], [6, 12], [7, 11]], spawn: [6, 11], key: "N2", ile: "POSEE2"},
+            {a: "MOVE", who: "N1", to: [6, 12]},
+            {a: "TRANSFER", who: "N1", to: "N2"},
+            {a: "PUSH", who: "N1", on: [6, 11], force: 1},
+            {a: "MAGIC", island: "D", pivot: [5, 8], turns: 2, direction: 1},
+            {a: "POSE", forme: "t4", cells: [[2, 5], [3, 4], [3, 5], [4, 5]], spawn: [2, 5], key: "N3", ile: "POSEE3"},
+            {a: "MOVE", who: "N2", to: [4, 5]},
+            {a: "MAGIC", island: "POSEE3", pivot: [2, 5], turns: 1, direction: 1},
+            {a: "MOVE", who: "N2", to: [1, 2]},
+            {a: "MOVE", who: "N2", to: [0, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE LARCIN DES INVOQUÉS — Acte IX, les bâtisseurs.
+           Le rival garde la couronne sur un rocher du sud-est. Un Gardien invoqué
+           sur une île posée contre lui la prend gratuitement ; trois îles, trois
+           rotations et un lancer la ramènent au nord-ouest.
+
+           Meilleure solution connue : 13 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p41-larcin-des-invoques",
+          acte: "IX",
+          principe: "MESURE",
+          verite: "Celui qu'on invoque à côté d'un voleur devient le voleur.",
+          title: "Le larcin des invoqués",
+          tagline: "Un rival tient ta couronne au bout de l'archipel. Fais apparaître quelqu'un à côté de lui.",
+          brief: "Reprends la couronne et ramène-la jusqu'à ton village.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {0: [[0, 0]]},
+          placement: {formes: {line3: 1, l3: 1, square: 1}, plusieursParTour: true},
+          islands: [
+            [[0, 0]],
+            [[0, 1]],
+            [[1, 0]],
+            [[12, 12]],
+            {key: "A", cells: [[2, 2], [2, 3], [3, 2]]},
+            {key: "B", cells: [[3, 8], [4, 7], [4, 8], [4, 9], [5, 8]]},
+            {key: "C", cells: [[6, 0], [6, 1], [6, 2]]},
+            {key: "D", cells: [[7, 6], [8, 5], [8, 6]]},
+            {key: "E", cells: [[7, 11], [8, 10], [8, 11]]},
+            {key: "F", cells: [[10, 1], [11, 1], [11, 2]]},
+            {key: "G", cells: [[11, 10], [11, 11], [11, 12], [12, 11]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 4, c: 8},
+            {key: "R", p: 1, r: 12, c: 12, crown: 1}
+          ],
+          hand: {MOVE: 6, PUSH: 4, MAGIC: 3},
+          par: 13,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le rival n'a rien vu venir",
+          winLine: "Trois invoqués, une couronne reprise.",
+          failLine: "Il te manque une carte : le larcin est arrivé trop tard.",
+          solution: [
+            {a: "POSE", forme: "l3", cells: [[9, 11], [9, 12], [10, 11]], spawn: [10, 11], key: "N1", ile: "POSEE1"},
+            {a: "MOVE", who: "N1", to: [11, 12]},
+            {a: "TRANSFER", who: "R", to: "N1"},
+            {a: "MAGIC", island: "G", pivot: [11, 10], turns: 2, direction: 1},
+            {a: "POSE", forme: "line3", cells: [[8, 8], [9, 8], [10, 8]], spawn: [8, 8], key: "N2", ile: "POSEE2"},
+            {a: "MOVE", who: "N1", to: [10, 8]},
+            {a: "MAGIC", island: "POSEE2", pivot: [8, 8], turns: 2, direction: 1},
+            {a: "DROP", who: "N1", on: [5, 8]},
+            {a: "MAGIC", island: "B", pivot: [3, 8], turns: 1, direction: 1},
+            {a: "POSE", forme: "square", cells: [[2, 0], [2, 1], [3, 0], [3, 1]], spawn: [3, 1], key: "N3", ile: "POSEE3"},
+            {a: "PUSH", who: "G", on: [3, 6], force: 4},
+            {a: "PICKUP", who: "N3", on: [3, 2]},
+            {a: "MOVE", who: "N3", to: [2, 1]},
+            {a: "MOVE", who: "N3", to: [1, 0]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           L'ATTERRISSAGE — Acte IX, les bâtisseurs.
+           La couronne est au sud, deux rivaux gardent le centre. Les îles posées
+           tracent la route, puis la dernière, posée près du village, devient la
+           piste où la couronne lancée retombe dans les mains d'un invoqué.
+
+           Meilleure solution connue : 15 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p42-atterrissage",
+          acte: "IX",
+          principe: "CADENCE",
+          verite: "Une couronne lancée s'arrête où tu as bâti.",
+          title: "L'atterrissage",
+          tagline: "La couronne volera loin. À toi de décider où elle tombera.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {0: [[0, 0]]},
+          placement: {formes: {line3: 2, l3: 1}, plusieursParTour: true},
+          islands: [
+            [[0, 0]],
+            [[0, 1]],
+            [[1, 0]],
+            [[12, 12]],
+            {key: "A", cells: [[0, 12], [1, 10], [1, 11], [1, 12]]},
+            {key: "B", cells: [[2, 5], [3, 4], [3, 5], [3, 6]]},
+            {key: "C", cells: [[4, 11], [5, 10], [5, 11]]},
+            {key: "D", cells: [[5, 2], [6, 1], [6, 2]]},
+            {key: "E", cells: [[7, 6], [7, 7], [7, 8], [8, 7]]},
+            {key: "F", cells: [[9, 0], [9, 1], [10, 1]]},
+            {key: "G", cells: [[10, 8], [11, 7], [11, 8], [12, 8]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 5, c: 11},
+            {key: "R", p: 1, r: 7, c: 7},
+            {key: "S", p: 1, r: 3, c: 5}
+          ],
+          crowns: [{r: 12, c: 8}],
+          hand: {MOVE: 10, PUSH: 4, MAGIC: 1},
+          par: 15,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Atterrissage parfait",
+          winLine: "La couronne est tombée exactement où tu avais bâti.",
+          failLine: "Il te manque une carte : la couronne est tombée trop court.",
+          solution: [
+            {a: "MAGIC", island: "G", pivot: [10, 8], turns: 1, direction: 1},
+            {a: "POSE", forme: "l3", cells: [[8, 5], [8, 6], [9, 6]], spawn: [9, 6], key: "N1", ile: "POSEE1"},
+            {a: "MOVE", who: "N1", to: [10, 6]},
+            {a: "MOVE", who: "N1", to: [9, 6]},
+            {a: "MOVE", who: "N1", to: [8, 5]},
+            {a: "POSE", forme: "line3", cells: [[7, 3], [7, 4], [7, 5]], spawn: [7, 5], key: "N2", ile: "POSEE2"},
+            {a: "MOVE", who: "N1", to: [7, 4]},
+            {a: "MOVE", who: "N1", to: [7, 3]},
+            {a: "POSE", forme: "line3", cells: [[1, 1], [1, 2], [1, 3]], spawn: [1, 1], key: "N3", ile: "POSEE3"},
+            {a: "MOVE", who: "N1", to: [6, 2]},
+            {a: "DROP", who: "N1", on: [5, 2]},
+            {a: "PUSH", who: "N1", on: [5, 2], force: 4},
+            {a: "PICKUP", who: "N3", on: [1, 2]},
+            {a: "MOVE", who: "N3", to: [0, 1]}
+          ]
+        },
+        /* =================================================================
+           ACTE X — LES MURS ÉTOILÉS
+
+           Les murs de murs.js entrent dans les énigmes (`def.murs`) : ils
+           bloquent le pas, la poussée et la couronne lancée, se poussent
+           (POUSSER_MUR, une carte Pousser par cran) et tournent à la Magie,
+           seuls (`mode: "mur"`) ou avec leur île (`mode: "deux"`). Plateaux
+           assez petits pour que le chercheur DU JEU prouve chaque optimum.
+           ================================================================= */
+
+        /* -----------------------------------------------------------------
+           LE NID SCELLÉ — Acte X, les murs étoilés.
+           Deux murs ferment le village, à l'est et au sud ; même la diagonale est
+           coupée. Le porteur traverse l'archipel par deux rotations, puis fait
+           glisser le mur de l'est d'un cran pour entrer.
+
+           Optimum 8 PROUVÉ par le chercheur du jeu lui-même (ILYOS_PUZZLE.solve : recherche exhaustive par coût croissant, règles réelles des murs, 281 841 nœuds), puis rejoué ici par l'oracle. Sans les murs, 7 suffisent. */
+        {
+          id: "p43-nid-scelle",
+          acte: "X",
+          principe: "TRACE",
+          verite: "Un mur qui ferme une porte peut aussi glisser.",
+          title: "Le nid scellé",
+          tagline: "Ton village est muré à l'est et au sud. Les murs ne s'ouvrent pas : ils se poussent.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            {key: "NID", cells: [[0, 0], [0, 1], [1, 0], [1, 1]]},
+            {key: "B", cells: [[0, 2], [0, 3], [0, 4], [1, 2], [1, 3], [1, 4]]},
+            {key: "C", cells: [[2, 0], [3, 0], [4, 0], [2, 1], [3, 1], [4, 1]]},
+            {key: "D", cells: [[2, 2], [2, 3], [3, 2], [3, 3]]},
+            {key: "E", cells: [[2, 5], [3, 5], [4, 5], [4, 4], [4, 3]]},
+            {key: "F", cells: [[5, 1], [6, 1], [6, 2], [6, 3]]},
+            {key: "QUAI", cells: [[5, 6], [6, 6], [6, 5], [7, 6]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 6, c: 6, crown: 1},
+            {key: "R", p: 1, r: 3, c: 3}
+          ],
+          murs: [{key: "EST", o: "v", i: 0, j: 2, n: 2}, {key: "SUD", o: "h", i: 2, j: 0, n: 2}],
+          hand: {MOVE: 5, PUSH: 1, MAGIC: 2},
+          par: 8,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le nid est ouvert",
+          winLine: "Un mur poussé d'un cran, et le village respire.",
+          failLine: "Il te manque une carte : le mur est resté en place.",
+          solution: [
+            {a: "MAGIC", island: "QUAI", pivot: [5, 6], turns: 2, direction: 1},
+            {a: "MOVE", who: "G", to: [4, 5]},
+            {a: "MAGIC", island: "E", pivot: [2, 5], turns: 2, direction: 1},
+            {a: "MOVE", who: "G", to: [0, 2]},
+            {a: "POUSSER_MUR", who: "G", mur: "EST", force: 1},
+            {a: "MOVE", who: "G", to: [0, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LES GARDE-FOUS — Acte X, les murs étoilés.
+           Trois rivaux occupent les trois cases du village. Au nord et à l'ouest,
+           deux murs longent le bord du plateau : pousser un rival vers le dehors
+           ne fait plus rien, le mur le retient. Il faut faire tourner le village
+           lui-même, rivaux compris, sans les murs.
+
+           Optimum 7 PROUVÉ par le chercheur du jeu lui-même (recherche exhaustive par coût croissant, règles réelles des murs, 53 831 nœuds), puis rejoué ici par l'oracle. Sans les garde-fous, 4 suffisent : les murs coûtent trois cartes. */
+        {
+          id: "p44-garde-fous",
+          acte: "X",
+          principe: "CADENCE",
+          verite: "Un garde-fou protège aussi tes ennemis.",
+          title: "Les garde-fous",
+          tagline: "Trois rivaux tiennent ton village, et deux murs les empêchent de tomber.",
+          brief: "Chasse les rivaux du village et ramène-y la couronne.",
+          board: 11,
+          sanctuary: false,
+          focus: [1, 1],
+          villages: {0: [[0, 0]]},
+          islands: [
+            {key: "NID", cells: [[0, 0], [0, 1], [1, 0], [1, 1]]},
+            {key: "QUAI", cells: [[0, 2], [1, 2], [2, 2], [2, 3], [2, 4]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 2, c: 4, crown: 1},
+            {key: "R1", p: 1, r: 0, c: 1},
+            {key: "R2", p: 1, r: 1, c: 0},
+            {key: "R3", p: 1, r: 0, c: 0}
+          ],
+          murs: [{key: "OUEST", o: "v", i: 0, j: 0, n: 2}, {key: "NORD", o: "h", i: 0, j: 0, n: 2}, {key: "SEUIL", o: "h", i: 2, j: 0, n: 2}],
+          hand: {MOVE: 4, PUSH: 1, MAGIC: 2},
+          par: 7,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Les garde-fous n'ont servi à rien",
+          winLine: "Le village a tourné, les rivaux avec.",
+          failLine: "Il te manque une carte : un rival est resté contre son mur.",
+          solution: [
+            {a: "MAGIC", island: "QUAI", pivot: [2, 3], turns: 2, direction: 1},
+            {a: "MAGIC", island: "NID", pivot: [1, 1], turns: 1, direction: 1},
+            {a: "MOVE", who: "G", to: [0, 0]},
+            {a: "PUSH", who: "G", on: [0, 1], force: 1}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LA PORTE TOURNANTE — Acte X, les murs étoilés.
+           Le Couloir longe le village, fermé par la Barre. Une Magie sur le Couloir
+           peut tourner l'île seule, le mur seul, ou les deux : seule la rotation
+           des DEUX emporte le porteur au pied du village ET la Barre avec lui.
+
+           Optimum 7 PROUVÉ par le chercheur du jeu lui-même (recherche exhaustive par coût croissant, règles réelles des murs, 409 299 nœuds), puis rejoué ici par l'oracle. Le piège : tourner l'île SANS son mur laisse la Barre en travers. */
+        {
+          id: "p45-porte-tournante",
+          acte: "X",
+          principe: "MESURE",
+          verite: "Une porte tourne avec son gond.",
+          title: "La porte tournante",
+          tagline: "Le couloir mène au village, mais la Barre en ferme le bout. Fais tourner la porte entière.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            {key: "NID", cells: [[0, 0], [0, 1], [1, 0], [1, 1]]},
+            {key: "COULOIR", cells: [[2, 0], [2, 1], [2, 2], [2, 3], [2, 4], [2, 5], [2, 6]]},
+            {key: "PORTE", cells: [[3, 5], [4, 5], [4, 4]]},
+            {key: "TOUR", cells: [[0, 4], [0, 5], [1, 5]]},
+            {key: "AILE", cells: [[4, 7], [5, 7], [5, 6], [6, 6]]},
+            {key: "SOCLE", cells: [[7, 3], [7, 4], [8, 4]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 6, c: 6, crown: 1}
+          ],
+          murs: [{key: "BARRE", o: "h", i: 2, j: 0, n: 2}, {key: "BATTANT", o: "h", i: 4, j: 4, n: 2}],
+          hand: {MOVE: 5, PUSH: 0, MAGIC: 2},
+          par: 7,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "La porte a tourné",
+          winLine: "L'île et son mur ont tourné ensemble.",
+          failLine: "Il te manque une carte : la Barre est restée en travers.",
+          solution: [
+            {a: "MAGIC", island: "AILE", pivot: [5, 7], turns: 1, direction: 1},
+            {a: "MOVE", who: "G", to: [2, 5]},
+            {a: "MAGIC", island: "COULOIR", pivot: [2, 3], turns: 2, direction: 1, mode: "deux"},
+            {a: "MOVE", who: "G", to: [1, 0]}
           ]
         }
       );
