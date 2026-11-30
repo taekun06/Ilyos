@@ -1602,7 +1602,11 @@
 
       function artifactSlots() {
         ensureArtifactState();
-        return [state.artifact, state.secondArtifact];
+        /* Couronnes SUPPLÉMENTAIRES (énigmes des six couleurs) : au-delà des
+           deux emplacements historiques, une énigme peut en déclarer d'autres
+           dans state.extraArtifacts. Toutes les règles passent par ici. */
+        const extra = Array.isArray(state.extraArtifacts) ? state.extraArtifacts : [];
+        return extra.length ? [state.artifact, state.secondArtifact, ...extra] : [state.artifact, state.secondArtifact];
       }
 
       function activeArtifacts() {

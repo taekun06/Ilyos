@@ -4737,19 +4737,33 @@
         return group;
       }
 
-      function makeCrown() {
+      function makeCrown(teinte = null) {
         const group = new THREE.Group();
+        /* Couronne DE COULEUR (énigmes des six couleurs) : l'or reste, le
+           velours, le joyau et le halo prennent la couleur de son Gardien. */
+        const aTeinte = Number.isFinite(teinte);
         // Or plus poli (métalness élevée, faible rugosité), bonnet de velours visible
         // sous la bande, gemmes alternées rubis/saphir : lecture "objet précieux"
         // immédiate au lieu de la couronne plate d'origine. Bande à deux niveaux,
         // pointes de hauteurs alternées terminées par des perles, joyau central
         // plus gros et plus facetté, avec sa propre lueur : silhouette de
         // couronne royale plutôt qu'une simple étoile dorée.
-        const gold = kaykitMaterial(0xffcf3f, { roughness: .16, metalness: .9, emissive: 0x6b3f00, emissiveIntensity: .16 });
-        const goldTrim = kaykitMaterial(0xffe27a, { roughness: .10, metalness: .95, emissive: 0x8a5a00, emissiveIntensity: .22 });
-        const velvet = kaykitMaterial(0x7a1230, { roughness: .92, metalness: 0 });
-        const ruby = kaykitMaterial(0xff2f4d, { roughness: .12, metalness: .3, emissive: 0xb0002a, emissiveIntensity: .55 });
-        const sapphire = kaykitMaterial(0x3fa0ff, { roughness: .14, metalness: .28, emissive: 0x1257c9, emissiveIntensity: .5 });
+        /* Couronne teinte : le métal lui-même prend la couleur (un or nuancé
+           ne se lisait pas à distance de caméra : seules les gemmes changeaient). */
+        const melange = (base, part) => new THREE.Color(base).lerp(new THREE.Color(teinte), part).getHex();
+        const gold = aTeinte
+          ? kaykitMaterial(melange(0xffcf3f, .72), { roughness: .2, metalness: .75, emissive: melange(0x6b3f00, .8), emissiveIntensity: .28 })
+          : kaykitMaterial(0xffcf3f, { roughness: .16, metalness: .9, emissive: 0x6b3f00, emissiveIntensity: .16 });
+        const goldTrim = aTeinte
+          ? kaykitMaterial(melange(0xffe27a, .35), { roughness: .10, metalness: .95, emissive: 0x8a5a00, emissiveIntensity: .22 })
+          : kaykitMaterial(0xffe27a, { roughness: .10, metalness: .95, emissive: 0x8a5a00, emissiveIntensity: .22 });
+        const velvet = aTeinte
+          ? kaykitMaterial(new THREE.Color(teinte).multiplyScalar(.55).getHex(), { roughness: .92, metalness: 0 })
+          : kaykitMaterial(0x7a1230, { roughness: .92, metalness: 0 });
+        const ruby = aTeinte
+          ? kaykitMaterial(teinte, { roughness: .12, metalness: .3, emissive: teinte, emissiveIntensity: .6 })
+          : kaykitMaterial(0xff2f4d, { roughness: .12, metalness: .3, emissive: 0xb0002a, emissiveIntensity: .55 });
+        const sapphire = aTeinte ? ruby : kaykitMaterial(0x3fa0ff, { roughness: .14, metalness: .28, emissive: 0x1257c9, emissiveIntensity: .5 });
 
         const cap = new THREE.Mesh(kaykitGeometry("crown-cap-v1", () => new THREE.CylinderGeometry(.185, .20, .10, 14)), velvet);
         cap.position.y = .05; cap.castShadow = true; group.add(cap);
@@ -4790,12 +4804,12 @@
 
         const jewel = new THREE.Mesh(kaykitGeometry("crown-jewel-v3", () => new THREE.IcosahedronGeometry(.095, 0)), ruby);
         jewel.position.y = .47; jewel.scale.y = 1.25; jewel.castShadow = true; group.add(jewel);
-        const jewelLight = new THREE.PointLight(0xff4d6a, .55, 1.1, 2);
+        const jewelLight = new THREE.PointLight(aTeinte ? teinte : 0xff4d6a, .55, 1.1, 2);
         jewelLight.position.y = .47; group.add(jewelLight);
 
         const halo = new THREE.Mesh(
           kaykitGeometry("crown-gold-halo-v29", () => new THREE.TorusGeometry(.26, .022, 8, 24)),
-          new THREE.MeshBasicMaterial({ color: 0xffd96a, transparent: true, opacity: .46, depthWrite: false })
+          new THREE.MeshBasicMaterial({ color: aTeinte ? teinte : 0xffd96a, transparent: true, opacity: aTeinte ? .7 : .46, depthWrite: false })
         );
         halo.rotation.x = Math.PI / 2; halo.position.y = .07; halo.renderOrder = 28; group.add(halo);
         const hitProxy = new THREE.Mesh(
@@ -12915,7 +12929,7 @@
           masquer(visual.wrapper);
           masquer(visual.crown);
         });
-        [state.artifact, state.secondArtifact].filter(Boolean).forEach((artifact, idx) => {
+        artifactSlots().filter(Boolean).forEach((artifact, idx) => {
           if (!artifact.active || artifact.carrierId || !part(artifact.r, artifact.c)) return;
           const slot = artifact.id != null ? String(artifact.id) : (idx === 0 ? "primary" : "secondary");
           (kaykit3D.looseCrownRegistry.get(slot)?.objects || []).forEach(masquer);
@@ -13036,7 +13050,7 @@
         if (!kaykit3D?.packRepresentatives?.size || !state?.islands?.length) return reserved;
         const occupied = new Set();
         state.characters.forEach(character => occupied.add(key(character.r, character.c)));
-        [state.artifact, state.secondArtifact].filter(Boolean).forEach(artifact => {
+        artifactSlots().filter(Boolean).forEach(artifact => {
           if (artifact.active && !artifact.carrierId && Number.isFinite(artifact.r) && Number.isFinite(artifact.c)) occupied.add(key(artifact.r, artifact.c));
         });
         const candidates = [];
@@ -13412,9 +13426,10 @@
       /* ----------------------------------------------------------------
        * Couronne portée : ancrée sur l'os de la tête.
        * ---------------------------------------------------------------- */
-      function attachVisualCrown(visual) {
+      function attachVisualCrown(visual, teinte = null) {
         if (!visual || visual.crown) return;
-        const crown = makeCrown();
+        const crown = makeCrown(teinte);
+        visual.crownTeinte = teinte;
         crown.scale.setScalar(.62);
         // Portée, la couronne est petite et posée sur la tête : sa zone de
         // visée est élargie pour qu'on puisse la désigner sans viser au pixel.
@@ -13580,7 +13595,10 @@
           setCharacterSelected(visual, character.id === state.selectedCharId);
 
           const carries = artifactByCarrier.has(character.id);
-          if (carries && !visual.crown) attachVisualCrown(visual);
+          const teinteCouronne = carries ? (artifactByCarrier.get(character.id)?.teinte ?? null) : null;
+          // Une couronne d'une AUTRE couleur passée de main en main : on refait le modèle.
+          if (carries && visual.crown && (visual.crownTeinte ?? null) !== teinteCouronne) detachVisualCrown(visual);
+          if (carries && !visual.crown) attachVisualCrown(visual, teinteCouronne);
           else if (!carries && visual.crown) detachVisualCrown(visual);
 
           // Partie suivante (ou retour en arrière) : le gardien assis se relève.
@@ -14554,7 +14572,12 @@
           if (visual.plaque) visual.plaque.rotation.y = -visual.wrapper.rotation.y;
 
           /* --- 1 bis. Pose assise (trône des Balises, rotation.js) ---- */
-          kaykitAppliquerPoseAssise(visual, busy || visual.selected || visual.carrying ? null : kaykitPoseAssise(visual), delta);
+          {
+            // Le trône des six couleurs (puzzle.js) accueille son Gardien
+            // couronne en tête : `portee` y autorise la pose assise.
+            const assise = busy || visual.selected ? null : kaykitPoseAssise(visual);
+            kaykitAppliquerPoseAssise(visual, assise && (!visual.carrying || assise.portee) ? assise : null, delta);
+          }
 
           /* --- 2. Orientation --------------------------------------- */
           // Une rotation progressive, jamais instantanée : c'est l'anticipation
@@ -15069,7 +15092,7 @@
           refreshKayKitMagicHiddenIsland();
 
           const artifactByCarrier = new Map();
-          [state.artifact, state.secondArtifact].filter(Boolean).forEach(artifact => {
+          artifactSlots().filter(Boolean).forEach(artifact => {
             if (artifact.active && artifact.carrierId) artifactByCarrier.set(artifact.carrierId, artifact);
           });
 
@@ -15179,7 +15202,7 @@
 
           // Couronnes posées sur le plateau : mises à jour seulement si leur
           // position ou leur disponibilité a changé depuis la sync précédente.
-          [state.artifact, state.secondArtifact].filter(Boolean).forEach((artifact, idx) => {
+          artifactSlots().filter(Boolean).forEach((artifact, idx) => {
             const slot = artifact.id != null ? String(artifact.id) : (idx === 0 ? "primary" : "secondary");
             const active = !!(artifact.active && !artifact.carrierId && Number.isFinite(artifact.r) && Number.isFinite(artifact.c));
             /* Le NIVEAU DU SOL fait partie de la signature. Sans lui, une
@@ -15188,7 +15211,7 @@
                retrouvait incrustée dedans ; que l'île s'en aille et elle
                flottait. La case ne changeait pas, donc rien n'était reconstruit. */
             const signature = active
-              ? `${artifact.r},${artifact.c},${kaykitCellSurfaceY(artifact.r, artifact.c).toFixed(3)}`
+              ? `${artifact.r},${artifact.c},${kaykitCellSurfaceY(artifact.r, artifact.c).toFixed(3)},${artifact.teinte ?? ""}`
               : "";
             const existing = kaykit3D.looseCrownRegistry.get(slot);
             if (existing && existing.signature === signature) {
@@ -15206,14 +15229,14 @@
             if (!active) return;
             const p = kaykitCellPosition(artifact.r, artifact.c, 0);
             const surfaceY = kaykitCellSurfaceY(artifact.r, artifact.c);
-            const crown = makeCrown();
+            const crown = makeCrown(artifact.teinte ?? null);
             crown.scale.setScalar(.96);
             crown.position.set(p.x, surfaceY + .012, p.z);
             dynamic.add(crown);
             crown.userData.ilyosContour = "couronne";
             registerKayKitCellVisual(artifact.r, artifact.c, crown);
             registerKayKitInteractive(crown, "crown-loose", artifact.r, artifact.c);
-            const light = new THREE.PointLight(0xffcf52, .44, 1.8);
+            const light = new THREE.PointLight(Number.isFinite(artifact.teinte) ? artifact.teinte : 0xffcf52, .44, 1.8);
             light.position.set(p.x, surfaceY + .34, p.z);
             dynamic.add(light);
             kaykit3D.looseCrownRegistry.set(slot, { signature, crown, objects: [crown, light] });
@@ -15221,7 +15244,7 @@
           // Les créneaux de couronne qui n'existent plus dans state (couronne
           // désactivée en fin de partie) doivent tout de même être nettoyés.
           const activeCrownSlots = new Set(
-            [state.artifact, state.secondArtifact].filter(Boolean).map((a, i) => a.id != null ? String(a.id) : (i === 0 ? "primary" : "secondary"))
+            artifactSlots().filter(Boolean).map((a, i) => a.id != null ? String(a.id) : (i === 0 ? "primary" : "secondary"))
           );
           kaykit3D.looseCrownRegistry.forEach((entry, slot) => {
             if (activeCrownSlots.has(slot)) return;
@@ -17342,7 +17365,11 @@
 
       function artifactSlots() {
         ensureArtifactState();
-        return [state.artifact, state.secondArtifact];
+        /* Couronnes SUPPLÉMENTAIRES (énigmes des six couleurs) : au-delà des
+           deux emplacements historiques, une énigme peut en déclarer d'autres
+           dans state.extraArtifacts. Toutes les règles passent par ici. */
+        const extra = Array.isArray(state.extraArtifacts) ? state.extraArtifacts : [];
+        return extra.length ? [state.artifact, state.secondArtifact, ...extra] : [state.artifact, state.secondArtifact];
       }
 
       function activeArtifacts() {
@@ -21830,6 +21857,7 @@
           characters: state.characters,
           artifact: state.artifact,
           secondArtifact: state.secondArtifact,
+          extraArtifacts: state.extraArtifacts || [],
           couronnesEnAttente: [...(state.couronnesEnAttente || [])],
           // Journal des coups du tour (regles.js) : l'annulation le ramène aussi.
           journalCoups: [...(state.journalCoups || [])],
@@ -21929,6 +21957,7 @@
         state.characters = snap.characters;
         state.artifact = snap.artifact;
         state.secondArtifact = snap.secondArtifact || { id: "crown-2", r: CENTER.r, c: CENTER.c, carrierId: null, active: false };
+        state.extraArtifacts = Array.isArray(snap.extraArtifacts) ? snap.extraArtifacts : [];
         state.couronnesEnAttente = [...(snap.couronnesEnAttente || [])];
         if (Array.isArray(snap.journalCoups)) state.journalCoups = [...snap.journalCoups];
         if (Array.isArray(snap.journalTourPrecedent)) state.journalTourPrecedent = [...snap.journalTourPrecedent];
@@ -28885,7 +28914,7 @@
           gardiens: (source.characters || [])
             .map(ch => ({ id: ch.id, joueur: ch.player, r: ch.r, c: ch.c }))
             .sort((a, b) => String(a.id).localeCompare(String(b.id))),
-          couronnes: [source.artifact, source.secondArtifact].filter(Boolean).map(a => ({
+          couronnes: [source.artifact, source.secondArtifact, ...(source.extraArtifacts || [])].filter(Boolean).map(a => ({
             id: a.id,
             r: (source.characters || []).find(ch => ch.id === a.carrierId)?.r ?? a.r,
             c: (source.characters || []).find(ch => ch.id === a.carrierId)?.c ?? a.c,
@@ -28990,6 +29019,7 @@
           characters: source.characters,
           artifact: source.artifact,
           secondArtifact: source.secondArtifact,
+          extraArtifacts: source.extraArtifacts || [],
           couronnesEnAttente: source.couronnesEnAttente || [],
           phase: source.phase,
           islandPlacedThisTurn: !!source.islandPlacedThisTurn,
@@ -48424,7 +48454,9 @@
         III: "Acte III · La Dissonance",
         CONFLUENCE: "Confluence",
         IV: "Acte IV · Les Cimes",
-        V: "Acte V · Les Grands Archipels"
+        V: "Acte V · Les Grands Archipels",
+        VI: "Acte VI · Les Mécanismes",
+        VII: "Acte VII · Les Six Couleurs"
       };
 
       /* Les trois principes anciens ne sont JAMAIS présentés comme des
@@ -48695,6 +48727,7 @@
           islands: [], characters: [],
           artifact: { id: "crown-1", r: CENTER.r, c: CENTER.c, carrierId: null, active: false },
           secondArtifact: { id: "crown-2", r: CENTER.r, c: CENTER.c, carrierId: null, active: false },
+          extraArtifacts: [],
           phase: "ACTION_SELECT",
           /* disableSecondCrown : sans lui, activateSecondCrownIfNeeded()
              fait surgir une seconde couronne dès qu'un gardien ramasse la
@@ -48770,13 +48803,15 @@
           /* CHACUN SA COULEUR. Quand l'énigme attend chaque Gardien sur SA case
              (assignedCells), le chevalier prend la couleur de cette case :
              c'est le seul appariement, sans signe à déchiffrer. */
-          const rangCouleur = def.goal?.type === "assignedCells" && g.key
-            ? Object.keys(def.goal.pairs || {}).indexOf(g.key) + 1 : 0;
+          const rangCouleur = Number.isInteger(g.couleur) ? g.couleur
+            : def.goal?.type === "assignedCells" && g.key
+              ? Object.keys(def.goal.pairs || {}).indexOf(g.key) + 1 : 0;
           if (rangCouleur > 0 && PUZZLE_SCEAU_COLORS[rangCouleur] != null) char.teinte = PUZZLE_SCEAU_COLORS[rangCouleur];
           state.characters.push(char);
           if (g.key) PUZZLE.charsByKey[g.key] = char.id;
           if (g.crown) {
-            const crown = g.crown === 2 ? state.secondArtifact : state.artifact;
+            const crown = puzzleCrownSlot(g.crown);
+            if (PUZZLE_SCEAU_COLORS[g.crown] != null && def.goal?.type === "couleursAuTrone") crown.teinte = PUZZLE_SCEAU_COLORS[g.crown];
             crown.active = true;
             crown.carrierId = char.id;
             crown.r = g.r;
@@ -48786,7 +48821,8 @@
 
         /* Couronnes au sol. */
         (def.crowns || []).forEach(entry => {
-          const crown = entry.slot === 2 ? state.secondArtifact : state.artifact;
+          const crown = puzzleCrownSlot(entry.slot || 1);
+          if (PUZZLE_SCEAU_COLORS[entry.slot] != null && def.goal?.type === "couleursAuTrone") crown.teinte = PUZZLE_SCEAU_COLORS[entry.slot];
           crown.active = true;
           crown.carrierId = null;
           crown.r = entry.r;
@@ -48896,6 +48932,22 @@
         scored(def, goal) {
           const joueur = state.players[goal.player ?? 0];
           return !!joueur && (joueur.score || 0) >= (goal.count ?? 1);
+        },
+
+        /* LES SIX COULEURS : chaque Gardien teint (`couleur: k`) porte la
+           couronne de SA couleur (rang k) et se tient sur SON trône
+           (`goal.trones[k]`), tous en même temps. N'importe qui peut porter,
+           passer ou lancer n'importe quelle couronne en route : seule
+           l'arrivée est appariée. */
+        couleursAuTrone(def, goal) {
+          return Object.entries(goal.trones || {}).every(([rang, [r, c]]) => {
+            const char = characterAt(r, c);
+            if (!char || char.player !== (goal.player ?? 0)) return false;
+            const g = (def.guardians || []).find(x => PUZZLE.charsByKey[x.key] === char.id);
+            if (!g || g.couleur !== Number(rang)) return false;
+            const couronne = artifactCarriedBy(char.id);
+            return !!couronne && couronne.id === `crown-${rang}`;
+          });
         },
 
         /* Tous les objectifs listés, simultanément. Permet des énigmes à
@@ -49680,8 +49732,29 @@
         1: 0x2b9dff,   // bleu
         2: 0xff4d4d,   // rouge
         3: 0xffc93c,   // jaune — lisible depuis que la case porte son fond de nuit
-        4: 0xc86bff    // violet
+        4: 0xc86bff,   // violet
+        /* Énigmes des six couleurs : deux teintes de plus. Le vert, écarté
+           plus haut, reste lisible ici parce que la couleur est portée par la
+           couronne, le chevalier et le trône — jamais par la seule case. */
+        5: 0x3ddc84,   // vert
+        6: 0xff8a2b    // orange
       };
+
+      /* La couronne de rang k : les deux emplacements historiques d'abord,
+         puis les couronnes supplémentaires (state.extraArtifacts, lues par
+         artifactSlots). Créée à la demande, inactive tant qu'on ne la pose pas. */
+      function puzzleCrownSlot(rang) {
+        if (rang === 2) return state.secondArtifact;
+        if (!rang || rang === 1) return state.artifact;
+        state.extraArtifacts ||= [];
+        const id = `crown-${rang}`;
+        let couronne = state.extraArtifacts.find(a => a.id === id);
+        if (!couronne) {
+          couronne = { id, r: CENTER.r, c: CENTER.c, carrierId: null, active: false };
+          state.extraArtifacts.push(couronne);
+        }
+        return couronne;
+      }
 
       function puzzleGoalCellsFrom(goal, sortie = []) {
         if (!goal) return sortie;
@@ -49691,6 +49764,10 @@
           case "occupyCells": pousser(goal.cells, "guardian"); break;
           /* Le RANG distingue les sceaux entre eux : sans lui, quatre cases
              identiques ne diraient pas laquelle attend qui. */
+          case "couleursAuTrone":
+            Object.entries(goal.trones || {}).forEach(([rang, [r, c]]) =>
+              sortie.push({ r, c, kind: "trone", rang: Number(rang) }));
+            break;
           case "assignedCells":
             Object.values(goal.pairs || {}).forEach(([r, c], index) =>
               sortie.push({ r, c, kind: "sceau", rang: index + 1 }));
@@ -50192,10 +50269,51 @@
         groupe.add(colonne);
       }
 
+      /* Le TRÔNE des six couleurs : celui des Balises (rotationConstruireTrone),
+         sans estrade, teint à la couleur qu'il attend — liseré, coussin,
+         tenture et gemme. Il regarde le centre du plateau, comme en Balises. */
+      function puzzleAddTrone(groupe, r, c, rang) {
+        if (typeof rotationConstruireTrone !== "function") return;
+        const teinte = PUZZLE_SCEAU_COLORS[rang] ?? 0xffd98a;
+        const trone = rotationConstruireTrone(true);
+        const etat = trone.userData.rotationParties?.cadreMat;
+        if (etat) {
+          etat.color.set(teinte).convertSRGBToLinear();
+          etat.emissive.set(teinte).convertSRGBToLinear();
+          etat.emissiveIntensity = .5;
+        }
+        const p = kaykitCellPosition(r, c, 0);
+        trone.position.set(p.x, kaykitCellSurfaceY(r, c), p.z);
+        const centre = (GRID - 1) / 2;
+        const versCentre = kaykitCellPosition(centre, centre, 0);
+        trone.rotation.y = Math.atan2(versCentre.x - p.x, versCentre.z - p.z);
+        trone.traverse(o => { o.userData = { ...(o.userData || {}), ilyosTransient: true }; });
+        groupe.add(trone);
+      }
+
+      /* Assis sur son trône, couronne en tête : le trône de la bonne couleur
+         reçoit son Gardien comme celui des Balises. Les autres modes gardent
+         leur propre pose (chaîne vers la fonction précédente). */
+      const puzzlePoseAssiseAvant = kaykitPoseAssise;
+      kaykitPoseAssise = function puzzlePoseAssiseTrone(visual) {
+        if (!PUZZLE.active || PUZZLE.def?.goal?.type !== "couleursAuTrone") return puzzlePoseAssiseAvant(visual);
+        const g = (state.characters || []).find(x => String(x.id) === visual.id);
+        if (!g) return null;
+        const def = (PUZZLE.def.guardians || []).find(x => PUZZLE.charsByKey[x.key] === g.id);
+        const cible = def && PUZZLE.def.goal.trones?.[def.couleur];
+        if (!cible || cible[0] !== g.r || cible[1] !== g.c) return null;
+        const p = kaykitCellPosition(g.r, g.c, 0);
+        const centre = (GRID - 1) / 2;
+        const versCentre = kaykitCellPosition(centre, centre, 0);
+        const assise = ROTATION_TRONE_ASSISE * ROTATION_TRONE_ECHELLE;
+        return { facing: Math.atan2(versCentre.x - p.x, versCentre.z - p.z), hauteur: assise - .105, avance: .08, portee: true };
+      };
+
       function puzzleAddMarker(marque) {
         const groupe = puzzleMarkerGroup();
         if (!groupe) return;
         const { r, c, kind, rang } = marque;
+        if (kind === "trone") { puzzleAddTrone(groupe, r, c, rang); return; }
         const couleur = (kind === "sceau" && PUZZLE_SCEAU_COLORS[rang])
           || PUZZLE_MARKER_COLORS[kind] || PUZZLE_MARKER_COLORS.guardian;
         /* Hauteur du DESSUS DES ÎLES, y compris pour une case vide.
@@ -51865,7 +51983,10 @@
           return {
             action: { type: "POSE", shapeKey: step.forme, cells: step.cells, owner: 0, spawn: step.spawn },
             cout: ilesPayantes() ? COUT_ILE_PAYANTE : 0,
-            nouveau: step.key || null
+            nouveau: step.key || null,
+            /* `ile` : le nom sous lequel les coups suivants désignent l'île
+               posée (une rotation de l'île qu'on vient de poser). */
+            nouvelleIle: step.ile || null
           };
         }
         if (step.a === "MAGIC") {
@@ -51910,6 +52031,7 @@
                 return { id: def.id, ok: false, raison: `coup ${i + 1} refusé par le noyau (${resolu.action.type})`, journal };
               }
               if (resolu.nouveau && resultat.gardienId) PUZZLE.charsByKey[resolu.nouveau] = resultat.gardienId;
+              if (resolu.nouvelleIle && resultat.ileId != null) PUZZLE.islandsByKey[resolu.nouvelleIle] = resultat.ileId;
             }
             journal.push(`${resolu.action ? resolu.action.type : def.solution[i].a} ${resolu.cout}`);
           }
@@ -51967,6 +52089,7 @@
               return { id: def.id, ok: false, raison: `T${t + 1} coup ${i + 1} refusé par le noyau`, journal };
             }
             if (resolu.nouveau && resultat?.gardienId) PUZZLE.charsByKey[resolu.nouveau] = resultat.gardienId;
+            if (resolu.nouvelleIle && resultat?.ileId != null) PUZZLE.islandsByKey[resolu.nouvelleIle] = resultat.ileId;
             journal.push(`T${t + 1} ${resolu.action ? resolu.action.type : tours[t][i].a} ${resolu.cout}`);
             tutoRender();
           }
@@ -52517,6 +52640,26 @@
           ? puzzleVerifyLive(index, options)
           : puzzleVerify(index),
         verifyAll: puzzleVerifyAll,
+        /* Joue sur l'énigme EN COURS les n premiers coups de sa solution de
+           référence (une énigme d'un seul tour) : captures et mise au point,
+           sans cliquer chaque geste. Rend null, ou le message d'erreur. */
+        rejouer: (n, depuis = 0) => {
+          const def = PUZZLE.def;
+          if (!PUZZLE.active || !def || puzzleIsMultiTurn(def)) return "énigme d'un tour non lancée";
+          const coups = (def.solution || []).slice(depuis, Number.isFinite(n) ? n : undefined);
+          for (const step of coups) {
+            const resolu = puzzleResolveAction(step);
+            if (resolu.error) return resolu.error;
+            if (resolu.action) {
+              const resultat = appliquerActionNoyau(resolu.action);
+              if (!resultat) return `refusé : ${JSON.stringify(step)}`;
+              if (resolu.nouveau && resultat.gardienId) PUZZLE.charsByKey[resolu.nouveau] = resultat.gardienId;
+              if (resolu.nouvelleIle && resultat.ileId != null) PUZZLE.islandsByKey[resolu.nouvelleIle] = resultat.ileId;
+            }
+          }
+          tutoRender();
+          return null;
+        },
         /* Cherche le chemin le MOINS CHER vers l'objectif. Sert à établir les
            `par` sur preuve plutôt que sur la solution qu'on avait en tête. */
         solve: (index, plafond, secondesMax, noeudsMax) =>
@@ -52570,7 +52713,7 @@
             lastLand: [option.lastLandR, option.lastLandC]
           })),
           chars: (state?.characters || []).map(ch => ({ id: ch.id, p: ch.player, r: ch.r, c: ch.c })),
-          crowns: (state ? [state.artifact, state.secondArtifact] : [])
+          crowns: (state ? artifactSlots() : [])
             .filter(crown => crown && crown.active)
             .map(crown => ({ id: crown.id, r: crown.r, c: crown.c, carrierId: crown.carrierId }))
         })
@@ -52578,8 +52721,8 @@
       /* =====================================================================
          PUZZLES — la collection
 
-         Vingt-trois énigmes, de la leçon de poussée aux Grands Archipels, au-delà
-         des Cimes. Le moteur vit dans js/game/puzzle.js ; ce fragment ne
+         Trente et une énigmes, de la leçon de poussée aux Six Couleurs, au-delà
+         des Grands Archipels. Le moteur vit dans js/game/puzzle.js ; ce fragment ne
          contient que des données, et leur ORDRE est celui de la campagne :
          « Les Voies d'Ilyos » se joue de haut en bas de ce tableau, pas dans
          l'ordre des identifiants, qui ne dit plus que l'ancienneté.
@@ -54179,6 +54322,689 @@
               { a: "PUSH", who: "H", on: [3, 0], force: 1 },
               { a: "MOVE", who: "C", to: [1, 0] }
             ]
+          ]
+        },
+        /* =================================================================
+           ACTE VI — LES MÉCANISMES
+
+           Cinq énigmes, une mécanique chacune poussée à bout : la magie en
+           engrenage, la file entière, les passes, le vol, la pose d'île.
+           Chacune a été trouvée par une recherche qui durcit le plateau pas à
+           pas, et son optimum est PROUVÉ par une recherche exhaustive hors
+           moteur (règles recopiées, voir les outils dans le dossier du projet),
+           puis rejoué ici par l'oracle.
+           ================================================================= */
+
+        /* -----------------------------------------------------------------
+           LES DEUX ENGRENAGES — Acte VI, la magie.
+           La Roue part du nord, roule trois fois vers le sud-est et vient
+           CHERCHER le porteur ; une quatrième rotation le ramène au bord du rocher.
+           La couronne, posée sur le rocher, est poussée d'une case sur le Bras,
+           que le second Gardien fait pivoter deux fois jusqu'au village.
+
+           Optimum 10 PROUVÉ (793165 nœuds), solution unique. */
+        {
+          id: "p29-engrenages",
+          acte: "VI",
+          principe: "TRACE",
+          verite: "Une île qui tourne deux fois a marché.",
+          title: "Les deux engrenages",
+          tagline: "Ton porteur ne fera presque pas un pas. Les îles, si.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 4],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 1]],
+            [[1, 0]],
+            [[2, 2]],
+            [[3, 5]],
+            [[5, 7]],
+            [[6, 7]],
+            {key: "ROUE", cells: [[1, 4], [1, 5], [0, 5]]},
+            {key: "BRAS", cells: [[2, 3], [3, 3], [3, 4]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 5, c: 7, crown: 1},
+            {key: "H", p: 0, r: 2, c: 3}
+          ],
+          hand: {MOVE: 3, PUSH: 1, MAGIC: 6},
+          par: 10,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Les engrenages ont tourné",
+          winLine: "Ni l'un ni l'autre n'a traversé : ce sont les îles qui ont marché.",
+          failLine: "Une île devait encore tourner.",
+          solution: [
+            {a: "MAGIC", island: "ROUE", pivot: [1, 4], turns: 1, direction: 1},
+            {a: "MAGIC", island: "ROUE", pivot: [2, 5], turns: 2, direction: 1},
+            {a: "MAGIC", island: "ROUE", pivot: [3, 6], turns: 2, direction: 1},
+            {a: "MOVE", who: "G", to: [4, 7]},
+            {a: "MAGIC", island: "ROUE", pivot: [4, 6], turns: 1, direction: -1},
+            {a: "DROP", who: "G", on: [3, 5]},
+            {a: "PUSH", who: "G", on: [3, 5], force: 1},
+            {a: "MOVE", who: "H", to: [3, 3]},
+            {a: "PICKUP", who: "H", on: [3, 4]},
+            {a: "MAGIC", island: "BRAS", pivot: [2, 3], turns: 2, direction: 1},
+            {a: "MAGIC", island: "BRAS", pivot: [1, 2], turns: 1, direction: -1},
+            {a: "MOVE", who: "H", to: [0, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE CONVOI — Acte VI, la file entière.
+           Trois rivaux tiennent la colonne qui mène au village. Le porteur fait le
+           tour pour confier la couronne au Gardien du pied de colonne ; celui-ci
+           resserre la file, pose la couronne DEVANT lui et pousse le tout : la
+           colonne entière monte, les rivaux de tête passent par-dessus le bord, et
+           la couronne, qui ne tombe jamais, s'arrête la première et freine ceux qui la suivent.
+
+           Optimum 10 PROUVÉ (400276 nœuds), solution unique. */
+        {
+          id: "p30-convoi",
+          acte: "VI",
+          principe: "MESURE",
+          verite: "Une couronne dans la file en est le frein.",
+          title: "Le convoi",
+          tagline: "Une seule poussée pour toute la colonne. Encore faut-il savoir où elle s'arrêtera.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 2],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 1]],
+            [[1, 0]],
+            [[2, 0]],
+            [[3, 0]],
+            [[3, 1]],
+            [[3, 2]],
+            [[4, 0]],
+            [[4, 1]],
+            [[5, 0]],
+            [[6, 0]],
+            [[5, 1]],
+            [[3, 3]],
+            [[6, 1]],
+            [[3, 4]],
+            [[4, 3]],
+            [[3, 5]],
+            [[5, 3]],
+            [[6, 2]],
+            [[2, 3]],
+            [[3, 6]]
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 3, c: 3, crown: 1},
+            {key: "A", p: 0, r: 6, c: 0},
+            {key: "B", p: 0, r: 5, c: 0},
+            {key: "R", p: 1, r: 4, c: 0},
+            {key: "S", p: 1, r: 0, c: 1},
+            {key: "T", p: 1, r: 2, c: 0},
+            {key: "U", p: 1, r: 3, c: 2}
+          ],
+          hand: {MOVE: 4, PUSH: 6, MAGIC: 0},
+          par: 10,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le convoi est passé",
+          winLine: "Une poussée, toute une colonne, et la couronne pour frein.",
+          failLine: "La colonne ne s'est pas arrêtée au bon endroit.",
+          solution: [
+            {a: "MOVE", who: "G", to: [4, 3]},
+            {a: "MOVE", who: "G", to: [5, 3]},
+            {a: "MOVE", who: "G", to: [6, 2]},
+            {a: "DROP", who: "G", on: [6, 1]},
+            {a: "PICKUP", who: "A", on: [6, 1]},
+            {a: "PUSH", who: "A", on: [5, 0], force: 1},
+            {a: "DROP", who: "A", on: [5, 0]},
+            {a: "PUSH", who: "A", on: [5, 0], force: 4},
+            {a: "PICKUP", who: "B", on: [1, 0]},
+            {a: "PUSH", who: "B", on: [0, 1], force: 1}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LA CHAÎNE DES MAINS — Acte VI, les passes.
+           Un seul déplacement dans la main : la couronne change de mains cinq fois,
+           portée par les rotations du Bac et du Coude, déposée, ramassée, puis
+           poussée jusqu'au Coude retourné sous le village.
+
+           Optimum 7 PROUVÉ (1291021 nœuds), 4 fins optimales distinctes. */
+        {
+          id: "p31-chaine-des-mains",
+          acte: "VI",
+          principe: "CADENCE",
+          verite: "La couronne voyage plus vite que ceux qui la portent.",
+          title: "La chaîne des mains",
+          tagline: "Quatre Gardiens, une couronne, et un seul pas pour tout le monde.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[1, 2]],
+            [[1, 0]],
+            [[2, 0]],
+            [[3, 6]],
+            [[0, 3]],
+            {key: "BAC", cells: [[6, 4], [6, 5], [6, 6]]},
+            {key: "COUDE", cells: [[3, 3], [4, 3], [4, 4]]},
+            {key: "QUAI", cells: [[1, 3], [1, 4], [1, 5]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 6, c: 6, crown: 1},
+            {key: "A", p: 0, r: 1, c: 5},
+            {key: "B", p: 0, r: 1, c: 3},
+            {key: "C", p: 0, r: 6, c: 4},
+            {key: "R", p: 1, r: 1, c: 0}
+          ],
+          hand: {MOVE: 1, PUSH: 3, MAGIC: 4},
+          par: 7,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "La chaîne a tenu",
+          winLine: "Personne n'a fait le voyage : la couronne l'a fait, de main en main.",
+          failLine: "Il manquait une main au bon endroit.",
+          solution: [
+            {a: "DROP", who: "G", on: [6, 5]},
+            {a: "PICKUP", who: "C", on: [6, 5]},
+            {a: "MAGIC", island: "COUDE", pivot: [3, 3], turns: 2, direction: 1},
+            {a: "MAGIC", island: "BAC", pivot: [6, 4], turns: 1, direction: -1},
+            {a: "MAGIC", island: "BAC", pivot: [4, 4], turns: 2, direction: 1},
+            {a: "DROP", who: "C", on: [1, 4]},
+            {a: "PICKUP", who: "B", on: [1, 4]},
+            {a: "DROP", who: "B", on: [1, 2]},
+            {a: "MOVE", who: "C", to: [2, 3]},
+            {a: "PUSH", who: "B", on: [2, 3], force: 1},
+            {a: "MAGIC", island: "COUDE", pivot: [2, 2], turns: 2, direction: 1},
+            {a: "PUSH", who: "B", on: [1, 2], force: 1},
+            {a: "PICKUP", who: "C", on: [1, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE LARCIN — Acte VI, le vol de couronne.
+           Un rival tient la couronne au fond d'une impasse. La reprendre est gratuit,
+           encore faut-il se tenir à côté de lui ; puis il faut écarter le gardien
+           du passage, faire pivoter deux fois l'Échelle pour remonter, et chasser
+           d'une seule poussée le rival assis sur le village, par-dessus le coin.
+
+           Optimum 15 PROUVÉ (1807798 nœuds), solution unique. */
+        {
+          id: "p32-larcin",
+          acte: "VI",
+          principe: "TRACE",
+          verite: "Ce qu'un rival porte, un voisin le prend.",
+          title: "Le larcin",
+          tagline: "Ta couronne est sur une tête rivale. Approche-toi : la prendre ne coûte rien.",
+          brief: "Reprends la couronne et ramène-la jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 1]],
+            [[1, 0]],
+            [[4, 3]],
+            [[3, 4]],
+            [[6, 4]],
+            [[5, 4]],
+            [[5, 3]],
+            [[5, 0]],
+            [[3, 0]],
+            [[3, 3]],
+            [[6, 5]],
+            [[6, 2]],
+            [[0, 5]],
+            [[3, 2]],
+            [[5, 2]],
+            [[5, 5]],
+            [[4, 0]],
+            [[4, 1]],
+            [[4, 2]],
+            [[3, 1]],
+            [[2, 1]],
+            [[6, 1]],
+            {key: "ECHELLE", cells: [[2, 5], [1, 5], [3, 6], [2, 6]]}
+          ],
+          guardians: [
+            {key: "K", p: 1, r: 5, c: 2, crown: 1},
+            {key: "G", p: 0, r: 6, c: 5},
+            {key: "R", p: 1, r: 0, c: 1},
+            {key: "S", p: 1, r: 4, c: 3}
+          ],
+          hand: {MOVE: 10, PUSH: 5, MAGIC: 2},
+          par: 15,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le larcin a réussi",
+          winLine: "Rien ne coûte moins cher qu'une couronne reprise.",
+          failLine: "Le rival gardait encore le chemin.",
+          solution: [
+            {a: "MOVE", who: "G", to: [6, 4]},
+            {a: "MOVE", who: "G", to: [5, 3]},
+            {a: "TRANSFER", who: "K", to: "G"},
+            {a: "PUSH", who: "G", on: [4, 3], force: 1},
+            {a: "MOVE", who: "G", to: [4, 3]},
+            {a: "MAGIC", island: "ECHELLE", pivot: [1, 5], turns: 1, direction: 1},
+            {a: "MOVE", who: "G", to: [3, 4]},
+            {a: "MOVE", who: "G", to: [2, 4]},
+            {a: "MAGIC", island: "ECHELLE", pivot: [2, 3], turns: 1, direction: -1},
+            {a: "MOVE", who: "G", to: [0, 2]},
+            {a: "PUSH", who: "G", on: [0, 1], force: 2},
+            {a: "MOVE", who: "G", to: [0, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           L'ÎLE QUI MANQUAIT — Acte VI, la pose d'île.
+           Le porteur est seul sur son rocher. L'île posée à côté invoque le Gardien
+           qui prend la couronne ; puis c'est CETTE île, à peine posée, qui pivote et
+           l'emporte vers le village.
+
+           Optimum 8 PROUVÉ (759774 nœuds), solution unique. */
+        {
+          id: "p33-ile-posee",
+          acte: "VI",
+          principe: "MESURE",
+          verite: "Une île posée tourne comme les autres.",
+          title: "L'île qui manquait",
+          tagline: "Personne ne peut aller la chercher. Pose celui qui le fera.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          placement: {formes: {l3: 1}},
+          islands: [
+            [[0, 1]],
+            [[1, 0]],
+            [[1, 2]],
+            [[3, 3]],
+            [[4, 2]],
+            [[3, 4]],
+            [[6, 1]],
+            [[0, 6]],
+            [[0, 5]],
+            [[6, 5]],
+            [[6, 0]],
+            [[5, 5]],
+            {key: "CROIX", cells: [[2, 1], [2, 2], [2, 3], [3, 2]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 5, c: 5, crown: 1},
+            {key: "R", p: 1, r: 1, c: 0}
+          ],
+          hand: {MOVE: 6, PUSH: 2, MAGIC: 1},
+          par: 8,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "L'île a trouvé sa place",
+          winLine: "L'île que tu as posée a fait le voyage à ta place.",
+          failLine: "L'île n'était pas au bon endroit.",
+          solution: [
+            {a: "POSE", forme: "l3", cells: [[3, 5], [4, 5], [4, 6]], spawn: [4, 6], key: "N1", ile: "POSEE"},
+            {a: "DROP", who: "G", on: [4, 5]},
+            {a: "PICKUP", who: "N1", on: [4, 5]},
+            {a: "MAGIC", island: "POSEE", pivot: [3, 5], turns: 2, direction: 1},
+            {a: "MOVE", who: "N1", to: [2, 3]},
+            {a: "MOVE", who: "N1", to: [1, 2]},
+            {a: "MOVE", who: "N1", to: [0, 1]},
+            {a: "MOVE", who: "N1", to: [0, 0]},
+            {a: "PUSH", who: "N1", on: [1, 0], force: 1}
+          ]
+        },
+        /* =================================================================
+           ACTE VII — LES SIX COULEURS
+
+           Six Gardiens teints, six couronnes de leur couleur, six trônes. Le
+           but `couleursAuTrone` : chacun assis sur SON trône, SA couronne en
+           tête, tous en même temps. N'importe qui peut porter, passer ou lancer
+           n'importe quelle couronne en route. La main est exactement celle de
+           la meilleure solution connue : aucune carte de marge.
+           ================================================================= */
+
+        /* -----------------------------------------------------------------
+           LA TABLE TOURNANTE — Acte VII, les six couleurs.
+           Six Gardiens, six couronnes, six trônes. Chacun porte la couronne de son
+           voisin ; la Table, une croix, tourne sur elle-même et met chacun face à
+           sa sortie. Les couronnes se passent gratuitement de main en main par le
+           centre, à condition de laisser une case libre pour les poser.
+
+           Meilleure solution connue : 16 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p34-table-tournante",
+          acte: "VII",
+          principe: "CADENCE",
+          verite: "Six couleurs, une seule table.",
+          title: "La table tournante",
+          tagline: "Chacun tient la couronne d'un autre. La table, elle, tourne pour tout le monde.",
+          brief: "Assieds chaque Gardien sur le trône de sa couleur, sa propre couronne en tête.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {},
+          islands: [
+            [[3, 6]],
+            [[4, 6]],
+            [[5, 5]],
+            {key: "TABLE", cells: [[5, 6], [6, 5], [6, 6], [6, 7], [7, 6]]},
+            [[6, 3]],
+            [[6, 4]],
+            [[6, 8]],
+            [[6, 9]],
+            [[7, 7]],
+            [[8, 6]],
+            [[9, 6]]
+          ],
+          guardians: [
+            {key: "BL", p: 0, r: 6, c: 7, crown: 2, couleur: 1},
+            {key: "RO", p: 0, r: 9, c: 6, crown: 3, couleur: 2},
+            {key: "JA", p: 0, r: 6, c: 6, crown: 4, couleur: 3},
+            {key: "VI", p: 0, r: 5, c: 6, crown: 5, couleur: 4},
+            {key: "VE", p: 0, r: 7, c: 6, crown: 6, couleur: 5},
+            {key: "OR", p: 0, r: 6, c: 5, crown: 1, couleur: 6}
+          ],
+          hand: {MOVE: 13, PUSH: 0, MAGIC: 3},
+          par: 16,
+          goal: {type: "couleursAuTrone", trones: {1: [3, 6], 2: [6, 9], 3: [9, 6], 4: [6, 3], 5: [5, 5], 6: [7, 7]}},
+          winTitle: "Chacun sur son trône",
+          winLine: "Six couleurs, et chacune est rentrée chez elle.",
+          failLine: "Un Gardien n'avait pas sa couronne, ou pas son trône.",
+          solution: [
+            {a: "DROP", who: "OR", on: [5, 5]},
+            {a: "MAGIC", island: "TABLE", pivot: [6, 6], turns: 1, direction: -1},
+            {a: "DROP", who: "VE", on: [7, 7]},
+            {a: "MOVE", who: "OR", to: [7, 7]},
+            {a: "TRANSFER", who: "JA", to: "VE"},
+            {a: "TRANSFER", who: "BL", to: "JA"},
+            {a: "PICKUP", who: "BL", on: [5, 5]},
+            {a: "MOVE", who: "VI", to: [6, 4]},
+            {a: "MOVE", who: "BL", to: [4, 6]},
+            {a: "MAGIC", island: "TABLE", pivot: [6, 6], turns: 1, direction: -1},
+            {a: "DROP", who: "BL", on: [3, 6]},
+            {a: "DROP", who: "VE", on: [5, 5]},
+            {a: "TRANSFER", who: "JA", to: "VE"},
+            {a: "PICKUP", who: "BL", on: [3, 6]},
+            {a: "DROP", who: "VI", on: [6, 5]},
+            {a: "TRANSFER", who: "VE", to: "JA"},
+            {a: "DROP", who: "BL", on: [3, 6]},
+            {a: "DROP", who: "OR", on: [7, 6]},
+            {a: "DROP", who: "JA", on: [6, 7]},
+            {a: "PICKUP", who: "BL", on: [3, 6]},
+            {a: "PICKUP", who: "OR", on: [7, 6]},
+            {a: "MOVE", who: "RO", to: [8, 6]},
+            {a: "DROP", who: "BL", on: [3, 6]},
+            {a: "PICKUP", who: "JA", on: [6, 5]},
+            {a: "TRANSFER", who: "JA", to: "VE"},
+            {a: "PICKUP", who: "BL", on: [3, 6]},
+            {a: "DROP", who: "RO", on: [9, 6]},
+            {a: "MOVE", who: "RO", to: [7, 6]},
+            {a: "DROP", who: "BL", on: [3, 6]},
+            {a: "PICKUP", who: "JA", on: [6, 7]},
+            {a: "MAGIC", island: "TABLE", pivot: [6, 6], turns: 1, direction: -1},
+            {a: "TRANSFER", who: "JA", to: "RO"},
+            {a: "MOVE", who: "RO", to: [6, 8]},
+            {a: "DROP", who: "RO", on: [6, 9]},
+            {a: "TRANSFER", who: "VE", to: "JA"},
+            {a: "DROP", who: "JA", on: [5, 6]},
+            {a: "MOVE", who: "RO", to: [6, 9]},
+            {a: "MOVE", who: "BL", to: [3, 6]},
+            {a: "PICKUP", who: "VE", on: [5, 5]},
+            {a: "MOVE", who: "VI", to: [6, 3]},
+            {a: "DROP", who: "VE", on: [6, 4]},
+            {a: "PICKUP", who: "JA", on: [5, 6]},
+            {a: "TRANSFER", who: "JA", to: "VE"},
+            {a: "MOVE", who: "JA", to: [7, 6]},
+            {a: "DROP", who: "VE", on: [5, 5]},
+            {a: "PICKUP", who: "VI", on: [6, 4]},
+            {a: "MOVE", who: "JA", to: [8, 6]},
+            {a: "MOVE", who: "VE", to: [5, 5]},
+            {a: "MOVE", who: "JA", to: [9, 6]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE TRÉSOR ÉPARPILLÉ — Acte VII, les six couleurs.
+           Quatre couronnes reposent sur le Coffre, une croix au milieu du vide ;
+           les deux autres sont sur les mauvaises têtes. L'anneau qui relie les trônes
+           est brisé en quatre endroits : il faut tourner le Coffre, lancer, passer
+           et se relayer, chaque carte comptée.
+
+           Meilleure solution connue : 48 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p35-tresor-eparpille",
+          acte: "VII",
+          principe: "MESURE",
+          verite: "Une couronne lancée arrive avant celui qui la porte.",
+          title: "Le trésor éparpillé",
+          tagline: "Quatre couronnes au milieu du gouffre, deux sur les mauvaises têtes, et l'anneau est brisé.",
+          brief: "Assieds chaque Gardien sur le trône de sa couleur, sa propre couronne en tête.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {},
+          islands: [
+            [[3, 3]],
+            [[3, 4]],
+            [[3, 6]],
+            [[3, 7]],
+            [[3, 8]],
+            [[3, 9]],
+            [[4, 3]],
+            [[4, 9]],
+            [[5, 3]],
+            [[6, 3]],
+            [[6, 9]],
+            [[7, 9]],
+            [[8, 3]],
+            [[8, 9]],
+            [[9, 3]],
+            [[9, 4]],
+            [[9, 5]],
+            [[9, 6]],
+            [[9, 8]],
+            [[9, 9]],
+            {key: "COFFRE", cells: [[5, 6], [6, 5], [6, 6], [6, 7], [7, 6]]},
+            {key: "PONT", cells: [[10, 5], [10, 6], [10, 7]]}
+          ],
+          guardians: [
+            {key: "BL", couleur: 1, r: 9, c: 6},
+            {key: "RO", couleur: 2, r: 3, c: 6},
+            {key: "JA", couleur: 3, r: 6, c: 3},
+            {key: "VI", couleur: 4, r: 6, c: 9},
+            {key: "VE", couleur: 5, r: 6, c: 6, crown: 6},
+            {key: "OR", couleur: 6, r: 10, c: 6, crown: 5}
+          ],
+          crowns: [{r: 5, c: 6, slot: 1}, {r: 6, c: 7, slot: 2}, {r: 7, c: 6, slot: 3}, {r: 6, c: 5, slot: 4}],
+          hand: {MOVE: 40, PUSH: 4, MAGIC: 4},
+          par: 48,
+          goal: {type: "couleursAuTrone", trones: {1: [3, 8], 2: [9, 4], 3: [4, 9], 4: [8, 3], 5: [3, 3], 6: [9, 9]}},
+          winTitle: "Le trésor est rendu",
+          winLine: "Six couronnes éparpillées, six têtes, six trônes.",
+          failLine: "Un Gardien n'avait pas sa couronne, ou pas son trône.",
+          solution: [
+            {a: "TRANSFER", who: "OR", to: "BL"},
+            {a: "MOVE", who: "VI", to: [7, 9]},
+            {a: "MAGIC", island: "COFFRE", pivot: [6, 7], turns: 1, direction: -1},
+            {a: "PICKUP", who: "VI", on: [7, 8]},
+            {a: "DROP", who: "VI", on: [6, 9]},
+            {a: "DROP", who: "VE", on: [7, 8]},
+            {a: "PICKUP", who: "VE", on: [8, 7]},
+            {a: "MOVE", who: "VI", to: [7, 8]},
+            {a: "DROP", who: "VI", on: [7, 9]},
+            {a: "TRANSFER", who: "VE", to: "VI"},
+            {a: "MAGIC", island: "COFFRE", pivot: [7, 6], turns: 2, direction: 1},
+            {a: "PUSH", who: "VE", on: [8, 5], force: 1},
+            {a: "MOVE", who: "BL", to: [8, 5]},
+            {a: "TRANSFER", who: "BL", to: "VE"},
+            {a: "MOVE", who: "VI", to: [8, 3]},
+            {a: "MAGIC", island: "COFFRE", pivot: [6, 5], turns: 2, direction: 1},
+            {a: "MOVE", who: "JA", to: [5, 3]},
+            {a: "PICKUP", who: "JA", on: [5, 4]},
+            {a: "MOVE", who: "VE", to: [5, 4]},
+            {a: "MOVE", who: "VE", to: [4, 3]},
+            {a: "PUSH", who: "JA", on: [4, 3], force: 1},
+            {a: "MOVE", who: "JA", to: [5, 4]},
+            {a: "DROP", who: "JA", on: [5, 5]},
+            {a: "MAGIC", island: "COFFRE", pivot: [5, 6], turns: 2, direction: 1},
+            {a: "MOVE", who: "BL", to: [5, 7]},
+            {a: "MOVE", who: "JA", to: [6, 9]},
+            {a: "MOVE", who: "BL", to: [4, 7]},
+            {a: "MOVE", who: "BL", to: [3, 7]},
+            {a: "PUSH", who: "RO", on: [3, 7], force: 1},
+            {a: "PUSH", who: "JA", on: [7, 9], force: 1},
+            {a: "MOVE", who: "OR", to: [10, 7]},
+            {a: "MOVE", who: "JA", to: [5, 8]},
+            {a: "MOVE", who: "JA", to: [4, 9]},
+            {a: "MOVE", who: "RO", to: [4, 7]},
+            {a: "MOVE", who: "RO", to: [5, 8]},
+            {a: "MOVE", who: "RO", to: [6, 9]},
+            {a: "MOVE", who: "RO", to: [7, 9]},
+            {a: "MOVE", who: "RO", to: [8, 9]},
+            {a: "MOVE", who: "OR", to: [9, 8]},
+            {a: "DROP", who: "RO", on: [9, 9]},
+            {a: "MOVE", who: "OR", to: [9, 9]},
+            {a: "MOVE", who: "RO", to: [9, 8]},
+            {a: "MOVE", who: "RO", to: [10, 7]},
+            {a: "MOVE", who: "RO", to: [10, 6]},
+            {a: "MOVE", who: "RO", to: [9, 5]},
+            {a: "MOVE", who: "RO", to: [9, 4]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LES USURPATEURS — Acte VII, les six couleurs.
+           Six rivaux occupent les six trônes et portent les six couronnes. On les
+           dépouille d'un voisinage (le vol ne coûte rien), on les pousse dans le vide,
+           puis les couronnes doivent encore changer de mains pour que chaque couleur
+           retrouve la sienne. L'Arène, au centre, tourne et roule pour raccourcir les trajets.
+
+           Meilleure solution connue : 56 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p36-usurpateurs",
+          acte: "VII",
+          principe: "TRACE",
+          verite: "Un trône se reprend comme une couronne : par le voisin.",
+          title: "Les usurpateurs",
+          tagline: "Six rivaux sur six trônes, chacun avec une couronne qui n'est pas la sienne.",
+          brief: "Reprends les six couronnes, chasse les usurpateurs, et assieds chacun sur le trône de sa couleur.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {},
+          islands: [
+            [[3, 6]],
+            [[4, 6]],
+            [[6, 7]],
+            [[6, 8]],
+            [[6, 9]],
+            [[7, 6]],
+            [[8, 6]],
+            [[9, 6]],
+            [[6, 4]],
+            [[6, 3]],
+            [[3, 9]],
+            [[4, 8]],
+            [[5, 7]],
+            [[9, 3]],
+            [[8, 4]],
+            [[7, 5]],
+            [[2, 6]],
+            [[6, 10]],
+            [[10, 6]],
+            [[6, 2]],
+            [[2, 9]],
+            [[10, 3]],
+            {key: "ARENE", cells: [[5, 5], [5, 6], [6, 5], [6, 6]]}
+          ],
+          guardians: [
+            {key: "BL", couleur: 1, r: 5, c: 5},
+            {key: "RO", couleur: 2, r: 5, c: 6},
+            {key: "JA", couleur: 3, r: 6, c: 5},
+            {key: "VI", couleur: 4, r: 6, c: 6},
+            {key: "VE", couleur: 5, r: 4, c: 8},
+            {key: "OR", couleur: 6, r: 8, c: 4},
+            {key: "U1", p: 1, r: 2, c: 6, crown: 3},
+            {key: "U2", p: 1, r: 6, c: 10, crown: 6},
+            {key: "U3", p: 1, r: 10, c: 6, crown: 5},
+            {key: "U4", p: 1, r: 6, c: 2, crown: 2},
+            {key: "U5", p: 1, r: 2, c: 9, crown: 4},
+            {key: "U6", p: 1, r: 10, c: 3, crown: 1}
+          ],
+          hand: {MOVE: 40, PUSH: 16, MAGIC: 0},
+          par: 56,
+          goal: {type: "couleursAuTrone", trones: {1: [2, 6], 2: [6, 10], 3: [10, 6], 4: [6, 2], 5: [2, 9], 6: [10, 3]}},
+          winTitle: "Les trônes sont rendus",
+          winLine: "Six usurpateurs dans le vide, six couleurs chez elles.",
+          failLine: "Un trône est encore mal tenu.",
+          solution: [
+            {a: "PUSH", who: "BL", on: [6, 5], force: 1},
+            {a: "MOVE", who: "JA", to: [7, 6]},
+            {a: "PUSH", who: "RO", on: [6, 6], force: 1},
+            {a: "PUSH", who: "VI", on: [8, 6], force: 1},
+            {a: "TRANSFER", who: "U3", to: "JA"},
+            {a: "DROP", who: "JA", on: [8, 6]},
+            {a: "PICKUP", who: "VI", on: [8, 6]},
+            {a: "DROP", who: "VI", on: [6, 6]},
+            {a: "PICKUP", who: "RO", on: [6, 6]},
+            {a: "DROP", who: "RO", on: [5, 7]},
+            {a: "MOVE", who: "BL", to: [4, 6]},
+            {a: "PUSH", who: "RO", on: [4, 6], force: 1},
+            {a: "TRANSFER", who: "U1", to: "BL"},
+            {a: "DROP", who: "BL", on: [4, 6]},
+            {a: "PICKUP", who: "RO", on: [4, 6]},
+            {a: "DROP", who: "RO", on: [6, 6]},
+            {a: "PUSH", who: "JA", on: [10, 6], force: 1},
+            {a: "PICKUP", who: "VI", on: [6, 6]},
+            {a: "DROP", who: "VI", on: [8, 6]},
+            {a: "MOVE", who: "OR", to: [9, 3]},
+            {a: "TRANSFER", who: "U6", to: "OR"},
+            {a: "MOVE", who: "OR", to: [8, 4]},
+            {a: "PICKUP", who: "JA", on: [8, 6]},
+            {a: "MOVE", who: "OR", to: [7, 5]},
+            {a: "TRANSFER", who: "OR", to: "VI"},
+            {a: "MOVE", who: "VI", to: [6, 6]},
+            {a: "TRANSFER", who: "VI", to: "RO"},
+            {a: "MOVE", who: "JA", to: [10, 6]},
+            {a: "DROP", who: "RO", on: [4, 6]},
+            {a: "MOVE", who: "RO", to: [5, 7]},
+            {a: "DROP", who: "RO", on: [5, 6]},
+            {a: "PUSH", who: "VI", on: [5, 6], force: 1},
+            {a: "PICKUP", who: "BL", on: [3, 6]},
+            {a: "MOVE", who: "RO", to: [6, 7]},
+            {a: "PUSH", who: "VI", on: [6, 7], force: 2},
+            {a: "TRANSFER", who: "U2", to: "RO"},
+            {a: "MOVE", who: "RO", to: [6, 8]},
+            {a: "DROP", who: "RO", on: [6, 7]},
+            {a: "PUSH", who: "RO", on: [6, 7], force: 2},
+            {a: "PICKUP", who: "OR", on: [6, 5]},
+            {a: "MOVE", who: "VI", to: [6, 3]},
+            {a: "TRANSFER", who: "U4", to: "VI"},
+            {a: "MOVE", who: "VI", to: [6, 4]},
+            {a: "MOVE", who: "VI", to: [6, 5]},
+            {a: "MOVE", who: "VI", to: [6, 6]},
+            {a: "DROP", who: "VI", on: [6, 7]},
+            {a: "MOVE", who: "OR", to: [8, 4]},
+            {a: "PICKUP", who: "RO", on: [6, 7]},
+            {a: "MOVE", who: "VE", to: [3, 9]},
+            {a: "TRANSFER", who: "U5", to: "VE"},
+            {a: "MOVE", who: "VE", to: [4, 8]},
+            {a: "MOVE", who: "VE", to: [5, 7]},
+            {a: "DROP", who: "VE", on: [6, 7]},
+            {a: "PUSH", who: "RO", on: [6, 7], force: 2},
+            {a: "PICKUP", who: "VI", on: [6, 5]},
+            {a: "MOVE", who: "RO", to: [6, 9]},
+            {a: "PUSH", who: "RO", on: [6, 10], force: 1},
+            {a: "DROP", who: "RO", on: [6, 10]},
+            {a: "MOVE", who: "OR", to: [9, 3]},
+            {a: "PUSH", who: "OR", on: [10, 3], force: 1},
+            {a: "DROP", who: "OR", on: [10, 3]},
+            {a: "MOVE", who: "VE", to: [5, 6]},
+            {a: "PICKUP", who: "VE", on: [4, 6]},
+            {a: "MOVE", who: "VI", to: [6, 3]},
+            {a: "MOVE", who: "VE", to: [5, 7]},
+            {a: "MOVE", who: "VE", to: [4, 8]},
+            {a: "PUSH", who: "VI", on: [6, 2], force: 1},
+            {a: "DROP", who: "VI", on: [6, 2]},
+            {a: "MOVE", who: "VE", to: [3, 9]},
+            {a: "PUSH", who: "VE", on: [2, 9], force: 1},
+            {a: "MOVE", who: "VE", to: [2, 9]},
+            {a: "MOVE", who: "RO", to: [6, 10]},
+            {a: "MOVE", who: "VI", to: [6, 2]},
+            {a: "MOVE", who: "OR", to: [10, 3]}
           ]
         }
       );
