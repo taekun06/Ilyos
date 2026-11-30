@@ -31,10 +31,7 @@
           if (state.winner !== null) return;
           const artifact = artifactCarriedBy(char.id);
           if (!artifact) return;
-          queueKayKitActionAnimation(char.id, "victory", 1200);
-          animateCellPulse(char.r, char.c, "crown-burst");
-          playSfx("crown");
-          scoreCrownForPlayer(player, char, false, artifact, { immediat });
+          scoreCrownForPlayer(player, char, false, artifact, { immediat, auVillage: true });
           scored++;
         });
 
@@ -170,6 +167,7 @@
           characters: state.characters,
           artifact: state.artifact,
           secondArtifact: state.secondArtifact,
+          extraArtifacts: state.extraArtifacts || [],
           couronnesEnAttente: [...(state.couronnesEnAttente || [])],
           // Journal des coups du tour (regles.js) : l'annulation le ramène aussi.
           journalCoups: [...(state.journalCoups || [])],
@@ -269,6 +267,7 @@
         state.characters = snap.characters;
         state.artifact = snap.artifact;
         state.secondArtifact = snap.secondArtifact || { id: "crown-2", r: CENTER.r, c: CENTER.c, carrierId: null, active: false };
+        state.extraArtifacts = Array.isArray(snap.extraArtifacts) ? snap.extraArtifacts : [];
         state.couronnesEnAttente = [...(snap.couronnesEnAttente || [])];
         if (Array.isArray(snap.journalCoups)) state.journalCoups = [...snap.journalCoups];
         if (Array.isArray(snap.journalTourPrecedent)) state.journalTourPrecedent = [...snap.journalTourPrecedent];

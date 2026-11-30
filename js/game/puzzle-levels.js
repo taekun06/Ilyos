@@ -1,8 +1,8 @@
       /* =====================================================================
          PUZZLES — la collection
 
-         Vingt-trois énigmes, de la leçon de poussée aux Grands Archipels, au-delà
-         des Cimes. Le moteur vit dans js/game/puzzle.js ; ce fragment ne
+         Trente et une énigmes, de la leçon de poussée aux Six Couleurs, au-delà
+         des Grands Archipels. Le moteur vit dans js/game/puzzle.js ; ce fragment ne
          contient que des données, et leur ORDRE est celui de la campagne :
          « Les Voies d'Ilyos » se joue de haut en bas de ce tableau, pas dans
          l'ordre des identifiants, qui ne dit plus que l'ancienneté.
@@ -1602,6 +1602,689 @@
               { a: "PUSH", who: "H", on: [3, 0], force: 1 },
               { a: "MOVE", who: "C", to: [1, 0] }
             ]
+          ]
+        },
+        /* =================================================================
+           ACTE VI — LES MÉCANISMES
+
+           Cinq énigmes, une mécanique chacune poussée à bout : la magie en
+           engrenage, la file entière, les passes, le vol, la pose d'île.
+           Chacune a été trouvée par une recherche qui durcit le plateau pas à
+           pas, et son optimum est PROUVÉ par une recherche exhaustive hors
+           moteur (règles recopiées, voir les outils dans le dossier du projet),
+           puis rejoué ici par l'oracle.
+           ================================================================= */
+
+        /* -----------------------------------------------------------------
+           LES DEUX ENGRENAGES — Acte VI, la magie.
+           La Roue part du nord, roule trois fois vers le sud-est et vient
+           CHERCHER le porteur ; une quatrième rotation le ramène au bord du rocher.
+           La couronne, posée sur le rocher, est poussée d'une case sur le Bras,
+           que le second Gardien fait pivoter deux fois jusqu'au village.
+
+           Optimum 10 PROUVÉ (793165 nœuds), solution unique. */
+        {
+          id: "p29-engrenages",
+          acte: "VI",
+          principe: "TRACE",
+          verite: "Une île qui tourne deux fois a marché.",
+          title: "Les deux engrenages",
+          tagline: "Ton porteur ne fera presque pas un pas. Les îles, si.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 4],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 1]],
+            [[1, 0]],
+            [[2, 2]],
+            [[3, 5]],
+            [[5, 7]],
+            [[6, 7]],
+            {key: "ROUE", cells: [[1, 4], [1, 5], [0, 5]]},
+            {key: "BRAS", cells: [[2, 3], [3, 3], [3, 4]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 5, c: 7, crown: 1},
+            {key: "H", p: 0, r: 2, c: 3}
+          ],
+          hand: {MOVE: 3, PUSH: 1, MAGIC: 6},
+          par: 10,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Les engrenages ont tourné",
+          winLine: "Ni l'un ni l'autre n'a traversé : ce sont les îles qui ont marché.",
+          failLine: "Une île devait encore tourner.",
+          solution: [
+            {a: "MAGIC", island: "ROUE", pivot: [1, 4], turns: 1, direction: 1},
+            {a: "MAGIC", island: "ROUE", pivot: [2, 5], turns: 2, direction: 1},
+            {a: "MAGIC", island: "ROUE", pivot: [3, 6], turns: 2, direction: 1},
+            {a: "MOVE", who: "G", to: [4, 7]},
+            {a: "MAGIC", island: "ROUE", pivot: [4, 6], turns: 1, direction: -1},
+            {a: "DROP", who: "G", on: [3, 5]},
+            {a: "PUSH", who: "G", on: [3, 5], force: 1},
+            {a: "MOVE", who: "H", to: [3, 3]},
+            {a: "PICKUP", who: "H", on: [3, 4]},
+            {a: "MAGIC", island: "BRAS", pivot: [2, 3], turns: 2, direction: 1},
+            {a: "MAGIC", island: "BRAS", pivot: [1, 2], turns: 1, direction: -1},
+            {a: "MOVE", who: "H", to: [0, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE CONVOI — Acte VI, la file entière.
+           Trois rivaux tiennent la colonne qui mène au village. Le porteur fait le
+           tour pour confier la couronne au Gardien du pied de colonne ; celui-ci
+           resserre la file, pose la couronne DEVANT lui et pousse le tout : la
+           colonne entière monte, les rivaux de tête passent par-dessus le bord, et
+           la couronne, qui ne tombe jamais, s'arrête la première et freine ceux qui la suivent.
+
+           Optimum 10 PROUVÉ (400276 nœuds), solution unique. */
+        {
+          id: "p30-convoi",
+          acte: "VI",
+          principe: "MESURE",
+          verite: "Une couronne dans la file en est le frein.",
+          title: "Le convoi",
+          tagline: "Une seule poussée pour toute la colonne. Encore faut-il savoir où elle s'arrêtera.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 2],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 1]],
+            [[1, 0]],
+            [[2, 0]],
+            [[3, 0]],
+            [[3, 1]],
+            [[3, 2]],
+            [[4, 0]],
+            [[4, 1]],
+            [[5, 0]],
+            [[6, 0]],
+            [[5, 1]],
+            [[3, 3]],
+            [[6, 1]],
+            [[3, 4]],
+            [[4, 3]],
+            [[3, 5]],
+            [[5, 3]],
+            [[6, 2]],
+            [[2, 3]],
+            [[3, 6]]
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 3, c: 3, crown: 1},
+            {key: "A", p: 0, r: 6, c: 0},
+            {key: "B", p: 0, r: 5, c: 0},
+            {key: "R", p: 1, r: 4, c: 0},
+            {key: "S", p: 1, r: 0, c: 1},
+            {key: "T", p: 1, r: 2, c: 0},
+            {key: "U", p: 1, r: 3, c: 2}
+          ],
+          hand: {MOVE: 4, PUSH: 6, MAGIC: 0},
+          par: 10,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le convoi est passé",
+          winLine: "Une poussée, toute une colonne, et la couronne pour frein.",
+          failLine: "La colonne ne s'est pas arrêtée au bon endroit.",
+          solution: [
+            {a: "MOVE", who: "G", to: [4, 3]},
+            {a: "MOVE", who: "G", to: [5, 3]},
+            {a: "MOVE", who: "G", to: [6, 2]},
+            {a: "DROP", who: "G", on: [6, 1]},
+            {a: "PICKUP", who: "A", on: [6, 1]},
+            {a: "PUSH", who: "A", on: [5, 0], force: 1},
+            {a: "DROP", who: "A", on: [5, 0]},
+            {a: "PUSH", who: "A", on: [5, 0], force: 4},
+            {a: "PICKUP", who: "B", on: [1, 0]},
+            {a: "PUSH", who: "B", on: [0, 1], force: 1}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LA CHAÎNE DES MAINS — Acte VI, les passes.
+           Un seul déplacement dans la main : la couronne change de mains cinq fois,
+           portée par les rotations du Bac et du Coude, déposée, ramassée, puis
+           poussée jusqu'au Coude retourné sous le village.
+
+           Optimum 7 PROUVÉ (1291021 nœuds), 4 fins optimales distinctes. */
+        {
+          id: "p31-chaine-des-mains",
+          acte: "VI",
+          principe: "CADENCE",
+          verite: "La couronne voyage plus vite que ceux qui la portent.",
+          title: "La chaîne des mains",
+          tagline: "Quatre Gardiens, une couronne, et un seul pas pour tout le monde.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[1, 2]],
+            [[1, 0]],
+            [[2, 0]],
+            [[3, 6]],
+            [[0, 3]],
+            {key: "BAC", cells: [[6, 4], [6, 5], [6, 6]]},
+            {key: "COUDE", cells: [[3, 3], [4, 3], [4, 4]]},
+            {key: "QUAI", cells: [[1, 3], [1, 4], [1, 5]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 6, c: 6, crown: 1},
+            {key: "A", p: 0, r: 1, c: 5},
+            {key: "B", p: 0, r: 1, c: 3},
+            {key: "C", p: 0, r: 6, c: 4},
+            {key: "R", p: 1, r: 1, c: 0}
+          ],
+          hand: {MOVE: 1, PUSH: 3, MAGIC: 4},
+          par: 7,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "La chaîne a tenu",
+          winLine: "Personne n'a fait le voyage : la couronne l'a fait, de main en main.",
+          failLine: "Il manquait une main au bon endroit.",
+          solution: [
+            {a: "DROP", who: "G", on: [6, 5]},
+            {a: "PICKUP", who: "C", on: [6, 5]},
+            {a: "MAGIC", island: "COUDE", pivot: [3, 3], turns: 2, direction: 1},
+            {a: "MAGIC", island: "BAC", pivot: [6, 4], turns: 1, direction: -1},
+            {a: "MAGIC", island: "BAC", pivot: [4, 4], turns: 2, direction: 1},
+            {a: "DROP", who: "C", on: [1, 4]},
+            {a: "PICKUP", who: "B", on: [1, 4]},
+            {a: "DROP", who: "B", on: [1, 2]},
+            {a: "MOVE", who: "C", to: [2, 3]},
+            {a: "PUSH", who: "B", on: [2, 3], force: 1},
+            {a: "MAGIC", island: "COUDE", pivot: [2, 2], turns: 2, direction: 1},
+            {a: "PUSH", who: "B", on: [1, 2], force: 1},
+            {a: "PICKUP", who: "C", on: [1, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE LARCIN — Acte VI, le vol de couronne.
+           Un rival tient la couronne au fond d'une impasse. La reprendre est gratuit,
+           encore faut-il se tenir à côté de lui ; puis il faut écarter le gardien
+           du passage, faire pivoter deux fois l'Échelle pour remonter, et chasser
+           d'une seule poussée le rival assis sur le village, par-dessus le coin.
+
+           Optimum 15 PROUVÉ (1807798 nœuds), solution unique. */
+        {
+          id: "p32-larcin",
+          acte: "VI",
+          principe: "TRACE",
+          verite: "Ce qu'un rival porte, un voisin le prend.",
+          title: "Le larcin",
+          tagline: "Ta couronne est sur une tête rivale. Approche-toi : la prendre ne coûte rien.",
+          brief: "Reprends la couronne et ramène-la jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 1]],
+            [[1, 0]],
+            [[4, 3]],
+            [[3, 4]],
+            [[6, 4]],
+            [[5, 4]],
+            [[5, 3]],
+            [[5, 0]],
+            [[3, 0]],
+            [[3, 3]],
+            [[6, 5]],
+            [[6, 2]],
+            [[0, 5]],
+            [[3, 2]],
+            [[5, 2]],
+            [[5, 5]],
+            [[4, 0]],
+            [[4, 1]],
+            [[4, 2]],
+            [[3, 1]],
+            [[2, 1]],
+            [[6, 1]],
+            {key: "ECHELLE", cells: [[2, 5], [1, 5], [3, 6], [2, 6]]}
+          ],
+          guardians: [
+            {key: "K", p: 1, r: 5, c: 2, crown: 1},
+            {key: "G", p: 0, r: 6, c: 5},
+            {key: "R", p: 1, r: 0, c: 1},
+            {key: "S", p: 1, r: 4, c: 3}
+          ],
+          hand: {MOVE: 10, PUSH: 5, MAGIC: 2},
+          par: 15,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le larcin a réussi",
+          winLine: "Rien ne coûte moins cher qu'une couronne reprise.",
+          failLine: "Le rival gardait encore le chemin.",
+          solution: [
+            {a: "MOVE", who: "G", to: [6, 4]},
+            {a: "MOVE", who: "G", to: [5, 3]},
+            {a: "TRANSFER", who: "K", to: "G"},
+            {a: "PUSH", who: "G", on: [4, 3], force: 1},
+            {a: "MOVE", who: "G", to: [4, 3]},
+            {a: "MAGIC", island: "ECHELLE", pivot: [1, 5], turns: 1, direction: 1},
+            {a: "MOVE", who: "G", to: [3, 4]},
+            {a: "MOVE", who: "G", to: [2, 4]},
+            {a: "MAGIC", island: "ECHELLE", pivot: [2, 3], turns: 1, direction: -1},
+            {a: "MOVE", who: "G", to: [0, 2]},
+            {a: "PUSH", who: "G", on: [0, 1], force: 2},
+            {a: "MOVE", who: "G", to: [0, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           L'ÎLE QUI MANQUAIT — Acte VI, la pose d'île.
+           Le porteur est seul sur son rocher. L'île posée à côté invoque le Gardien
+           qui prend la couronne ; puis c'est CETTE île, à peine posée, qui pivote et
+           l'emporte vers le village.
+
+           Optimum 8 PROUVÉ (759774 nœuds), solution unique. */
+        {
+          id: "p33-ile-posee",
+          acte: "VI",
+          principe: "MESURE",
+          verite: "Une île posée tourne comme les autres.",
+          title: "L'île qui manquait",
+          tagline: "Personne ne peut aller la chercher. Pose celui qui le fera.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          placement: {formes: {l3: 1}},
+          islands: [
+            [[0, 1]],
+            [[1, 0]],
+            [[1, 2]],
+            [[3, 3]],
+            [[4, 2]],
+            [[3, 4]],
+            [[6, 1]],
+            [[0, 6]],
+            [[0, 5]],
+            [[6, 5]],
+            [[6, 0]],
+            [[5, 5]],
+            {key: "CROIX", cells: [[2, 1], [2, 2], [2, 3], [3, 2]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 5, c: 5, crown: 1},
+            {key: "R", p: 1, r: 1, c: 0}
+          ],
+          hand: {MOVE: 6, PUSH: 2, MAGIC: 1},
+          par: 8,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "L'île a trouvé sa place",
+          winLine: "L'île que tu as posée a fait le voyage à ta place.",
+          failLine: "L'île n'était pas au bon endroit.",
+          solution: [
+            {a: "POSE", forme: "l3", cells: [[3, 5], [4, 5], [4, 6]], spawn: [4, 6], key: "N1", ile: "POSEE"},
+            {a: "DROP", who: "G", on: [4, 5]},
+            {a: "PICKUP", who: "N1", on: [4, 5]},
+            {a: "MAGIC", island: "POSEE", pivot: [3, 5], turns: 2, direction: 1},
+            {a: "MOVE", who: "N1", to: [2, 3]},
+            {a: "MOVE", who: "N1", to: [1, 2]},
+            {a: "MOVE", who: "N1", to: [0, 1]},
+            {a: "MOVE", who: "N1", to: [0, 0]},
+            {a: "PUSH", who: "N1", on: [1, 0], force: 1}
+          ]
+        },
+        /* =================================================================
+           ACTE VII — LES SIX COULEURS
+
+           Six Gardiens teints, six couronnes de leur couleur, six trônes. Le
+           but `couleursAuTrone` : chacun assis sur SON trône, SA couronne en
+           tête, tous en même temps. N'importe qui peut porter, passer ou lancer
+           n'importe quelle couronne en route. La main est exactement celle de
+           la meilleure solution connue : aucune carte de marge.
+           ================================================================= */
+
+        /* -----------------------------------------------------------------
+           LA TABLE TOURNANTE — Acte VII, les six couleurs.
+           Six Gardiens, six couronnes, six trônes. Chacun porte la couronne de son
+           voisin ; la Table, une croix, tourne sur elle-même et met chacun face à
+           sa sortie. Les couronnes se passent gratuitement de main en main par le
+           centre, à condition de laisser une case libre pour les poser.
+
+           Meilleure solution connue : 16 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p34-table-tournante",
+          acte: "VII",
+          principe: "CADENCE",
+          verite: "Six couleurs, une seule table.",
+          title: "La table tournante",
+          tagline: "Chacun tient la couronne d'un autre. La table, elle, tourne pour tout le monde.",
+          brief: "Assieds chaque Gardien sur le trône de sa couleur, sa propre couronne en tête.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {},
+          islands: [
+            [[3, 6]],
+            [[4, 6]],
+            [[5, 5]],
+            {key: "TABLE", cells: [[5, 6], [6, 5], [6, 6], [6, 7], [7, 6]]},
+            [[6, 3]],
+            [[6, 4]],
+            [[6, 8]],
+            [[6, 9]],
+            [[7, 7]],
+            [[8, 6]],
+            [[9, 6]]
+          ],
+          guardians: [
+            {key: "BL", p: 0, r: 6, c: 7, crown: 2, couleur: 1},
+            {key: "RO", p: 0, r: 9, c: 6, crown: 3, couleur: 2},
+            {key: "JA", p: 0, r: 6, c: 6, crown: 4, couleur: 3},
+            {key: "VI", p: 0, r: 5, c: 6, crown: 5, couleur: 4},
+            {key: "VE", p: 0, r: 7, c: 6, crown: 6, couleur: 5},
+            {key: "OR", p: 0, r: 6, c: 5, crown: 1, couleur: 6}
+          ],
+          hand: {MOVE: 13, PUSH: 0, MAGIC: 3},
+          par: 16,
+          goal: {type: "couleursAuTrone", trones: {1: [3, 6], 2: [6, 9], 3: [9, 6], 4: [6, 3], 5: [5, 5], 6: [7, 7]}},
+          winTitle: "Chacun sur son trône",
+          winLine: "Six couleurs, et chacune est rentrée chez elle.",
+          failLine: "Un Gardien n'avait pas sa couronne, ou pas son trône.",
+          solution: [
+            {a: "DROP", who: "OR", on: [5, 5]},
+            {a: "MAGIC", island: "TABLE", pivot: [6, 6], turns: 1, direction: -1},
+            {a: "DROP", who: "VE", on: [7, 7]},
+            {a: "MOVE", who: "OR", to: [7, 7]},
+            {a: "TRANSFER", who: "JA", to: "VE"},
+            {a: "TRANSFER", who: "BL", to: "JA"},
+            {a: "PICKUP", who: "BL", on: [5, 5]},
+            {a: "MOVE", who: "VI", to: [6, 4]},
+            {a: "MOVE", who: "BL", to: [4, 6]},
+            {a: "MAGIC", island: "TABLE", pivot: [6, 6], turns: 1, direction: -1},
+            {a: "DROP", who: "BL", on: [3, 6]},
+            {a: "DROP", who: "VE", on: [5, 5]},
+            {a: "TRANSFER", who: "JA", to: "VE"},
+            {a: "PICKUP", who: "BL", on: [3, 6]},
+            {a: "DROP", who: "VI", on: [6, 5]},
+            {a: "TRANSFER", who: "VE", to: "JA"},
+            {a: "DROP", who: "BL", on: [3, 6]},
+            {a: "DROP", who: "OR", on: [7, 6]},
+            {a: "DROP", who: "JA", on: [6, 7]},
+            {a: "PICKUP", who: "BL", on: [3, 6]},
+            {a: "PICKUP", who: "OR", on: [7, 6]},
+            {a: "MOVE", who: "RO", to: [8, 6]},
+            {a: "DROP", who: "BL", on: [3, 6]},
+            {a: "PICKUP", who: "JA", on: [6, 5]},
+            {a: "TRANSFER", who: "JA", to: "VE"},
+            {a: "PICKUP", who: "BL", on: [3, 6]},
+            {a: "DROP", who: "RO", on: [9, 6]},
+            {a: "MOVE", who: "RO", to: [7, 6]},
+            {a: "DROP", who: "BL", on: [3, 6]},
+            {a: "PICKUP", who: "JA", on: [6, 7]},
+            {a: "MAGIC", island: "TABLE", pivot: [6, 6], turns: 1, direction: -1},
+            {a: "TRANSFER", who: "JA", to: "RO"},
+            {a: "MOVE", who: "RO", to: [6, 8]},
+            {a: "DROP", who: "RO", on: [6, 9]},
+            {a: "TRANSFER", who: "VE", to: "JA"},
+            {a: "DROP", who: "JA", on: [5, 6]},
+            {a: "MOVE", who: "RO", to: [6, 9]},
+            {a: "MOVE", who: "BL", to: [3, 6]},
+            {a: "PICKUP", who: "VE", on: [5, 5]},
+            {a: "MOVE", who: "VI", to: [6, 3]},
+            {a: "DROP", who: "VE", on: [6, 4]},
+            {a: "PICKUP", who: "JA", on: [5, 6]},
+            {a: "TRANSFER", who: "JA", to: "VE"},
+            {a: "MOVE", who: "JA", to: [7, 6]},
+            {a: "DROP", who: "VE", on: [5, 5]},
+            {a: "PICKUP", who: "VI", on: [6, 4]},
+            {a: "MOVE", who: "JA", to: [8, 6]},
+            {a: "MOVE", who: "VE", to: [5, 5]},
+            {a: "MOVE", who: "JA", to: [9, 6]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE TRÉSOR ÉPARPILLÉ — Acte VII, les six couleurs.
+           Quatre couronnes reposent sur le Coffre, une croix au milieu du vide ;
+           les deux autres sont sur les mauvaises têtes. L'anneau qui relie les trônes
+           est brisé en quatre endroits : il faut tourner le Coffre, lancer, passer
+           et se relayer, chaque carte comptée.
+
+           Meilleure solution connue : 48 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p35-tresor-eparpille",
+          acte: "VII",
+          principe: "MESURE",
+          verite: "Une couronne lancée arrive avant celui qui la porte.",
+          title: "Le trésor éparpillé",
+          tagline: "Quatre couronnes au milieu du gouffre, deux sur les mauvaises têtes, et l'anneau est brisé.",
+          brief: "Assieds chaque Gardien sur le trône de sa couleur, sa propre couronne en tête.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {},
+          islands: [
+            [[3, 3]],
+            [[3, 4]],
+            [[3, 6]],
+            [[3, 7]],
+            [[3, 8]],
+            [[3, 9]],
+            [[4, 3]],
+            [[4, 9]],
+            [[5, 3]],
+            [[6, 3]],
+            [[6, 9]],
+            [[7, 9]],
+            [[8, 3]],
+            [[8, 9]],
+            [[9, 3]],
+            [[9, 4]],
+            [[9, 5]],
+            [[9, 6]],
+            [[9, 8]],
+            [[9, 9]],
+            {key: "COFFRE", cells: [[5, 6], [6, 5], [6, 6], [6, 7], [7, 6]]},
+            {key: "PONT", cells: [[10, 5], [10, 6], [10, 7]]}
+          ],
+          guardians: [
+            {key: "BL", couleur: 1, r: 9, c: 6},
+            {key: "RO", couleur: 2, r: 3, c: 6},
+            {key: "JA", couleur: 3, r: 6, c: 3},
+            {key: "VI", couleur: 4, r: 6, c: 9},
+            {key: "VE", couleur: 5, r: 6, c: 6, crown: 6},
+            {key: "OR", couleur: 6, r: 10, c: 6, crown: 5}
+          ],
+          crowns: [{r: 5, c: 6, slot: 1}, {r: 6, c: 7, slot: 2}, {r: 7, c: 6, slot: 3}, {r: 6, c: 5, slot: 4}],
+          hand: {MOVE: 40, PUSH: 4, MAGIC: 4},
+          par: 48,
+          goal: {type: "couleursAuTrone", trones: {1: [3, 8], 2: [9, 4], 3: [4, 9], 4: [8, 3], 5: [3, 3], 6: [9, 9]}},
+          winTitle: "Le trésor est rendu",
+          winLine: "Six couronnes éparpillées, six têtes, six trônes.",
+          failLine: "Un Gardien n'avait pas sa couronne, ou pas son trône.",
+          solution: [
+            {a: "TRANSFER", who: "OR", to: "BL"},
+            {a: "MOVE", who: "VI", to: [7, 9]},
+            {a: "MAGIC", island: "COFFRE", pivot: [6, 7], turns: 1, direction: -1},
+            {a: "PICKUP", who: "VI", on: [7, 8]},
+            {a: "DROP", who: "VI", on: [6, 9]},
+            {a: "DROP", who: "VE", on: [7, 8]},
+            {a: "PICKUP", who: "VE", on: [8, 7]},
+            {a: "MOVE", who: "VI", to: [7, 8]},
+            {a: "DROP", who: "VI", on: [7, 9]},
+            {a: "TRANSFER", who: "VE", to: "VI"},
+            {a: "MAGIC", island: "COFFRE", pivot: [7, 6], turns: 2, direction: 1},
+            {a: "PUSH", who: "VE", on: [8, 5], force: 1},
+            {a: "MOVE", who: "BL", to: [8, 5]},
+            {a: "TRANSFER", who: "BL", to: "VE"},
+            {a: "MOVE", who: "VI", to: [8, 3]},
+            {a: "MAGIC", island: "COFFRE", pivot: [6, 5], turns: 2, direction: 1},
+            {a: "MOVE", who: "JA", to: [5, 3]},
+            {a: "PICKUP", who: "JA", on: [5, 4]},
+            {a: "MOVE", who: "VE", to: [5, 4]},
+            {a: "MOVE", who: "VE", to: [4, 3]},
+            {a: "PUSH", who: "JA", on: [4, 3], force: 1},
+            {a: "MOVE", who: "JA", to: [5, 4]},
+            {a: "DROP", who: "JA", on: [5, 5]},
+            {a: "MAGIC", island: "COFFRE", pivot: [5, 6], turns: 2, direction: 1},
+            {a: "MOVE", who: "BL", to: [5, 7]},
+            {a: "MOVE", who: "JA", to: [6, 9]},
+            {a: "MOVE", who: "BL", to: [4, 7]},
+            {a: "MOVE", who: "BL", to: [3, 7]},
+            {a: "PUSH", who: "RO", on: [3, 7], force: 1},
+            {a: "PUSH", who: "JA", on: [7, 9], force: 1},
+            {a: "MOVE", who: "OR", to: [10, 7]},
+            {a: "MOVE", who: "JA", to: [5, 8]},
+            {a: "MOVE", who: "JA", to: [4, 9]},
+            {a: "MOVE", who: "RO", to: [4, 7]},
+            {a: "MOVE", who: "RO", to: [5, 8]},
+            {a: "MOVE", who: "RO", to: [6, 9]},
+            {a: "MOVE", who: "RO", to: [7, 9]},
+            {a: "MOVE", who: "RO", to: [8, 9]},
+            {a: "MOVE", who: "OR", to: [9, 8]},
+            {a: "DROP", who: "RO", on: [9, 9]},
+            {a: "MOVE", who: "OR", to: [9, 9]},
+            {a: "MOVE", who: "RO", to: [9, 8]},
+            {a: "MOVE", who: "RO", to: [10, 7]},
+            {a: "MOVE", who: "RO", to: [10, 6]},
+            {a: "MOVE", who: "RO", to: [9, 5]},
+            {a: "MOVE", who: "RO", to: [9, 4]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LES USURPATEURS — Acte VII, les six couleurs.
+           Six rivaux occupent les six trônes et portent les six couronnes. On les
+           dépouille d'un voisinage (le vol ne coûte rien), on les pousse dans le vide,
+           puis les couronnes doivent encore changer de mains pour que chaque couleur
+           retrouve la sienne. L'Arène, au centre, tourne et roule pour raccourcir les trajets.
+
+           Meilleure solution connue : 56 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p36-usurpateurs",
+          acte: "VII",
+          principe: "TRACE",
+          verite: "Un trône se reprend comme une couronne : par le voisin.",
+          title: "Les usurpateurs",
+          tagline: "Six rivaux sur six trônes, chacun avec une couronne qui n'est pas la sienne.",
+          brief: "Reprends les six couronnes, chasse les usurpateurs, et assieds chacun sur le trône de sa couleur.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {},
+          islands: [
+            [[3, 6]],
+            [[4, 6]],
+            [[6, 7]],
+            [[6, 8]],
+            [[6, 9]],
+            [[7, 6]],
+            [[8, 6]],
+            [[9, 6]],
+            [[6, 4]],
+            [[6, 3]],
+            [[3, 9]],
+            [[4, 8]],
+            [[5, 7]],
+            [[9, 3]],
+            [[8, 4]],
+            [[7, 5]],
+            [[2, 6]],
+            [[6, 10]],
+            [[10, 6]],
+            [[6, 2]],
+            [[2, 9]],
+            [[10, 3]],
+            {key: "ARENE", cells: [[5, 5], [5, 6], [6, 5], [6, 6]]}
+          ],
+          guardians: [
+            {key: "BL", couleur: 1, r: 5, c: 5},
+            {key: "RO", couleur: 2, r: 5, c: 6},
+            {key: "JA", couleur: 3, r: 6, c: 5},
+            {key: "VI", couleur: 4, r: 6, c: 6},
+            {key: "VE", couleur: 5, r: 4, c: 8},
+            {key: "OR", couleur: 6, r: 8, c: 4},
+            {key: "U1", p: 1, r: 2, c: 6, crown: 3},
+            {key: "U2", p: 1, r: 6, c: 10, crown: 6},
+            {key: "U3", p: 1, r: 10, c: 6, crown: 5},
+            {key: "U4", p: 1, r: 6, c: 2, crown: 2},
+            {key: "U5", p: 1, r: 2, c: 9, crown: 4},
+            {key: "U6", p: 1, r: 10, c: 3, crown: 1}
+          ],
+          hand: {MOVE: 40, PUSH: 16, MAGIC: 0},
+          par: 56,
+          goal: {type: "couleursAuTrone", trones: {1: [2, 6], 2: [6, 10], 3: [10, 6], 4: [6, 2], 5: [2, 9], 6: [10, 3]}},
+          winTitle: "Les trônes sont rendus",
+          winLine: "Six usurpateurs dans le vide, six couleurs chez elles.",
+          failLine: "Un trône est encore mal tenu.",
+          solution: [
+            {a: "PUSH", who: "BL", on: [6, 5], force: 1},
+            {a: "MOVE", who: "JA", to: [7, 6]},
+            {a: "PUSH", who: "RO", on: [6, 6], force: 1},
+            {a: "PUSH", who: "VI", on: [8, 6], force: 1},
+            {a: "TRANSFER", who: "U3", to: "JA"},
+            {a: "DROP", who: "JA", on: [8, 6]},
+            {a: "PICKUP", who: "VI", on: [8, 6]},
+            {a: "DROP", who: "VI", on: [6, 6]},
+            {a: "PICKUP", who: "RO", on: [6, 6]},
+            {a: "DROP", who: "RO", on: [5, 7]},
+            {a: "MOVE", who: "BL", to: [4, 6]},
+            {a: "PUSH", who: "RO", on: [4, 6], force: 1},
+            {a: "TRANSFER", who: "U1", to: "BL"},
+            {a: "DROP", who: "BL", on: [4, 6]},
+            {a: "PICKUP", who: "RO", on: [4, 6]},
+            {a: "DROP", who: "RO", on: [6, 6]},
+            {a: "PUSH", who: "JA", on: [10, 6], force: 1},
+            {a: "PICKUP", who: "VI", on: [6, 6]},
+            {a: "DROP", who: "VI", on: [8, 6]},
+            {a: "MOVE", who: "OR", to: [9, 3]},
+            {a: "TRANSFER", who: "U6", to: "OR"},
+            {a: "MOVE", who: "OR", to: [8, 4]},
+            {a: "PICKUP", who: "JA", on: [8, 6]},
+            {a: "MOVE", who: "OR", to: [7, 5]},
+            {a: "TRANSFER", who: "OR", to: "VI"},
+            {a: "MOVE", who: "VI", to: [6, 6]},
+            {a: "TRANSFER", who: "VI", to: "RO"},
+            {a: "MOVE", who: "JA", to: [10, 6]},
+            {a: "DROP", who: "RO", on: [4, 6]},
+            {a: "MOVE", who: "RO", to: [5, 7]},
+            {a: "DROP", who: "RO", on: [5, 6]},
+            {a: "PUSH", who: "VI", on: [5, 6], force: 1},
+            {a: "PICKUP", who: "BL", on: [3, 6]},
+            {a: "MOVE", who: "RO", to: [6, 7]},
+            {a: "PUSH", who: "VI", on: [6, 7], force: 2},
+            {a: "TRANSFER", who: "U2", to: "RO"},
+            {a: "MOVE", who: "RO", to: [6, 8]},
+            {a: "DROP", who: "RO", on: [6, 7]},
+            {a: "PUSH", who: "RO", on: [6, 7], force: 2},
+            {a: "PICKUP", who: "OR", on: [6, 5]},
+            {a: "MOVE", who: "VI", to: [6, 3]},
+            {a: "TRANSFER", who: "U4", to: "VI"},
+            {a: "MOVE", who: "VI", to: [6, 4]},
+            {a: "MOVE", who: "VI", to: [6, 5]},
+            {a: "MOVE", who: "VI", to: [6, 6]},
+            {a: "DROP", who: "VI", on: [6, 7]},
+            {a: "MOVE", who: "OR", to: [8, 4]},
+            {a: "PICKUP", who: "RO", on: [6, 7]},
+            {a: "MOVE", who: "VE", to: [3, 9]},
+            {a: "TRANSFER", who: "U5", to: "VE"},
+            {a: "MOVE", who: "VE", to: [4, 8]},
+            {a: "MOVE", who: "VE", to: [5, 7]},
+            {a: "DROP", who: "VE", on: [6, 7]},
+            {a: "PUSH", who: "RO", on: [6, 7], force: 2},
+            {a: "PICKUP", who: "VI", on: [6, 5]},
+            {a: "MOVE", who: "RO", to: [6, 9]},
+            {a: "PUSH", who: "RO", on: [6, 10], force: 1},
+            {a: "DROP", who: "RO", on: [6, 10]},
+            {a: "MOVE", who: "OR", to: [9, 3]},
+            {a: "PUSH", who: "OR", on: [10, 3], force: 1},
+            {a: "DROP", who: "OR", on: [10, 3]},
+            {a: "MOVE", who: "VE", to: [5, 6]},
+            {a: "PICKUP", who: "VE", on: [4, 6]},
+            {a: "MOVE", who: "VI", to: [6, 3]},
+            {a: "MOVE", who: "VE", to: [5, 7]},
+            {a: "MOVE", who: "VE", to: [4, 8]},
+            {a: "PUSH", who: "VI", on: [6, 2], force: 1},
+            {a: "DROP", who: "VI", on: [6, 2]},
+            {a: "MOVE", who: "VE", to: [3, 9]},
+            {a: "PUSH", who: "VE", on: [2, 9], force: 1},
+            {a: "MOVE", who: "VE", to: [2, 9]},
+            {a: "MOVE", who: "RO", to: [6, 10]},
+            {a: "MOVE", who: "VI", to: [6, 2]},
+            {a: "MOVE", who: "OR", to: [10, 3]}
           ]
         }
       );

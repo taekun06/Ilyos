@@ -101,3 +101,22 @@ body[data-visual-mode="alternative"] .v60-action-btn {
     animation: none !important;
   }
 }
+
+/* Plongée dans les nuages à l'ouverture d'une partie (kaykitPlongeeOuverture,
+   js/game/kaykit3d.js). L'opacité du voile est écrite image par image par le
+   mouvement de caméra : aucune animation CSS ici, seulement le dessin. */
+#gameScreen .plongee-voile {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(ellipse at 50% 55%,
+    rgba(255, 246, 228, .55) 0%,
+    rgba(255, 240, 215, .92) 55%,
+    rgba(250, 232, 205, 1) 100%);
+}
+#gameScreen.plongee-en-cours :is(#hudV2Top, #hudV2Dock, .hud-v2-vignette, .kaykit-controls, .turn-ribbon) {
+  opacity: 0 !important;
+  pointer-events: none;
+}
