@@ -5902,6 +5902,27 @@
           }
           return false;
         };
+        /* GLISSER UN GARDIEN (interface téléphone, js/mobile-input-v1.js).
+           Le doigt posé sur un de ses gardiens le saisit au lieu de tourner la
+           caméra ; le reste du geste rejoue les chemins existants (toucher le
+           gardien, survoler, toucher la case d'arrivée). Ici, seulement :
+           « ce point désigne-t-il un gardien que le joueur peut saisir ? » */
+        // Case visée sous un point de l'écran (harnais des gestes tactiles).
+        window.ILYOS_caseSous = (x, y) => {
+          const data = pick({ clientX: x, clientY: y })?.userData || {};
+          return Number.isInteger(data.r) ? { r: data.r, c: data.c, action: data.kaykitAction || null } : null;
+        };
+        window.ILYOS_gardienSaisissable = (x, y) => {
+          if (!kaykit3D || !state || state.winner !== null || state.inputLocked || !canLocalPlayerAct()) return null;
+          if (state.phase !== "ACTION_SELECT" && state.phase !== "SMART_CHAR") return null;
+          const hit = pick({ clientX: x, clientY: y });
+          const data = hit?.userData || {};
+          if (data.kaykitAction === "crown-carried") return null;
+          if (!Number.isInteger(data.r) || !Number.isInteger(data.c)) return null;
+          const gardien = characterAt(data.r, data.c);
+          if (!gardien || gardien.player !== state.currentPlayer) return null;
+          return { r: data.r, c: data.c, dejaChoisi: state.phase === "SMART_CHAR" && state.selectedCharId === gardien.id };
+        };
         const dispatchToCell = (type, r, c, event, bubbles = false) => {
           const cell = els.board.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
           if (!cell) return;
@@ -7846,6 +7867,8 @@
          sa case et la RÉFÉRENCE de la zone (réaffectée à chaque changement,
          voir la zone de déplacement plus bas). */
       let kaykitTelephoneSuivi = null;
+      // Après une saisie au doigt sans glissé : recentrer comme un toucher simple.
+      window.ILYOS_telephoneResuivre = () => { kaykitTelephoneSuivi = null; };
       function kaykitTelephoneSuivreSelection(zone) {
         const gardien = state?.selectedCharId ? characterById(state.selectedCharId) : null;
         if (!gardien) { kaykitTelephoneSuivi = null; return; }
@@ -7853,6 +7876,8 @@
         if (suivi && suivi.id === gardien.id && suivi.r === gardien.r && suivi.c === gardien.c && suivi.zone === zone) return;
         kaykitTelephoneSuivi = { id: gardien.id, r: gardien.r, c: gardien.c, zone };
         if (ilyosSimulationActive) return;
+        // Gardien tiré du doigt : la caméra reste sous le doigt.
+        if (window.ILYOS_glisseEnCours) return;
         if (state.players?.[state.currentPlayer]?.isAI) return;
         const cases = [[gardien.r, gardien.c]];
         (zone ? [...zone] : []).forEach(k => cases.push(k.split(",").map(Number)));
