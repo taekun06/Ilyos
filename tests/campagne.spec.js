@@ -10,7 +10,9 @@ test('campagne coop · Exode chapitre 1', async ({ page }) => {
   const erreurs = [];
   page.on('pageerror', e => erreurs.push(e.message));
   await page.goto('/?campagne');
-  await page.waitForSelector('#campagneVoile [data-chapitre="exode-1"]', { timeout: 60000 });
+  await page.waitForSelector('#campagneVoile [data-onglet="recit"]', { timeout: 60000 });
+  await page.click('[data-onglet="recit"]');
+  await page.waitForSelector('#campagneVoile [data-chapitre="exode-1"]', { timeout: 10000 });
   await page.click('[data-chapitre="exode-1"]');
   await page.waitForSelector('#campagneVoile [data-action="go"]', { timeout: 30000 });
   const depart = await page.evaluate(() => ({ cp: ILYOS_CAMPAGNE.etat(), partages: ILYOS_TEST.gardiensPartages() }));

@@ -42850,6 +42850,46 @@
             gardiens: [[9, 3], [9, 4], [9, 5]],
             repit: 3
           },
+          /* Chapitres de réserve : seulement tirés sur la carte de
+             l'Expédition (mode hybride), jamais dans le Récit. */
+          {
+            id: "exode-a", titre: "Les marches", reserve: true,
+            texte: "Un long escalier d'îles qui serpente jusqu'au Refuge. Le chemin est entier : tout est une question de vitesse.",
+            carte: [
+              "....RRR....",
+              "....RRR....",
+              "......A....",
+              "......A....",
+              "....BBA....",
+              "....B......",
+              "..CCB......",
+              "..C........",
+              "..CDDD.....",
+              "...SSSD....",
+              "...SSS....."
+            ],
+            gardiens: [[9, 4], [9, 5]],
+            repit: 3
+          },
+          {
+            id: "exode-b", titre: "Les trois exilés", reserve: true,
+            texte: "Trois gardiens, un seul sentier. Celui qui traîne retarde tout le monde : poussez-vous en avant.",
+            carte: [
+              "....RRR....",
+              "....RRR....",
+              ".....A.....",
+              ".....A.....",
+              ".....ABB...",
+              ".......B...",
+              ".....CCB...",
+              ".....C.....",
+              "...DDC.....",
+              "...DSSSS...",
+              "....SSS...."
+            ],
+            gardiens: [[9, 5], [9, 6], [10, 5]],
+            repit: 3
+          },
           {
             id: "exode-3", titre: "Le col des vents", fin: true,
             texte: "Chapitre de fin. Trois ponts à tourner, un Refuge étroit, et la nuit qui n'attend pas. Gardez vos Magies, poussez-vous l'un l'autre.",
@@ -42983,7 +43023,35 @@
       }
 
       const campagneRemoveBase = removeCharacterFromGame;
+      // Plume (relique) : la chute est rattrapée, le gardien est reposé sur
+      // la case libre et sûre la plus proche (jamais le Refuge).
+      function campagneCaseDeSecours(char) {
+        let meilleure = null, dMin = Infinity;
+        state.islands.forEach(ile => {
+          if (ile.refuge || campagneIleMenacee(ile)) return;
+          ile.cells.forEach(([r, c]) => {
+            if (campagneNoire(r) || state.characters.some(g => g !== char && g.r === r && g.c === c)) return;
+            const d = Math.abs(r - char.r) + Math.abs(c - char.c);
+            if (d < dMin) { dMin = d; meilleure = [r, c]; }
+          });
+        });
+        return meilleure;
+      }
+
       removeCharacterFromGame = function removeCharacterFromGameCampagne(char, ...args) {
+        const cpP = campagne();
+        if (cpP?.plume > 0 && char && !char.creature && !ilyosSimulationActive && state.winner === null) {
+          const secours = campagneCaseDeSecours(char);
+          if (secours) {
+            state.rules = { ...state.rules, campagne: { ...cpP, plume: cpP.plume - 1 } };
+            campagneExpeditionMaj(ex => { ex.reliques.plume = Math.max(0, (ex.reliques.plume || 0) - 1); });
+            [char.r, char.c] = secours;
+            playSfx("victory");
+            showToast("La Plume rattrape le gardien.");
+            renderAll();
+            return;
+          }
+        }
         const resultat = campagneRemoveBase(char, ...args);
         if (campagne() && char && !char.creature && !ilyosSimulationActive && state.winner === null) {
           campagneTerminer(false);
@@ -42999,6 +43067,7 @@
         state.inputLocked = true;
         els.gameScreen.classList.remove("ai-turn");
         const cp = campagne();
+        if (cp.expedition) campagneExpeditionFinChapitre(cp.chapitre, victoire);
         if (victoire) {
           campagneNoterVictoire(cp.chapitre, state.round);
           playVictoryCelebration(0);
@@ -43007,7 +43076,7 @@
           playSfx("defeat");
         }
         if (!state.onlineMode) clearLocalSession();
-        setTimeout(() => campagneEcranFin(victoire, cp), victoire ? 1300 : 900);
+        setTimeout(() => cp.expedition ? campagneEcranFinExpedition(victoire, cp) : campagneEcranFin(victoire, cp), victoire ? 1300 : 900);
       }
 
       /* ---------- IA coéquipière ------------------------------------------ */
@@ -43077,13 +43146,19 @@
       };
 
       /* ---------- Mise en place -------------------------------------------- */
-      function campagneInstaller(id) {
-        const trouve = campagneChapitre(id);
+      function campagneInstaller(demande) {
+        const trouve = campagneChapitre(demande.chapitre);
         if (!trouve || !state) return;
         const { chapitre } = trouve;
+        // Expédition : les reliques gagnées s'appliquent au chapitre.
+        const rel = demande.expedition ? campagneExpedition()?.reliques || {} : {};
         state.rules = {
           ...(state.rules || {}), disableSecondCrown: true, gardiensPartages: true,
-          campagne: { chapitre: chapitre.id, nuit: 0, manche: 0, repit: chapitre.repit || 1, total: chapitre.gardiens.length }
+          campagne: {
+            chapitre: chapitre.id, nuit: 0, manche: 0, total: chapitre.gardiens.length,
+            repit: (chapitre.repit || 1) + (rel.lanterne || 0),
+            expedition: !!demande.expedition, plume: rel.plume || 0, talisman: !!rel.talisman
+          }
         };
         state.islands = [];
         state.characters = [];
@@ -43124,10 +43199,21 @@
       const campagneBeginTurnBase = beginTurn;
       beginTurn = function beginTurnCampagne(...args) {
         if (campagneEnPreparation && state && !campagne()) {
-          campagneInstaller(campagneEnPreparation.chapitre);
+          campagneInstaller(campagneEnPreparation);
           campagneEnPreparation = null;
         }
         const resultat = campagneBeginTurnBase(...args);
+        // Talisman du vent : une Magie de plus au premier tour de chacun.
+        const cpT = campagne();
+        if (cpT?.talisman && !ilyosSimulationActive && state.winner === null) {
+          const joueur = currentPlayer();
+          const recus = state.campagneTalisman ||= {};
+          if (joueur && !recus[joueur.id]) {
+            recus[joueur.id] = true;
+            joueur.hand.push({ id: `CP-T${joueur.id}-${Date.now().toString(36)}`, action: "MAGIC", used: false });
+            renderAll();
+          }
+        }
         if (campagne() && state.campagneIntro && !ilyosSimulationActive) {
           state.campagneIntro = false;
           campagneEcranIntro();
@@ -43297,43 +43383,312 @@
 
       let campagneModeJoueurs = "cpu";
 
-      /** Écran des chapitres : l'acte I, dans l'ordre du récit. */
-      function campagneOuvrir() {
-        const acte = CAMPAGNE_ACTES[0];
-        const progres = campagneProgres();
-        const lignes = acte.chapitres.map((ch, i) => {
-          const ouvert = i === 0 || progres[acte.chapitres[i - 1].id];
-          const fait = progres[ch.id];
-          return `<button type="button" class="cp-chap${ch.fin ? " is-fin" : ""}" data-chapitre="${ch.id}" ${ouvert ? "" : "disabled"}>
-            <span class="cp-num">${ch.fin ? "★" : i + 1}</span>
-            <span><b>${ch.titre}</b><small>${ch.gardiens.length} gardiens · répit de ${ch.repit} manche${ch.repit > 1 ? "s" : ""}</small></span>
-            <span class="cp-etat">${fait ? `✓ en ${fait} manches` : ouvert ? "" : "🔒"}</span>
-          </button>`;
-        }).join("");
-        const carte = campagneVoile(`
-          <div class="cp-kicker">Campagne coop · L'Archipel qui s'éteint</div>
-          <h2 class="cp-titre">${acte.titre}</h2>
-          <p class="cp-texte">${acte.recit}</p>
+      /* ---------- Expédition (mode hybride) ----------------------------------
+         Une carte de l'archipel par acte : à chaque étape, deux îles au choix
+         tirées de la réserve de chapitres, puis le chapitre de fin, fixe.
+         Après chaque chapitre gagné, une relique au choix pour toute
+         l'expédition. Un gardien perdu : l'expédition est perdue, on repart
+         du village avec un nouveau tirage. Tout est sauvegardé sur
+         l'appareil (localStorage) : on reprend où on s'était arrêté. */
+      const CAMPAGNE_EXPEDITION = "ilyos-campagne-expedition-v1";
+      const CAMPAGNE_RELIQUES = {
+        lanterne: { nom: "Lanterne", icone: "✺", texte: "Une manche de répit de plus avant la nuit, à chaque chapitre. Se cumule." },
+        plume: { nom: "Plume", icone: "➶", texte: "La prochaine chute est rattrapée : le gardien est reposé sur la case sûre la plus proche." },
+        talisman: { nom: "Talisman du vent", icone: "✧", texte: "Au premier tour de chaque chapitre, chaque joueur reçoit une Magie de plus." }
+      };
+
+      function campagneExpedition() {
+        try { return JSON.parse(localStorage.getItem(CAMPAGNE_EXPEDITION)) || null; } catch (_) { return null; }
+      }
+      function campagneExpeditionEcrire(ex) {
+        try { ex ? localStorage.setItem(CAMPAGNE_EXPEDITION, JSON.stringify(ex)) : localStorage.removeItem(CAMPAGNE_EXPEDITION); } catch (_) { }
+      }
+      function campagneExpeditionMaj(fn) {
+        const ex = campagneExpedition();
+        if (!ex) return null;
+        fn(ex);
+        campagneExpeditionEcrire(ex);
+        return ex;
+      }
+      function campagneExpeditionNouvelle(acte = CAMPAGNE_ACTES[0]) {
+        const reserve = acte.chapitres.filter(ch => !ch.fin).map(ch => ch.id);
+        for (let i = reserve.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [reserve[i], reserve[j]] = [reserve[j], reserve[i]];
+        }
+        const fin = acte.chapitres.find(ch => ch.fin).id;
+        const ex = {
+          acte: acte.id, etapes: [reserve.slice(0, 2), reserve.slice(2, 4), [fin]],
+          chemin: [], etat: "carte", reliques: { lanterne: 0, plume: 0, talisman: false },
+          offre: null, depart: Date.now()
+        };
+        campagneExpeditionEcrire(ex);
+        return ex;
+      }
+      function campagneExpeditionFinChapitre(id, victoire) {
+        campagneExpeditionMaj(ex => {
+          if (!victoire) { ex.etat = "perdue"; return; }
+          if (ex.chemin[ex.chemin.length - 1] !== id) ex.chemin.push(id);
+          if (ex.chemin.length >= ex.etapes.length) { ex.etat = "gagnee"; return; }
+          // Trois reliques au plus, sans redonner un talisman déjà porté.
+          ex.offre = ["lanterne", "plume", "talisman"].filter(r => r !== "talisman" || !ex.reliques.talisman);
+          ex.etat = "recompense";
+        });
+      }
+
+      function campagneStyleCarte() {
+        if (document.getElementById("campagneStyleCarte")) return;
+        const style = document.createElement("style");
+        style.id = "campagneStyleCarte";
+        style.textContent = `
+          .cp-carte.is-large{width:min(720px,100%);padding:22px 24px 18px}
+          .cp-carte.is-large .cp-titre{margin:6px 0 12px}
+          .cp-carte.is-large .cp-texte{margin:0 0 12px;font-size:14px}
+          .cp-carte.is-large .cp-choix,.cp-carte.is-large .cp-reliques{margin-bottom:12px}
+          .cp-onglets{display:flex;gap:6px;margin:0 0 16px;padding:4px;border-radius:999px;background:rgba(0,0,0,.25);border:1px solid rgba(255,216,121,.16)}
+          .cp-onglets button{flex:1;padding:9px 10px;border-radius:999px;border:0;cursor:pointer;background:transparent;color:#c9bfa9;font:700 12px system-ui;letter-spacing:.1em;text-transform:uppercase}
+          .cp-onglets button[aria-selected="true"]{background:linear-gradient(180deg,#ffe29a,#e0b552);color:#1b1530}
+          .cp-onglets button:disabled{opacity:.45;cursor:default}
+          .cp-onglets small{display:block;margin-top:2px;font:600 9.5px system-ui;letter-spacing:.06em;opacity:.8;text-transform:none}
+          .cp-map{display:block;width:100%;height:auto;margin:0 0 14px;border-radius:16px;border:1px solid rgba(255,216,121,.2);background:#0a0d1e}
+          .cp-map .cp-noeud{cursor:pointer;outline:none}
+          .cp-map .cp-noeud.is-ferme{cursor:default}
+          .cp-map .cp-noeud.is-ouvert:hover .cp-anneau,.cp-map .cp-noeud.is-ouvert:focus-visible .cp-anneau{stroke-width:3.4;stroke:#fff1c4}
+          .cp-reliques{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px;min-height:34px;align-items:center}
+          .cp-relique{display:inline-flex;align-items:center;gap:7px;padding:6px 11px 6px 7px;border-radius:999px;font:600 12.5px system-ui;color:#fff1c4;
+            background:rgba(255,216,121,.1);border:1px solid rgba(255,216,121,.38)}
+          .cp-relique i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;background:#ffd879;color:#1b1530;font-size:13px}
+          .cp-reliques .cp-vide{font-size:12.5px;color:#9c937f}
+          .cp-offre{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 18px}
+          .cp-offre button{display:grid;justify-items:center;gap:8px;padding:18px 12px 16px;border-radius:16px;cursor:pointer;text-align:center;font:inherit;color:inherit;
+            background:linear-gradient(180deg,rgba(255,216,121,.1),rgba(255,255,255,.02));border:1px solid rgba(255,216,121,.3)}
+          .cp-offre button:hover,.cp-offre button:focus-visible{border-color:#ffd879;background:linear-gradient(180deg,rgba(255,216,121,.2),rgba(255,216,121,.04));outline:none}
+          .cp-offre i{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:26px;color:#1b1530;
+            background:radial-gradient(circle at 35% 30%,#fff3c8,#e0b552);box-shadow:0 0 0 4px rgba(255,216,121,.14)}
+          .cp-offre b{font-size:15px;color:#fff6df}
+          .cp-offre small{font-size:12.5px;line-height:1.4;color:#d0c6b0}
+        `;
+        document.head.appendChild(style);
+      }
+
+      // Une île flottante dessinée (herbe, flanc, pointes rocheuses).
+      function campagneIleSvg(x, y, taille, teinte) {
+        const l = taille, h = taille * .34;
+        return `<g transform="translate(${x},${y})">
+          <path d="M${-l} 0 Q${-l * .7} ${h * 2.1} 0 ${h * 3.4} Q${l * .7} ${h * 2.1} ${l} 0 Z" fill="url(#cpRoche)"/>
+          <path d="M${-l * .35} ${h * 2.2} L${-l * .2} ${h * 4.3} L${-l * .02} ${h * 2.6} Z" fill="#2a2440"/>
+          <ellipse cx="0" cy="0" rx="${l}" ry="${h}" fill="${teinte}"/>
+          <ellipse cx="${-l * .2}" cy="${-h * .25}" rx="${l * .55}" ry="${h * .45}" fill="#fff" opacity=".1"/>
+        </g>`;
+      }
+
+      function campagneCarteSvg(ex) {
+        const W = 640, H = 360;
+        const X = [[160, 410], [160, 410], [300]];
+        const Y = [238, 138, 44];
+        const depart = [300, 326];
+        const etapeCourante = ex.chemin.length;
+        const pos = (k, i) => [X[k][ex.etapes[k].length === 1 ? 0 : i], Y[k]];
+        const choisi = k => ex.chemin[k] ? ex.etapes[k].indexOf(ex.chemin[k]) : -1;
+        // Chemins : or plein pour la route prise, pointillés pâles sinon.
+        let routes = "";
+        const relier = (a, b, pris) => {
+          routes += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${pris ? "#ffd879" : "rgba(255,230,170,.28)"}" stroke-width="${pris ? 3.2 : 2}" ${pris ? "" : 'stroke-dasharray="3 8"'} stroke-linecap="round"/>`;
+        };
+        ex.etapes[0].forEach((_, i) => relier(depart, pos(0, i), choisi(0) === i));
+        for (let k = 1; k < ex.etapes.length; k++) {
+          ex.etapes[k - 1].forEach((_, i) => ex.etapes[k].forEach((__, j) => {
+            const visible = choisi(k - 1) < 0 || choisi(k - 1) === i;
+            if (visible) relier(pos(k - 1, i), pos(k, j), choisi(k - 1) === i && choisi(k) === j);
+          }));
+        }
+        // Nœuds.
+        let noeuds = "";
+        ex.etapes.forEach((ids, k) => ids.forEach((id, i) => {
+          const [x, y] = pos(k, i);
+          const ch = campagneChapitre(id).chapitre;
+          const fait = choisi(k) === i;
+          const ouvert = k === etapeCourante && ex.etat === "carte";
+          const ecarte = k < etapeCourante && !fait;
+          const fin = !!ch.fin;
+          const teinte = fin ? "url(#cpOr)" : ecarte ? "#3a4a3e" : "url(#cpHerbe)";
+          noeuds += `<g class="cp-noeud ${ouvert ? "is-ouvert" : "is-ferme"}" ${ouvert ? `data-noeud="${id}" role="button" tabindex="0" aria-label="${ch.titre}"` : ""} opacity="${ecarte ? .35 : k > etapeCourante ? .62 : 1}">
+            ${ouvert ? `<circle cx="${x}" cy="${y + 6}" r="38" fill="url(#cpHalo)"/>` : ""}
+            ${campagneIleSvg(x, y, fin ? 34 : 28, teinte)}
+            ${fin ? `<path d="M${x - 9} ${y - 8} v-20 l9 -9 l9 9 v20 Z" fill="#fff1c4" stroke="#b98a2e" stroke-width="1.5"/><path d="M${x} ${y - 46} l4 7 h-8 Z" fill="#ffd879"/>` : ""}
+            ${fait ? `<circle cx="${x + 30}" cy="${y - 14}" r="11" fill="#ffd879"/><path d="M${x + 25} ${y - 14} l4 4 l7 -8" fill="none" stroke="#1b1530" stroke-width="2.4" stroke-linecap="round"/>` : ""}
+            <circle class="cp-anneau" cx="${x}" cy="${y + 6}" r="34" fill="none" stroke="${ouvert ? "#ffd879" : "transparent"}" stroke-width="2.2"/>
+            <text x="${x + 46}" y="${y + 4}" text-anchor="start" fill="${ouvert || fait ? "#fff6df" : "#c9bfa9"}" font-family="'Cinzel Decorative',Cinzel,Georgia,serif" font-weight="700" font-size="15">${ch.titre}</text>
+            <text x="${x + 46}" y="${y + 21}" text-anchor="start" fill="#bfb49c" font-family="system-ui,sans-serif" font-size="11.5">${fin ? "Chapitre de fin · " : ""}${ch.gardiens.length} gardiens · répit ${ch.repit + (ex.reliques.lanterne || 0)}</text>
+          </g>`;
+        }));
+        // La nuit monte derrière l'expédition.
+        const nuitY = etapeCourante === 0 ? H - 8 : Y[etapeCourante - 1] + 62;
+        return `<svg class="cp-map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Carte de l'expédition">
+          <defs>
+            <radialGradient id="cpCiel" cx="50%" cy="10%" r="90%"><stop offset="0" stop-color="#2a3170"/><stop offset=".55" stop-color="#141a3c"/><stop offset="1" stop-color="#090b1a"/></radialGradient>
+            <linearGradient id="cpNuit" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05060f" stop-opacity="0"/><stop offset=".35" stop-color="#05060f" stop-opacity=".78"/><stop offset="1" stop-color="#03040a" stop-opacity=".95"/></linearGradient>
+            <linearGradient id="cpHerbe" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fcf6a"/><stop offset="1" stop-color="#4c8f45"/></linearGradient>
+            <linearGradient id="cpOr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffeaa8"/><stop offset="1" stop-color="#d9a640"/></linearGradient>
+            <linearGradient id="cpRoche" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b4f74"/><stop offset="1" stop-color="#1c1830"/></linearGradient>
+            <radialGradient id="cpHalo"><stop offset="0" stop-color="#ffd879" stop-opacity=".32"/><stop offset="1" stop-color="#ffd879" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="${W}" height="${H}" fill="url(#cpCiel)"/>
+          ${Array.from({ length: 34 }, (_, i) => `<circle cx="${(i * 197) % W}" cy="${(i * 113) % (H - 120)}" r="${i % 5 === 0 ? 1.4 : .8}" fill="#fff" opacity="${.25 + (i % 4) * .12}"/>`).join("")}
+          ${routes}
+          ${campagneIleSvg(depart[0], depart[1], 24, "#5e7a52")}
+          <text x="${depart[0] + 36}" y="${depart[1] + 4}" text-anchor="start" fill="#e4dccb" font-family="system-ui,sans-serif" font-size="11" letter-spacing="2">LE VILLAGE</text>
+          ${noeuds}
+          <rect x="0" y="${nuitY - 60}" width="${W}" height="${H - nuitY + 60}" fill="url(#cpNuit)" pointer-events="none"/>
+          <line x1="0" x2="${W}" y1="${nuitY}" y2="${nuitY}" stroke="#6f86ff" stroke-opacity=".55" stroke-width="1.5" pointer-events="none"/>
+          <text x="${W - 14}" y="${nuitY - 8}" text-anchor="end" fill="#9fb0ff" font-family="system-ui,sans-serif" font-size="11" letter-spacing="1.5" pointer-events="none">☾ LA NUIT</text>
+        </svg>`;
+      }
+
+      function campagneReliquesHtml(ex) {
+        const r = ex.reliques;
+        const liste = [];
+        if (r.lanterne) liste.push(["lanterne", r.lanterne > 1 ? ` ×${r.lanterne}` : ""]);
+        if (r.plume) liste.push(["plume", r.plume > 1 ? ` ×${r.plume}` : ""]);
+        if (r.talisman) liste.push(["talisman", ""]);
+        return `<div class="cp-reliques">${liste.length
+          ? liste.map(([cle, n]) => `<span class="cp-relique" title="${CAMPAGNE_RELIQUES[cle].texte}"><i>${CAMPAGNE_RELIQUES[cle].icone}</i>${CAMPAGNE_RELIQUES[cle].nom}${n}</span>`).join("")
+          : `<span class="cp-vide">Aucune relique pour l'instant : chaque chapitre gagné en offre une.</span>`}</div>`;
+      }
+
+      const campagneChoixJoueursHtml = () => `
           <div class="cp-choix" role="group" aria-label="Joueurs">
             <button type="button" data-mode="cpu" aria-pressed="${campagneModeJoueurs === "cpu"}">Seul · avec un CPU coéquipier</button>
             <button type="button" data-mode="duo" aria-pressed="${campagneModeJoueurs === "duo"}">À deux sur cet écran</button>
-          </div>
-          <div class="cp-liste">${lignes}</div>
-          <div class="cp-actions"><button type="button" class="cp-btn" data-action="fermer">Retour</button></div>`);
+          </div>`;
+      const campagneOngletsHtml = onglet => `
+          <div class="cp-onglets" role="tablist">
+            <button type="button" role="tab" data-onglet="recit" aria-selected="${onglet === "recit"}">Récit<small>Chapitres dans l'ordre</small></button>
+            <button type="button" role="tab" data-onglet="expedition" aria-selected="${onglet === "expedition"}">Expédition<small>Carte, choix, reliques</small></button>
+            <button type="button" role="tab" disabled>Roguelite<small>Bientôt</small></button>
+          </div>`;
+
+      let campagneOnglet = "expedition";
+
+      /** Écran de la campagne : Récit (chapitres dans l'ordre) ou Expédition (carte). */
+      function campagneOuvrir(onglet = campagneOnglet) {
+        campagneOnglet = onglet;
+        campagneStyleCarte();
+        const acte = CAMPAGNE_ACTES[0];
+        let corps = "", large = false;
+        if (onglet === "recit") {
+          const progres = campagneProgres();
+          const recit = acte.chapitres.filter(ch => !ch.reserve);
+          corps = `<p class="cp-texte">${acte.recit}</p>${campagneChoixJoueursHtml()}<div class="cp-liste">${recit.map((ch, i) => {
+            const ouvert = i === 0 || progres[recit[i - 1].id];
+            const fait = progres[ch.id];
+            return `<button type="button" class="cp-chap${ch.fin ? " is-fin" : ""}" data-chapitre="${ch.id}" ${ouvert ? "" : "disabled"}>
+              <span class="cp-num">${ch.fin ? "★" : i + 1}</span>
+              <span><b>${ch.titre}</b><small>${ch.gardiens.length} gardiens · répit de ${ch.repit} manche${ch.repit > 1 ? "s" : ""}</small></span>
+              <span class="cp-etat">${fait ? `✓ en ${fait} manches` : ouvert ? "" : "🔒"}</span>
+            </button>`;
+          }).join("")}</div>`;
+        } else {
+          large = true;
+          let ex = campagneExpedition();
+          if (!ex || ex.acte !== acte.id) ex = campagneExpeditionNouvelle(acte);
+          if (ex.etat === "recompense") return campagneEcranRecompense();
+          const message = ex.etat === "perdue"
+            ? "La nuit a rattrapé l'expédition. On repart du village, avec un nouveau tirage des îles."
+            : ex.etat === "gagnee"
+              ? "L'expédition a atteint le Refuge. Une nouvelle expédition tire d'autres îles."
+              : ex.chemin.length === 0
+                ? "Choisissez votre route. Chaque île gagnée offre une relique, gardée jusqu'au bout de l'expédition. Un gardien perdu, et l'expédition repart du village."
+                : "Choisissez la prochaine île.";
+          corps = `<p class="cp-texte">${message}</p>${campagneCarteSvg(ex)}${campagneReliquesHtml(ex)}${campagneChoixJoueursHtml()}`;
+        }
+        const ex = campagneExpedition();
+        const termine = onglet === "expedition" && ex && (ex.etat === "perdue" || ex.etat === "gagnee");
+        const carte = campagneVoile(`
+          <div class="cp-kicker">Campagne coop · L'Archipel qui s'éteint</div>
+          <h2 class="cp-titre">${acte.titre}</h2>
+          ${campagneOngletsHtml(onglet)}
+          ${corps}
+          <div class="cp-actions">
+            ${onglet === "expedition" && ex && ex.chemin.length && !termine ? `<button type="button" class="cp-btn" data-action="abandon">Abandonner</button>` : ""}
+            <button type="button" class="cp-btn" data-action="fermer">Retour</button>
+            ${termine ? `<button type="button" class="cp-btn is-or" data-action="nouvelle">Nouvelle expédition</button>` : ""}
+          </div>`);
+        carte.classList.toggle("is-large", large);
+        const lancerNoeud = el => campagneLancer(el.dataset.noeud, { expedition: true });
+        carte.addEventListener("keydown", ev => {
+          const noeud = ev.target.closest?.("[data-noeud]");
+          if (noeud && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); lancerNoeud(noeud); }
+        });
         carte.addEventListener("click", ev => {
+          const tab = ev.target.closest("[data-onglet]");
+          if (tab) { campagneOuvrir(tab.dataset.onglet); return; }
           const mode = ev.target.closest("[data-mode]");
           if (mode) {
             campagneModeJoueurs = mode.dataset.mode;
             carte.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", String(b === mode)));
             return;
           }
+          const noeud = ev.target.closest("[data-noeud]");
+          if (noeud) { lancerNoeud(noeud); return; }
           const chap = ev.target.closest("[data-chapitre]");
           if (chap && !chap.disabled) { campagneLancer(chap.dataset.chapitre); return; }
-          if (ev.target.closest("[data-action='fermer']")) campagneFermer();
+          const action = ev.target.closest("[data-action]")?.dataset.action;
+          if (action === "nouvelle" || action === "abandon") { campagneExpeditionNouvelle(acte); campagneOuvrir("expedition"); }
+          else if (action === "fermer") campagneFermer();
         });
       }
 
-      function campagneLancer(id) {
+      /** Relique au choix après un chapitre gagné de l'expédition. */
+      function campagneEcranRecompense() {
+        campagneStyleCarte();
+        const ex = campagneExpedition();
+        if (!ex || ex.etat !== "recompense") return campagneOuvrir("expedition");
+        const dernier = campagneChapitre(ex.chemin[ex.chemin.length - 1])?.chapitre;
+        const carte = campagneVoile(`
+          <div class="cp-kicker">Expédition · ${dernier ? dernier.titre : ""} gagné</div>
+          <h2 class="cp-titre">Une relique pour la route</h2>
+          <p class="cp-texte">Elle reste avec l'équipe jusqu'au bout de l'expédition.</p>
+          <div class="cp-offre">${ex.offre.map(cle => {
+            const r = CAMPAGNE_RELIQUES[cle];
+            return `<button type="button" data-relique="${cle}"><i>${r.icone}</i><b>${r.nom}</b><small>${r.texte}</small></button>`;
+          }).join("")}</div>
+          ${campagneReliquesHtml(ex)}`);
+        carte.addEventListener("click", ev => {
+          const choix = ev.target.closest("[data-relique]")?.dataset.relique;
+          if (!choix) return;
+          campagneExpeditionMaj(e => {
+            if (choix === "talisman") e.reliques.talisman = true;
+            else e.reliques[choix] = (e.reliques[choix] || 0) + 1;
+            e.offre = null;
+            e.etat = "carte";
+          });
+          campagneOuvrir("expedition");
+        });
+      }
+
+      function campagneEcranFinExpedition(victoire, cp) {
+        const ex = campagneExpedition();
+        if (victoire && ex?.etat === "recompense") return campagneEcranRecompense();
+        const { acte, chapitre } = campagneChapitre(cp.chapitre);
+        const carte = campagneVoile(`
+          <div class="cp-kicker">${acte.titre} · Expédition</div>
+          <h2 class="cp-titre">${victoire ? "L'acte est gagné" : "La nuit vous a rattrapés"}</h2>
+          <p class="cp-texte">${victoire
+            ? `${chapitre.titre} est franchi en ${state.round} manches : toute l'expédition a atteint le Refuge. La suite de la campagne arrive : Balises, Siège, puis la Nuit tout autour.`
+            : `Un gardien est tombé sur « ${chapitre.titre} ». L'expédition repart du village, avec un nouveau tirage des îles.`}</p>
+          <div class="cp-actions">
+            <button type="button" class="cp-btn" data-action="carte">Voir la carte</button>
+            <button type="button" class="cp-btn is-or" data-action="nouvelle">Nouvelle expédition</button>
+          </div>`);
+        carte.addEventListener("click", ev => {
+          const action = ev.target.closest("[data-action]")?.dataset.action;
+          if (action === "nouvelle") { campagneExpeditionNouvelle(acte); campagneOuvrir("expedition"); }
+          else if (action === "carte") campagneOuvrir("expedition");
+        });
+      }
+
+      function campagneLancer(id, options = {}) {
         const champ = (cle, valeur) => {
           const el = document.getElementById(cle);
           if (!el) return;
@@ -43346,7 +43701,7 @@
         champ("turnTimerSelect", "0");
         champ("aiDifficultySelect", "normal");
         campagneFermer();
-        campagneDemande = { chapitre: id };
+        campagneDemande = { chapitre: id, expedition: !!options.expedition };
         (document.getElementById("altStartBtn") || els.startBtn).click();
       }
 
@@ -43393,18 +43748,23 @@
           const action = ev.target.closest("[data-action]")?.dataset.action;
           if (action === "rejouer") campagneLancer(chapitre.id);
           else if (action === "suivant") campagneLancer(suivant.id);
-          else if (action === "chapitres") campagneOuvrir();
+          else if (action === "chapitres") campagneOuvrir("recit");
         });
       }
 
       window.ILYOS_CAMPAGNE = {
-        ouvrir: () => campagneOuvrir(),
-        lancer: (id, mode = "cpu") => { campagneModeJoueurs = mode; campagneLancer(id); },
+        ouvrir: (onglet) => campagneOuvrir(onglet),
+        expedition: () => campagneExpedition(),
+        /* Banc : clôt le chapitre en cours comme gagné ou perdu. */
+        terminer: victoire => { if (campagne()) campagneTerminer(!!victoire); },
+        nouvelleExpedition: () => campagneExpeditionNouvelle(),
+        lancer: (id, mode = "cpu", options = {}) => { campagneModeJoueurs = mode; campagneLancer(id, options); },
         etat: () => {
           const cp = campagne();
           return cp ? { ...cp, gardiens: campagneGardiens().map(g => ({ r: g.r, c: g.c, refuge: campagneSurRefuge(g) })), winner: state.winner } : null;
         },
         chapitres: () => CAMPAGNE_ACTES.flatMap(a => a.chapitres.map(ch => ch.id)),
+        repitChapitre: id => campagneChapitre(id)?.chapitre.repit ?? null,
         /* Banc : tous les sièges au CPU, pour vérifier qu'un chapitre se
            gagne sans aide. */
         toutCPU: () => {
