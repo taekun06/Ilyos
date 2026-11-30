@@ -37,7 +37,8 @@
         V: "Acte V · Les Grands Archipels",
         VI: "Acte VI · Les Mécanismes",
         VII: "Acte VII · Les Six Couleurs",
-        VIII: "Acte VIII · Les Trônes dispersés"
+        VIII: "Acte VIII · Les Trônes dispersés",
+        IX: "Acte IX · Les Bâtisseurs"
       };
 
       /* Les trois principes anciens ne sont JAMAIS présentés comme des

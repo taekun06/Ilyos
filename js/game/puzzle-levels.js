@@ -1,7 +1,7 @@
       /* =====================================================================
          PUZZLES — la collection
 
-         Trente-quatre énigmes, de la leçon de poussée aux Trônes dispersés, au-delà
+         Trente-sept énigmes, de la leçon de poussée aux Bâtisseurs, au-delà
          des Grands Archipels. Le moteur vit dans js/game/puzzle.js ; ce fragment ne
          contient que des données, et leur ORDRE est celui de la campagne :
          « Les Voies d'Ilyos » se joue de haut en bas de ce tableau, pas dans
@@ -2719,6 +2719,198 @@
             {a: "MOVE", who: "JA", to: [5, 1]},
             {a: "MOVE", who: "OR", to: [12, 12]},
             {a: "MOVE", who: "JA", to: [6, 0]}
+          ]
+        },
+        /* =================================================================
+           ACTE IX — LES BÂTISSEURS
+
+           La pose d'île au cœur de l'énigme : trois îles posées dans le même
+           tour, chacune invoque un Gardien. Une île posée se fait tourner,
+           porte un voleur contre un rival, ou devient la piste où retombe une
+           couronne lancée. Main exacte de la meilleure solution connue.
+           ================================================================= */
+
+        /* -----------------------------------------------------------------
+           LE RADEAU — Acte IX, les bâtisseurs.
+           Le porteur attend sur un rocher au sud-est, le village est au nord-ouest,
+           et rien ne les relie. Trois îles se posent dans le même tour ; chacune
+           invoque un Gardien, et une île posée tourne comme les autres : on voyage
+           DESSUS, la couronne passant de main en main.
+
+           Meilleure solution connue : 10 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p40-radeau",
+          acte: "IX",
+          principe: "TRACE",
+          verite: "Une île posée sous tes pieds est aussi un bateau.",
+          title: "Le radeau",
+          tagline: "Ton porteur est seul au bout du monde. Trois îles à poser, et elles savent tourner.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {0: [[0, 0]]},
+          placement: {formes: {line3: 1, l3: 1, t4: 1}, plusieursParTour: true},
+          islands: [
+            [[0, 0]],
+            [[0, 1]],
+            [[1, 0]],
+            [[12, 12]],
+            {key: "A", cells: [[1, 1], [1, 2], [2, 1]]},
+            {key: "B", cells: [[2, 6], [2, 7], [3, 6]]},
+            {key: "C", cells: [[4, 3], [4, 4], [5, 3]]},
+            {key: "D", cells: [[5, 8], [5, 9], [5, 10], [6, 10]]},
+            {key: "E", cells: [[7, 1], [7, 2], [8, 2]]},
+            {key: "F", cells: [[7, 5], [8, 5], [8, 6]]},
+            {key: "G", cells: [[8, 11], [9, 11]]},
+            {key: "H", cells: [[10, 8], [11, 8], [11, 9]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 12, c: 12, crown: 1},
+            {key: "R", p: 1, r: 5, c: 9}
+          ],
+          hand: {MOVE: 6, PUSH: 1, MAGIC: 3},
+          par: 10,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le radeau a touché terre",
+          winLine: "Trois îles posées, et l'océan a traversé pour toi.",
+          failLine: "Il te manque une carte : une île posée au mauvais endroit.",
+          solution: [
+            {a: "POSE", forme: "line3", cells: [[9, 12], [10, 12], [11, 12]], spawn: [11, 12], key: "N1", ile: "POSEE1"},
+            {a: "TRANSFER", who: "G", to: "N1"},
+            {a: "MAGIC", island: "POSEE1", pivot: [9, 12], turns: 2, direction: 1},
+            {a: "POSE", forme: "l3", cells: [[6, 11], [6, 12], [7, 11]], spawn: [6, 11], key: "N2", ile: "POSEE2"},
+            {a: "MOVE", who: "N1", to: [6, 12]},
+            {a: "TRANSFER", who: "N1", to: "N2"},
+            {a: "PUSH", who: "N1", on: [6, 11], force: 1},
+            {a: "MAGIC", island: "D", pivot: [5, 8], turns: 2, direction: 1},
+            {a: "POSE", forme: "t4", cells: [[2, 5], [3, 4], [3, 5], [4, 5]], spawn: [2, 5], key: "N3", ile: "POSEE3"},
+            {a: "MOVE", who: "N2", to: [4, 5]},
+            {a: "MAGIC", island: "POSEE3", pivot: [2, 5], turns: 1, direction: 1},
+            {a: "MOVE", who: "N2", to: [1, 2]},
+            {a: "MOVE", who: "N2", to: [0, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE LARCIN DES INVOQUÉS — Acte IX, les bâtisseurs.
+           Le rival garde la couronne sur un rocher du sud-est. Un Gardien invoqué
+           sur une île posée contre lui la prend gratuitement ; trois îles, trois
+           rotations et un lancer la ramènent au nord-ouest.
+
+           Meilleure solution connue : 13 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p41-larcin-des-invoques",
+          acte: "IX",
+          principe: "MESURE",
+          verite: "Celui qu'on invoque à côté d'un voleur devient le voleur.",
+          title: "Le larcin des invoqués",
+          tagline: "Un rival tient ta couronne au bout de l'archipel. Fais apparaître quelqu'un à côté de lui.",
+          brief: "Reprends la couronne et ramène-la jusqu'à ton village.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {0: [[0, 0]]},
+          placement: {formes: {line3: 1, l3: 1, square: 1}, plusieursParTour: true},
+          islands: [
+            [[0, 0]],
+            [[0, 1]],
+            [[1, 0]],
+            [[12, 12]],
+            {key: "A", cells: [[2, 2], [2, 3], [3, 2]]},
+            {key: "B", cells: [[3, 8], [4, 7], [4, 8], [4, 9], [5, 8]]},
+            {key: "C", cells: [[6, 0], [6, 1], [6, 2]]},
+            {key: "D", cells: [[7, 6], [8, 5], [8, 6]]},
+            {key: "E", cells: [[7, 11], [8, 10], [8, 11]]},
+            {key: "F", cells: [[10, 1], [11, 1], [11, 2]]},
+            {key: "G", cells: [[11, 10], [11, 11], [11, 12], [12, 11]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 4, c: 8},
+            {key: "R", p: 1, r: 12, c: 12, crown: 1}
+          ],
+          hand: {MOVE: 6, PUSH: 4, MAGIC: 3},
+          par: 13,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le rival n'a rien vu venir",
+          winLine: "Trois invoqués, une couronne reprise.",
+          failLine: "Il te manque une carte : le larcin est arrivé trop tard.",
+          solution: [
+            {a: "POSE", forme: "l3", cells: [[9, 11], [9, 12], [10, 11]], spawn: [10, 11], key: "N1", ile: "POSEE1"},
+            {a: "MOVE", who: "N1", to: [11, 12]},
+            {a: "TRANSFER", who: "R", to: "N1"},
+            {a: "MAGIC", island: "G", pivot: [11, 10], turns: 2, direction: 1},
+            {a: "POSE", forme: "line3", cells: [[8, 8], [9, 8], [10, 8]], spawn: [8, 8], key: "N2", ile: "POSEE2"},
+            {a: "MOVE", who: "N1", to: [10, 8]},
+            {a: "MAGIC", island: "POSEE2", pivot: [8, 8], turns: 2, direction: 1},
+            {a: "DROP", who: "N1", on: [5, 8]},
+            {a: "MAGIC", island: "B", pivot: [3, 8], turns: 1, direction: 1},
+            {a: "POSE", forme: "square", cells: [[2, 0], [2, 1], [3, 0], [3, 1]], spawn: [3, 1], key: "N3", ile: "POSEE3"},
+            {a: "PUSH", who: "G", on: [3, 6], force: 4},
+            {a: "PICKUP", who: "N3", on: [3, 2]},
+            {a: "MOVE", who: "N3", to: [2, 1]},
+            {a: "MOVE", who: "N3", to: [1, 0]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           L'ATTERRISSAGE — Acte IX, les bâtisseurs.
+           La couronne est au sud, deux rivaux gardent le centre. Les îles posées
+           tracent la route, puis la dernière, posée près du village, devient la
+           piste où la couronne lancée retombe dans les mains d'un invoqué.
+
+           Meilleure solution connue : 15 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p42-atterrissage",
+          acte: "IX",
+          principe: "CADENCE",
+          verite: "Une couronne lancée s'arrête où tu as bâti.",
+          title: "L'atterrissage",
+          tagline: "La couronne volera loin. À toi de décider où elle tombera.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {0: [[0, 0]]},
+          placement: {formes: {line3: 2, l3: 1}, plusieursParTour: true},
+          islands: [
+            [[0, 0]],
+            [[0, 1]],
+            [[1, 0]],
+            [[12, 12]],
+            {key: "A", cells: [[0, 12], [1, 10], [1, 11], [1, 12]]},
+            {key: "B", cells: [[2, 5], [3, 4], [3, 5], [3, 6]]},
+            {key: "C", cells: [[4, 11], [5, 10], [5, 11]]},
+            {key: "D", cells: [[5, 2], [6, 1], [6, 2]]},
+            {key: "E", cells: [[7, 6], [7, 7], [7, 8], [8, 7]]},
+            {key: "F", cells: [[9, 0], [9, 1], [10, 1]]},
+            {key: "G", cells: [[10, 8], [11, 7], [11, 8], [12, 8]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 5, c: 11},
+            {key: "R", p: 1, r: 7, c: 7},
+            {key: "S", p: 1, r: 3, c: 5}
+          ],
+          crowns: [{r: 12, c: 8}],
+          hand: {MOVE: 10, PUSH: 4, MAGIC: 1},
+          par: 15,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Atterrissage parfait",
+          winLine: "La couronne est tombée exactement où tu avais bâti.",
+          failLine: "Il te manque une carte : la couronne est tombée trop court.",
+          solution: [
+            {a: "MAGIC", island: "G", pivot: [10, 8], turns: 1, direction: 1},
+            {a: "POSE", forme: "l3", cells: [[8, 5], [8, 6], [9, 6]], spawn: [9, 6], key: "N1", ile: "POSEE1"},
+            {a: "MOVE", who: "N1", to: [10, 6]},
+            {a: "MOVE", who: "N1", to: [9, 6]},
+            {a: "MOVE", who: "N1", to: [8, 5]},
+            {a: "POSE", forme: "line3", cells: [[7, 3], [7, 4], [7, 5]], spawn: [7, 5], key: "N2", ile: "POSEE2"},
+            {a: "MOVE", who: "N1", to: [7, 4]},
+            {a: "MOVE", who: "N1", to: [7, 3]},
+            {a: "POSE", forme: "line3", cells: [[1, 1], [1, 2], [1, 3]], spawn: [1, 1], key: "N3", ile: "POSEE3"},
+            {a: "MOVE", who: "N1", to: [6, 2]},
+            {a: "DROP", who: "N1", on: [5, 2]},
+            {a: "PUSH", who: "N1", on: [5, 2], force: 4},
+            {a: "PICKUP", who: "N3", on: [1, 2]},
+            {a: "MOVE", who: "N3", to: [0, 1]}
           ]
         }
       );

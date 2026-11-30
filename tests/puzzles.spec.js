@@ -28,11 +28,11 @@ async function ouvrirJeu(page) {
   return erreurs;
 }
 
-test('les trente-quatre Sanctuaires se résolvent exactement par leur solution de référence', async ({ page }) => {
+test('les trente-sept Sanctuaires se résolvent exactement par leur solution de référence', async ({ page }) => {
   const erreurs = await ouvrirJeu(page);
 
   const liste = await page.evaluate(() => window.ILYOS_PUZZLE.list());
-  expect(liste.length).toBe(34);
+  expect(liste.length).toBe(37);
 
   const resultats = await page.evaluate(() => window.ILYOS_PUZZLE.verifyAll());
 
