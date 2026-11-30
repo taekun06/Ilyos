@@ -36,7 +36,8 @@
         IV: "Acte IV · Les Cimes",
         V: "Acte V · Les Grands Archipels",
         VI: "Acte VI · Les Mécanismes",
-        VII: "Acte VII · Les Six Couleurs"
+        VII: "Acte VII · Les Six Couleurs",
+        VIII: "Acte VIII · Les Trônes dispersés"
       };
 
       /* Les trois principes anciens ne sont JAMAIS présentés comme des
@@ -155,6 +156,13 @@
         if (!formes || !state) return null;
         return Object.keys(formes).reduce((total, forme) =>
           total + Math.max(0, (formes[forme] || 0) - shapeUsageCountForOwner(0, forme)), 0);
+      }
+
+      /* `placement.plusieursParTour` : l'énigme laisse poser toutes ses îles
+         dans le même tour (les six couleurs à deux îles). Le compte des formes
+         reste la seule limite. */
+      function puzzlePoseEncoreOuverte() {
+        return !!(PUZZLE.active && PUZZLE.def?.placement?.plusieursParTour && (puzzleIlesRestantes() || 0) > 0);
       }
 
       /* Dans une énigme, poser une île n'est JAMAIS une obligation : c'est un
