@@ -234,6 +234,29 @@ document.title = "ILYOS — Les îles célestes";
     : reculPourPlateau(window.kaykit3D);
 })();
 
+/* Interface téléphone « une main » (2026-11-29) : trois bandes, voir la fin de
+   css/portrait-mobile.css. Active par défaut sur écran tactile ; Menu › Partie
+   › Toucher › « Interface une main » rend l'interface d'avant (clé
+   ilyosInterfaceTel = "actuelle"). Posée sur <html> dès le chargement pour
+   éviter un premier affichage de l'autre interface. */
+(function(){
+  const CLE = 'ilyosInterfaceTel';
+  const tactile = () => !!window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches;
+  const voulue = () => { try { return localStorage.getItem(CLE) !== 'actuelle'; } catch (_) { return true; } };
+  const appliquer = () => {
+    document.documentElement.dataset.interfaceTel = (tactile() && voulue()) ? 'on' : 'off';
+    window.dispatchEvent(new Event('resize'));
+  };
+  window.ILYOS_INTERFACE_TEL = {
+    active: () => document.documentElement.dataset.interfaceTel === 'on',
+    regler(on) {
+      try { localStorage.setItem(CLE, on ? 'une-main' : 'actuelle'); } catch (_) {}
+      appliquer();
+    }
+  };
+  document.documentElement.dataset.interfaceTel = (tactile() && voulue()) ? 'on' : 'off';
+})();
+
 /* HUD Organique V2 DIRECT — overlay autonome issu du prototype validé. */
 (function(){
   if (window.__ILYOS_HUD_ORGANIC_LOADER__) return;
@@ -245,7 +268,7 @@ document.title = "ILYOS — Les îles célestes";
     // Chargée en dernier : voir l'en-tête du fichier pour la raison.
     './css/sound-lab.css?v=1',
     // Téléphone en portrait uniquement (media query interne) : après tout le HUD.
-    './css/portrait-mobile.css?v=9-textes-encoche'
+    './css/portrait-mobile.css?v=11-une-main-paysage'
   ];
   styles.forEach(href=>{
     const link=document.createElement('link');
@@ -262,11 +285,11 @@ document.title = "ILYOS — Les îles célestes";
        vivent depuis dans js/game/kaykit3d.js. Ils ne contenaient plus qu'un
        commentaire mais partaient quand même sur le réseau. Leurs feuilles CSS
        homonymes, elles, sont bien vivantes et restent chargées plus haut. */
-    './js/hud-consolidation-v12.js?v=12.9-reserve-sauvegarde',
+    './js/hud-consolidation-v12.js?v=12.10-reserve-vivante',
     './js/ai-move-tail-guard-v12.js?v=12.7',
     './js/hud-organique-v2-layout-v10.js?v=1',
     // Menu de jeu plein écran, bâti sur #hudV2GearPopover (charge sa propre feuille).
-    './js/menu-jeu.js?v=12'
+    './js/menu-jeu.js?v=14-glisser'
   ];
   scripts.forEach(src=>{
     const script=document.createElement('script');

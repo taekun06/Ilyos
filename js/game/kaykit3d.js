@@ -4353,19 +4353,33 @@
         return group;
       }
 
-      function makeCrown() {
+      function makeCrown(teinte = null) {
         const group = new THREE.Group();
+        /* Couronne DE COULEUR (énigmes des six couleurs) : l'or reste, le
+           velours, le joyau et le halo prennent la couleur de son Gardien. */
+        const aTeinte = Number.isFinite(teinte);
         // Or plus poli (métalness élevée, faible rugosité), bonnet de velours visible
         // sous la bande, gemmes alternées rubis/saphir : lecture "objet précieux"
         // immédiate au lieu de la couronne plate d'origine. Bande à deux niveaux,
         // pointes de hauteurs alternées terminées par des perles, joyau central
         // plus gros et plus facetté, avec sa propre lueur : silhouette de
         // couronne royale plutôt qu'une simple étoile dorée.
-        const gold = kaykitMaterial(0xffcf3f, { roughness: .16, metalness: .9, emissive: 0x6b3f00, emissiveIntensity: .16 });
-        const goldTrim = kaykitMaterial(0xffe27a, { roughness: .10, metalness: .95, emissive: 0x8a5a00, emissiveIntensity: .22 });
-        const velvet = kaykitMaterial(0x7a1230, { roughness: .92, metalness: 0 });
-        const ruby = kaykitMaterial(0xff2f4d, { roughness: .12, metalness: .3, emissive: 0xb0002a, emissiveIntensity: .55 });
-        const sapphire = kaykitMaterial(0x3fa0ff, { roughness: .14, metalness: .28, emissive: 0x1257c9, emissiveIntensity: .5 });
+        /* Couronne teinte : le métal lui-même prend la couleur (un or nuancé
+           ne se lisait pas à distance de caméra : seules les gemmes changeaient). */
+        const melange = (base, part) => new THREE.Color(base).lerp(new THREE.Color(teinte), part).getHex();
+        const gold = aTeinte
+          ? kaykitMaterial(melange(0xffcf3f, .72), { roughness: .2, metalness: .75, emissive: melange(0x6b3f00, .8), emissiveIntensity: .28 })
+          : kaykitMaterial(0xffcf3f, { roughness: .16, metalness: .9, emissive: 0x6b3f00, emissiveIntensity: .16 });
+        const goldTrim = aTeinte
+          ? kaykitMaterial(melange(0xffe27a, .35), { roughness: .10, metalness: .95, emissive: 0x8a5a00, emissiveIntensity: .22 })
+          : kaykitMaterial(0xffe27a, { roughness: .10, metalness: .95, emissive: 0x8a5a00, emissiveIntensity: .22 });
+        const velvet = aTeinte
+          ? kaykitMaterial(new THREE.Color(teinte).multiplyScalar(.55).getHex(), { roughness: .92, metalness: 0 })
+          : kaykitMaterial(0x7a1230, { roughness: .92, metalness: 0 });
+        const ruby = aTeinte
+          ? kaykitMaterial(teinte, { roughness: .12, metalness: .3, emissive: teinte, emissiveIntensity: .6 })
+          : kaykitMaterial(0xff2f4d, { roughness: .12, metalness: .3, emissive: 0xb0002a, emissiveIntensity: .55 });
+        const sapphire = aTeinte ? ruby : kaykitMaterial(0x3fa0ff, { roughness: .14, metalness: .28, emissive: 0x1257c9, emissiveIntensity: .5 });
 
         const cap = new THREE.Mesh(kaykitGeometry("crown-cap-v1", () => new THREE.CylinderGeometry(.185, .20, .10, 14)), velvet);
         cap.position.y = .05; cap.castShadow = true; group.add(cap);
@@ -4406,12 +4420,12 @@
 
         const jewel = new THREE.Mesh(kaykitGeometry("crown-jewel-v3", () => new THREE.IcosahedronGeometry(.095, 0)), ruby);
         jewel.position.y = .47; jewel.scale.y = 1.25; jewel.castShadow = true; group.add(jewel);
-        const jewelLight = new THREE.PointLight(0xff4d6a, .55, 1.1, 2);
+        const jewelLight = new THREE.PointLight(aTeinte ? teinte : 0xff4d6a, .55, 1.1, 2);
         jewelLight.position.y = .47; group.add(jewelLight);
 
         const halo = new THREE.Mesh(
           kaykitGeometry("crown-gold-halo-v29", () => new THREE.TorusGeometry(.26, .022, 8, 24)),
-          new THREE.MeshBasicMaterial({ color: 0xffd96a, transparent: true, opacity: .46, depthWrite: false })
+          new THREE.MeshBasicMaterial({ color: aTeinte ? teinte : 0xffd96a, transparent: true, opacity: aTeinte ? .7 : .46, depthWrite: false })
         );
         halo.rotation.x = Math.PI / 2; halo.position.y = .07; halo.renderOrder = 28; group.add(halo);
         const hitProxy = new THREE.Mesh(
@@ -4714,6 +4728,11 @@
               if (route) playCharacterMove(visual, route, duration);
               break;
             }
+            case "jump": {
+              const route = depart && target ? [[depart.r, depart.c], [target.r, target.c]] : null;
+              if (route) playCharacterJump(visual, route, duration);
+              break;
+            }
             case "attack":
             case "push":
               playCharacterPush(visual, target, duration);
@@ -4725,7 +4744,7 @@
               kaykit3D._hitStagger = ((kaykit3D._hitStagger || 0) + 70) % 280;
               break;
             case "magic":
-              playCharacterMagic(visual, target);
+              playCharacterMagic(visual, target, duration);
               break;
             case "victory":
               playCharacterVictory(visual, Math.floor(visual.seed * 420));
@@ -5513,6 +5532,27 @@
           }
           return false;
         };
+        /* GLISSER UN GARDIEN (interface téléphone, js/mobile-input-v1.js).
+           Le doigt posé sur un de ses gardiens le saisit au lieu de tourner la
+           caméra ; le reste du geste rejoue les chemins existants (toucher le
+           gardien, survoler, toucher la case d'arrivée). Ici, seulement :
+           « ce point désigne-t-il un gardien que le joueur peut saisir ? » */
+        // Case visée sous un point de l'écran (harnais des gestes tactiles).
+        window.ILYOS_caseSous = (x, y) => {
+          const data = pick({ clientX: x, clientY: y })?.userData || {};
+          return Number.isInteger(data.r) ? { r: data.r, c: data.c, action: data.kaykitAction || null } : null;
+        };
+        window.ILYOS_gardienSaisissable = (x, y) => {
+          if (!kaykit3D || !state || state.winner !== null || state.inputLocked || !canLocalPlayerAct()) return null;
+          if (state.phase !== "ACTION_SELECT" && state.phase !== "SMART_CHAR") return null;
+          const hit = pick({ clientX: x, clientY: y });
+          const data = hit?.userData || {};
+          if (data.kaykitAction === "crown-carried") return null;
+          if (!Number.isInteger(data.r) || !Number.isInteger(data.c)) return null;
+          const gardien = characterAt(data.r, data.c);
+          if (!gardien || gardien.player !== state.currentPlayer) return null;
+          return { r: data.r, c: data.c, dejaChoisi: state.phase === "SMART_CHAR" && state.selectedCharId === gardien.id };
+        };
         const dispatchToCell = (type, r, c, event, bubbles = false) => {
           const cell = els.board.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
           if (!cell) return;
@@ -6208,6 +6248,99 @@
 
       function kaykitCinematiqueEnCours() {
         return !!kaykitCinematique;
+      }
+
+      /* LA PLONGÉE DANS LES NUAGES — ouverture d'une partie (validée par Taekun
+         le 2026-11-30, fil « touche artistique et onirique »).
+
+         Même moteur que l'ouverture des Voies, en court : la caméra part très
+         haut, presque à la verticale, et descend en 2,4 s jusqu'au cadrage de
+         jeu, pendant qu'un voile de brume claire se dissipe. Rien n'est ajouté
+         à la scène 3D : un trajet de caméra et un calque CSS dont l'opacité
+         est écrite par le mouvement lui-même.
+
+         Le voile couvre aussi le chargement des modèles : on attend que la
+         scène soit prête (au plus `attenteMax`) avant de tomber, si bien que
+         le monde ne se construit jamais à l'écran. Un clic ou une touche pose
+         directement l'image d'arrivée. Coupée en mouvement réduit, en mode
+         Économie, en vue 2D, pendant les simulations et le pilote automatique. */
+      const KAYKIT_PLONGEON = {
+        duree: 2400,
+        /* `recul` est écrêté à maxZoom : l'altitude vient de la HAUTEUR visée.
+           La caméra regarde un point très au-dessus du plateau, presque à la
+           verticale, donc le plateau est dans l'axe, tout petit. */
+        depart: { recul: 25, inclinaison: 86, hauteur: 34, azimut: -38 },
+        garde: 700,        // laisse passer le preset FACE/AUTO de l'ouverture
+        attenteMax: 6000
+      };
+      let kaykitPlongeeJeton = 0;
+
+      function kaykitPlongeeVoile() {
+        let voile = els.gameScreen.querySelector(".plongee-voile");
+        if (!voile) {
+          voile = document.createElement("div");
+          voile.className = "plongee-voile";
+          voile.setAttribute("aria-hidden", "true");
+          els.gameScreen.appendChild(voile);
+        }
+        return voile;
+      }
+
+      function kaykitPlongeeOuverture() {
+        const jeton = ++kaykitPlongeeJeton;
+        if (ilyosSimulationActive || kaykitReducedMotion() || kaykitEconomieActive) return false;
+        if (typeof ILYOS_AUTOPLAY === "object" && ILYOS_AUTOPLAY?.active) return false;
+        if (typeof isKayKitBoardActive === "function" && !isKayKitBoardActive()) return false;
+        if (els.gameScreen.classList.contains("tutorial-discovery")) return false;
+
+        const voile = kaykitPlongeeVoile();
+        voile.style.transition = "none";
+        voile.style.opacity = "1";
+        els.gameScreen.classList.add("plongee-en-cours");
+        const debut = performance.now();
+        const adoucir = u => 1 - Math.pow(1 - u, 2.2);
+
+        let fini = false;
+        const finir = () => {
+          if (fini) return;
+          fini = true;
+          els.gameScreen.removeEventListener("pointerdown", passer, true);
+          window.removeEventListener("keydown", passer, true);
+          voile.style.transition = "opacity .35s ease";
+          voile.style.opacity = "0";
+          els.gameScreen.classList.remove("plongee-en-cours");
+        };
+        function passer() {
+          if (kaykitCinematiqueEnCours()) kaykitArreterCinematique();
+          else { kaykitPlongeeJeton++; finir(); }
+        }
+        els.gameScreen.addEventListener("pointerdown", passer, true);
+        window.addEventListener("keydown", passer, true);
+
+        const essayer = () => {
+          if (jeton !== kaykitPlongeeJeton || fini) return;
+          if (els.gameScreen.classList.contains("hidden")) { finir(); return; }
+          const ecoule = performance.now() - debut;
+          const pret = !!kaykit3D?.camera
+            && kaykit3D.loadedCount + kaykit3D.failedAssets.size >= kaykit3D.totalAssets;
+          if (ecoule < KAYKIT_PLONGEON.garde || (!pret && ecoule < KAYKIT_PLONGEON.attenteMax)) {
+            setTimeout(essayer, 100);
+            return;
+          }
+          if (!kaykit3D?.camera) { finir(); return; }
+          let recul = NaN;
+          try { recul = Number(window.ILYOS_frontCameraDistance?.()); } catch (_) { }
+          kaykitJouerCinematique({
+            depart: Object.assign({}, KAYKIT_PLONGEON.depart),
+            arrivee: { inclinaison: 37.2, hauteur: -.5, azimut: 0, recul: Number.isFinite(recul) ? recul : 17 },
+            duree: KAYKIT_PLONGEON.duree,
+            surAvancement(t) {
+              voile.style.opacity = String(1 - adoucir(Math.min(1, t / .6)));
+            }
+          }).then(finir, finir);
+        };
+        setTimeout(essayer, 100);
+        return true;
       }
 
       /* Console : comparer deux courbes sans reconstruire le bundle.
@@ -7457,6 +7590,8 @@
          sa case et la RÉFÉRENCE de la zone (réaffectée à chaque changement,
          voir la zone de déplacement plus bas). */
       let kaykitTelephoneSuivi = null;
+      // Après une saisie au doigt sans glissé : recentrer comme un toucher simple.
+      window.ILYOS_telephoneResuivre = () => { kaykitTelephoneSuivi = null; };
       function kaykitTelephoneSuivreSelection(zone) {
         const gardien = state?.selectedCharId ? characterById(state.selectedCharId) : null;
         if (!gardien) { kaykitTelephoneSuivi = null; return; }
@@ -7464,6 +7599,8 @@
         if (suivi && suivi.id === gardien.id && suivi.r === gardien.r && suivi.c === gardien.c && suivi.zone === zone) return;
         kaykitTelephoneSuivi = { id: gardien.id, r: gardien.r, c: gardien.c, zone };
         if (ilyosSimulationActive) return;
+        // Gardien tiré du doigt : la caméra reste sous le doigt.
+        if (window.ILYOS_glisseEnCours) return;
         if (state.players?.[state.currentPlayer]?.isAI) return;
         const cases = [[gardien.r, gardien.c]];
         (zone ? [...zone] : []).forEach(k => cases.push(k.split(",").map(Number)));
@@ -12501,7 +12638,7 @@
           masquer(visual.wrapper);
           masquer(visual.crown);
         });
-        [state.artifact, state.secondArtifact].filter(Boolean).forEach((artifact, idx) => {
+        artifactSlots().filter(Boolean).forEach((artifact, idx) => {
           if (!artifact.active || artifact.carrierId || !part(artifact.r, artifact.c)) return;
           const slot = artifact.id != null ? String(artifact.id) : (idx === 0 ? "primary" : "secondary");
           (kaykit3D.looseCrownRegistry.get(slot)?.objects || []).forEach(masquer);
@@ -12622,7 +12759,7 @@
         if (!kaykit3D?.packRepresentatives?.size || !state?.islands?.length) return reserved;
         const occupied = new Set();
         state.characters.forEach(character => occupied.add(key(character.r, character.c)));
-        [state.artifact, state.secondArtifact].filter(Boolean).forEach(artifact => {
+        artifactSlots().filter(Boolean).forEach(artifact => {
           if (artifact.active && !artifact.carrierId && Number.isFinite(artifact.r) && Number.isFinite(artifact.c)) occupied.add(key(artifact.r, artifact.c));
         });
         const candidates = [];
@@ -12998,9 +13135,10 @@
       /* ----------------------------------------------------------------
        * Couronne portée : ancrée sur l'os de la tête.
        * ---------------------------------------------------------------- */
-      function attachVisualCrown(visual) {
+      function attachVisualCrown(visual, teinte = null) {
         if (!visual || visual.crown) return;
-        const crown = makeCrown();
+        const crown = makeCrown(teinte);
+        visual.crownTeinte = teinte;
         crown.scale.setScalar(.62);
         // Portée, la couronne est petite et posée sur la tête : sa zone de
         // visée est élargie pour qu'on puisse la désigner sans viser au pixel.
@@ -13166,11 +13304,27 @@
           setCharacterSelected(visual, character.id === state.selectedCharId);
 
           const carries = artifactByCarrier.has(character.id);
-          if (carries && !visual.crown) attachVisualCrown(visual);
+          const teinteCouronne = carries ? (artifactByCarrier.get(character.id)?.teinte ?? null) : null;
+          // Une couronne d'une AUTRE couleur passée de main en main : on refait le modèle.
+          if (carries && visual.crown && (visual.crownTeinte ?? null) !== teinteCouronne) detachVisualCrown(visual);
+          if (carries && !visual.crown) attachVisualCrown(visual, teinteCouronne);
           else if (!carries && visual.crown) detachVisualCrown(visual);
 
-          // Le gardien au repos revient à l'Idle adapté à sa situation.
-          if (visual.animator && !visual.animator.locked && !visual.move && !visual.fall) {
+          // Partie suivante (ou retour en arrière) : le gardien assis se relève.
+          if (visual.abattu && (state.winner === null || state.winner === undefined)) {
+            visual.abattu = false;
+            if (visual.animator && /^ABATTU/.test(visual.animator.state || "")) {
+              visual.animator.locked = false;
+              visual.animator.play(ANIM_STATES().IDLE, { fade: .2, force: true });
+            }
+          }
+          // Le gardien au repos revient à l'Idle adapté à sa situation. Assis
+          // sur un trône, il y reste : la pose assise est tenue image par
+          // image (kaykitAppliquerPoseAssise). Le remettre debout à chaque
+          // synchronisation le faisait se lever et se rasseoir en un éclair.
+          if (visual.animator && !visual.animator.locked && !visual.move && !visual.fall && !visual.abattu
+            && !(visual.canaliseJusqua > performance.now())
+            && !(visual.assis && visual.animator.state === "assis")) {
             visual.animator.toIdle({ selected: visual.selected, carrying: visual.carrying });
           }
 
@@ -13258,6 +13412,20 @@
         emitVisualEvent("characterMoved", { id: visual.id, from: route[0], to: route[route.length - 1], cells });
       }
 
+      /** Bond : le gardien pivote, disparaît, puis réapparaît sur la case
+       *  d'arrivée à la fin du trajet. C'est le rendu que donnait déjà un
+       *  saut de 2 cases et que Taekun a gardé (2026-11-22) : il vaut
+       *  désormais pour tout déplacement payé par un Bond, même d'une case. */
+      function playCharacterJump(visual, route, duration) {
+        if (ilyosSimulationActive) return;
+        if (!visual || route.length < 2) return;
+        playCharacterMove(visual, route, duration);
+        if (visual.move) {
+          visual.move.eclipse = true;
+          visual.eclipse = true;
+        }
+      }
+
       /** Poussée : anticipation, frappe, impact. */
       function playCharacterPush(visual, target, duration = 900) {
         if (ilyosSimulationActive) return;
@@ -13275,7 +13443,13 @@
         // dans une fenêtre de 900 ms, ils paraissaient mous et se faisaient
         // couper en plein geste. On les recale donc sur la durée réelle de
         // l'action, borné pour ne jamais devenir saccadé ni ridicule.
-        const clipDuration = animator.durationOf(states.PUSH);
+        /* Le geste dit la force, sans chiffre : poing (1), pied (2), grand
+           coup à deux mains (3 et plus). Clips déjà chargés : coût nul. */
+        const force = Math.max(1, Math.round(Number(target?.force) || 1));
+        const geste = force >= 3 && animator.hasState("PUSH_TRES_FORT") ? "PUSH_TRES_FORT"
+          : force === 2 && animator.hasState("PUSH_FORT") ? "PUSH_FORT"
+            : states.PUSH;
+        const clipDuration = animator.durationOf(geste);
         const targetSeconds = Math.max(.34, (duration / 1000) * .82);
         const timeScale = clipDuration > 0
           ? THREE.MathUtils.clamp(clipDuration / targetSeconds, 1, 2.6)
@@ -13284,7 +13458,7 @@
 
         // Recul d'armement calé sur la durée réellement jouée.
         visual.recoilPhase = { startedAt: performance.now(), duration: scaledMs };
-        animator.play(states.PUSH, {
+        animator.play(geste, {
           fade: 0.08,
           force: true,
           timeScale,
@@ -13320,21 +13494,55 @@
           if (source && Number.isFinite(source.r)) {
             visual.facingTarget = kaykitFacingRotation(visual.r, visual.c, source.r, source.c);
           }
-          visual.animator.play(states.HIT, { fade: 0.08, force: true, returnTo: states.IDLE });
+          const force = Math.max(1, Math.round(Number(source?.force) || 1));
+          const animator = visual.animator;
+          if (force >= 2 && animator.hasState("RENVERSE") && animator.hasState("RELEVE")) {
+            // Renversé : il tombe au sol, puis se relève de lui-même.
+            animator.play("RENVERSE", {
+              fade: 0.08,
+              force: true,
+              timeScale: 1.5,
+              onFinish: () => {
+                if (!kaykit3D?.characterVisuals.has(visual.id) || visual.fall || animator.state !== "RENVERSE") return;
+                animator.play("RELEVE", { fade: 0.12, force: true, timeScale: 1.9, returnTo: states.IDLE });
+              }
+            });
+            return;
+          }
+          if (force === 1 && animator.hasState("HIT_BLOQUE")) {
+            animator.play("HIT_BLOQUE", { fade: 0.08, force: true, timeScale: 1.2, returnTo: states.IDLE });
+            return;
+          }
+          animator.play(states.HIT, { fade: 0.08, force: true, returnTo: states.IDLE });
         };
         if (delay > 0) kaykit3D.visualSequences.push({ at: performance.now() + delay, run: trigger });
         else trigger();
       }
 
       /** Magie : le gardien lance réellement le sort. */
-      function playCharacterMagic(visual, target) {
+      function playCharacterMagic(visual, target, duration = 1100) {
         if (ilyosSimulationActive) return;
         if (!visual?.animator) return;
         const states = ANIM_STATES();
         if (target && Number.isFinite(target.r)) {
           visual.facingTarget = kaykitFacingRotation(visual.r, visual.c, target.r, target.c);
         }
-        visual.animator.play(states.MAGIC_CAST, { fade: 0.12, force: true, returnTo: states.IDLE });
+        const animator = visual.animator;
+        if (animator.hasState("MAGIC_CHANNEL")) {
+          animator.play("MAGIC_CHANNEL", { fade: 0.12, force: true });
+          // Boucle : sans cette date, la synchronisation qui suit la rotation
+          // ramènerait le mage au repos au bout d'une image.
+          visual.canaliseJusqua = performance.now() + Math.max(700, duration);
+          kaykit3D.visualSequences.push({
+            at: performance.now() + Math.max(700, duration),
+            run: () => {
+              if (!kaykit3D?.characterVisuals.has(visual.id) || animator.state !== "MAGIC_CHANNEL") return;
+              animator.play(visual.carrying ? states.CROWN_CARRY : states.IDLE, { fade: 0.2, force: true });
+            }
+          });
+        } else {
+          animator.play(states.MAGIC_CAST, { fade: 0.12, force: true, returnTo: states.IDLE });
+        }
         spawnCastAura(visual);
         emitVisualEvent("magicCast", { id: visual.id, target });
       }
@@ -13386,6 +13594,20 @@
           run: () => { if (visual.fall) visual.animator?.play(states.FALL, { fade: 0.1, force: true }); }
         });
         emitVisualEvent("characterFell", { id: visual.id, r: visual.r, c: visual.c });
+      }
+
+      /** Défaite : le gardien s'assoit par terre et y reste jusqu'à la partie suivante. */
+      function playCharacterAbattu(visual, delay = 0) {
+        if (ilyosSimulationActive) return;
+        if (!visual?.animator?.hasState("ABATTU_DESCENTE") || visual.fall) return;
+        visual.abattu = true;
+        kaykit3D.visualSequences.push({
+          at: performance.now() + delay,
+          run: () => {
+            if (!kaykit3D?.characterVisuals.has(visual.id) || !visual.abattu) return;
+            visual.animator.play("ABATTU_DESCENTE", { fade: 0.2, force: true, returnTo: "ABATTU" });
+          }
+        });
       }
 
       /** Célébration : les gardiens ne partent jamais tous sur la même image. */
@@ -13545,6 +13767,16 @@
        * allié ou projection. L'arc et la rotation évitent la lecture « la
        * couronne a été téléportée ».
        */
+      /** Passe de couronne : geste de lancer vers le receveur (clip Throw déjà chargé). */
+      function playCharacterThrow(characterId, toR, toC) {
+        if (ilyosSimulationActive || !kaykit3D) return;
+        const visual = kaykit3D.characterVisuals.get(String(characterId));
+        if (!visual?.animator || visual.fall) return;
+        const states = ANIM_STATES();
+        if (Number.isFinite(toR)) visual.facingTarget = kaykitFacingRotation(visual.r, visual.c, toR, toC);
+        visual.animator.play(visual.animator.hasState("LANCER") ? "LANCER" : states.CROWN_DROP, { fade: 0.08, force: true, timeScale: 1.6, returnTo: states.IDLE });
+      }
+
       function playCrownFlight(fromR, fromC, toR, toC, { arc = .9, duration = 420 } = {}) {
         if (ilyosSimulationActive) return;
         if (!kaykit3D || kaykitReducedMotion()) return;
@@ -13583,6 +13815,13 @@
         if (!visual) return;
         const gold = new THREE.Color(0xffcf52);
         spawnGroundBurst(visual.wrapper.position, gold, { radius: .68, duration: 760 });
+        // Les coéquipiers à 2 cases ou moins lèvent les bras avec le porteur.
+        kaykit3D.characterVisuals.forEach(autre => {
+          if (autre === visual || autre.fall || autre.move) return;
+          if (!memeEquipe(autre.playerId, visual.playerId)) return;
+          if (Math.abs(autre.r - visual.r) + Math.abs(autre.c - visual.c) > 2) return;
+          playCharacterVictory(autre, 120 + Math.floor(autre.seed * 260));
+        });
         if (!kaykitReducedMotion()) {
           const pool = kaykitFxSpritePool();
           if (pool) {
@@ -13672,8 +13911,13 @@
         if (!kaykit3D) return;
         const gold = new THREE.Color(0xffcf52);
         let index = 0;
+        let assis = 0;
         kaykit3D.characterVisuals.forEach(visual => {
-          if (visual.playerId !== playerId) return;
+          if (!memeEquipe(visual.playerId, playerId)) {
+            playCharacterAbattu(visual, 260 + assis * 120 + Math.floor(visual.seed * 200));
+            assis++;
+            return;
+          }
           playCharacterVictory(visual, index * 140 + Math.floor(visual.seed * 220));
           index++;
           if (kaykitReducedMotion()) return;
@@ -13780,6 +14024,9 @@
             case "fall": playCharacterFall(visual, options.direction || { dr: 0, dc: 1 }); break;
             case "spawn": playCharacterSpawn(visual); break;
             case "victory": playCharacterVictory(visual, options.delay || 0); break;
+            case "throw": playCharacterThrow(visual.id, target.r, target.c); break;
+            case "score": playCrownScore(visual.id); break;
+            case "abattu": playCharacterAbattu(visual, options.delay || 0); break;
             default: return `Séquence inconnue : ${kind}.`;
           }
           return `Séquence "${kind}" lancée sur ${characterId} (clip ${visual.animator?.currentClipName}).`;
@@ -14034,7 +14281,12 @@
           if (visual.plaque) visual.plaque.rotation.y = -visual.wrapper.rotation.y;
 
           /* --- 1 bis. Pose assise (trône des Balises, rotation.js) ---- */
-          kaykitAppliquerPoseAssise(visual, busy || visual.selected || visual.carrying ? null : kaykitPoseAssise(visual));
+          {
+            // Le trône des six couleurs (puzzle.js) accueille son Gardien
+            // couronne en tête : `portee` y autorise la pose assise.
+            const assise = busy || visual.selected ? null : kaykitPoseAssise(visual);
+            kaykitAppliquerPoseAssise(visual, assise && (!visual.carrying || assise.portee) ? assise : null, delta);
+          }
 
           /* --- 2. Orientation --------------------------------------- */
           // Une rotation progressive, jamais instantanée : c'est l'anticipation
@@ -14048,6 +14300,12 @@
           }
 
           /* --- 3. Déplacement --------------------------------------- */
+          // Bond : invisible pendant le trajet, visible au départ et à l'arrivée.
+          if (visual.eclipse) {
+            const cache = !!visual.move?.eclipse && now >= visual.move.startedAt;
+            if (visual.wrapper.visible === cache) visual.wrapper.visible = !cache;
+            if (!visual.move?.eclipse) visual.eclipse = false;
+          }
           if (visual.move) {
             const move = visual.move;
             if (now >= move.startedAt) {
@@ -14168,8 +14426,8 @@
               // Modèle animé : plus aucun balancement procédural. L'animation
               // squelette suffit, et la superposer produisait un flottement
               // parasite.
-              model.position.y = visual.baseModelY + settleOffset + (visual.assis?.hauteur || 0);
-              model.position.z = recoilOffset + (visual.assis?.avance || 0);
+              model.position.y = visual.baseModelY + settleOffset + (visual.assisDecalage?.hauteur || 0);
+              model.position.z = recoilOffset + (visual.assisDecalage?.avance || 0);
               model.scale.setScalar(visual.baseModelScale * spawnScale);
             } else {
               // Modèle de secours sans squelette : on conserve l'animation
@@ -14263,10 +14521,26 @@
          Sit_Chair_Pose est figée : rien ne tourne en continu. Le gardien se
          relève de lui-même dès qu'il est occupé ou sélectionné. */
       let kaykitPoseAssise = () => null;
-      function kaykitAppliquerPoseAssise(visual, pose) {
+      /* Fondu de la hauteur d'assise, calé sur le fondu du clip (0,2 s) : sans
+         lui, le gardien était hissé d'un coup sur le trône alors que ses
+         jambes étaient encore droites (il flottait un instant), et retombait
+         d'un coup en se levant. */
+      const KAYKIT_ASSIS_FONDU = .2;
+      function kaykitAssisFondu(visual, cible, delta) {
+        const pas = Math.max(0, Number(delta) || 0) / KAYKIT_ASSIS_FONDU;
+        const t = visual.assisT || 0;
+        visual.assisT = cible > t ? Math.min(cible, t + pas) : Math.max(cible, t - pas);
+        const pose = visual.assisPose;
+        visual.assisDecalage = pose && visual.assisT > 0
+          ? { hauteur: pose.hauteur * visual.assisT, avance: pose.avance * visual.assisT }
+          : null;
+      }
+      function kaykitAppliquerPoseAssise(visual, pose, delta = 0) {
         const anim = visual.animator;
         const clip = pose ? anim?.clipIndex?.get("Sit_Chair_Pose") : null;
         if (pose && clip) {
+          visual.assisPose = pose;
+          kaykitAssisFondu(visual, 1, delta);
           if (anim.state !== "assis") {
             const action = anim._action(clip);
             action.reset();
@@ -14282,6 +14556,9 @@
           visual.facingTarget = pose.facing;
           return;
         }
+        // En se levant (sélection, départ, poussée), il redescend du trône en
+        // même temps que ses jambes se déplient.
+        if (visual.assisT) kaykitAssisFondu(visual, 0, delta);
         if (!visual.assis && anim?.state !== "assis") return;
         visual.assis = null;
         // Encore figé dans la pose (plus sur un trône) : retour au repos.
@@ -14524,7 +14801,7 @@
           refreshKayKitMagicHiddenIsland();
 
           const artifactByCarrier = new Map();
-          [state.artifact, state.secondArtifact].filter(Boolean).forEach(artifact => {
+          artifactSlots().filter(Boolean).forEach(artifact => {
             if (artifact.active && artifact.carrierId) artifactByCarrier.set(artifact.carrierId, artifact);
           });
 
@@ -14634,7 +14911,7 @@
 
           // Couronnes posées sur le plateau : mises à jour seulement si leur
           // position ou leur disponibilité a changé depuis la sync précédente.
-          [state.artifact, state.secondArtifact].filter(Boolean).forEach((artifact, idx) => {
+          artifactSlots().filter(Boolean).forEach((artifact, idx) => {
             const slot = artifact.id != null ? String(artifact.id) : (idx === 0 ? "primary" : "secondary");
             const active = !!(artifact.active && !artifact.carrierId && Number.isFinite(artifact.r) && Number.isFinite(artifact.c));
             /* Le NIVEAU DU SOL fait partie de la signature. Sans lui, une
@@ -14643,7 +14920,7 @@
                retrouvait incrustée dedans ; que l'île s'en aille et elle
                flottait. La case ne changeait pas, donc rien n'était reconstruit. */
             const signature = active
-              ? `${artifact.r},${artifact.c},${kaykitCellSurfaceY(artifact.r, artifact.c).toFixed(3)}`
+              ? `${artifact.r},${artifact.c},${kaykitCellSurfaceY(artifact.r, artifact.c).toFixed(3)},${artifact.teinte ?? ""}`
               : "";
             const existing = kaykit3D.looseCrownRegistry.get(slot);
             if (existing && existing.signature === signature) {
@@ -14661,14 +14938,14 @@
             if (!active) return;
             const p = kaykitCellPosition(artifact.r, artifact.c, 0);
             const surfaceY = kaykitCellSurfaceY(artifact.r, artifact.c);
-            const crown = makeCrown();
+            const crown = makeCrown(artifact.teinte ?? null);
             crown.scale.setScalar(.96);
             crown.position.set(p.x, surfaceY + .012, p.z);
             dynamic.add(crown);
             crown.userData.ilyosContour = "couronne";
             registerKayKitCellVisual(artifact.r, artifact.c, crown);
             registerKayKitInteractive(crown, "crown-loose", artifact.r, artifact.c);
-            const light = new THREE.PointLight(0xffcf52, .44, 1.8);
+            const light = new THREE.PointLight(Number.isFinite(artifact.teinte) ? artifact.teinte : 0xffcf52, .44, 1.8);
             light.position.set(p.x, surfaceY + .34, p.z);
             dynamic.add(light);
             kaykit3D.looseCrownRegistry.set(slot, { signature, crown, objects: [crown, light] });
@@ -14676,7 +14953,7 @@
           // Les créneaux de couronne qui n'existent plus dans state (couronne
           // désactivée en fin de partie) doivent tout de même être nettoyés.
           const activeCrownSlots = new Set(
-            [state.artifact, state.secondArtifact].filter(Boolean).map((a, i) => a.id != null ? String(a.id) : (i === 0 ? "primary" : "secondary"))
+            artifactSlots().filter(Boolean).map((a, i) => a.id != null ? String(a.id) : (i === 0 ? "primary" : "secondary"))
           );
           kaykit3D.looseCrownRegistry.forEach((entry, slot) => {
             if (activeCrownSlots.has(slot)) return;
