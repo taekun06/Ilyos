@@ -252,10 +252,119 @@ body[data-vue=accueil] .voile{background:linear-gradient(0deg,rgba(5,8,16,.9) 0%
  .champ{padding:6px 0}.champ .l{margin-bottom:4px;font-size:12px}.seg button{height:32px;font-size:12px}
  .go{height:48px;margin-top:10px;font-size:15px;position:sticky;bottom:0;z-index:2}.go small{display:none}
 }
+
+/* ===== accueils A / B / C (le reste du parcours est inchangé) ===== */
+body:not([data-acc=arc]) #accueil .arc,body:not([data-acc=arc]) #accueil .fl,body:not([data-acc=arc]) #accueil .nav,body:not([data-acc=arc]) #accueil .apercu{display:none}
+.acc{display:none}
+body[data-acc=a] .acc.a,body[data-acc=b] .acc.b,body[data-acc=c] .acc.c{display:block}
+body:not([data-acc=arc])[data-vue=accueil] .voile{background:linear-gradient(0deg,rgba(5,8,16,.92) 0%,rgba(5,8,16,.55) 30%,rgba(5,8,16,0) 58%),linear-gradient(180deg,rgba(5,8,16,.4),transparent 22%)}
+body[data-acc=a] .logo-c{top:clamp(30px,7vh,80px);width:min(36vw,560px)}
+body[data-acc=b] .logo-c{top:clamp(24px,4vh,50px);width:min(26vw,400px)}
+body[data-acc=c] .logo-c{top:clamp(30px,8vh,90px);width:min(36vw,560px)}
+
+/* sélecteur pour comparer */
+.choixacc{position:fixed;z-index:7;left:50%;top:clamp(14px,2.4vw,30px);transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:4px;border-radius:30px;background:rgba(7,11,20,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:inset 0 0 0 1px rgba(243,234,214,.14);font-size:12px;color:var(--mute)}
+.choixacc span{padding:0 8px 0 10px}
+.choixacc button{width:30px;height:28px;border-radius:20px;font:700 13px Cinzel,serif;color:var(--mute)}
+.choixacc button.on{background:rgba(231,191,115,.2);color:var(--or2);box-shadow:inset 0 0 0 1px rgba(231,191,115,.7)}
+body:not([data-vue=accueil]) .choixacc{opacity:0;pointer-events:none}
+
+/* bouton JOUER commun (même biseau que « Entrer dans l'arène ») */
+.bj{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;height:78px;width:min(440px,80vw);overflow:hidden;clip-path:polygon(22px 0,100% 0,calc(100% - 22px) 100%,0 100%);background:linear-gradient(180deg,#f6d996,#d6a352);color:#1d1306;font:700 26px/1 Cinzel,serif;letter-spacing:.16em;box-shadow:0 14px 40px rgba(231,191,115,.25);transition:transform .3s var(--e),filter .3s}
+.bj small{font:700 12px Manrope;letter-spacing:.02em;opacity:.7;margin-top:6px}
+.bj::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.45) 50%,transparent 70%);transform:translateX(-110%)}
+.bj:hover,.bj.act{filter:brightness(1.07)}
+.bj:hover::after,.bj.act::after{transform:translateX(110%);transition:transform .9s var(--e)}
+.bj:active{transform:scale(.97)}
+
+/* --- A · Sceau : logo, JOUER, une rangée de plaques biseautées --- */
+.acc.a .pied{position:absolute;left:0;right:0;bottom:clamp(64px,10vh,110px);display:flex;flex-direction:column;align-items:center;gap:clamp(22px,4vh,40px)}
+.plaques{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;padding:0 18px}
+.pl{position:relative;width:clamp(150px,13vw,200px);height:74px;clip-path:polygon(14px 0,100% 0,calc(100% - 14px) 100%,0 100%);background:rgba(7,11,20,.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);text-align:left;padding:0 22px 0 26px;display:flex;flex-direction:column;justify-content:center;transition:background .3s,transform .4s var(--e)}
+.pl::before{content:"";position:absolute;inset:0;clip-path:inherit;background:linear-gradient(180deg,rgba(255,226,166,.5),rgba(255,226,166,.12));-webkit-mask:linear-gradient(#000,#000) content-box,linear-gradient(#000,#000);-webkit-mask-composite:xor;mask-composite:exclude;padding:1px;pointer-events:none}
+.pl b{font:600 17px/1.1 Cinzel,serif;letter-spacing:.04em}
+.pl small{font-size:12px;color:var(--mute);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl .r{position:absolute;right:20px;top:8px;font:700 11px Cinzel,serif;color:var(--or)}
+.pl:hover,.pl.act{background:rgba(40,32,18,.62);transform:translateY(-4px)}
+.pl.act::after{content:"";position:absolute;left:26px;right:40%;bottom:10px;height:1px;background:linear-gradient(90deg,var(--or2),transparent)}
+
+/* --- B · Portes : l'accueil parle déjà le langage des modes --- */
+.acc.b .rang{position:absolute;left:clamp(18px,4.2vw,64px);right:clamp(18px,4.2vw,64px);bottom:clamp(60px,9vh,100px);display:grid;grid-template-columns:2.1fr repeat(5,1fr);align-items:end}
+.pb{position:relative;height:clamp(210px,33vh,330px);overflow:hidden;text-align:left;isolation:isolate;clip-path:polygon(14% 0,100% 0,86% 100%,0 100%);margin-right:-4%;transition:transform .6s var(--e)}
+.pb:nth-child(even){height:clamp(190px,29vh,295px)}
+.pb:last-child{margin-right:0}
+.pb.jouer{clip-path:polygon(7% 0,100% 0,93% 100%,0 100%);height:clamp(260px,43vh,410px);margin-right:-2%}
+.pb .img{position:absolute;inset:-6%;background:var(--src,url(home-bg.webp)) no-repeat;background-size:var(--bs);background-position:var(--bp);filter:saturate(.7) brightness(.6);transition:transform 1.2s var(--e),filter .6s;z-index:-2}
+.pb .img.moit{right:50%}.pb .img.moit2{left:50%}
+.pb::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,rgba(6,9,18,.96) 6%,rgba(6,9,18,.2) 52%,rgba(6,9,18,.05))}
+.pb .big{position:absolute;right:18%;top:6%;font:700 clamp(56px,6vw,100px)/1 Cinzel,serif;color:transparent;-webkit-text-stroke:1px rgba(255,226,166,.4);z-index:-1;transition:transform .8s var(--e)}
+.pb .cnt{position:absolute;left:16%;right:16%;bottom:20px}
+.pb.jouer .cnt{left:10%;right:12%}
+.pb h3{font:600 clamp(18px,1.6vw,26px)/1.05 Cinzel,serif}
+.pb.jouer h3{font-size:clamp(34px,3.6vw,58px);letter-spacing:.06em}
+.pb p{font-size:13px;color:var(--mute);margin-top:6px}
+.pb.jouer p{font-size:14px}
+.pb .go2{display:inline-block;margin-top:14px;padding:9px 22px;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);background:linear-gradient(180deg,#f6d996,#d6a352);color:#1d1306;font:700 13px Cinzel,serif;letter-spacing:.12em}
+.pb:hover,.pb.act{transform:translateY(-14px);z-index:2}
+.pb:hover .img,.pb.act .img{transform:scale(1.06);filter:saturate(1) brightness(.92)}
+.pb:hover .big,.pb.act .big{-webkit-text-stroke-color:var(--or2);transform:translateY(-6px)}
+.pb.jouer .img{filter:saturate(.95) brightness(.85)}
+
+/* --- C · Bannière : une bande de lumière, JOUER au centre --- */
+.acc.c .bande{position:absolute;left:0;right:0;bottom:clamp(90px,15vh,160px);height:96px;display:flex;align-items:center;justify-content:center;gap:clamp(10px,1.6vw,28px)}
+.acc.c .bande::before{content:"";position:absolute;left:-2%;right:-2%;top:12px;bottom:12px;background:linear-gradient(90deg,transparent,rgba(7,11,20,.7) 18%,rgba(7,11,20,.7) 82%,transparent);transform:skewY(-1.2deg);box-shadow:0 -1px 0 rgba(255,226,166,.0);z-index:-1}
+.acc.c .bande::after{content:"";position:absolute;left:8%;right:8%;top:12px;height:1px;background:linear-gradient(90deg,transparent,rgba(255,226,166,.6),transparent);transform:skewY(-1.2deg);transform-origin:center}
+.acc.c .bande .ligne2{position:absolute;left:8%;right:8%;bottom:12px;height:1px;background:linear-gradient(90deg,transparent,rgba(255,226,166,.6),transparent);transform:skewY(-1.2deg)}
+.lc{position:relative;font:600 clamp(14px,1.25vw,19px) Cinzel,serif;letter-spacing:.1em;white-space:nowrap;color:var(--mute);padding:10px 4px;transition:color .3s,text-shadow .3s}
+.lc::after{content:"";position:absolute;left:50%;right:50%;bottom:2px;height:1px;background:var(--or2);transition:left .45s var(--e),right .45s var(--e)}
+.lc:hover,.lc.act{color:var(--ink);text-shadow:0 0 24px rgba(255,214,140,.45)}
+.lc:hover::after,.lc.act::after{left:0;right:0}
+.dia{width:6px;height:6px;transform:rotate(45deg);background:var(--or);opacity:.7;flex:none}
+.acc.c .bj{width:clamp(200px,17vw,270px);flex:none;height:88px;margin:0 clamp(6px,1vw,16px)}
+.acc.c .sousbande{position:absolute;left:0;right:0;bottom:clamp(62px,10vh,104px);text-align:center;font-size:13px;color:var(--mute)}
+.acc.c .sousbande b{color:var(--ink);font-weight:600}
+
+/* téléphone */
+@media (max-width:700px){
+ .choixacc{top:auto;bottom:max(46px,7vh);font-size:11px}
+ body[data-acc=a] .logo-c,body[data-acc=c] .logo-c{width:min(78vw,44vh);top:max(70px,11vh)}
+ body[data-acc=b] .logo-c{width:min(54vw,30vh);top:max(60px,8vh)}
+ .acc.a .pied{bottom:max(96px,14vh);gap:18px}
+ .bj{height:66px;font-size:22px;width:min(340px,86vw)}
+ .plaques{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(360px,92vw)}
+ .pl{width:auto;height:60px;padding:0 16px 0 20px}.pl b{font-size:15px}.pl small{font-size:11px}
+ .pl:last-child{grid-column:1/-1}
+ .acc.b .rang{left:16px;right:16px;bottom:max(92px,13vh);grid-template-columns:1fr 1fr;gap:8px;align-items:stretch}
+ .pb,.pb:nth-child(even){clip-path:polygon(6% 0,100% 0,94% 100%,0 100%);margin:0;height:max(70px,9vh)}
+ .pb:last-child{grid-column:1/-1}
+ .pb.jouer{grid-column:1/-1;height:min(26vh,240px);clip-path:polygon(4% 0,100% 0,96% 100%,0 100%)}
+ .pb:not(.jouer) p,.pb:not(.jouer) .big{display:none}
+ .pb .cnt{left:12%;right:10%;bottom:12px}.pb.jouer .cnt{left:8%;bottom:16px}
+ .pb h3{font-size:17px}.pb.jouer h3{font-size:34px}
+ .pb:hover,.pb.act{transform:none}
+ .pb.jouer .big{font-size:80px}
+ .acc.c .bande{flex-wrap:wrap;height:auto;bottom:max(124px,18vh);gap:10px 18px;padding:0 20px}
+ .acc.c .bande::before,.acc.c .bande::after,.acc.c .bande .ligne2{display:none}
+ .acc.c .bj{order:-1;width:100%;flex:0 0 100%;height:66px;margin:0 0 10px}
+ .acc.c .dia{display:none}
+ .lc{font-size:15px}
+ .acc.c .sousbande{bottom:max(96px,14vh);font-size:12px}
+}
+@media (max-height:520px) and (orientation:landscape){
+ .choixacc{top:12px;left:18px;transform:none}
+ body[data-acc=a] .logo-c,body[data-acc=c] .logo-c{height:30vh;width:auto;top:12px}
+ body[data-acc=b] .logo-c{height:22vh;width:auto;top:10px}
+ .acc.a .pied{bottom:34px;gap:10px}.bj{height:54px;font-size:20px}.bj small{display:none}
+ .pl{height:50px;width:150px}.pl small,.pl .r{display:none}
+ .acc.b .rang{bottom:34px;left:18px;right:18px}
+ .pb,.pb:nth-child(even){height:40vh}.pb.jouer{height:50vh}.pb h3{font-size:13px;letter-spacing:0}.pb .cnt{left:15%;right:4%;bottom:12px}.pb.jouer h3{font-size:26px}.pb p,.pb .big{display:none}.pb .go2{display:none}
+ .acc.c .bande{bottom:56px;height:70px;gap:12px}.lc{font-size:13px;letter-spacing:.06em}.acc.c .bj{width:170px}.acc.c .bj{height:62px}.acc.c .sousbande{bottom:28px}
+}
+
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;animation:none!important}}
 </style>
 </head>
-<body data-vue="accueil">
+<body data-vue="accueil" data-acc="b">
 <div class="scene"><div class="toile ciel"></div><div class="toile duel"></div><div class="voile"></div><div class="grain"></div></div>
 
 <header class="haut">
@@ -267,6 +376,7 @@ body[data-vue=accueil] .voile{background:linear-gradient(0deg,rgba(5,8,16,.9) 0%
   </div>
 </header>
 
+<div class="choixacc" id="choixacc"><span>Accueil</span><button data-a="a">A</button><button data-a="b">B</button><button data-a="c">C</button></div>
 <!-- ACCUEIL -->
 <section class="vue" id="accueil">
   <img class="logo-c entre" style="--dx:0px;--dy:-12px" src="logo.webp" alt="Ilyos, les îles célestes">
@@ -278,6 +388,21 @@ body[data-vue=accueil] .voile{background:linear-gradient(0deg,rgba(5,8,16,.9) 0%
     </ol>
   </nav>
   <aside class="apercu entre" style="--dx:18px;--i:6"><div class="k" id="apK"></div><div class="v" id="apV"></div><div class="d" id="apD"></div><div class="lig"></div></aside>
+  <!-- A · Sceau -->
+  <div class="acc a">
+    <div class="pied">
+      <button class="bj entre" style="--dx:0px;--dy:14px;--i:2" data-acc-id="jouer">JOUER<small>Dernière partie : Solo, victoire 3 à 1</small></button>
+      <div class="plaques" id="plaquesA"></div>
+    </div>
+  </div>
+  <!-- B · Portes -->
+  <div class="acc b"><div class="rang" id="rangB"></div></div>
+  <!-- C · Bannière -->
+  <div class="acc c">
+    <div class="bande entre" style="--dx:0px;--dy:12px;--i:2" id="bandeC"><span class="ligne2"></span></div>
+    <div class="sousbande entre" style="--dx:0px;--i:5">Dernière partie : <b>Solo contre le CPU</b>, victoire 3 à 1</div>
+  </div>
+
 </section>
 
 <!-- MODES -->
@@ -350,6 +475,7 @@ function arc(i){
   li.style.transform=`translate(-50%,-50%) translate(${x}px,${y}px) rotate(${d*3}deg) scale(${sc})`;li.style.opacity=op;li.style.zIndex=10-a;li.style.pointerEvents=a>1?'none':''});
  btns.forEach((b,k)=>b.classList.toggle('act',k===iMenu));
  $('#apK').textContent=m.k;$('#apV').textContent=m.v;$('#apD').textContent=m.d;cadrer(...m.z);
+ if(typeof marquer==='function')marquer();
 }
 function ancien(i){
  iMenu=(i+items.length)%items.length;const m=items[iMenu];
@@ -389,8 +515,8 @@ function aides(){
 }
 
 $('#flG').addEventListener('click',()=>choisirMenu(iMenu-1));$('#flD').addEventListener('click',()=>choisirMenu(iMenu+1));
-let tr=0;addEventListener('wheel',e=>{if(vue!=='accueil')return;const t=Date.now();if(t-tr<450)return;tr=t;choisirMenu(iMenu+(e.deltaY+e.deltaX>0?1:-1))},{passive:true});
-let sx=null;addEventListener('touchstart',e=>{sx=e.touches[0].clientX},{passive:true});addEventListener('touchend',e=>{if(sx==null||vue!=='accueil')return;const dx=e.changedTouches[0].clientX-sx;if(Math.abs(dx)>40)choisirMenu(iMenu+(dx<0?1:-1));sx=null},{passive:true});
+let tr=0;addEventListener('wheel',e=>{if(vue!=='accueil'||document.body.dataset.acc!=='arc')return;const t=Date.now();if(t-tr<450)return;tr=t;choisirMenu(iMenu+(e.deltaY+e.deltaX>0?1:-1))},{passive:true});
+let sx=null;addEventListener('touchstart',e=>{sx=e.touches[0].clientX},{passive:true});addEventListener('touchend',e=>{if(sx==null||vue!=='accueil'||document.body.dataset.acc!=='arc')return;const dx=e.changedTouches[0].clientX-sx;if(Math.abs(dx)>40)choisirMenu(iMenu+(dx<0?1:-1));sx=null},{passive:true});
 btns.forEach((b,i)=>{b.addEventListener('click',()=>{if(iMenu!==i){choisirMenu(i);return}ouvrirMenu()})});
 portes.forEach((p,i)=>{p.addEventListener('mouseenter',()=>{if(!tactile)choisirMode(i)});p.addEventListener('click',()=>{iMode=i;choisirMode(i);ouvrirMode()})});
 document.querySelectorAll('[data-retour]').forEach(b=>b.addEventListener('click',()=>aller(b.dataset.retour)));
@@ -405,6 +531,26 @@ addEventListener('keydown',e=>{
 });
 if(!tactile)addEventListener('pointermove',e=>{const x=e.clientX/innerWidth-.5,y=e.clientY/innerHeight-.5;toiles.forEach(t=>{t.style.setProperty('--px',(-x*14).toFixed(1)+'px');t.style.setProperty('--py',(-y*9).toFixed(1)+'px')})},{passive:true});
 addEventListener('resize',()=>{if(vue==='accueil')choisirMenu(iMenu);document.querySelectorAll('.seg').forEach(placer)});
+
+/* ----- accueils A / B / C ----- */
+const IMG={campagne:['url(home-bg.webp)','300%','50% 58%'],defis:['url(duel-bg.webp)','300%','62% 60%'],rotation:['url(home-bg.webp)','320%','95% 40%'],apprendre:['url(home-bg.webp)','300%','5% 55%'],collection:['url(duel-bg.webp)','300%','30% 85%']};
+const ROM=['I','II','III','IV','V','VI'];
+const autres=items.filter(m=>m.id!=='jouer');
+$('#plaquesA').innerHTML=autres.map((m,k)=>`<button class="pl entre" style="--dx:0px;--dy:14px;--i:${k+3}" data-acc-id="${m.id}"><span class="r">${ROM[k+1]}</span><b>${m.t}</b><small>${m.s}</small></button>`).join('');
+$('#rangB').innerHTML=items.map((m,k)=>{const j=m.id==='jouer',im=IMG[m.id];
+ const fond=j?`<span class="img moit" style="--src:url(duel-bg.webp);--bs:600%;--bp:4% 22%"></span><span class="img moit2" style="--src:url(duel-bg.webp);--bs:600%;--bp:98% 22%"></span>`:`<span class="img" style="--src:${im[0]};--bs:${im[1]};--bp:${im[2]}"></span>`;
+ return `<button class="pb entre${j?' jouer':''}" style="--dx:0px;--dy:30px;--i:${k+2}" data-acc-id="${m.id}">${fond}<span class="big">${ROM[k]}</span><span class="cnt"><h3>${m.t}</h3><p>${j?'Dernière partie : Solo, victoire 3 à 1':m.s}</p>${j?'<span class="go2">Entrer</span>':''}</span></button>`}).join('');
+const gch=autres.slice(0,2),dch=autres.slice(2);
+$('#bandeC').insertAdjacentHTML('beforeend',gch.map(m=>`<button class="lc" data-acc-id="${m.id}">${m.t}</button><span class="dia${m===gch[0]?' x':''}"></span>`).join('').replace(/<span class="dia"><\/span>$/,'')+`<span class="dia x"></span><button class="bj" data-acc-id="jouer">JOUER</button><span class="dia x"></span>`+dch.map((m,k)=>`<button class="lc" data-acc-id="${m.id}">${m.t}</button>${k<dch.length-1?'<span class="dia"></span>':''}`).join(''));
+const accBtns=[...document.querySelectorAll('[data-acc-id]')];
+function marquer(){const id=items[iMenu].id;accBtns.forEach(b=>b.classList.toggle('act',b.dataset.accId===id))}
+accBtns.forEach(b=>{const k=items.findIndex(m=>m.id===b.dataset.accId);
+ b.addEventListener('mouseenter',()=>{if(!tactile){iMenu=k;marquer();cadrer(...items[k].z)}});
+ b.addEventListener('click',()=>{iMenu=k;marquer();ouvrirMenu()})});
+function accueil(a){document.body.dataset.acc=a;document.querySelectorAll('#choixacc button').forEach(b=>b.classList.toggle('on',b.dataset.a===a));const u=new URL(location);u.searchParams.set('a',a);history.replaceState(null,'',u);
+ const s=$('#accueil');s.classList.remove('on');void s.offsetWidth;requestAnimationFrame(()=>s.classList.add('on'));iMenu=0;marquer();cadrer(1.04,'50%','50%')}
+document.querySelectorAll('#choixacc button').forEach(b=>b.addEventListener('click',()=>accueil(b.dataset.a)));
+const qa=new URLSearchParams(location.search).get('a');accueil(['a','b','c'].includes(qa)?qa:'b');
 const h=location.hash.slice(1);
 choisirMenu(0);aides();
 if(!h)requestAnimationFrame(()=>requestAnimationFrame(()=>{$('#accueil').classList.add('on');choisirMenu(0)}));
