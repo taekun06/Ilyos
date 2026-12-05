@@ -7970,17 +7970,37 @@
 
         // Quai : deux dalles de pierre, un cran sous les cases pour ne jamais
         // se lire comme une case jouable.
-        const pierre = kaykitMaterial(0x6f6355, { roughness: .92 });
-        const dessous = kaykitMaterial(0x4a3d31, { roughness: .95 });
+        /* Village sur roche (maquette V1 validée le 05/12/2026) : le quai,
+           qui se lisait comme un socle blanc posé sur le ciel, devient de
+           l'herbe sur un bloc de roche sombre, avec des pointes rocheuses
+           dessous, comme les îles et les plateformes de château. */
+        const roche = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x34303d).convertSRGBToLinear(), roughness: .95 });
+        const herbe = new THREE.MeshStandardMaterial({ color: 0x70bd72, map: kaykitCanvasTexture('pedestal', '#79c77b', '#4f9e61'), roughness: .82 });
         const quai = (px0, px1, py0, py1, cle) => {
           const [ax, az] = W(px0, py0), [bx, bz] = W(px1, py1);
           const sx = Math.abs(bx - ax), sz = Math.abs(bz - az);
-          const dalle = new THREE.Mesh(kaykitGeometry(`hameau-quai-${cle}-v1`, () => new THREE.BoxGeometry(sx, .07, sz)), pierre);
+          const dalle = new THREE.Mesh(kaykitGeometry(`hameau-quai-${cle}-v1`, () => new THREE.BoxGeometry(sx, .07, sz)), [roche, roche, herbe, roche, roche, roche]);
           dalle.position.set((ax + bx) / 2, Y - .035, (az + bz) / 2);
           dalle.receiveShadow = true;
-          const socle = new THREE.Mesh(kaykitGeometry(`hameau-socle-${cle}-v1`, () => new THREE.BoxGeometry(sx * .94, .16, sz * .9)), dessous);
+          const socle = new THREE.Mesh(kaykitGeometry(`hameau-socle-${cle}-v1`, () => new THREE.BoxGeometry(sx * .94, .16, sz * .9)), roche);
           socle.position.set((ax + bx) / 2, Y - .15, (az + bz) / 2);
           groupe.add(dalle, socle);
+          // Pointes rocheuses sous le quai : montagnes KayKit retournées, la
+          // même pièce que sous les îles. Tirage fixe par case et par côté.
+          const n = Math.max(2, Math.round(Math.max(sx, sz) / .55));
+          for (let i = 0; i < n; i++) {
+            const f = (i + .5) / n;
+            const variante = ["bareMountainA", "bareMountainB", "bareMountainC"][(r + c + i) % 3];
+            const hauteur = .55 + ((i * 37 + r * 7 + c * 3) % 5) * .09 + (i % 2) * .2;
+            const pointe = cloneKayKitAsset(variante, { maxWidth: .52, maxHeight: hauteur, targetFloor: 0 });
+            if (!pointe) continue;
+            pointe.rotation.x = Math.PI;
+            pointe.rotation.y = i * 1.3 + r;
+            pointe.position.set(sx >= sz ? ax + (bx - ax) * f : (ax + bx) / 2, Y - .2, sx >= sz ? (az + bz) / 2 : az + (bz - az) * f);
+            pointe.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+            kaykitTeinterRocheIle(pointe);
+            groupe.add(pointe);
+          }
         };
         quai(-1.5, bord + prof, bord, bord + prof, "rangee");
         quai(bord, bord + prof, -1.5, bord, "colonne");
@@ -8425,6 +8445,58 @@
         texture.encoding = THREE.sRGBEncoding;
         if (kaykit3D?.materials) kaykit3D.materials.set(key, texture);
         return texture;
+      }
+
+      /* Disques posés au sol (Taekun, 05/12/2026, maquettes G2 et G3 validées) :
+         l'ombre de contact sous chaque gardien et sous la couronne au sol, et
+         la lueur dorée sous le porteur de couronne. Un plan, la texture radiale
+         partagée, rien d'animé : coût de rendu négligeable, même en Économie. */
+      function kaykitDisqueAuSol(nom, taille, couleur, opacite, additif = false) {
+        const geometrie = kaykitGeometry(`disque-sol-${taille}`, () => {
+          const g = new THREE.PlaneGeometry(taille, taille);
+          g.rotateX(-Math.PI / 2);
+          return g;
+        });
+        const materiau = new THREE.MeshBasicMaterial({
+          map: kaykitGlowTexture(), color: couleur, transparent: true, opacity: opacite,
+          depthWrite: false, blending: additif ? THREE.AdditiveBlending : THREE.NormalBlending
+        });
+        materiau.userData = { ilyosTransient: true };
+        const disque = new THREE.Mesh(geometrie, materiau);
+        disque.name = nom;
+        disque.renderOrder = 3;
+        disque.raycast = () => {};
+        return disque;
+      }
+      function kaykitOmbreContact(taille = .62) {
+        return kaykitDisqueAuSol("ilyos-ombre-contact", taille, 0x000000, .46);
+      }
+
+      /* Magie : axe doré planté sur la case pivot (maquette M1 validée le
+         05/12/2026), à la place du simple disque. On voit autour de quoi l'île
+         va tourner, y compris de loin et de biais. Statique. */
+      function kaykitAxePivot(r, c, opacite = 1) {
+        if (!kaykit3D?.dynamicGroup) return null;
+        const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c));
+        const or = new THREE.MeshStandardMaterial({
+          color: 0xffcf5a, metalness: .6, roughness: .32, emissive: 0x6a4808, emissiveIntensity: .8,
+          transparent: opacite < 1, opacity: opacite, depthWrite: opacite >= 1
+        });
+        or.userData = { ilyosTransient: true };
+        const axe = new THREE.Group();
+        axe.name = "ilyos-axe-pivot";
+        const tige = new THREE.Mesh(kaykitGeometry("magic-pivot-tige-v1", () => new THREE.CylinderGeometry(.03, .03, .9, 12)), or);
+        tige.position.y = .45;
+        const tete = new THREE.Mesh(kaykitGeometry("magic-pivot-tete-v1", () => new THREE.SphereGeometry(.075, 16, 12)), or);
+        tete.position.y = .93;
+        const anneau = new THREE.Mesh(kaykitGeometry("magic-pivot-anneau-v1", () => new THREE.TorusGeometry(.2, .026, 8, 40)), or);
+        anneau.rotation.x = Math.PI / 2;
+        anneau.position.y = .055;
+        axe.add(tige, tete, anneau);
+        axe.traverse(o => { o.renderOrder = 45; o.raycast = () => {}; });
+        axe.position.set(p.x, p.y, p.z);
+        kaykit3D.dynamicGroup.add(axe);
+        return axe;
       }
 
       // Fondu vertical simple (bas opaque → haut transparent), appliqué au flanc
@@ -12288,17 +12360,10 @@
 
         renderKayKitMagicRotationGhosts(originalIsland);
 
-        // Pivot doré clairement visible pendant la rotation.
+        // Pivot : axe doré planté sur la case autour de laquelle l'île tourne.
         if (Array.isArray(state.selectedMagicPivot)) {
           const [r, c] = state.selectedMagicPivot;
-          const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c) + .08);
-          const pivot = new THREE.Mesh(
-            kaykitGeometry("magic-pivot-marker-v1", () => new THREE.CylinderGeometry(.17, .17, .055, 24)),
-            new THREE.MeshBasicMaterial({ color: 0xffd34f, transparent: true, opacity: .96, depthWrite: false })
-          );
-          pivot.position.set(p.x, p.y, p.z);
-          pivot.renderOrder = 45;
-          kaykit3D.dynamicGroup.add(pivot);
+          kaykitAxePivot(r, c, 1);
         }
       }
 
@@ -12674,14 +12739,7 @@
 
         if (Array.isArray(state.magicHoverPivot)) {
           const [r, c] = state.magicHoverPivot;
-          const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c) + .08);
-          const pivot = new THREE.Mesh(
-            kaykitGeometry("magic-pivot-marker-v1", () => new THREE.CylinderGeometry(.17, .17, .055, 24)),
-            new THREE.MeshBasicMaterial({ color: 0xffd34f, transparent: true, opacity: .55, depthWrite: false })
-          );
-          pivot.position.set(p.x, p.y, p.z);
-          pivot.renderOrder = 45;
-          kaykit3D.dynamicGroup.add(pivot);
+          kaykitAxePivot(r, c, .6);
         }
       }
 
@@ -12965,6 +13023,12 @@
         wrapper.rotation.y = facing;
 
         kaykit3D.characterGroup.add(wrapper);
+        // Ajoutée APRÈS le clonage des matériaux du modèle : elle n'entre pas
+        // dans glowMaterials, et character-materials-v1.js, qui apparie les
+        // maillages par rang, s'arrête aux maillages du modèle.
+        const ombreContact = kaykitOmbreContact();
+        ombreContact.position.y = .04; // au-dessus du dessus réel de la dalle (~.51)
+        wrapper.add(ombreContact);
 
         const visual = {
           id: String(character.id),
@@ -13150,9 +13214,21 @@
         kaykit3D.characterGroup.add(crown);
         visual.crown = crown;
         visual.carrying = true;
+        // Lueur dorée fixe sous le porteur : on repère qui tient une couronne
+        // sans chercher au-dessus des têtes.
+        if (!visual.lueurPorteur) {
+          visual.lueurPorteur = kaykitDisqueAuSol("ilyos-lueur-porteur", .95, 0xffcd5a, .7, true);
+          visual.lueurPorteur.position.y = .045;
+          visual.wrapper.add(visual.lueurPorteur);
+        }
       }
 
       function detachVisualCrown(visual) {
+        if (visual?.lueurPorteur) {
+          visual.lueurPorteur.parent?.remove(visual.lueurPorteur);
+          visual.lueurPorteur.material.dispose();
+          visual.lueurPorteur = null;
+        }
         if (!visual?.crown) return;
         visual.crown.parent?.remove(visual.crown);
         visual.crown = null;
@@ -14948,7 +15024,10 @@
             const light = new THREE.PointLight(Number.isFinite(artifact.teinte) ? artifact.teinte : 0xffcf52, .44, 1.8);
             light.position.set(p.x, surfaceY + .34, p.z);
             dynamic.add(light);
-            kaykit3D.looseCrownRegistry.set(slot, { signature, crown, objects: [crown, light] });
+            const ombre = kaykitOmbreContact(.7);
+            ombre.position.set(p.x, surfaceY + .04, p.z);
+            dynamic.add(ombre);
+            kaykit3D.looseCrownRegistry.set(slot, { signature, crown, objects: [crown, light, ombre] });
           });
           // Les créneaux de couronne qui n'existent plus dans state (couronne
           // désactivée en fin de partie) doivent tout de même être nettoyés.
