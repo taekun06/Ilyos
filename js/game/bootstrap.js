@@ -86,7 +86,6 @@
 
          Toujours faux en jeu normal. */
       let ilyosSimulationActive = false;
-      function enSimulation() { return ilyosSimulationActive; }
 
       /* Taille du plateau. Variable, pas constante : le joueur peut choisir
          11×11 ou 13×13 au menu. GRID, CENTER et CORNERS sont recalculés

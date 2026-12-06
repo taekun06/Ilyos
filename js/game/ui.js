@@ -888,10 +888,6 @@
           && (!state.quick || quickPoseAutorisee(cells));
       }
 
-      function recomputeValidAnchors() {
-        // V5 : aucune indication permanente. Seul l’aperçu sous la souris est coloré.
-      }
-
       function previewClassForCell(r, c) {
         if (state.phase !== "PLACE_ISLAND" || !state.hoverAnchor) return "";
         const [ar, ac] = state.hoverAnchor;
@@ -1422,31 +1418,6 @@
         });
 
         els.board.insertBefore(svg, els.board.firstChild);
-      }
-
-      function loadIslandRenderDemo() {
-        state.islands = [
-          { id: 1, owner: 0, anchor: { r: 2, c: 2 }, relCells: [[0, 0], [0, 1], [1, 0]], cells: [[2, 2], [2, 3], [3, 2]] },
-          { id: 2, owner: 1, anchor: { r: 2, c: 6 }, relCells: [[0, 0], [0, 1], [1, 0], [1, 1]], cells: [[2, 6], [2, 7], [3, 6], [3, 7]] },
-          { id: 3, owner: 0, anchor: { r: 5, c: 1 }, relCells: [[0, 0], [0, 1], [0, 2]], cells: [[5, 1], [5, 2], [5, 3]] },
-          { id: 4, owner: 1, anchor: { r: 6, c: 7 }, relCells: [[0, 0], [0, 1], [1, 0]], cells: [[6, 7], [6, 8], [7, 7]] },
-          { id: 5, owner: 0, anchor: { r: 8, c: 3 }, relCells: [[0, 1], [1, 0], [1, 1], [1, 2]], cells: [[8, 4], [9, 3], [9, 4], [9, 5]] }
-        ];
-        state.nextIslandId = 6;
-        if (state.characters[0]) { state.characters[0].r = 3; state.characters[0].c = 2; }
-        if (state.characters[1]) { state.characters[1].r = 6; state.characters[1].c = 7; }
-        state.artifact = { id: "crown-1", r: CENTER.r, c: CENTER.c, carrierId: null, active: true };
-        state.secondArtifact = { id: "crown-2", r: CENTER.r, c: CENTER.c, carrierId: null, active: false };
-        state.phase = "ACTION_SELECT";
-        state.islandPlacedThisTurn = false;
-        state.selectedIslandShape = null;
-        state.placementCells = null;
-        state.pendingSpawnIslandId = null;
-        state.hoverAnchor = null;
-        state.selectedCharId = null;
-        state.selectedIslandId = null;
-        state.reachable = new Set();
-        renderAll();
       }
 
       function onCellEnter(event) {
@@ -2489,10 +2460,6 @@
         return true;
       }
 
-      function selectCard(card) {
-        selectActionBatch(card.action, 1);
-      }
-
       function selectActionBatch(type, count) {
         if (!canLocalPlayerAct()) return;
 
@@ -3092,20 +3059,6 @@
         }
         state.characters = state.characters.filter(ch => ch.id !== char.id);
         if (state.selectedCharId === char.id) state.selectedCharId = null;
-      }
-
-      function collectPushLine(startR, startC, dr, dc) {
-        const line = [];
-        let r = startR;
-        let c = startC;
-        while (true) {
-          const ch = characterAt(r, c);
-          if (!ch) break;
-          line.push(ch);
-          r += dr;
-          c += dc;
-        }
-        return line;
       }
 
       function getPushHoverPreview(context = null) {
@@ -4008,51 +3961,6 @@
         }
       }
 
-      function calculateIslandRotation(island, direction) {
-        const oldRel = island.relCells;
-        const newRel = rotateCells(oldRel, direction, false);
-        const absCells = newRel.map(([dr, dc]) => [island.anchor.r + dr, island.anchor.c + dc]);
-
-        if (absCells.some(([r, c]) => !inside(r, c))) {
-          return { valid: false, reason: "La rotation ferait sortir l'île du plateau." };
-        }
-
-        const otherCells = new Set();
-        for (const other of state.islands) {
-          if (other.id === island.id) continue;
-          for (const [r, c] of other.cells) otherCells.add(key(r, c));
-        }
-        if (absCells.some(([r, c]) => otherCells.has(key(r, c)) || villageAt(r, c) || isSanctuary(r, c))) {
-          return { valid: false, reason: "La rotation chevauche un autre terrain." };
-        }
-
-        const oldIndex = new Map(oldRel.map(([dr, dc], i) => [key(island.anchor.r + dr, island.anchor.c + dc), i]));
-        const charsOnIsland = state.characters.filter(ch => oldIndex.has(key(ch.r, ch.c)));
-        const movingIds = new Set(charsOnIsland.map(ch => ch.id));
-        const characterMoves = charsOnIsland.map(ch => {
-          const idx = oldIndex.get(key(ch.r, ch.c));
-          const [nr, nc] = absCells[idx];
-          return { char: ch, r: nr, c: nc };
-        });
-
-        for (const move of characterMoves) {
-          const blocker = characterAt(move.r, move.c);
-          if (blocker && !movingIds.has(blocker.id)) {
-            return { valid: false, reason: "Un gardien bloque la rotation." };
-          }
-        }
-
-        let artifactMove = null;
-        if (state.artifact.carrierId === null) {
-          const idx = oldIndex.get(key(state.artifact.r, state.artifact.c));
-          if (idx !== undefined) {
-            artifactMove = { r: absCells[idx][0], c: absCells[idx][1] };
-          }
-        }
-
-        return { valid: true, relCells: newRel, absCells, characterMoves, artifactMove };
-      }
-
       function cancelSelectedCard() {
         if (state.phase !== "ACTION") return;
         clearUnifiedPushOptions();
@@ -4491,10 +4399,6 @@
         }
 
         /* Le point sera vérifié et accordé au début du prochain tour du porteur. */
-      }
-
-      function resetArtifact() {
-        resetArtifactObject(state.artifact);
       }
 
       async function endTurn(force = false) {

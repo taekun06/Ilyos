@@ -2344,13 +2344,6 @@
          Réglable : ILYOS_CINE.pause(). */
       const PUZZLE_OUVERTURE_NOIR = 1000;
       const PUZZLE_OUVERTURE_FONDU = 8500;   // la dissolution, réglable : ILYOS_CINE.noir()
-      /* Le vide n'est plus « tenu » longtemps. L'ancienne pose de 3,4 s
-         s'ajoutait à une courbe très plate au départ : on obtenait neuf secondes
-         d'image parfaitement immobile après le noir. La chute commence donc
-         pendant que le noir finit de se lever, et c'est la brume qui occupe le
-         regard le temps que le mouvement se voie. */
-      const PUZZLE_OUVERTURE_VIDE = 900;
-      const PUZZLE_OUVERTURE_BRUME = 7000;   // la dissolution du voile laiteux
 
       /* Le recul d'arrivée n'est PAS une constante. Le preset de vue face
          calcule le sien à partir du plateau (voir ILYOS_frontCameraDistance) ;
@@ -2870,18 +2863,6 @@
         avance: 13,    // cases parcourues vers l'avant
         chute: 8.5     // unités dont l'ancien archipel s'enfonce
       };
-
-      /* Le terrain d'une définition : ses îles, plus les coins de village, qui
-         reçoivent une île d'office au montage (voir puzzleStart). */
-      function puzzleCellulesDe(def) {
-        const cellules = [];
-        (def.islands || []).forEach(entry => {
-          (Array.isArray(entry) ? entry : entry.cells || []).forEach(cell => cellules.push(cell));
-        });
-        Object.values(def.villages || {}).forEach(coins =>
-          (coins || []).forEach(cell => cellules.push(cell)));
-        return cellules;
-      }
 
       /* Rend false si l'aperçu n'a pas pu être bâti — bloc KayKit pas encore
          chargé. L'appelant retombe alors sur la voie au noir, qui, elle, ne

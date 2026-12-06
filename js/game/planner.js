@@ -1079,30 +1079,6 @@
          couronne reste excellente. Le malus forfaitaire d'avant ignorait cela.
          ===================================================================== */
 
-      /* Urgence : à deux points, le prochain termine la partie. Tout ce qui
-         empêche ou produit un point pèse alors bien plus lourd. */
-      function plannerUrgence(moi, adverse) {
-        const monScore = (moi && moi.score) || 0;
-        const sonScore = (adverse && adverse.score) || 0;
-        return {
-          attaque: monScore >= 2 ? 2 : 1,
-          defense: sonScore >= 2 ? 3 : (sonScore >= 1 ? 1.4 : 1)
-        };
-      }
-
-      /** Coût, pour un camp, d'aller agir sur une case — 0 si un gardien y est
-       *  déjà adjacent, ce qui vaut ramassage ou poussée GRATUITE. */
-      function plannerCoutInterventionEquipe(playerId, r, c) {
-        let meilleur = Infinity;
-        for (const g of plannerGardiensDe(playerId)) {
-          const d = Math.abs(g.r - r) + Math.abs(g.c - c);
-          if (d <= 1) return 0;
-          const cout = aiLandDistanceToTargets(g.r, g.c, [[r, c]]);
-          if (cout < meilleur) meilleur = cout;
-        }
-        return meilleur;
-      }
-
       /** Valeur d'une couronne selon sa distance au village. */
       function valeurCouronneADistance(d) {
         const table = PLAN_POIDS.couronneParDistance;
