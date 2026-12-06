@@ -586,15 +586,22 @@ test('l’annulation remonte jusqu’au début du tour, jamais au-delà', async 
   await appuyer(page, B.B, 150);
   expect(await iles(), 'un appui court ne doit pas défaire la pose').toBeGreaterThan(ilesAvant);
 
-  // B LONG : première annulation, explicitement demandée.
-  await appuyer(page, B.B, 800);
+  /* B LONG : première annulation, explicitement demandée. Le seuil (500 ms)
+     se mesure entre deux images du jeu ; sans carte graphique, une image
+     peut prendre 400 ms et un appui de 800 ms n'en voyait parfois que trois,
+     toutes avant le seuil. On maintient donc B comme un joueur : jusqu'à ce
+     que le jeu réagisse, 4 s au plus. */
+  await page.evaluate(i => { window.__pad.buttons[i].pressed = true; }, B.B);
+  await expect.poll(iles, { timeout: 4000, intervals: [100] }).toBe(ilesAvant).catch(() => {});
+  await page.evaluate(i => { window.__pad.buttons[i].pressed = false; }, B.B);
   await page.waitForTimeout(600);
   expect(await iles(), 'un appui long doit défaire la pose d’île').toBe(ilesAvant);
 
   /* FRONTIÈRE DU TOUR. L'historique est vidé à chaque changement de tour, donc
      remonter encore ne doit plus rien défaire — le tour précédent est hors
-     d'atteinte par construction. */
-  await appuyer(page, B.B, 800);
+     d'atteinte par construction. Appui de 2 s : long même à quelques images
+     par seconde. */
+  await appuyer(page, B.B, 2000);
   await page.waitForTimeout(400);
   await appuyer(page, B.B, 150);
   await page.waitForTimeout(400);
