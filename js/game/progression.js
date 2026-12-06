@@ -323,18 +323,30 @@
         } catch (_) { }
       }
 
+      /* Une adresse qui ne répond pas comme la fonction (404/405, page
+         d'erreur HTML, site Netlify en pause faute de crédits, 5xx, délai
+         dépassé) laisse sa chance à la suivante. Une vraie réponse de la
+         fonction, même un refus (jeton, mot de passe), est rendue telle quelle. */
       async function progressionCompteAppel(corps, keepalive = false) {
         /* text/plain : requête « simple », sans aller-retour CORS préalable. */
+        const texte = JSON.stringify(corps);
         const essayer = async url => {
-          const reponse = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "text/plain;charset=UTF-8" },
-            body: JSON.stringify(corps),
-            keepalive
-          });
-          if (reponse.status === 404 || reponse.status === 405) return null;
-          const donnees = await reponse.json().catch(() => null);
-          return donnees && typeof donnees === "object" ? donnees : { ok: false, erreur: "serveur" };
+          const arret = typeof AbortController === "function" ? new AbortController() : null;
+          const minuteur = arret ? setTimeout(() => arret.abort(), 10000) : null;
+          try {
+            const reponse = await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=UTF-8" },
+              body: texte,
+              keepalive: keepalive && texte.length < 60000,
+              signal: arret?.signal
+            });
+            const donnees = await reponse.json().catch(() => null);
+            if (!donnees || typeof donnees !== "object" || typeof donnees.ok !== "boolean") return null;
+            return donnees;
+          } finally {
+            clearTimeout(minuteur);
+          }
         };
         let erreur = "indisponible";
         for (let i = 0; i < PROGRESSION_COMPTE_URLS.length; i++) {
@@ -358,10 +370,35 @@
         try { profil = JSON.parse(texte); } catch (_) { return Promise.resolve(null); }
         return progressionCompteAppel({ action: "sauver", pseudo: compte.pseudo, jeton: compte.jeton, profil }, keepalive).then(r => {
           const actuel = progressionCompteLire();
-          if (r.ok && actuel && actuel.jeton === compte.jeton) progressionCompteEcrire({ ...actuel, envoye: texte });
-          else if (r.erreur === "jeton") progressionCompteEcrire(null);
+          if (r.ok && actuel && actuel.jeton === compte.jeton) {
+            progressionCompteEcrire({ ...actuel, envoye: texte });
+            progressionCompteEchecs = 0;
+          } else if (r.erreur === "jeton") progressionCompteEcrire(null);
+          else if (r.erreur === "reseau" || r.erreur === "indisponible") progressionCompteReessayer();
           return r;
         });
+      }
+
+      /* Serveur injoignable (hors ligne, Netlify en pause) : le profil reste
+         marqué « à envoyer » et repart plus tard, de plus en plus espacé
+         (30 s, 1 min, 2 min… jusqu'à 10 min), au retour du réseau ou quand
+         on revient sur l'onglet. */
+      let progressionCompteEchecs = 0;
+      let progressionReessaiMinuteur = null;
+      function progressionCompteReessayer() {
+        clearTimeout(progressionReessaiMinuteur);
+        const delai = Math.min(600000, 30000 * 2 ** Math.min(progressionCompteEchecs, 5));
+        progressionCompteEchecs++;
+        progressionReessaiMinuteur = setTimeout(() => {
+          progressionReessaiMinuteur = null;
+          progressionCompteEnvoyer();
+        }, delai);
+      }
+      function progressionCompteRattraper() {
+        clearTimeout(progressionReessaiMinuteur);
+        progressionReessaiMinuteur = null;
+        progressionCompteEchecs = 0;
+        progressionCompteProgrammerEnvoi();
       }
 
       function progressionCompteProgrammerEnvoi() {
@@ -371,7 +408,9 @@
       }
 
       try {
-        window.addEventListener("pagehide", () => { if (progressionEnvoiMinuteur) progressionCompteEnvoyer(true); });
+        window.addEventListener("pagehide", () => { if (progressionEnvoiMinuteur || progressionReessaiMinuteur) progressionCompteEnvoyer(true); });
+        window.addEventListener("online", progressionCompteRattraper);
+        document.addEventListener("visibilitychange", () => { if (!document.hidden && progressionReessaiMinuteur) progressionCompteRattraper(); });
       } catch (_) { }
 
       /* Garde le profil le plus avancé des deux, au nom du compte. */
@@ -441,14 +480,21 @@
 
       /* Au lancement : récupère le profil du compte s'il est plus avancé,
          sinon envoie celui de l'appareil. */
+      let progressionSynchroEssais = 0;
       async function progressionSynchroniser() {
         const compte = progressionCompteLire();
         if (!compte) return progressionRattacher();
         const r = await progressionCompteAppel({ action: "lire", pseudo: compte.pseudo, jeton: compte.jeton });
         if (!r.ok) {
           if (r.erreur === "jeton") progressionCompteEcrire(null);
+          // Serveur injoignable au lancement : nouvel essai plus tard (3 fois).
+          else if ((r.erreur === "reseau" || r.erreur === "indisponible") && progressionSynchroEssais < 3) {
+            progressionSynchroEssais++;
+            setTimeout(() => progressionSynchroniser(), 60000 * progressionSynchroEssais);
+          }
           return r;
         }
+        progressionSynchroEssais = 0;
         if (typeof r.protege === "boolean") progressionCompteEcrire({ ...progressionCompteLire(), protege: r.protege });
         const garde = progressionCompteFusionner(r.pseudo, r.profil);
         if (garde === "local") await progressionCompteEnvoyer();

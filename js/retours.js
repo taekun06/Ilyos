@@ -35,16 +35,21 @@
     const texte = JSON.stringify(corps);
     for (let i = 0; i < URLS.length; i++) {
       const indice = (urlBonne + i) % URLS.length;
+      /* Seule une vraie réponse de la fonction compte : une page d'erreur
+         (404, site Netlify en pause, 5xx) ou un délai dépassé passe à
+         l'adresse suivante. */
+      const arret = typeof AbortController === 'function' ? new AbortController() : null;
+      const minuteur = arret ? setTimeout(() => arret.abort(), 10000) : null;
       try {
         const r = await fetch(URLS[indice], {
           method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
-          body: texte, keepalive: keepalive && texte.length < 60000
+          body: texte, keepalive: keepalive && texte.length < 60000, signal: arret?.signal
         });
-        if (r.status === 404 || r.status === 405) continue;
-        urlBonne = indice;
         const donnees = await r.json().catch(() => null);
-        return donnees && typeof donnees === 'object' ? donnees : { ok: false, erreur: 'serveur' };
-      } catch (_) { /* adresse suivante */ }
+        if (!donnees || typeof donnees !== 'object' || typeof donnees.ok !== 'boolean') continue;
+        urlBonne = indice;
+        return donnees;
+      } catch (_) { /* adresse suivante */ } finally { clearTimeout(minuteur); }
     }
     return { ok: false, erreur: 'indisponible' };
   }

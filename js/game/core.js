@@ -86,6 +86,14 @@
       let onlineReconnectTimer = null;
       let onlineConnectTimeoutTimer = null;
       let onlineSyncTimer = null;
+      /* Reconnexion (voir « Pouls et reprise » plus bas). */
+      let onlineDernierSigne = 0;
+      let onlinePoulsTimer = null;
+      let onlinePeerTimer = null;
+      let onlineReprises = 0;
+      let onlineRevisionConfirmee = 0;
+      // Invité : son jeton de place. Hôte : celui de son invité.
+      let onlineJetonInvite = "";
       let networkApplyingState = false;
       let networkRevision = 0;
       let localSaveTimer = null;
@@ -2161,11 +2169,7 @@
       function reconnectOnlineNow() {
         if (!state?.onlineMode || onlineConnected) return;
         showToast("Tentative de reconnexion…");
-        if (onlineRole === "guest") {
-          connectGuestToHost();
-        } else {
-          try { onlinePeer?.reconnect(); } catch (error) { }
-        }
+        verifierEnLigneAuRetour();
       }
 
       function updateOnlineBadge() {
@@ -2178,6 +2182,9 @@
         els.onlineTools?.classList.remove("hidden");
         if (els.onlineRoomCodeLabel) els.onlineRoomCodeLabel.textContent = onlineRoomCode || "—";
         if (els.reconnectOnlineBtn) els.reconnectOnlineBtn.disabled = onlineConnected;
+        // L'autre joueur, pour le HUD (js/hud-organique-v2.js) : son portrait
+        // s'éteint pendant une coupure.
+        els.onlineBadge.dataset.adversaire = String(localPlayerIndex === 1 ? 0 : 1);
         els.onlineBadge.classList.remove("hidden");
         els.onlineBadge.classList.toggle("connected", onlineConnected);
         els.onlineBadge.classList.toggle("waiting", !onlineConnected);
@@ -2215,6 +2222,7 @@
             roomCode: onlineRoomCode,
             localName: onlineLocalName,
             localPlayerIndex,
+            jeton: onlineJetonInvite,
             revision: networkRevision,
             savedAt: Date.now(),
             state: serializeOnlineState()
@@ -2245,6 +2253,10 @@
           clearTimeout(onlineSyncTimer);
           onlineSyncTimer = null;
         }
+        clearTimeout(onlinePeerTimer);
+        onlinePeerTimer = null;
+        arreterPouls();
+        onlineReprises = 0;
         try { onlineConnection?.close(); } catch (error) { }
         try { onlinePeer?.destroy(); } catch (error) { }
         onlineConnection = null;
@@ -2457,26 +2469,135 @@
         return true;
       }
 
+      /* POULS ET REPRISE.
+         Une connexion WebRTC peut mourir sans prévenir : téléphone mis en
+         veille, Wi-Fi qui bascule en 4G, onglet gelé. Le canal se croit
+         encore ouvert et les coups envoyés se perdent. Chaque côté envoie
+         donc un « pouls » toutes les quelques secondes et répond tout de
+         suite à celui de l'autre (un onglet en arrière-plan, dont les
+         minuteries sont ralenties, répond quand même) ; après un long
+         silence, la connexion est tenue pour perdue et l'invité se
+         reconnecte, de plus en plus espacé, jusqu'à ce que l'hôte réponde.
+         Un pair qui ne connaît pas le pouls (ancienne version du jeu) n'est
+         jamais coupé pour silence.
+         À la reprise, celui qui a joué des coups que l'autre n'a peut-être
+         pas reçus les renvoie : l'hôte renvoie toujours son état, l'invité
+         renvoie le sien s'il est plus récent que le dernier confirmé. Les
+         règles de révision de recevoirEtatEnLigne départagent le reste. */
+      const ONLINE_POULS_MS = 4000;
+      const ONLINE_SILENCE_MS = 15000;
+      let onlinePairPouls = false;
+
+      function nouveauJetonInvite() {
+        try {
+          const octets = crypto.getRandomValues(new Uint8Array(12));
+          return [...octets].map(o => o.toString(16).padStart(2, "0")).join("");
+        } catch (_) {
+          return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+        }
+      }
+
+      function arreterPouls() {
+        clearInterval(onlinePoulsTimer);
+        onlinePoulsTimer = null;
+      }
+
+      function demarrerPouls() {
+        arreterPouls();
+        onlinePoulsTimer = setInterval(() => {
+          if (!onlineConnected) return;
+          if (onlinePairPouls && Date.now() - onlineDernierSigne > ONLINE_SILENCE_MS) {
+            const connexion = onlineConnection;
+            perteConnexion(connexion);
+            try { connexion?.close(); } catch (error) { }
+            return;
+          }
+          sendOnlineMessage({ type: "pouls" });
+        }, ONLINE_POULS_MS);
+      }
+
+      /* La connexion courante est perdue (fermée ou silencieuse). Une
+         ancienne connexion, déjà remplacée, ne compte plus. */
+      function perteConnexion(connection) {
+        if (connection && connection !== onlineConnection) return;
+        arreterPouls();
+        const etaitConnecte = onlineConnected;
+        onlineConnected = false;
+        updateOnlineBadge();
+        if (state?.onlineMode && etaitConnecte) {
+          renderAll();
+          showToast("Connexion interrompue : la partie est conservée, reconnexion automatique…");
+          saveOnlineSession();
+        }
+        if (onlineRole === "guest") scheduleGuestReconnect();
+      }
+
+      /* Retour sur l'onglet, réseau revenu ou bouton Reconnecter : on
+         vérifie tout de suite au lieu d'attendre la prochaine tentative. */
+      function verifierEnLigneAuRetour() {
+        if (!onlineRole || !onlineRoomCode) return;
+        if (onlineConnected) {
+          // Laisse au pair le temps de répondre avant de juger le silence.
+          onlineDernierSigne = Math.max(onlineDernierSigne, Date.now() - ONLINE_SILENCE_MS + 5000);
+          sendOnlineMessage({ type: "pouls" });
+          if (onlinePeer?.disconnected && !onlinePeer.destroyed) planifierRetablissementPeer(0);
+          return;
+        }
+        onlineReprises = 0;
+        if (onlineRole === "guest") {
+          clearTimeout(onlineReconnectTimer);
+          onlineReconnectTimer = null;
+          repriseEnLigne();
+        } else if (!onlinePeer || onlinePeer.destroyed || onlinePeer.disconnected) {
+          planifierRetablissementPeer(0);
+        }
+      }
+
+      try {
+        window.addEventListener("online", () => { if (state?.onlineMode) verifierEnLigneAuRetour(); });
+        document.addEventListener("visibilitychange", () => {
+          if (!document.hidden && state?.onlineMode) verifierEnLigneAuRetour();
+        });
+      } catch (_) { }
+
       function attachOnlineConnection(connection) {
         if (onlineConnection && onlineConnection !== connection) {
-          try { onlineConnection.close(); } catch (error) { }
+          const ancienne = onlineConnection;
+          onlineConnection = connection;
+          try { ancienne.close(); } catch (error) { }
         }
         onlineConnection = connection;
 
         connection.on("open", () => {
+          if (connection !== onlineConnection) return;
           clearTimeout(onlineConnectTimeoutTimer);
           onlineConnectTimeoutTimer = null;
+          clearTimeout(onlineReconnectTimer);
+          onlineReconnectTimer = null;
+          const reprise = !!state?.onlineMode;
           onlineConnected = true;
+          onlineReprises = 0;
+          onlinePairPouls = false;
+          onlineDernierSigne = Date.now();
+          demarrerPouls();
           updateOnlineBadge();
 
           if (onlineRole === "guest") {
             sendOnlineMessage({
               type: "hello",
               name: onlineLocalName,
+              jeton: onlineJetonInvite,
               revision: networkRevision,
               apparence: progressionApparenceLocale()
             });
-            sendOnlineMessage({ type: "request-state" });
+            // Des coups partis pendant la coupure ont pu se perdre : l'état
+            // local plus récent que le dernier confirmé est renvoyé tel quel
+            // (même révision). Sinon, on demande celui de l'hôte.
+            if (state?.onlineMode && networkRevision > onlineRevisionConfirmee) {
+              sendOnlineMessage({ type: "state", revision: networkRevision, state: serializeOnlineState() });
+            } else {
+              sendOnlineMessage({ type: "request-state" });
+            }
           } else if (state?.onlineMode) {
             sendOnlineMessage({
               type: "state",
@@ -2487,15 +2608,31 @@
           saveOnlineSession();
           // L'invité n'a pas encore d'état : il arrive avec la réponse de l'hôte.
           if (state) renderAll();
-          showToast("Connexion en ligne établie.");
+          showToast(reprise ? "Reconnecté : la partie continue." : "Connexion en ligne établie.");
         });
 
         connection.on("data", message => {
           // Une connexion remplacée ne parle plus au nom du pair.
           if (connection !== onlineConnection) return;
           if (!message || typeof message !== "object") return;
+          onlineDernierSigne = Date.now();
+
+          if (message.type === "pouls") {
+            onlinePairPouls = true;
+            sendOnlineMessage({ type: "pouls-retour" });
+            return;
+          }
+          if (message.type === "pouls-retour") {
+            onlinePairPouls = true;
+            return;
+          }
 
           if (message.type === "hello" && onlineRole === "host") {
+            // Le jeton de l'invité lui garde sa place : à son retour après
+            // une coupure, il reprend la connexion même si l'ancienne paraît
+            // encore ouverte. Seul le premier invité de la partie le fixe.
+            const jeton = typeof message.jeton === "string" && /^[0-9a-z]{8,40}$/.test(message.jeton) ? message.jeton : "";
+            if (jeton && (!state?.onlineMode || !onlineJetonInvite)) onlineJetonInvite = jeton;
             if (!state?.onlineMode) {
               createOnlineGame(
                 onlineLocalName || "JOUEUR 1",
@@ -2508,6 +2645,7 @@
                 revision: state.networkRevision || networkRevision,
                 state: serializeOnlineState()
               });
+              saveOnlineSession();
             }
             return;
           }
@@ -2523,6 +2661,7 @@
 
           if (message.type === "state") {
             const adopte = recevoirEtatEnLigne(message);
+            if (adopte) onlineRevisionConfirmee = Math.max(onlineRevisionConfirmee, message.revision);
             // Accusé de réception de l'hôte : l'état adopté, à la même
             // révision. La relever ici ferait refuser à l'hôte l'envoi
             // suivant de l'invité, parti avant d'avoir reçu cet accusé.
@@ -2540,16 +2679,7 @@
           }
         });
 
-        connection.on("close", () => {
-          onlineConnected = false;
-          updateOnlineBadge();
-          if (state?.onlineMode) {
-            renderAll();
-            showToast("Connexion interrompue : la partie est conservée et la reconnexion est automatique.");
-            saveOnlineSession();
-          }
-          if (onlineRole === "guest") scheduleGuestReconnect();
-        });
+        connection.on("close", () => perteConnexion(connection));
 
         connection.on("error", error => {
           console.warn("Connexion PeerJS", error);
@@ -2558,22 +2688,66 @@
 
       function scheduleGuestReconnect() {
         if (onlineReconnectTimer || onlineRole !== "guest") return;
+        // 1 s, 2 s, 4 s, 8 s puis toutes les 10 s.
+        const delai = Math.min(10000, 1000 * 2 ** Math.min(onlineReprises, 4));
+        onlineReprises++;
         onlineReconnectTimer = setTimeout(() => {
           onlineReconnectTimer = null;
-          connectGuestToHost();
-        }, 2800);
+          repriseEnLigne();
+        }, delai);
+      }
+
+      /* Invité : rétablit d'abord le lien au serveur de rendez-vous si besoin
+         (son « open » relance alors la connexion), sinon rappelle l'hôte. */
+      function repriseEnLigne() {
+        if (onlineRole !== "guest" || !onlineRoomCode) return;
+        if (onlineConnected && onlineConnection?.open) return;
+        if (!onlinePeer || onlinePeer.destroyed) {
+          creerPeerEnLigne(onlineRole, onlineRoomCode);
+          scheduleGuestReconnect();
+          return;
+        }
+        if (onlinePeer.disconnected) {
+          try { onlinePeer.reconnect(); } catch (error) { }
+          scheduleGuestReconnect();
+          return;
+        }
+        connectGuestToHost();
+      }
+
+      /* Hôte (et invité) : le lien au serveur de rendez-vous est perdu. Sans
+         lui, l'invité ne peut pas revenir : on le rétablit, avec le même
+         code de salon, en espaçant les essais. */
+      function planifierRetablissementPeer(delaiImpose = null) {
+        if (!onlineRole || !onlineRoomCode) return;
+        clearTimeout(onlinePeerTimer);
+        const delai = delaiImpose ?? Math.min(15000, 1500 * 2 ** Math.min(onlineReprises, 4));
+        onlineReprises++;
+        onlinePeerTimer = setTimeout(() => {
+          onlinePeerTimer = null;
+          if (!onlineRole || !onlineRoomCode) return;
+          if (!onlinePeer || onlinePeer.destroyed) {
+            creerPeerEnLigne(onlineRole, onlineRoomCode);
+          } else if (onlinePeer.disconnected) {
+            try { onlinePeer.reconnect(); } catch (error) { creerPeerEnLigne(onlineRole, onlineRoomCode); }
+          }
+        }, delai);
       }
 
       function connectGuestToHost() {
         if (!onlinePeer || onlineRole !== "guest" || !onlineRoomCode) return;
-        if (onlineConnection?.open) return;
+        if (onlineConnection?.open && onlineConnected) return;
 
         const hostId = `ilyos-${onlineRoomCode.toLowerCase()}-host`;
         const connection = onlinePeer.connect(hostId, {
           reliable: true,
           serialization: "json",
-          metadata: { roomCode: onlineRoomCode, role: "guest", name: onlineLocalName }
+          metadata: { roomCode: onlineRoomCode, role: "guest", name: onlineLocalName, jeton: onlineJetonInvite }
         });
+        if (!connection) {
+          scheduleGuestReconnect();
+          return;
+        }
         attachOnlineConnection(connection);
 
         // Le SDK ne signale ni erreur ni "close" quand l'offre WebRTC ne reçoit
@@ -2586,7 +2760,7 @@
           onlineConnectTimeoutTimer = null;
           if (onlineConnection !== connection || connection.open) return;
           try { connection.close(); } catch (error) { }
-          setOnlineSetupStatus("Connexion impossible : l’hôte est injoignable. Nouvelle tentative…", "error");
+          if (!state?.onlineMode) setOnlineSetupStatus("Connexion impossible : l’hôte est injoignable. Nouvelle tentative…", "error");
           scheduleGuestReconnect();
         }, 12000);
       }
@@ -2601,6 +2775,17 @@
         onlineRole = role;
         onlineRoomCode = roomCode;
         localPlayerIndex = role === "host" ? 0 : 1;
+        if (role === "guest" && !onlineJetonInvite) onlineJetonInvite = nouveauJetonInvite();
+        creerPeerEnLigne(role, roomCode);
+      }
+
+      /* Crée le lien au serveur de rendez-vous, sans toucher à la partie :
+         sert au premier lancement comme à chaque rétablissement. */
+      function creerPeerEnLigne(role, roomCode) {
+        if (typeof Peer === "undefined") return;
+        const ancien = onlinePeer;
+        onlinePeer = null;
+        try { ancien?.destroy(); } catch (error) { }
         const peerId = role === "host" ? `ilyos-${roomCode.toLowerCase()}-host` : undefined;
 
         // PeerJS ne fournit qu'un unique serveur STUN par défaut. Sur certains
@@ -2609,7 +2794,7 @@
         // déclencher d'erreur. Plusieurs STUN redondants + un relais TURN
         // public (OpenRelay, gratuit et sans clé) donnent une vraie chance de
         // réussir même quand le pair-à-pair direct est impossible.
-        onlinePeer = new Peer(peerId, {
+        const peer = new Peer(peerId, {
           debug: 1,
           config: {
             iceServers: [
@@ -2622,48 +2807,66 @@
             ]
           }
         });
+        onlinePeer = peer;
+        // Un lien remplacé ne parle plus au nom du salon.
+        const courant = () => peer === onlinePeer;
 
-        onlinePeer.on("open", () => {
+        peer.on("open", () => {
+          if (!courant()) return;
           if (role === "host") {
+            onlineReprises = 0;
+            if (state?.onlineMode) return;
             setOnlineSetupStatus(`Salon ${roomCode} créé. Envoyez ce code au deuxième joueur.`, "success");
             showToast(`Salon ${roomCode} prêt : en attente du deuxième joueur.`);
           } else {
-            setOnlineSetupStatus(`Connexion au salon ${roomCode}…`);
+            if (!state?.onlineMode) setOnlineSetupStatus(`Connexion au salon ${roomCode}…`);
             connectGuestToHost();
           }
         });
 
-        onlinePeer.on("connection", connection => {
-          if (role !== "host") return;
+        peer.on("connection", connection => {
+          if (!courant() || role !== "host") return;
           // Un salon, deux joueurs : tant que l'invité est connecté, une
           // autre connexion (code de salon deviné ou partagé) est refusée au
           // lieu de lui prendre sa place. L'invité qui revient après une
-          // coupure retrouve la sienne dès que l'ancienne est fermée.
-          if (onlineConnection?.open && onlineConnection !== connection) {
+          // coupure la reprend : par son jeton, ou parce que l'ancienne
+          // connexion est fermée ou restée muette (pouls).
+          const jeton = connection?.metadata?.jeton;
+          const memeInvite = !!onlineJetonInvite && jeton === onlineJetonInvite;
+          if (onlineConnected && onlineConnection?.open && onlineConnection !== connection && !memeInvite) {
             try { connection.close(); } catch (error) { }
             return;
           }
           attachOnlineConnection(connection);
         });
 
-        onlinePeer.on("disconnected", () => {
-          onlineConnected = false;
-          updateOnlineBadge();
-          setTimeout(() => {
-            try { onlinePeer?.reconnect(); } catch (error) { }
-          }, 1200);
+        peer.on("disconnected", () => {
+          if (!courant()) return;
+          // Seul le lien au serveur de rendez-vous est coupé : la connexion
+          // avec l'autre joueur, elle, peut continuer. On le rétablit sans
+          // bloquer la partie ; le pouls juge la connexion elle-même.
+          planifierRetablissementPeer();
         });
 
-        onlinePeer.on("error", error => {
+        peer.on("error", error => {
+          if (!courant()) return;
           console.warn("PeerJS", error);
-          if (error?.type === "unavailable-id" && role === "host") {
-            setOnlineSetupStatus("Ce code est déjà utilisé. Choisissez un autre code ou rejoignez la partie.", "error");
-          } else if (role === "guest") {
-            setOnlineSetupStatus("Salon momentanément indisponible. Nouvelle tentative automatique…", "error");
-            scheduleGuestReconnect();
-          } else {
-            setOnlineSetupStatus("Connexion impossible pour le moment. Réessayez.", "error");
+          const type = error?.type;
+          if (role === "host") {
+            if (state?.onlineMode) {
+              // En partie (ou à la reprise après un rechargement), le serveur
+              // garde parfois quelques secondes l'ancien lien de ce salon
+              // (« unavailable-id ») : c'est le nôtre, on réessaie.
+              planifierRetablissementPeer();
+            } else if (type === "unavailable-id") {
+              setOnlineSetupStatus("Ce code est déjà utilisé. Choisissez un autre code ou rejoignez la partie.", "error");
+            } else {
+              setOnlineSetupStatus("Connexion impossible pour le moment. Réessayez.", "error");
+            }
+            return;
           }
+          if (!state?.onlineMode) setOnlineSetupStatus("Salon momentanément indisponible. Nouvelle tentative automatique…", "error");
+          scheduleGuestReconnect();
         });
       }
 
@@ -3892,6 +4095,9 @@
         // durée de tour, sinon les deux camps décompteraient différemment.
         pendingOnlineTurnDuration = role === "host" ? selectedTurnDurationSeconds() : 0;
         pendingOnlineStartingPreset = "open";
+        // Nouvelle partie : nouveau jeton de place (invité) et rien de confirmé.
+        onlineJetonInvite = "";
+        onlineRevisionConfirmee = 0;
         initializeOnlinePeer(role, roomCode);
         els.startBtn.disabled = true;
         els.altStartBtn.disabled = true;
@@ -3910,6 +4116,10 @@
           ? saved.localPlayerIndex
           : saved.role === "host" ? 0 : 1;
         networkRevision = saved.revision || saved.state?.networkRevision || 0;
+        // Le jeton garde la place de l'invité chez l'hôte. Rien n'est tenu
+        // pour confirmé : l'invité renverra son état, l'hôte départagera.
+        onlineJetonInvite = typeof saved.jeton === "string" ? saved.jeton : "";
+        onlineRevisionConfirmee = 0;
 
         if (saved.state) {
           applyOnlineState(saved.state, networkRevision);
@@ -4602,6 +4812,13 @@
           placement.anchor
         );
         if (!applique) return null;
+        /* Journal des coups : la pose choisie (en partie au hasard) est notée
+           telle quelle, sinon l'arbitre en ligne referait sa propre pose
+           automatique ailleurs et croirait à un plateau truqué. */
+        reglesNoter({
+          type: "POSE", shapeKey: placement.shapeKey, cells: placement.cells, owner: playerId,
+          relCells: placement.relCells, anchor: placement.anchor, spawn: applique.gardienCase || null
+        });
         const island = state.islands.find(is => is.id === applique.ileId);
         const spawn = applique.gardienCase;
         // Même matérialisation pour les poses de l'IA que pour celles du joueur.
