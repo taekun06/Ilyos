@@ -17473,15 +17473,31 @@
         return artifactSlots().find(artifact => artifact.id === id) || null;
       }
 
+      /* Ces deux lectures sont appelées des centaines de milliers de fois par
+         tour de l'IA : même parcours qu'activeArtifacts(), dans le même
+         ordre, mais sans fabriquer de tableau à chaque appel. */
+      function premiereCouronneActive(test) {
+        ensureArtifactState();
+        const a = state.artifact, b = state.secondArtifact;
+        if (a.active !== false && test(a)) return a;
+        if (b.active !== false && test(b)) return b;
+        const extra = state.extraArtifacts;
+        if (Array.isArray(extra)) {
+          for (let i = 0; i < extra.length; i++) {
+            if (extra[i].active !== false && test(extra[i])) return extra[i];
+          }
+        }
+        return null;
+      }
+
       function looseArtifactAt(r, c) {
-        return activeArtifacts().find(artifact =>
-          artifact.carrierId === null && artifact.r === r && artifact.c === c
-        ) || null;
+        return premiereCouronneActive(artifact =>
+          artifact.carrierId === null && artifact.r === r && artifact.c === c);
       }
 
       function artifactCarriedBy(characterId) {
         if (!characterId) return null;
-        return activeArtifacts().find(artifact => artifact.carrierId === characterId) || null;
+        return premiereCouronneActive(artifact => artifact.carrierId === characterId);
       }
 
       function characterCarriesCrown(characterId) {
@@ -17687,7 +17703,27 @@
       }
 
 
+      /* Arêtes de déplacement d'une case : ne dépendent que de la taille du
+         plateau. La recherche de l'IA les demande des centaines de milliers de
+         fois par tour ; elles sont donc construites une fois par case et
+         partagées (lecture seule : aucun appelant ne les modifie). */
+      let aretesCache = null;
+      let aretesCacheTaille = 0;
       function movementEdges(r, c) {
+        let edges;
+        if (inside(r, c)) {
+          if (aretesCacheTaille !== GRID) { aretesCache = new Array(GRID * GRID); aretesCacheTaille = GRID; }
+          const i = r * GRID + c;
+          edges = aretesCache[i] || (aretesCache[i] = construireAretes(r, c));
+        } else {
+          edges = construireAretes(r, c);
+        }
+        // Murs étoilés (murs.js) : un mur coupe le passage. Filtré ici pour
+        // que tous les parcours (jeu, IA, aperçus) le respectent.
+        if (mursActifs()) return edges.filter(e => !passageBloque(r, c, e.r, e.c));
+        return edges;
+      }
+      function construireAretes(r, c) {
         const edges = orthogonalNeighbors(r, c).map(([nr, nc]) => ({
           r: nr,
           c: nc,
@@ -17709,10 +17745,6 @@
             });
           }
         }
-
-        // Murs étoilés (murs.js) : un mur coupe le passage. Filtré ici pour
-        // que tous les parcours (jeu, IA, aperçus) le respectent.
-        if (mursActifs()) return edges.filter(e => !passageBloque(r, c, e.r, e.c));
         return edges;
       }
 
@@ -30295,6 +30327,12 @@
            invoqué sur place peut la reprendre. Elle vaut la moitié d'une
            couronne à la même distance à vol d'oiseau, plus deux cases. */
         couronneIsoleeFacteur: 0.5,
+        /* Départage de fin de partie (voir l'évaluateur) : valeur d'une avance
+           de `departageEcartMax` cases au départage, selon les poses restantes
+           avant la fin, des deux camps (0, 1, 2…). 0 = ignoré. */
+        departageFin: 0,
+        departageProximite: [1, 1, 0.85, 0.7, 0.55, 0.4, 0.28, 0.18, 0.1],
+        departageEcartMax: 3,
         // Voir « QUI JOUE ENSUITE » dans l'évaluateur (0 = ancien calcul).
         traitPerspective: 1,
         /* Force de poussée maximale prise en compte pour juger un gardien
@@ -30714,6 +30752,16 @@
       const plannerCachePortees = new Map();
 
       function plannerPorteesAdverses(playerId, budgetMove) {
+        const memo = plannerMemoActif();
+        if (memo) {
+          const cleMemo = "portees:" + playerId + ":" + budgetMove;
+          let v = memo.get(cleMemo);
+          if (v === undefined) { v = plannerPorteesAdversesCalcul(playerId, budgetMove); memo.set(cleMemo, v); }
+          return v;
+        }
+        return plannerPorteesAdversesCalcul(playerId, budgetMove);
+      }
+      function plannerPorteesAdversesCalcul(playerId, budgetMove) {
         const adverse = plannerAdversaire(playerId);
         if (!adverse) return [];
         const ennemis = plannerGardiensDe(adverse.id);
@@ -30904,6 +30952,16 @@
       const PLAN_TYPES_CARTES = ["MOVE", "PUSH", "MAGIC"];
       const plannerPiocheCache = new Map();
       function plannerPiocheProchaine(joueurId) {
+        const memo = plannerMemoActif();
+        if (memo) {
+          const cleMemo = "pioche:" + joueurId;
+          let v = memo.get(cleMemo);
+          if (v === undefined) { v = plannerPiocheProchaineCalcul(joueurId); memo.set(cleMemo, v); }
+          return v;
+        }
+        return plannerPiocheProchaineCalcul(joueurId);
+      }
+      function plannerPiocheProchaineCalcul(joueurId) {
         const joueur = state.players[joueurId] || {};
         /* Cartes du marché (mode Rotation, rotation-paquet.js) : Élan,
            Bélier, Arcane valent 2 actions de leur type, Bond 1 Déplacer.
@@ -31050,6 +31108,20 @@
       // Déplacements du pousseur pour la dernière expulsion trouvée.
       let plannerDernierTrajetExpulsion = 0;
       function plannerForceExpulsion(playerId, r, c, budget) {
+        const memo = plannerMemoActif();
+        // Budget fourni avec des portées : objet propre à l'appelant, pas de mémoire.
+        if (memo && !(budget && budget.portees)) {
+          const cleMemo = "force:" + playerId + ":" + r + ":" + c
+            + (budget ? ":" + budget.move + ":" + budget.push + ":" + budget.forceMax : "");
+          const v = memo.get(cleMemo);
+          if (v !== undefined) { plannerDernierTrajetExpulsion = v[1]; return v[0]; }
+          const force = plannerForceExpulsionCalcul(playerId, r, c, budget);
+          memo.set(cleMemo, [force, plannerDernierTrajetExpulsion]);
+          return force;
+        }
+        return plannerForceExpulsionCalcul(playerId, r, c, budget);
+      }
+      function plannerForceExpulsionCalcul(playerId, r, c, budget) {
         const adverse = plannerAdversaire(playerId);
         if (!adverse) return 0;
 
@@ -31151,6 +31223,7 @@
         }
         return plannerCalculerEmpreinteTerrain();
       }
+
 
       /* Le terrain au sens d'isLand, ce sont les îles MAIS AUSSI les villages
          et le sanctuaire, et leurs coordonnées n'ont de sens qu'avec la taille
@@ -31373,7 +31446,28 @@
       }
 
       /* L'évaluation ne modifie rien : elle profite de la grille de terre. */
+      /* MÉMOIRE D'UNE ÉVALUATION. Pendant qu'une position est notée, elle ne
+         change pas : la main plausible adverse, ses portées et la force qu'il
+         faut pour éjecter chaque case sont redemandées des dizaines de fois
+         par les termes de l'évaluateur, et recalculées à chaque fois (clés de
+         cache refaites, paquets recomptés). Elles sont ici retenues le temps
+         d'UNE évaluation, pour l'état évalué seulement : la décision est
+         identique au coup près, seule la vitesse change. */
+      let plannerMemoEval = null;
+      function plannerMemoActif() {
+        const m = plannerMemoEval;
+        return m !== null && m.etat === state && PLAN_POIDS.memoEvaluation !== 0 ? m.valeurs : null;
+      }
       function evaluateStrategicState(playerId) {
+        const precedente = plannerMemoEval;
+        plannerMemoEval = { etat: state, valeurs: new Map() };
+        try {
+          return evaluateStrategicStateSansMemo(playerId);
+        } finally {
+          plannerMemoEval = precedente;
+        }
+      }
+      function evaluateStrategicStateSansMemo(playerId) {
         /* Minion neutre (rules-core.js) : la position s'évalue en fin de
            tour, et au tour suivant c'est l'adversaire qui le jouera. Il est
            donc compté comme un gardien ADVERSE : l'IA s'en sert pendant son
@@ -31503,6 +31597,28 @@
         return n;
       }
 
+      /** Poses d'île (des deux camps confondus) qui restent, à peu près,
+       *  avant la fin de la partie. Elle s'arrête quand le joueur qui prend la
+       *  main ne trouve plus de place pour une forme de son stock : en
+       *  self-play classique, quand il reste environ 28 cases vides sur 121
+       *  (morcelées), chaque pose en prenant 3,5 en moyenne. Le stock épuisé
+       *  (deux îles par forme) borne aussi l'estimation. */
+      function plannerPosesRestantes(joueurA, joueurB) {
+        let vides = 0;
+        for (let r = 0; r < GRID; r++) {
+          for (let c = 0; c < GRID; c++) if (!isLand(r, c)) vides++;
+        }
+        const finVides = (PLAN_POIDS.departageVidesFin || 0.23) * GRID * GRID;
+        let n = Math.max(0, Math.floor((vides - finVides) / 3.5));
+        const limite = shapeLimitPerOwner();
+        if (limite) {
+          const reste = joueurId => Object.keys(SHAPES).reduce((somme, forme) =>
+            somme + Math.max(0, limite - shapeUsageCountForOwner(joueurId, forme)), 0);
+          n = Math.min(n, 2 * Math.min(reste(joueurA), reste(joueurB)));
+        }
+        return n;
+      }
+
       /** Ce camp pourra-t-il encore porter une couronne un jour ? */
       function plannerPeutEncoreMarquer(playerId) {
         if (plannerGardiensDe(playerId).length) return true;
@@ -31590,6 +31706,31 @@
 
         ajouter("pointsMarques", (moi.score || 0) * PLAN_POIDS.pointValide, `score ${moi.score || 0}`);
         if (adverse) ajouter("pointsAdverses", -(adverse.score || 0) * PLAN_POIDS.pointValide, `score ${adverse.score || 0}`);
+
+        /* DÉPARTAGE DE FIN DE PARTIE (règle des 18-19/10). La partie s'arrête
+           quand le joueur qui prend la main ne peut plus poser d'île ; avec
+           deux îles par forme, c'est vers le 29e tour, et on le voit venir au
+           stock restant. À égalité de points, gagne celui dont une couronne
+           est au plus près de son village. L'horizon de la recherche (mon
+           tour, la riposte, mon tour suivant) ne voyait ce départage qu'au
+           tout dernier moment, trop tard pour y amener une couronne : près
+           d'une partie d'Expert sur deux se joue pourtant là. Le terme monte à
+           l'approche de la fin, selon l'écart de distance (plafonné). */
+        if (adverse && PLAN_POIDS.departageFin && state.players.length === 2
+          && (moi.score || 0) === (adverse.score || 0)) {
+          const restants = plannerPosesRestantes(playerId, adverse.id);
+          const table = PLAN_POIDS.departageProximite || [];
+          const proximite = restants < table.length ? table[restants] : 0;
+          if (proximite > 0) {
+            const dMoi = distanceCouronneAuVillage(playerId);
+            const dLui = distanceCouronneAuVillage(adverse.id);
+            const ecart = Number.isFinite(dMoi) && Number.isFinite(dLui) ? dLui - dMoi : 0;
+            const plafond = PLAN_POIDS.departageEcartMax || 3;
+            ajouter("departageFin",
+              PLAN_POIDS.departageFin * proximite * Math.max(-plafond, Math.min(plafond, ecart)) / plafond,
+              `poses restantes ${restants}, moi ${dMoi}, lui ${dLui}`);
+          }
+        }
 
         const terrain = plannerTerrain(playerId);
         /* Une case non reliée aux villages n'a pas d'entrée dans le champ. Lui
@@ -32178,21 +32319,23 @@
           file.push({ r, c, cout: 0 });
         }
 
-        while (file.length) {
-          let min = 0;
-          for (let i = 1; i < file.length; i++) {
-            if (file[i].cout < file[min].cout) min = i;
-          }
-          const actuel = file.splice(min, 1)[0];
-          if (actuel.cout > (champ.get(key(actuel.r, actuel.c)) ?? Infinity)) continue;
-
-          for (const arete of movementEdges(actuel.r, actuel.c)) {
-            if (!isLand(arete.r, arete.c)) continue;
-            const k = key(arete.r, arete.c);
-            const cout = actuel.cout + arete.cost;
-            if (cout >= (champ.get(k) ?? Infinity)) continue;
-            champ.set(k, cout);
-            file.push({ r: arete.r, c: arete.c, cout });
+        /* Coûts entiers (1 ou 2) : une file par coût remplace la recherche du
+           minimum dans une file unique (quadratique). Mêmes distances. */
+        const files = [file];
+        for (let niveau = 0; niveau < files.length; niveau++) {
+          const courante = files[niveau];
+          if (!courante) continue;
+          for (let i = 0; i < courante.length; i++) {
+            const actuel = courante[i];
+            if (actuel.cout > (champ.get(key(actuel.r, actuel.c)) ?? Infinity)) continue;
+            for (const arete of movementEdges(actuel.r, actuel.c)) {
+              if (!isLand(arete.r, arete.c)) continue;
+              const k = key(arete.r, arete.c);
+              const cout = actuel.cout + arete.cost;
+              if (cout >= (champ.get(k) ?? Infinity)) continue;
+              champ.set(k, cout);
+              (files[cout] ||= []).push({ r: arete.r, c: arete.c, cout });
+            }
           }
         }
         return champ;
