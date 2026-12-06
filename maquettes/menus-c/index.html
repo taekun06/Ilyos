@@ -451,9 +451,9 @@ body[data-vue=ecran] .logo-c{opacity:0}
 .relance:hover{color:var(--ink);box-shadow:inset 0 0 0 1px rgba(231,191,115,.6)}
 .relance svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8}
 /* Collection */
-.col{position:absolute;left:clamp(18px,4.2vw,64px);right:clamp(18px,4.2vw,64px);top:clamp(210px,28vh,270px);bottom:clamp(64px,9vh,100px);display:grid;grid-template-columns:1fr min(320px,26vw);gap:clamp(18px,3vw,48px)}
-.col .onglets{width:min(520px,100%);margin-bottom:18px}
-.col .grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;align-content:start;overflow-y:auto;max-height:calc(100% - 64px);padding:4px 4px 10px;scrollbar-width:thin}
+.coll{position:absolute;left:clamp(18px,4.2vw,64px);right:clamp(18px,4.2vw,64px);top:clamp(210px,28vh,270px);bottom:clamp(64px,9vh,100px);display:grid;grid-template-columns:1fr min(320px,26vw);gap:clamp(18px,3vw,48px)}
+.coll .onglets{width:min(520px,100%);margin-bottom:18px}
+.coll .grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;align-content:start;overflow-y:auto;max-height:calc(100% - 64px);padding:4px 4px 10px;scrollbar-width:thin}
 .tuile{position:relative;aspect-ratio:var(--ar,5/6);border-radius:12px;overflow:hidden;background:radial-gradient(circle at 50% 35%,rgba(255,226,166,.16),rgba(7,11,20,.7) 70%);box-shadow:inset 0 0 0 1px rgba(243,234,214,.12);transition:transform .4s var(--e),box-shadow .3s;text-align:left}
 .tuile img{position:absolute;inset:0;width:100%;height:100%;object-fit:var(--fit,contain);padding:var(--pad,8% 8% 22%)}
 .tuile .nm{position:absolute;left:12px;right:12px;bottom:10px;font:600 14px Cinzel,serif;text-shadow:0 1px 6px #000}
@@ -481,15 +481,15 @@ body[data-vue=ecran] .logo-c{opacity:0}
  .modes.trois{display:flex}
  .rot-fond{left:14px;right:14px;width:auto;top:max(150px,19vh);bottom:auto}
  #ecran .feuille{top:auto!important;bottom:max(40px,5vh);height:auto}
- .col{display:block;left:14px;right:14px;top:max(140px,18vh);bottom:max(40px,5vh);overflow-y:auto;scrollbar-width:none}
- .col .grille{grid-template-columns:repeat(3,1fr);gap:8px;max-height:none;overflow:visible}
+ .coll{display:block;left:14px;right:14px;top:max(140px,18vh);bottom:max(40px,5vh);overflow-y:auto;scrollbar-width:none}
+ .coll .grille{grid-template-columns:repeat(3,1fr);gap:8px;max-height:none;overflow:visible}
  .tuile .nm{font-size:11px;left:6px;bottom:6px}.tuile .nm small{display:none}
  .saison{margin-top:16px}
 }
 @media (max-height:520px) and (orientation:landscape){
  #ecran .retour{top:10px;height:34px}
  .rot-fond{width:44vw;bottom:36px}
- .col{top:60px;bottom:30px;grid-template-columns:1fr 34vw}.col .onglets{margin-bottom:8px}.col .grille{grid-template-columns:repeat(auto-fill,minmax(90px,1fr));max-height:calc(100% - 44px)}
+ .coll{top:60px;bottom:30px;grid-template-columns:1fr 34vw}.coll .onglets{margin-bottom:8px}.coll .grille{grid-template-columns:repeat(auto-fill,minmax(90px,1fr));max-height:calc(100% - 44px)}
  #ecran .feuille h2,#ecran .feuille .st,.relance{display:none}#ecran .feuille{top:96px!important;bottom:auto!important}
  .saison{margin-top:44px;padding:12px 14px}.saison h4{font-size:16px;margin:2px 0 8px}.saison .proch{margin-top:10px;padding-top:10px}
 }
@@ -585,6 +585,147 @@ button.profil{cursor:pointer;transition:box-shadow .25s}button.profil:hover{box-
  .rgc{top:60px;bottom:30px;grid-template-columns:170px 1fr}.rgc nav button{height:36px}
  .offr-p{padding:14px 20px 12px}.sceau{width:80px;height:80px;margin:6px auto 0}.sceau .disque{width:70px;height:70px}.offr-p h3{font-size:20px}.offr .go{height:44px;margin-top:8px}.offr-n{display:none}.jours{margin:8px 0 0}
 }
+
+@media (min-width:701px) and (min-height:521px){#reglage .feuille{top:clamp(124px,15vh,150px)!important;bottom:clamp(50px,7vh,80px);transform:none!important;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;justify-content:flex-end}#reglage .feuille .chiffre{display:none}#reglage .feuille .go{flex:none}}
+/* ===== éléments ajoutés : aide, liens, rotation complète, profil à onglets, préparation, menu de partie ===== */
+.rg-liens{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:12px 0 4px;border-bottom:1px solid rgba(243,234,214,.07)}
+.rg-liens button{display:flex;align-items:center;gap:8px;height:36px;padding:0 10px;border-radius:10px;font-size:12.5px;font-weight:700;color:var(--mute);background:rgba(243,234,214,.04);transition:color .2s,background .2s}
+.rg-liens button:hover{color:var(--ink);background:rgba(231,191,115,.1)}
+.rg-liens svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+/* rotation */
+.rot{position:absolute;left:clamp(18px,4.2vw,64px);right:clamp(18px,4.2vw,64px);top:clamp(210px,28vh,270px);bottom:clamp(64px,9vh,100px);display:grid;grid-template-columns:1fr min(400px,32vw);gap:clamp(18px,3vw,48px)}
+.rot-sem{display:flex;align-items:center;gap:14px;margin-bottom:14px;padding:10px 12px 10px 10px;border-radius:14px;background:rgba(9,13,24,.66);box-shadow:inset 0 0 0 1px rgba(231,191,115,.35);width:max-content;max-width:100%}
+.rot-sem img{width:84px;height:44px;object-fit:cover;border-radius:8px}
+.rot-sem small{display:block;font:700 11px Manrope;color:var(--or)}.rot-sem b{font:600 16px Cinzel,serif}
+.rot-sem button{margin-left:10px;height:32px;padding:0 14px;border-radius:20px;font-size:12px;font-weight:700;color:#1d1306;background:linear-gradient(180deg,#f6d996,#d6a352)}
+.buts{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.but{position:relative;aspect-ratio:1/1.05;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:10px;text-align:center;background:radial-gradient(circle at 50% 38%,rgba(255,226,166,.12),rgba(9,13,24,.78) 70%);box-shadow:inset 0 0 0 1px rgba(243,234,214,.12);transition:transform .35s var(--e),box-shadow .3s}
+.but .med{width:56%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 40% 35%,#22305a,#0c1430);box-shadow:inset 0 0 0 2px rgba(231,191,115,.55),0 6px 18px rgba(0,0,0,.4)}
+.but svg{width:46%;height:46%;stroke:var(--or2);fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.but b{font:600 clamp(13px,1.1vw,16px) Cinzel,serif;letter-spacing:.04em}.but small{font-size:11.5px;color:var(--mute)}
+.but:hover{transform:translateY(-3px);box-shadow:inset 0 0 0 1px rgba(231,191,115,.6)}
+.but.on{box-shadow:inset 0 0 0 2px var(--or2),0 0 26px rgba(231,191,115,.22)}
+.but.on::before{content:"";position:absolute;top:-5px;left:50%;width:9px;height:9px;transform:translateX(-50%) rotate(45deg);background:var(--or2)}
+.but.bt{opacity:.45;pointer-events:none}.but.bt .med{box-shadow:inset 0 0 0 2px rgba(243,234,214,.2)}.but.bt svg{stroke:var(--mute)}
+.rot .feuille{position:relative!important;right:auto!important;left:auto!important;top:auto!important;bottom:auto!important;transform:none;width:auto;align-self:start}
+.couche{display:flex;align-items:center;gap:12px;padding:10px 0}
+.couche .ci{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;box-shadow:inset 0 0 0 1px rgba(231,191,115,.5)}
+.couche .ci svg{width:17px;height:17px;stroke:var(--or2);fill:none;stroke-width:1.6}
+.couche div{flex:1}.couche b{display:block;font-size:14px}.couche small{font-size:12px;color:var(--mute)}
+.couche.bt{opacity:.45}
+.rot .actions{display:grid;grid-template-columns:auto 1fr;gap:10px;margin-top:18px}
+.rot .actions .alea{display:flex;align-items:center;gap:8px;height:64px;padding:0 18px;border-radius:14px;font-weight:700;font-size:14px;box-shadow:inset 0 0 0 1px rgba(231,191,115,.6);color:var(--or2)}
+.rot .actions .alea svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.6}
+.rot .actions .go{margin:0}
+.rot .actions .go small{opacity:.75}
+/* profil à onglets */
+.pf .onglets{margin-bottom:2px}
+.pf-tab{display:flex;flex-direction:column;gap:16px}
+.paliers-l{display:flex;gap:10px;overflow-x:auto;padding:6px 2px 12px;scrollbar-width:thin}
+.pal{flex:0 0 92px;border-radius:12px;padding:10px 8px;text-align:center;background:rgba(243,234,214,.05);box-shadow:inset 0 0 0 1px rgba(243,234,214,.1)}
+.pal small{display:block;font:700 10px Manrope;color:var(--mute)}
+.pal .ic{height:52px;margin:6px 0;display:grid;place-items:center}
+.pal .ic img{max-width:100%;max-height:52px;object-fit:contain;border-radius:6px}
+.pal .ic i{font:700 15px Cinzel,serif;font-style:normal;color:var(--or2)}
+.pal b{display:block;font-size:11px;line-height:1.25}
+.pal.p{box-shadow:inset 0 0 0 1px rgba(231,191,115,.45)}.pal.p small::after{content:" ✓";color:var(--or)}
+.pal.n{box-shadow:inset 0 0 0 2px var(--or2);background:rgba(231,191,115,.1)}
+.pal.l .ic{filter:grayscale(1) brightness(.6)}
+.quete.sem{background:linear-gradient(90deg,rgba(120,90,200,.18),transparent);margin:6px -18px -16px;padding:12px 18px 14px;border-radius:0 0 14px 14px;border-top:1px solid rgba(243,234,214,.1)}
+.quete.sem em{color:#c8b6ff}
+.journal .j{display:grid;grid-template-columns:auto 1fr;gap:14px;padding:10px 0;border-top:1px solid rgba(243,234,214,.07);font-size:13px}
+.journal .j:first-child{border-top:0}.journal .j span{color:var(--mute);font-size:12px;white-space:nowrap}
+/* préparation */
+.camps{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;padding:10px 0 16px}
+.camp{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:rgba(243,234,214,.05);box-shadow:inset 0 0 0 1px rgba(243,234,214,.1)}
+.camp img{width:38px;height:38px;object-fit:contain}
+.camp small{display:block;font-size:11px;color:var(--mute)}.camp b{font-size:13.5px}
+.camp.or{box-shadow:inset 0 0 0 1px rgba(231,191,115,.6)}.camp.vi{box-shadow:inset 0 0 0 1px rgba(170,130,255,.55)}
+.echange{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;box-shadow:inset 0 0 0 1px rgba(243,234,214,.2);color:var(--mute)}
+.echange:hover{color:var(--ink);box-shadow:inset 0 0 0 1px var(--or)}
+.echange svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8}
+.noms{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.nom{display:flex;align-items:center;gap:8px;height:42px;padding:0 12px;border-radius:10px;background:rgba(243,234,214,.06);box-shadow:inset 0 0 0 1px rgba(243,234,214,.12)}
+.nom i{width:8px;height:8px;border-radius:50%;background:var(--c,#e7bf73);flex:none}
+.nom input{background:none;border:0;color:var(--ink);font:600 14px Manrope;width:100%;outline:none}
+.nom small{font-size:11px;color:var(--mute);white-space:nowrap}
+.salon .code{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-radius:12px;background:rgba(231,191,115,.08);box-shadow:inset 0 0 0 1px rgba(231,191,115,.45)}
+.salon .code small{display:block;font-size:11px;color:var(--mute)}.salon .code b{font:700 26px Cinzel,serif;letter-spacing:.25em;color:var(--or2)}
+.salon .code button{height:34px;padding:0 14px;border-radius:20px;font-size:12px;font-weight:700;box-shadow:inset 0 0 0 1px rgba(231,191,115,.6);color:var(--or2)}
+.places{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.place{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;background:rgba(243,234,214,.05);box-shadow:inset 0 0 0 1px rgba(243,234,214,.1);font-size:13px}
+.place img{width:34px;height:34px;object-fit:contain}.place small{display:block;font-size:11px;color:var(--mute)}
+.place.att{opacity:.6}.place.att .pt{width:34px;height:34px;border-radius:50%;border:1px dashed rgba(243,234,214,.4)}
+.code-in{display:flex;gap:6px}.code-in span{flex:1;height:52px;border-radius:10px;display:grid;place-items:center;font:700 22px Cinzel,serif;background:rgba(243,234,214,.06);box-shadow:inset 0 0 0 1px rgba(243,234,214,.16)}
+.code-in span.v{box-shadow:inset 0 0 0 1px var(--or2)}
+/* bug */
+.bugp{text-align:left}.bugp h3{margin-bottom:14px}
+.bugp textarea{width:100%;height:120px;margin-top:12px;padding:12px;border-radius:12px;resize:none;background:rgba(243,234,214,.06);border:0;box-shadow:inset 0 0 0 1px rgba(243,234,214,.16);color:var(--ink);font:500 14px Manrope;outline:none}
+.joint{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:13px;color:var(--mute)}
+.seg.petit button{height:34px;font-size:12.5px}
+/* crédits et règles */
+.cred{position:absolute;left:0;right:0;margin:0 auto;top:clamp(200px,26vh,250px);width:min(560px,90vw);text-align:center}
+.cred .bl{margin-bottom:24px}.cred .bl small{display:block;font:700 12px Manrope;color:var(--or);letter-spacing:.08em;text-transform:uppercase}.cred .bl b{display:block;font:600 22px Cinzel,serif;margin-top:6px}.cred .bl span{display:block;font-size:13px;color:var(--mute);margin-top:4px}
+.cred .orn{width:80px;height:1px;margin:0 auto 24px;background:linear-gradient(90deg,transparent,var(--or2),transparent)}
+.regles{position:absolute;left:clamp(18px,4.2vw,64px);right:clamp(18px,4.2vw,64px);top:clamp(210px,28vh,270px);bottom:clamp(64px,9vh,100px);display:grid;grid-template-columns:minmax(260px,.8fr) 1.6fr;gap:clamp(18px,3vw,48px)}
+.regles .bloc p{font-size:14px;line-height:1.55;color:var(--ink);opacity:.85;margin-top:6px}
+.regles .bloc p b{color:var(--or2)}
+.cartes-r{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;align-self:start}
+.carte-r{text-align:center}.carte-r img{width:100%;aspect-ratio:416/680;object-fit:cover;border-radius:10px;box-shadow:0 14px 30px rgba(0,0,0,.45)}
+.carte-r b{display:block;font:600 16px Cinzel,serif;margin-top:10px}.carte-r span{font-size:12.5px;color:var(--mute)}
+/* partie en cours + menu */
+.jeu{position:fixed;inset:0;z-index:8;opacity:0;pointer-events:none;transition:opacity .6s var(--e)}
+.jeu.on{opacity:1;pointer-events:auto}
+.jeu-fond{position:absolute;inset:0;background:url(img/citadels-13.webp) center/cover}
+.jeu-m{position:absolute;left:24px;top:20px;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:rgba(7,11,20,.6);box-shadow:inset 0 0 0 1px rgba(231,191,115,.6)}
+.jeu-m svg{width:20px;height:20px;stroke:var(--ink);stroke-width:1.8;fill:none}
+.jeu-tour{position:absolute;left:50%;top:20px;transform:translateX(-50%);padding:10px 22px;border-radius:30px;background:rgba(7,11,20,.7);box-shadow:inset 0 0 0 1px rgba(231,191,115,.5);font:600 14px Cinzel,serif;letter-spacing:.06em}
+.jeu-tour b{color:var(--or2)}
+.mp{position:absolute;inset:0;display:grid;place-items:center;background:rgba(3,5,10,.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:opacity .35s var(--e)}
+.mp.on{opacity:1;pointer-events:auto}
+.mp-p{width:min(900px,94vw);height:min(560px,86vh);display:grid;grid-template-columns:260px 1fr;border-radius:20px;overflow:hidden;background:rgba(10,14,25,.95);box-shadow:inset 0 0 0 1px rgba(231,191,115,.35),0 30px 80px rgba(0,0,0,.6);transform:translateY(12px);transition:transform .45s var(--e)}
+.mp.on .mp-p{transform:none}
+.mp-g{display:flex;flex-direction:column;padding:24px 18px 18px;background:rgba(243,234,214,.03);border-right:1px solid rgba(243,234,214,.08)}
+.mp-k{font:700 11px Manrope;letter-spacing:.2em;color:var(--or);text-transform:uppercase}.mp-t{font:600 32px Cinzel,serif;line-height:1}.mp-s{font-size:12px;color:var(--mute);margin-top:6px}
+.mp-rep{display:flex;align-items:center;justify-content:space-between;margin-top:18px;height:50px;padding:0 14px 0 18px;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);background:linear-gradient(180deg,#f6d996,#d6a352);color:#1d1306;font:700 15px Cinzel,serif;letter-spacing:.08em}
+.mp-rep kbd{color:#1d1306;box-shadow:inset 0 0 0 1px rgba(29,19,6,.35);background:rgba(255,255,255,.25)}
+.mp-sec{margin:22px 0 6px;font:700 11px Manrope;letter-spacing:.14em;color:var(--mute);text-transform:uppercase}
+.mp-nav{display:flex;flex-direction:column;gap:2px}
+.mp-nav button{height:40px;padding:0 12px;border-radius:10px;text-align:left;font-weight:700;font-size:14px;color:var(--mute)}
+.mp-nav button:hover{color:var(--ink)}.mp-nav button.on{color:var(--ink);background:rgba(231,191,115,.12);box-shadow:inset 2px 0 0 var(--or2)}
+.mp-bas{margin-top:auto;display:flex;flex-direction:column;gap:2px;padding-top:12px;border-top:1px solid rgba(243,234,214,.08)}
+.mp-bas button{height:36px;padding:0 12px;text-align:left;font-size:13.5px;font-weight:600;color:var(--mute);border-radius:8px}
+.mp-bas button:hover{color:var(--ink);background:rgba(243,234,214,.05)}
+.mp-bas .quit{color:#ef8f86}.mp-bas .quit:hover{color:#ffb3ab}
+.mp-d{padding:24px 28px;overflow-y:auto;scrollbar-width:thin}
+.mp-d h4{font:600 20px Cinzel,serif;margin-bottom:12px}
+.rendu{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:6px 0 4px}
+.rendu button{text-align:left;padding:14px 16px;border-radius:12px;background:rgba(243,234,214,.05);box-shadow:inset 0 0 0 1px rgba(243,234,214,.12)}
+.rendu button b{display:block;font:600 15px Cinzel,serif}.rendu button span{font-size:12px;color:var(--mute)}
+.rendu button.on{box-shadow:inset 0 0 0 2px var(--or2);background:rgba(231,191,115,.1)}
+.mp-d .rgc-l{display:grid;grid-template-columns:1fr auto;gap:4px 20px;align-items:center;padding:14px 0;border-top:1px solid rgba(243,234,214,.07)}
+.mp-d .rgc-l b{font-size:14px}.mp-d .rgc-l small{grid-column:1;font-size:12px;color:var(--mute)}.mp-d .rgc-l>:nth-child(2){grid-row:1/span 2;grid-column:2}
+.mp-d .rgc-l .seg{min-width:260px}.mp-d .rgc-l .seg button{height:34px;font-size:12.5px;padding:0 6px}
+@media (max-width:700px){
+ .rot{display:block;left:14px;right:14px;top:max(130px,17vh);bottom:max(40px,5vh);overflow-y:auto;scrollbar-width:none}
+ .buts{grid-template-columns:repeat(4,1fr);gap:6px}.but{padding:4px;gap:4px}.but small{display:none}.but b{font-size:10px}
+ .rot-sem img{display:none}.rot-sem b{font-size:14px}
+ .rot .feuille{margin-top:16px;position:relative!important;bottom:auto!important;left:auto!important;right:auto!important}
+ .noms,.places{grid-template-columns:1fr 1fr}
+ .regles{display:block;left:14px;right:14px;top:max(130px,17vh);bottom:max(40px,5vh);overflow-y:auto;scrollbar-width:none}
+ .cartes-r{grid-template-columns:repeat(2,1fr);margin-top:14px}
+ .mp-p{grid-template-columns:1fr;height:88vh;grid-template-rows:auto 1fr}
+ .mp-g{border-right:0;border-bottom:1px solid rgba(243,234,214,.08);padding:16px}.mp-nav{flex-direction:row;overflow-x:auto}.mp-nav button{flex:none}.mp-bas{flex-direction:row;flex-wrap:wrap;margin-top:8px}.mp-sec{margin:12px 0 4px}
+ .mp-d{padding:16px}.mp-d .rgc-l{grid-template-columns:1fr}.mp-d .rgc-l>:nth-child(2){grid-row:auto;grid-column:1;margin-top:6px}.mp-d .rgc-l .seg{min-width:0}
+ .jeu-tour{top:76px}
+}
+@media (max-height:520px) and (orientation:landscape){
+ .rot{top:60px;bottom:30px;grid-template-columns:1fr 40vw}.rot-sem{display:none}.but small{display:none}.buts{gap:6px}.but{gap:2px;aspect-ratio:1.3/1}.but .med{width:42%}
+ .rot .feuille{max-height:100%;overflow-y:auto}
+ .regles{top:60px;bottom:30px}
+ .mp-p{height:92vh}.mp-g{padding:12px}.mp-t{font-size:22px}.mp-rep{height:40px;margin-top:8px}.mp-sec{margin:8px 0 2px}.mp-nav button{height:32px}
+ .cred{top:56px}.cred .bl{margin-bottom:10px}
+}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important;animation:none!important}}
 </style>
 </head>
@@ -595,6 +736,7 @@ button.profil{cursor:pointer;transition:box-shadow .25s}button.profil:hover{box-
   <img class="logo" src="logo.webp" alt="Ilyos, les îles célestes">
   <div class="droite">
     <button class="profil" id="profilB"><span class="anneau"><b>7</b></span><span style="text-align:left"><span class="n">Taekun</span><br><span class="x">740 / 1 200 XP</span></span></button>
+    <button class="ico" id="aideB" aria-label="Aide et règles"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 4.9.7c0 1.7-2.4 2-2.4 3.6M12 17h.01"/></svg></button>
     <button class="ico" id="engrenage" aria-label="Réglages" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg></button>
   </div>
 </header>
@@ -606,6 +748,7 @@ button.profil{cursor:pointer;transition:box-shadow .25s}button.profil:hover{box-
   <div class="rg-l"><span class="rg-ic"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></span><span class="rg-n">Musique</span><input type="range" min="0" max="100" value="70" class="glis"></div>
   <div class="rg-l"><span class="rg-ic"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg></span><span class="rg-n">Effets sonores</span><input type="range" min="0" max="100" value="85" class="glis"></div>
   <div class="rg-l col"><span class="rg-n">Graphismes</span><div class="seg mini"><span class="bul"></span><button>Économie</button><button class="on">Normal</button><button>Élevé</button></div></div>
+  <div class="rg-liens"><button data-l="regles"><svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2V5Z"/><path d="M8 7h7M8 11h7"/></svg>Règles du jeu</button><button data-l="iaia"><svg viewBox="0 0 24 24"><path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M9.5 17.5 21 6V3h-3L6.5 14.5M11 19l-6-6M8 16l-4 4M5 21l-2-2"/></svg>IA contre IA</button><button data-l="bug"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>Signaler un bug</button><button data-l="credits"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg>Crédits</button></div>
   <button class="rg-plus">Tous les réglages<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
 </div>
 <div class="choixacc" id="choixacc"><span>Accueil</span><button data-a="a">A</button><button data-a="b">B</button><button data-a="c">C</button></div>
@@ -674,6 +817,27 @@ button.profil{cursor:pointer;transition:box-shadow .25s}button.profil:hover{box-
   <button class="go" id="offrGo"><span class="f"></span>Recevoir l’offrande</button>
   <p class="offr-n">Reviens demain : jour 5, un cosmétique de saison.</p>
 </div></div>
+<div class="offr" id="bug" role="dialog" aria-label="Signaler un bug"><div class="offr-p bugp">
+  <button class="offr-x" data-ferme="bug" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  <div class="offr-k">Aide-nous à améliorer Ilyos</div><h3>Signaler un bug</h3>
+  <div class="seg petit" id="bugT"><span class="bul"></span><button class="on">Bug</button><button>Affichage</button><button>Idée</button></div>
+  <textarea placeholder="Que s’est-il passé ? Qu’attendais-tu ?"></textarea>
+  <label class="joint"><span class="inter on"><i></i></span>Joindre une capture et l’état de la partie</label>
+  <button class="go" id="bugGo"><span class="f"></span>Envoyer</button>
+</div></div>
+<div class="jeu" id="jeu"><div class="jeu-fond"></div>
+  <button class="jeu-m" id="jeuM"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <div class="jeu-tour">Tour 1 · <b>À toi de jouer</b></div>
+  <div class="mp" id="mp" role="dialog" aria-label="Menu de la partie"><div class="mp-p">
+   <div class="mp-g"><div class="mp-k">Ilyos</div><div class="mp-t">Menu</div><div class="mp-s">Tour 1 · Solo contre le CPU</div>
+    <button class="mp-rep" id="mpRep">Reprendre<kbd>Échap</kbd></button>
+    <div class="mp-sec">Réglages</div>
+    <nav class="mp-nav" id="mpNav"><button class="on" data-m="0">Partie</button><button data-m="1">Caméra</button><button data-m="2">Audio</button><button data-m="3">Graphismes</button></nav>
+    <div class="mp-bas"><button data-msg="Le livret des règles s’ouvrirait ici.">Règles du jeu</button><button data-msg="La revue du CPU sur cette partie s’ouvrirait ici.">Revue IA</button><button class="quit" id="mpQuit">Quitter la partie</button></div>
+   </div>
+   <div class="mp-d" id="mpD"></div>
+  </div></div>
+</div>
 <div class="flash" id="flash"></div><div class="balayage" id="bal"></div>
 <div class="note" id="note"></div>
 
@@ -737,7 +901,8 @@ function choisirMode(i){iMode=(i+MODES.length)%MODES.length;portes.forEach((p,k)
 
 function segs(){
  $('#champs').innerHTML=CHAMPS[mode.id].map(([l,o,d],i)=>`<div class="champ entre" style="--dx:24px;--i:${i+3}"><div class="l">${l}<b>${o[d]}</b></div><div class="seg" data-c="${i}"><span class="bul"></span>${o.map((x,k)=>`<button class="${k===d?'on':''}" data-k="${k}">${x}</button>`).join('')}</div></div>`).join('');
- document.querySelectorAll('.seg').forEach(s=>{placer(s);s.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;s.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));s.parentElement.querySelector('.l b').textContent=b.textContent;placer(s)})});
+ if(window.extrasPrep)extrasPrep();
+ document.querySelectorAll('#champs .seg').forEach(s=>{placer(s);s.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;s.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));const l=s.parentElement.querySelector('.l b');if(l)l.textContent=b.textContent;placer(s);if(s.dataset.sal)salon(+b.dataset.k)})});
 }
 function placer(s){const b=s.querySelector('button.on'),bul=s.querySelector('.bul');bul.style.width=b.offsetWidth+'px';bul.style.transform=`translateX(${b.offsetLeft-4}px)`}
 
@@ -754,7 +919,7 @@ function aller(v){
 }
 function ouvrirMenu(){const m=items[iMenu];if(m.id==='jouer')aller('modes');else ouvrirEcran(m.id)}
 function ouvrirMode(){mode=MODES[iMode];$('#rgN').textContent=['I','II','III','IV'][iMode];$('#rgT').textContent=mode.t;$('#rgS').textContent=mode.st;segs();aller('reglage')}
-function lancer(){const g=$('#go');g.classList.remove('ok');void g.offsetWidth;g.classList.add('ok');const f=$('#flash');f.classList.remove('ok');void f.offsetWidth;f.classList.add('ok');noter('La partie se lancerait ici.')}
+function lancer(){const g=$('#go');g.classList.remove('ok');void g.offsetWidth;g.classList.add('ok');const f=$('#flash');f.classList.remove('ok');void f.offsetWidth;f.classList.add('ok');setTimeout(()=>jeu(true),500)}
 let tn;function noter(t){const n=$('#note');n.textContent=t;n.classList.add('on');clearTimeout(tn);tn=setTimeout(()=>n.classList.remove('on'),2200)}
 function aides(){
  const A={accueil:[['← →','Tourner'],['Entrée','Choisir']],modes:[['← →','Naviguer'],['Entrée','Choisir'],['Échap','Retour']],reglage:[['Entrée','Lancer'],['Échap','Retour']]}[vue];
@@ -818,7 +983,7 @@ document.querySelectorAll('#bandeC .lc').forEach(b=>{const m=items.find(x=>x.id=
 const CAD='<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 const OK='<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>';
 const H='url(home-bg.webp)',D='url(duel-bg.webp)';
-function portesE(L){return `<div class="modes trois">`+L.map((m,i)=>`<button class="porte entre${m.lock?' verrou':''}" style="--dy:30px;--dx:0px;--i:${i+2}" data-msg="${m.msg||''}">${m.photo?`<span class="img photo" style="--src:url(img/${m.photo})"></span>`:`<span class="img" style="--src:${m.src};--bs:${m.bs};--bp:${m.bp}"></span>`}${m.badge?`<span class="badge">${m.badge}</span>`:''}<span class="big">${m.big}</span><span class="cnt"><span class="num">${m.num}</span><h3>${m.t}</h3><p>${m.p}</p>${m.barre!=null?`<span class="barre"><i style="width:${m.barre}%"></i></span>`:''}<span class="etat">${m.lock?CAD:m.fait?OK:''}${m.e}</span></span></button>`).join('')+`</div>`}
+function portesE(L){return `<div class="modes${L.length===4?'':' trois'}">`+L.map((m,i)=>`<button class="porte entre${m.lock?' verrou':''}" style="--dy:30px;--dx:0px;--i:${i+2}" data-msg="${m.msg||''}">${m.photo?`<span class="img photo" style="--src:url(img/${m.photo})"></span>`:`<span class="img" style="--src:${m.src};--bs:${m.bs};--bp:${m.bp}"></span>`}${m.badge?`<span class="badge">${m.badge}</span>`:''}<span class="big">${m.big}</span><span class="cnt"><span class="num">${m.num}</span><h3>${m.t}</h3><p>${m.p}</p>${m.barre!=null?`<span class="barre"><i style="width:${m.barre}%"></i></span>`:''}<span class="etat">${m.lock?CAD:m.fait?OK:''}${m.e}</span></span></button>`).join('')+`</div>`}
 const ECRANS={
  campagne:{t:'Campagne',s:'Acte I · L’Archipel qui s’éteint',z:[1.08,'20%','60%'],h:()=>portesE([
   {big:'I',num:'Chapitre 1',t:'L’éveil',p:'Les premières îles reprennent vie.',src:H,bs:'320%',bp:'50% 60%',fait:1,e:'Terminé · 5 missions sur 5',barre:100,msg:'Rejouer le chapitre 1'},
@@ -840,7 +1005,7 @@ const ECRANS={
   <div class="champ entre" style="--dx:24px;--i:6"><div class="rang"><span>Prochain tirage</span><b>lundi</b></div></div>
   <button class="go entre" style="--dx:24px;--i:7" data-msg="La partie de la semaine se lancerait ici."><span class="f"></span>Lancer la rotation</button>
   <button class="relance entre" style="--dx:24px;--i:8" data-msg="Un autre mélange serait tiré ici."><svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-15 6.7L3 16M3 21v-5h5"/></svg>Tirer un mélange au hasard</button></div>`},
- collection:{t:'Collection',s:'Îles, roches, cartes et gardiens.',z:[1.06,'60%','50%'],h:()=>`<div class="col"><div class="gauche-col entre" style="--dx:0px;--dy:16px;--i:2"><div class="seg onglets" id="ongl"><span class="bul"></span>${['Gardiens','Îles','Roches','Cartes'].map((x,k)=>`<button class="${k?'':'on'}" data-o="${k}">${x}</button>`).join('')}</div><div class="grille" id="grille"></div></div>
+ collection:{t:'Collection',s:'Îles, roches, cartes et gardiens.',z:[1.06,'60%','50%'],h:()=>`<div class="coll"><div class="gauche-col entre" style="--dx:0px;--dy:16px;--i:2"><div class="seg onglets" id="ongl"><span class="bul"></span>${['Gardiens','Îles','Roches','Cartes'].map((x,k)=>`<button class="${k?'':'on'}" data-o="${k}">${x}</button>`).join('')}</div><div class="grille" id="grille"></div></div>
   <aside class="saison entre" style="--dx:24px;--i:4"><div class="k">Saison gratuite</div><h4>Palier 7 sur 30</h4><div class="paliers">${Array.from({length:30},(_,k)=>`<i class="${k<7?'p':k===7?'n':''}"></i>`).join('')}</div>
   <div class="proch"><img src="img/roche-ardoise.webp" alt=""><div><b>Roche d’ardoise</b><span>au palier 12 · encore 460 XP</span></div></div>
   <div class="stat"><span>Objets débloqués</span><b>9 sur 24</b></div></aside></div>`}
@@ -889,6 +1054,116 @@ $('#offrX').addEventListener('click',()=>offrande(false));
 offr.addEventListener('click',e=>{if(e.target===offr)offrande(false)});
 $('#offrGo').addEventListener('click',()=>{offr.classList.add('ouvert');$('.offrande').classList.add('fait');$('.offrande').lastChild.textContent='Offrande reçue';$('.jours .auj b').textContent+=' ✓';$('#offrGo').lastChild.textContent='Offrande reçue'});
 addEventListener('keydown',e=>{if(e.key==='Escape'&&offr.classList.contains('on')){offrande(false);e.stopImmediatePropagation()}},true);
+
+/* ===== éléments ajoutés ===== */
+const SV=p=>`<svg viewBox="0 0 24 24">${p}</svg>`;
+const BUTS=[
+ ['Couronnes','3 couronnes au village',SV('<path d="M3 18h18M4 18l-1-10 5 4 4-7 4 7 5-4-1 10"/>'),0],
+ ['Balises','Tiens les balises · 10 points',SV('<path d="M7 20V11M12 20V8M17 20V11M7 8c0-1 .8-2 0-3M12 5c0-1 .8-2 0-3M17 8c0-1 .8-2 0-3M4 20h16"/>'),0],
+ ['Effondrement','L’archipel coule · 5 chutes',SV('<path d="M4 6h7v5H4zM13 4h7v5h-7zM8 15l3 5M15 13l2 6M5 14l-1 4"/>'),0],
+ ['Traversée','Bientôt',SV('<path d="M3 12h15M13 6l6 6-6 6"/>'),1],
+ ['Pèlerin','Bientôt',SV('<path d="M8 4c2 0 3 2 3 4s-2 3-3 3-3-1-3-3 1-4 3-4ZM15 12c2 0 3 2 3 4s-2 3-3 3-3-1-3-3 1-4 3-4Z"/>'),1],
+ ['Territoire','Bientôt',SV('<path d="M6 21V4M6 4h11l-3 4 3 4H6"/>'),1],
+ ['Moisson','Bientôt',SV('<path d="M12 21V8M12 8c-3 0-4-3-4-5 3 0 4 2 4 5ZM12 8c3 0 4-3 4-5-3 0-4 2-4 5ZM12 14c-3 0-4-3-4-5 3 0 4 2 4 5ZM12 14c3 0 4-3 4-5-3 0-4 2-4 5Z"/>'),1],
+ ['Marée','Bientôt',SV('<path d="M2 10c3-3 5 3 8 0s5 3 8 0 3 0 4 0M2 16c3-3 5 3 8 0s5 3 8 0 3 0 4 0"/>'),1]];
+const COUCHES=[['Deckbuilding','Marché · cartes fortes · affinage',SV('<rect x="4" y="5" width="11" height="15" rx="2"/><path d="M9 3h9a2 2 0 0 1 2 2v13"/>'),1,0],['Créatures','Œufs et personnages neutres',SV('<path d="M12 3c4 0 7 6 7 10a7 7 0 0 1-14 0c0-4 3-10 7-10Z"/>'),1,0],['Objectifs communs','3 courses secondaires · bientôt',SV('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/>'),0,1]];
+let butSel=1;
+function resumeRot(){const pl=$('#rotPl .on'),md=$('#rotMd .on');const r=$('#rotRes');if(r)r.textContent=`${BUTS[butSel][0]} · ${pl?pl.textContent:''} · ${md?md.textContent:''}`}
+ECRANS.rotation={t:'Rotation',s:'Tous les modes, mélange-les.',z:[1.1,'50%','40%'],h:()=>`<div class="rot"><div class="entre" style="--dx:0px;--dy:16px;--i:2">
+ <div class="rot-sem"><img src="img/spiral-13.webp" alt=""><div><small>Cette semaine</small><b>Balises et créatures</b></div><button id="rotSem">Jouer le mélange</button></div>
+ <div class="buts" id="buts">${BUTS.map(([t,st,ic,bt],k)=>`<button class="but${bt?' bt':''}${k===butSel?' on':''}" data-b="${k}"><span class="med">${ic}</span><b>${t}</b><small>${st}</small></button>`).join('')}</div></div>
+ <div class="feuille entre" style="--dx:24px;--i:3"><div class="champ"><div class="l">Couches</div>${COUCHES.map(([t,st,ic,on,bt])=>`<div class="couche${bt?' bt':''}"><span class="ci">${ic}</span><div><b>${t}</b><small>${st}</small></div><button class="inter${on?' on':''}"${bt?' disabled':''}><i></i></button></div>`).join('')}</div>
+ <div class="champ"><div class="l">Plateau</div><div class="seg" id="rotPl"><span class="bul"></span><button class="on">11 × 11</button><button>13 × 13</button></div></div>
+ <div class="champ"><div class="l">Joueurs</div><div class="seg" id="rotMd"><span class="bul"></span><button class="on">Solo</button><button>Duel local</button><button>2 contre 2</button></div></div>
+ <div class="actions"><button class="alea" id="alea">${SV('<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="16" cy="16" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/>')}Aléatoire</button><button class="go" id="rotGo"><span class="f"></span>Lancer la partie<small id="rotRes"></small></button></div></div></div>`,
+ apres:()=>{const B=$('#buts');B.addEventListener('click',e=>{const b=e.target.closest('.but');if(!b)return;butSel=+b.dataset.b;B.querySelectorAll('.but').forEach(x=>x.classList.toggle('on',x===b));resumeRot()});
+  $('#ecran').querySelectorAll('.seg').forEach(sg=>sg.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sg.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));placer(sg);resumeRot()}));
+  $('#ecran').querySelectorAll('.couche .inter:not([disabled])').forEach(t=>t.addEventListener('click',()=>t.classList.toggle('on')));
+  $('#alea').addEventListener('click',()=>{const ok=[0,1,2];butSel=ok[Math.floor(Math.random()*3)];B.querySelectorAll('.but').forEach((x,k)=>x.classList.toggle('on',k===butSel));[$('#rotPl'),$('#rotMd')].forEach(sg=>{const bs=[...sg.querySelectorAll('button')],k=Math.floor(Math.random()*bs.length);bs.forEach((x,j)=>x.classList.toggle('on',j===k));placer(sg)});resumeRot();noter('Mélange tiré au hasard.')});
+  $('#rotSem').addEventListener('click',()=>{butSel=1;B.querySelectorAll('.but').forEach((x,k)=>x.classList.toggle('on',k===1));resumeRot();noter('Le mélange de la semaine est prêt.')});
+  $('#rotGo').addEventListener('click',()=>{mode=MODES[0];jeu(true)});resumeRot()}};
+ECRANS.apprendre.h=()=>portesE([
+  {big:'I',num:'5 minutes',t:'Quick',p:'Une partie guidée de 6 tours.',photo:'ilots-13.webp',badge:'POUR DÉBUTER',fait:1,e:'Terminé',msg:'La partie guidée se lancerait ici.'},
+  {big:'II',num:'Tutoriel complet',t:'Immersion',p:'L’histoire de l’archipel, pas à pas.',src:H,bs:'300%',bp:'50% 58%',e:'Chapitre 2 sur 4',barre:50,msg:'L’immersion reprendrait au chapitre 2.'},
+  {big:'III',num:'À ton rythme',t:'Découverte libre',p:'Essaie chaque action sans pression.',src:D,bs:'300%',bp:'94% 25%',e:'Pousser, voler, magie…',msg:'La découverte libre se lancerait ici.'},
+  {big:'IV',num:'Lecture',t:'Les règles',p:'Tout le jeu, illustré.',photo:'spiral-13.webp',e:'Environ 6 minutes',msg:'regles'}]);
+// profil à onglets
+const SAISON=[['30 XP',0],['Bannière',0],['50 XP',0],['Titre « Vagabond »',0],['70 XP',0],['roche-mousse',1,'Roche mousse'],['80 XP',0],['Cadre doré',0],['iles-archipel',1,'Archipel de pierre'],['100 XP',0],['Émote',0],['roche-ardoise',1,'Roche d’ardoise'],['110 XP',0],['heros-rogue-hooded',1,'Encapuchonné'],['120 XP',0],['roche-gres',1,'Grès']];
+const pfSaison=()=>`<div class="bloc"><h4>Saison gratuite · palier 7 sur 30<small>fin dans 23 jours</small></h4><div class="paliers-l">${SAISON.map(([r,img,n],k)=>`<div class="pal${k<6?' p':k===6?' n':' l'}"><small>Palier ${k+1}</small><span class="ic">${img?`<img src="img/${r}.webp" alt="">`:`<i>${r.includes('XP')?r:'✦'}</i>`}</span><b>${img?n:r.includes('XP')?'Expérience':r}</b></div>`).join('')}</div></div>`;
+const pfQuetes=()=>`<div class="bloc"><h4>Quêtes du jour<small>nouvelles dans 7 h</small></h4>
+  ${[['Gagner une partie contre le CPU','+80 XP',100,1],['Pousser 3 rivaux hors du plateau','+60 XP',66],['Jouer 2 cartes Magie','+40 XP',50]].map(([t,x,p,o])=>`<div class="quete${o?' ok':''}"><span>${t}</span><em>${o?'Faite':x}</em><span class="qb"><i style="width:${p}%"></i></span></div>`).join('')}
+  <div class="quete sem"><span>Semaine · Gagner 5 parties</span><em>3 / 5 · +300 XP</em><span class="qb"><i style="width:60%;background:linear-gradient(90deg,#8a6ad8,#c8b6ff)"></i></span></div></div>`;
+const pfJournal=()=>`<div class="bloc"><h4>Dernières parties</h4><div class="parties">
+  ${[['v','Solo contre le CPU','3 à 1','il y a 2 jours'],['d','Duel local','1 à 3','il y a 3 jours'],['v','Rotation · Balises','5 balises','il y a 4 jours']].map(([r,t,sc,q])=>`<div class="partie"><span class="r ${r}">${r==='v'?'Victoire':'Défaite'}</span><b>${t} <span>· ${sc}</span></b><span>${q}</span></div>`).join('')}</div></div>
+  <div class="bloc journal"><h4>Journal</h4>${[['Palier 7 de la saison atteint','hier'],['Énigme « Le Relais » résolue','il y a 2 jours'],['Barbare débloqué','il y a 5 jours'],['Première victoire contre le CPU Difficile','il y a 1 semaine']].map(([t,q])=>`<div class="j"><span>${q}</span><b>${t}</b></div>`).join('')}</div>`;
+const PFT=[pfQuetes,pfSaison,pfJournal];
+const vieuxProfil=ECRANS.profil.h;
+ECRANS.profil.h=()=>{const d=document.createElement('div');d.innerHTML=vieuxProfil();const pd=d.querySelector('.pf-d');const st=pd.querySelector('.stats').outerHTML;
+ pd.innerHTML=st+`<div class="seg onglets entre" style="--dx:0px;--dy:16px;--i:4" id="pfO"><span class="bul"></span><button class="on" data-t="0">Quêtes</button><button data-t="1">Saison</button><button data-t="2">Journal</button></div><div class="pf-tab entre" style="--dx:0px;--dy:16px;--i:5" id="pfT">${PFT[0]()}</div>`;return d.innerHTML};
+ECRANS.profil.apres=()=>{const o=$('#pfO');o.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;o.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));placer(o);$('#pfT').innerHTML=PFT[+b.dataset.t]()})};
+// crédits, règles
+ECRANS.credits={t:'Crédits',s:'Ceux qui ont fait l’archipel.',z:[1.04,'50%','40%'],h:()=>`<div class="cred entre" style="--dx:0px;--dy:16px;--i:2">
+ <div class="bl"><small>Création</small><b>Taekun</b><span>Idée, règles, direction artistique</span></div><div class="orn"></div>
+ <div class="bl"><small>Personnages et décors</small><b>KayKit</b><span>Kay Lousberg · licence CC0</span></div>
+ <div class="bl"><small>Moteur 3D</small><b>Three.js</b><span>Licence MIT</span></div>
+ <div class="bl"><small>Polices</small><b>Cinzel · Manrope</b><span>SIL Open Font License</span></div>
+ <div class="bl"><small>Merci</small><b>À tous les testeurs</b><span>Et à ceux qui signalent les bugs</span></div></div>`};
+ECRANS.regles={t:'Les règles',s:'Easy to learn, hard to master.',z:[1.04,'50%','50%'],h:()=>`<div class="regles"><div class="pf-d entre" style="--dx:-20px;--i:2">
+ <div class="bloc"><h4>Le but</h4><p>Ramène <b>3 couronnes</b> dans ton village, sur l’une des 3 cases de ton coin.</p></div>
+ <div class="bloc"><h4>Ton tour</h4><p>Pioche <b>5 cartes</b>, pose <b>une île</b> si tu veux, puis joue tes cartes pour agir avec tes gardiens. Les cartes non jouées vont en <b>réserve</b>.</p></div>
+ <div class="bloc"><h4>Le départage</h4><p>Plus de place pour poser une île : le plus de couronnes gagne, puis la couronne la plus proche de son village.</p></div></div>
+ <div class="cartes-r entre" style="--dx:24px;--i:3">${[['deplacer-face','Déplacer','Une case par carte'],['pousser-gazon','Pousser','Toute la file avance'],['magie-gazon','Magie','Tourne un bloc d’îles'],['dos','Voler','Saute par-dessus le vide']].map(([f,t,d])=>`<div class="carte-r"><img src="img/${f}.webp" alt=""><b>${t}</b><span>${d}</span></div>`).join('')}</div></div>`};
+// liens du panneau, aide
+$('#aideB').addEventListener('click',()=>{rgOuvrir(false);ouvrirEcran('regles')});
+document.querySelectorAll('.rg-liens button').forEach(b=>b.addEventListener('click',()=>{rgOuvrir(false);const l=b.dataset.l;
+ if(l==='bug')fen('bug',true);else if(l==='iaia'){mode=MODES[0];jeu(true);noter('Partie CPU contre CPU : tu regardes, tu peux accélérer.')}else ouvrirEcran(l)}));
+function fen(id,o){document.getElementById(id).classList.toggle('on',o)}
+document.querySelectorAll('[data-ferme]').forEach(b=>b.addEventListener('click',()=>fen(b.dataset.ferme,false)));
+$('#bug').addEventListener('click',e=>{if(e.target.id==='bug')fen('bug',false)});
+$('#bugT').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('#bugT').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));placer($('#bugT'))});
+$('#bug .inter').addEventListener('click',e=>e.currentTarget.classList.toggle('on'));
+$('#bugGo').addEventListener('click',()=>{fen('bug',false);noter('Merci ! Ton signalement est envoyé.')});
+const vieuxEcran=ouvrirEcran;
+// les portes « Les règles » ouvrent l'écran des règles
+document.addEventListener('click',e=>{const b=e.target.closest('#ecC [data-msg="regles"]');if(b){e.stopImmediatePropagation();ouvrirEcran('regles')}},true);
+// préparation : camps, noms, salon
+const PORT={k:'heros-knight',m:'heros-skeleton-mage'};
+window.extrasPrep=()=>{const c=$('#champs');let haut='',bas='';
+ if(mode.id==='solo')haut=`<div class="camps entre" style="--dx:24px;--i:3"><div class="camp or"><img src="img/${PORT.k}.webp" alt=""><div><small>Chevalier d’or</small><b>Toi</b></div></div><button class="echange" id="ech" aria-label="Changer de camp">${SV('<path d="M7 7h12l-3-3M17 17H5l3 3"/>')}</button><div class="camp vi"><img src="img/${PORT.m}.webp" alt=""><div><small>Mage violet</small><b>CPU</b></div></div></div>`;
+ if(mode.id==='duel')bas=`<div class="champ entre" style="--dx:24px;--i:7"><div class="l">Joueurs</div><div class="noms"><label class="nom" style="--c:#e7bf73"><i></i><input value="Taekun"><small>Or</small></label><label class="nom" style="--c:#a884ff"><i></i><input value="Joueur 2"><small>Violet</small></label></div></div>`;
+ if(mode.id==='equipes')bas=`<div class="champ entre" style="--dx:24px;--i:7"><div class="l">Équipes</div><div class="noms">${[['Taekun','#e7bf73','Or'],['Joueur 2','#a884ff','Violet'],['Joueur 3','#e7bf73','Or'],['CPU','#a884ff','Violet']].map(([n,c,t])=>`<label class="nom" style="--c:${c}"><i></i><input value="${n}"><small>${t}</small></label>`).join('')}</div></div>`;
+ if(mode.id==='ligne'){c.innerHTML=`<div class="champ entre" style="--dx:24px;--i:3"><div class="seg" data-sal="1"><span class="bul"></span><button class="on" data-k="0">Créer un salon</button><button data-k="1">Rejoindre</button></div></div><div class="salon entre" style="--dx:24px;--i:4" id="salon"></div>
+   <div class="champ entre" style="--dx:24px;--i:5"><div class="l">Plateau<b>Classique</b></div><div class="seg"><span class="bul"></span><button class="on">Classique</button><button>Symétrique</button><button>Perso</button></div></div>
+   <div class="champ entre" style="--dx:24px;--i:6"><div class="l">Temps par tour<b>1 min</b></div><div class="seg"><span class="bul"></span><button>Libre</button><button class="on">1 min</button><button>3 min</button></div></div>`;salon(0);return}
+ $('#go').firstChild.nextSibling.textContent='Entrer dans l’arène';c.insertAdjacentHTML('afterbegin',haut);c.insertAdjacentHTML('beforeend',bas);
+ const e=$('#ech');if(e)e.addEventListener('click',()=>{const cs=c.querySelectorAll('.camp');const t=cs[0].querySelector('b').textContent;cs[0].querySelector('b').textContent=cs[1].querySelector('b').textContent;cs[1].querySelector('b').textContent=t})};
+function salon(k){const s=$('#salon');if(!s)return;
+ s.innerHTML=k===0?`<div class="champ"><div class="code"><div><small>Code du salon</small><b>K7F2Q</b></div><button onclick="noter('Code copié.')">Copier</button></div><div class="places"><div class="place"><img src="img/${PORT.k}.webp" alt=""><div><b>Taekun</b><small>Toi · hôte</small></div></div><div class="place att"><span class="pt"></span><div><b>En attente…</b><small>Ton ami</small></div></div></div></div>`
+ :`<div class="champ"><div class="l">Code reçu</div><div class="code-in">${'K7F'.split('').map(x=>`<span class="v">${x}</span>`).join('')}<span></span><span></span></div></div>`;
+ $('#go').firstChild.nextSibling.textContent=k===0?'Ouvrir le salon':'Rejoindre la partie'}
+const vieuxOuvrirMode=ouvrirMode;
+// partie en cours et menu
+const MPD=[
+ ()=>`<h4>Partie</h4><div class="l" style="font-size:13px;color:var(--mute);margin-bottom:6px">Rendu du plateau</div><div class="rendu" id="rendu"><button class="on"><b>3D immersive</b><span>L’archipel en relief</span></button><button><b>2D tactique</b><span>Vue à plat, case par case</span></button></div>
+  <div class="rgc-l"><b>Pioche des cartes</b>${sg(['Détaillée 6 tours','Toujours','Jamais'],0)}<small>Présentation de la pioche en début de tour.</small></div>
+  <div class="rgc-l"><b>Cartes piochées</b>${sg(['Éventail','Une par une'],0)}<small>Comment les 5 cartes arrivent dans ta main.</small></div>
+  <div class="rgc-l"><b>Aides au survol</b>${it(1)}<small>Fantômes et issues possibles.</small></div>`,
+ ()=>`<h4>Caméra</h4><div class="rgc-l"><b>Vue au départ</b>${sg(['Plateau entier','Rapprochée'],0)}<small></small></div><div class="rgc-l"><b>Plongée auto pour la pose d’île</b>${it(1)}<small>La caméra s’incline pour poser et tourner.</small></div><div class="rgc-l"><b>Sensibilité</b>${gl(55)}<small></small></div>`,
+ ()=>`<h4>Audio</h4><div class="rgc-l"><b>Musique</b>${gl(70)}<small></small></div><div class="rgc-l"><b>Effets sonores</b>${gl(85)}<small></small></div><div class="rgc-l"><b>Musique de tension</b>${it(1)}<small>À la balle de match.</small></div>`,
+ ()=>`<h4>Graphismes</h4><div class="rgc-l"><b>Qualité</b>${sg(['Auto','Économie','Normal','Élevé'],0)}<small></small></div><div class="rgc-l"><b>Fond derrière les cases</b>${sg(['Sans','Léger','Moyen'],1)}<small></small></div><div class="rgc-l"><b>Plein écran</b>${it(0)}<small></small></div>`];
+function mpTab(k){const d=$('#mpD');d.innerHTML=MPD[k]();d.querySelectorAll('.seg').forEach(sg=>{placer(sg);sg.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;sg.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));placer(sg)})});d.querySelectorAll('.inter').forEach(t=>t.addEventListener('click',()=>t.classList.toggle('on')));
+ const r=$('#rendu');if(r)r.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;r.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))})}
+function jeu(o){$('#jeu').classList.toggle('on',o);if(!o)mpOuvrir(false)}
+function mpOuvrir(o){$('#mp').classList.toggle('on',o);if(o){mpTab(+($('#mpNav .on').dataset.m))}}
+$('#jeuM').addEventListener('click',()=>mpOuvrir(true));
+$('#mpRep').addEventListener('click',()=>mpOuvrir(false));
+$('#mpNav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;$('#mpNav').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));mpTab(+b.dataset.m)});
+$('#mp').querySelectorAll('.mp-bas [data-msg]').forEach(b=>b.addEventListener('click',()=>noter(b.dataset.msg)));
+$('#mpQuit').addEventListener('click',()=>{jeu(false);aller('accueil')});
+$('#mp').addEventListener('click',e=>{if(e.target.id==='mp')mpOuvrir(false)});
+addEventListener('keydown',e=>{if(e.key!=='Escape')return;
+ if($('#bug').classList.contains('on')){fen('bug',false);e.stopImmediatePropagation();return}
+ if($('#jeu').classList.contains('on')){mpOuvrir(!$('#mp').classList.contains('on'));e.stopImmediatePropagation()}},true);
 const h=location.hash.slice(1);
 choisirMenu(0);aides();
 if(!h)requestAnimationFrame(()=>requestAnimationFrame(()=>{$('#accueil').classList.add('on');choisirMenu(0)}));
@@ -896,6 +1171,7 @@ if(h==='modes')aller('modes');
 if(h==='reglage')ouvrirMode();
 if(ECRANS[h])ouvrirEcran(h);
 if(h==='offrande')offrande(true);
+if(h==='partie'){jeu(true);mpOuvrir(true)}
 }
 </script>
 </body>
