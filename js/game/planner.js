@@ -67,8 +67,12 @@
         couronneIsoleeFacteur: 0.5,
         /* Départage de fin de partie (voir l'évaluateur) : valeur d'une avance
            de `departageEcartMax` cases au départage, selon les poses restantes
-           avant la fin, des deux camps (0, 1, 2…). 0 = ignoré. */
-        departageFin: 0,
+           avant la fin, des deux camps (0, 1, 2…). 0 = ignoré.
+           Self-play 12/2026 (réglages du Worker des deux côtés, 160 parties) :
+           81 victoires, 70 défaites, 9 nuls (53 %) ; 4000 fait moins bien
+           (18-21-1 sur 40), 1000 ne se voit pas (20-18-2). Gain faible, gardé
+           parce que le CPU doit connaître la règle de départage. */
+        departageFin: 2000,
         departageProximite: [1, 1, 0.85, 0.7, 0.55, 0.4, 0.28, 0.18, 0.1],
         departageEcartMax: 3,
         // Voir « QUI JOUE ENSUITE » dans l'évaluateur (0 = ancien calcul).
