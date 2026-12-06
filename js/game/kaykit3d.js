@@ -7010,6 +7010,24 @@
 
       window.ILYOS_VOILE_PLATEAU = { niveau: () => kaykitVoileNiveau, regler: kaykitVoileRegler };
 
+      /* COULEURS DES ÎLES (Menu > Graphismes, désactivé par défaut) : chaque île
+         prend sa propre teinte d'herbe pour distinguer les îles d'un coup d'œil
+         (piste I2, variante A validée). Le changement rebâtit le calque des îles. */
+      const KAYKIT_COULEURS_ILES_CLE = "ilyosCouleursIles";
+      let kaykitCouleursIles = (() => { try { return localStorage.getItem(KAYKIT_COULEURS_ILES_CLE) === "1"; } catch (_) { return false; } })();
+      function kaykitCouleursIlesRegler(actif) {
+        kaykitCouleursIles = !!actif;
+        try { localStorage.setItem(KAYKIT_COULEURS_ILES_CLE, kaykitCouleursIles ? "1" : "0"); } catch (_) { }
+        if (kaykit3D?.islandObjectRegistry) {
+          kaykit3D.islandObjectRegistry.forEach(entry => disposeKayKitObjects(entry.objects));
+          kaykit3D.islandObjectRegistry.clear();
+          kaykit3D.islandsSignature = null;
+          scheduleKayKitSync();
+        }
+        return kaykitCouleursIles;
+      }
+      window.ILYOS_COULEURS_ILES = { actif: () => kaykitCouleursIles, regler: kaykitCouleursIlesRegler };
+
       /* Cadence minimale entre deux recadrages. Une poussée qui déclenche une
          chute, qui déclenche une seconde chute, produit trois demandes en
          quelques dizaines de millisecondes : sans ce plancher, le plateau
@@ -11333,6 +11351,26 @@
         return texture;
       }
 
+      // Herbe d'une île quand « Couleurs des îles » est actif : texture de
+      // l'herbe des villages, une teinte par île parmi 8 bien distinctes.
+      const KAYKIT_COULEURS_ILES_TEINTES = [0x86c95a, 0x2f9a78, 0xd0b048, 0x3f9fb0, 0xb4cc58, 0x217a52, 0xd8904c, 0x77b0d8];
+      function kaykitHerbeCouleurIle(island) {
+        const id = Math.abs(Number(island?.id) || 0);
+        const index = (id * 5) % KAYKIT_COULEURS_ILES_TEINTES.length;
+        const cle = `herbe-couleur-ile-${index}`;
+        const cache = kaykit3D?.islandTintMaterials?.get(cle);
+        if (cache) return cache;
+        const materiau = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(KAYKIT_COULEURS_ILES_TEINTES[index]).convertSRGBToLinear().multiplyScalar(1.15),
+          map: kaykitCanvasTexture('pedestal', '#79c77b', '#4f9e61'),
+          roughness: .82
+        });
+        materiau.name = cle;
+        materiau.userData.ilyosSharedIslandTint = true;
+        kaykit3D?.islandTintMaterials?.set(cle, materiau);
+        return materiau;
+      }
+
       function kaykitIslandTintMaterial(baseMaterial, variant) {
         const variantIndex = Math.max(0, Number(variant) || 0) % ILYOS_ISLAND_TINTS.length;
         const map = baseMaterial.map || getBlockBitsTexture();
@@ -11726,6 +11764,13 @@
             m.roughness = .9;
           });
         });
+        // « Couleurs des îles » (Menu > Graphismes) : herbe à la teinte de l'île.
+        if (kaykitCouleursIles) plaque.traverse(child => {
+          if (!child.isMesh) return;
+          const mats = Array.isArray(child.material) ? child.material : [child.material];
+          const neufs = mats.map(m => /green/i.test(m.name || "") ? kaykitHerbeCouleurIle(island) : m);
+          child.material = Array.isArray(child.material) ? neufs : neufs[0];
+        });
         groupe.add(plaque);
         return groupe;
       }
@@ -11841,6 +11886,7 @@
               const source = Array.isArray(child.material) ? child.material : [child.material];
               const styled = source.map(material => {
                 if (preview) return material;
+                if (kaykitCouleursIles && !fantome && /green|grass|herbe/i.test(material.name || "")) return kaykitHerbeCouleurIle(island);
                 return kaykitIslandTintMaterial(material, island.visualVariant);
               });
               child.material = Array.isArray(child.material) ? styled : styled[0];
