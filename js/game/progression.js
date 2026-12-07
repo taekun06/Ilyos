@@ -167,7 +167,9 @@
          une nouvelle saison se publie comme une mise à jour du site. */
       const PROGRESSION_SAISONS = [
         {
-          id: "s1", numero: 1, nom: "L'Éveil des îles", debut: "2026-10-01", fin: "2026-11-26", xpParPalier: 500,
+          /* Prolongée jusqu'au 1er février 2027 inclus (décision de Taekun,
+             2026-12-06) : « fin » est le premier jour hors saison. */
+          id: "s1", numero: 1, nom: "L'Éveil des îles", debut: "2026-10-01", fin: "2027-02-02", xpParPalier: 500,
           paliers: [
             { cosmetique: "titre:eveille" }, { vent: 1 }, { cosmetique: "couleur:rose" }, { xp: 150 },
             { cosmetique: "ciel:crepuscule" }, { cosmetique: "roche:ardoise" }, { xp: 150 }, { cosmetique: "titre:brise" },
@@ -880,10 +882,9 @@
         return franchis;
       }
 
-      function progressionVueSaison(profil) {
-        const saison = progressionSaisonCourante();
+      function progressionVueSaison(profil, jour = progressionJour()) {
+        const saison = progressionSaisonCourante(jour);
         if (!saison) return null;
-        const jour = progressionJour();
         const xp = profil.saisons[saison.id]?.xp || 0;
         const palier = Math.floor(xp / saison.xpParPalier);
         const [a, m, j] = saison.fin.split("-").map(Number);
@@ -976,7 +977,8 @@
         };
 
         let rythme = null;
-        const saison = progressionVueSaison(profil);
+        // La saison vue à la date du journal, pas à l'heure de la machine.
+        const saison = progressionVueSaison(profil, progressionJour(maintenant));
         if (saison && saison.active && saison.palier < saison.paliers.length) {
           const reste = (saison.paliers.length - saison.palier) * saison.xpParPalier - saison.xpDansPalier;
           if (bilan.xpParJour > 0) {
