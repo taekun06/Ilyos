@@ -1155,7 +1155,7 @@ const btns=[...liste.querySelectorAll('.it')];
 $('#portes').innerHTML=MODES.map((m,i)=>`<button class="porte entre" style="--dy:30px;--dx:0px;--i:${i+2};--bs:${m.bs};--bp:${m.bp}" data-i="${i}">${m.bp2?`<span class="img moit"></span><span class="img moit2" style="--bp:${m.bp2}"></span><i class="fil"></i>`:`<span class="img"${m.src?` style="--src:${m.src}"`:''}></span>`}<span class="ar"></span><span class="big">${['I','II','III','IV'][i]}</span><span class="cnt"><span class="num">0${i+1}</span><h3>${m.t}</h3><p>${m.p}</p><span class="pts">${'<i class="p"></i>'.repeat(m.n)}${'<i></i>'.repeat(4-m.n)}</span></span></button>`).join('');
 const portes=[...document.querySelectorAll('.porte')];
 
-function cadrer(z,ox,oy){z=1.04;ox='50%';oy='50%';if(innerWidth<700)z=1+(z-1)*.35;toiles.forEach(t=>{t.style.setProperty('--z',z);t.style.setProperty('--ox',ox);t.style.setProperty('--oy',oy)})}
+function cadrer(z,ox,oy){z=1;ox='50%';oy='50%';if(innerWidth<700)z=1+(z-1)*.35;toiles.forEach(t=>{t.style.setProperty('--z',z);t.style.setProperty('--ox',ox);t.style.setProperty('--oy',oy)})}
 function choisirMenu(i){return arc(i)}
 function arc(i){
  iMenu=(i+items.length)%items.length;const m=items[iMenu],n=items.length,tel=innerWidth<700&&innerHeight>520;
