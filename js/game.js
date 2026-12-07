@@ -5124,7 +5124,8 @@
             case "hurt":
               // Léger décalage : quand plusieurs gardiens sont poussés d'un coup,
               // leurs réactions se propagent au lieu de partir à l'unisson.
-              playCharacterHit(visual, target, kaykit3D._hitStagger || 0);
+              // Le poussé réagit quand le coup TOUCHE, pas quand le geste part.
+              playCharacterHit(visual, target, (kaykit3D._hitStagger || 0) + kaykitAvantContact());
               kaykit3D._hitStagger = ((kaykit3D._hitStagger || 0) + 70) % 280;
               break;
             case "magic":
@@ -7240,6 +7241,79 @@
         const enCours = kaykit3D.choc;
         if (enCours && enCours.fin > maintenant && enCours.amplitude > choc.amplitude) return;
         kaykit3D.choc = { debut: maintenant, fin: maintenant + choc.duree, amplitude: choc.amplitude };
+      }
+
+      /* IMPACT DE POUSSÉE (game feel, 2026-12).
+
+         Le coup ne touche qu'à ~45 % du geste du pousseur (voir
+         playCharacterPush). Auparavant, le son, la secousse, la réaction du
+         poussé et son glissement partaient tous AU CLIC : on voyait la cible
+         encaisser avant d'être frappée. kaykitPreparerImpact() calcule l'instant
+         où le poing arrive ; tout ce qui raconte la conséquence l'attend.
+
+         `gros` (chute, force 3 et plus) ajoute un arrêt bref : les gardiens se
+         figent ~70 ms au contact, puis la cible part. Aucun objet ni effet en
+         plus : seul le temps de l'animation est suspendu. */
+      const KAYKIT_ARRET_IMPACT = 70;
+
+      function kaykitDureesPoussee(visual, force = 1, duration = 900) {
+        const animator = visual?.animator;
+        if (!animator) return null;
+        const states = ANIM_STATES();
+        const f = Math.max(1, Math.round(Number(force) || 1));
+        const geste = f >= 3 && animator.hasState("PUSH_TRES_FORT") ? "PUSH_TRES_FORT"
+          : f === 2 && animator.hasState("PUSH_FORT") ? "PUSH_FORT"
+            : states.PUSH;
+        const clipDuration = animator.durationOf(geste);
+        const targetSeconds = Math.max(.34, (duration / 1000) * .82);
+        const timeScale = clipDuration > 0
+          ? THREE.MathUtils.clamp(clipDuration / targetSeconds, 1, 2.6)
+          : 1;
+        const scaledMs = clipDuration > 0 ? (clipDuration / timeScale) * 1000 : duration;
+        return { geste, timeScale, scaledMs, impactDelay: Math.max(70, scaledMs * .45) };
+      }
+
+      /** Renvoie le délai (ms) avant que le coup ne touche ; 0 sans 3D. */
+      function kaykitPreparerImpact(pusherId, force = 1, { gros = false } = {}) {
+        if (ilyosSimulationActive || !kaykit3D) return 0;
+        const visual = kaykit3D.characterVisuals.get(String(pusherId));
+        const durees = kaykitReducedMotion() ? null : kaykitDureesPoussee(visual, force);
+        if (!durees) { kaykit3D.impact = null; return 0; }
+        const at = performance.now() + durees.impactDelay;
+        kaykit3D.impact = { at, fin: at + (gros ? KAYKIT_ARRET_IMPACT : 0) };
+        return durees.impactDelay;
+      }
+
+      /** Arrêt bref immédiat (couronne arrachée), hors poussée. */
+      function kaykitArretBref(duree = KAYKIT_ARRET_IMPACT) {
+        if (ilyosSimulationActive || !kaykit3D || kaykitReducedMotion()) return;
+        const at = performance.now();
+        kaykit3D.impact = { at, fin: at + duree };
+      }
+
+      /** Temps (ms) avant le contact, puis avant la fin de l'arrêt. */
+      function kaykitAvantContact() {
+        const i = kaykit3D?.impact;
+        return i ? Math.max(0, i.at - performance.now()) : 0;
+      }
+      function kaykitAvantDepart() {
+        const i = kaykit3D?.impact;
+        return i ? Math.max(0, i.fin - performance.now()) : 0;
+      }
+
+      /** Exécute `fn` au contact (tout de suite s'il n'y a pas de coup en cours). */
+      function kaykitAuContact(fn) {
+        const attente = kaykitAvantContact();
+        if (attente > 0) kaykit3D.visualSequences.push({ at: kaykit3D.impact.at, run: fn });
+        else fn();
+      }
+
+      /* Facteur appliqué au temps des gardiens : 0,04 pendant l'arrêt bref. */
+      function kaykitFacteurArret(maintenant) {
+        const i = kaykit3D?.impact;
+        if (!i) return 1;
+        if (maintenant >= i.fin) { if (maintenant > i.fin + 2000) kaykit3D.impact = null; return 1; }
+        return maintenant >= i.at && i.fin > i.at ? .04 : 1;
       }
 
       /* Décale la caméra pour l'image en cours ; renvoie de quoi la remettre
@@ -13668,7 +13742,8 @@
             // sur un simple recalage de surface.
             if (movedLogically && delta > .05 && !kaykitReducedMotion()) {
               visual.shove = {
-                startedAt: performance.now(),
+                // Glisse au contact (après l'arrêt bref s'il y en a un).
+                startedAt: performance.now() + kaykitAvantDepart(),
                 duration: 240,
                 from: visual.wrapper.position.clone(),
                 to: new THREE.Vector3(p.x, p.y, p.z)
@@ -13687,7 +13762,8 @@
 
           setCharacterSelected(visual, character.id === state.selectedCharId);
 
-          const carries = artifactByCarrier.has(character.id);
+          // Couronne pas encore ramassée à l'écran : elle reste au sol.
+          const carries = artifactByCarrier.has(character.id) && !kaykit3D.ramassages?.has(String(character.id));
           const teinteCouronne = carries ? (artifactByCarrier.get(character.id)?.teinte ?? null) : null;
           // Une couronne d'une AUTRE couleur passée de main en main : on refait le modèle.
           if (carries && visual.crown && (visual.crownTeinte ?? null) !== teinteCouronne) detachVisualCrown(visual);
@@ -13791,7 +13867,9 @@
           // d'un pas mieux vu la deuxième fois.
           // Fade ramené à .08s : le fondu est désormais TOUJOURS terminé avant le
           // premier vrai pas, avec 40 ms de marge même dans le cas le plus serré.
-          visual.animator.play(locomotion, { fade: 0.08, timeScale });
+          // `force` : un geste encore en cours (ramassage de couronne joué à
+          // l'arrivée du trajet précédent) ne doit pas figer la marche suivante.
+          visual.animator.play(locomotion, { fade: 0.08, timeScale, force: true });
         }
         emitVisualEvent("characterMoved", { id: visual.id, from: route[0], to: route[route.length - 1], cells });
       }
@@ -13829,16 +13907,7 @@
         // l'action, borné pour ne jamais devenir saccadé ni ridicule.
         /* Le geste dit la force, sans chiffre : poing (1), pied (2), grand
            coup à deux mains (3 et plus). Clips déjà chargés : coût nul. */
-        const force = Math.max(1, Math.round(Number(target?.force) || 1));
-        const geste = force >= 3 && animator.hasState("PUSH_TRES_FORT") ? "PUSH_TRES_FORT"
-          : force === 2 && animator.hasState("PUSH_FORT") ? "PUSH_FORT"
-            : states.PUSH;
-        const clipDuration = animator.durationOf(geste);
-        const targetSeconds = Math.max(.34, (duration / 1000) * .82);
-        const timeScale = clipDuration > 0
-          ? THREE.MathUtils.clamp(clipDuration / targetSeconds, 1, 2.6)
-          : 1;
-        const scaledMs = clipDuration > 0 ? (clipDuration / timeScale) * 1000 : duration;
+        const { geste, timeScale, scaledMs } = kaykitDureesPoussee(visual, target?.force, duration);
 
         // Recul d'armement calé sur la durée réellement jouée.
         visual.recoilPhase = { startedAt: performance.now(), duration: scaledMs };
@@ -13852,8 +13921,9 @@
         // L'impact tombe à ~45 % du clip REJOUÉ (et non de sa durée d'origine) :
         // c'est là que le poing arrive vraiment.
         const impactDelay = Math.max(70, scaledMs * .45);
+        const contactPrevu = kaykit3D.impact && kaykit3D.impact.at > performance.now() ? kaykit3D.impact.at : 0;
         kaykit3D.visualSequences.push({
-          at: performance.now() + impactDelay,
+          at: contactPrevu || performance.now() + impactDelay,
           run: () => {
             if (!target || !Number.isFinite(target.r)) return;
             const surfaceY = kaykitCellSurfaceY(target.r, target.c);
@@ -13959,8 +14029,11 @@
         }
 
         const reduced = kaykitReducedMotion();
+        // Poussée : la chute commence quand le coup a touché.
+        const contact = kaykitAvantContact();
+        const depart = kaykitAvantDepart();
         visual.fall = {
-          startedAt: performance.now(),
+          startedAt: performance.now() + depart,
           // `ejectRatio` : part du temps total consacrée au trajet horizontal
           // au-dessus du plateau, avant que la gravité ne prenne le dessus.
           ejectRatio: to ? .26 : 0,
@@ -13972,9 +14045,14 @@
         };
         // Le gardien réagit d'abord au coup, puis part : jouer directement la
         // chute donnait une bascule molle, sans lien avec la poussée reçue.
-        visual.animator?.play(states.HIT, { fade: 0.06, force: true });
+        if (contact > 0) {
+          kaykit3D.visualSequences.push({
+            at: performance.now() + contact,
+            run: () => { if (visual.fall) visual.animator?.play(states.HIT, { fade: 0.06, force: true }); }
+          });
+        } else visual.animator?.play(states.HIT, { fade: 0.06, force: true });
         kaykit3D.visualSequences.push({
-          at: performance.now() + 130,
+          at: performance.now() + depart + 130,
           run: () => { if (visual.fall) visual.animator?.play(states.FALL, { fade: 0.1, force: true }); }
         });
         emitVisualEvent("characterFell", { id: visual.id, r: visual.r, c: visual.c });
@@ -14144,6 +14222,72 @@
           spawnGroundBurst(new THREE.Vector3(p.x, p.y + .02, p.z), new THREE.Color(0xffcf52), { radius: .3, duration: 420 });
         }
         emitVisualEvent("crownPicked", { id: String(characterId), from: [fromR, fromC] });
+      }
+
+      /* RAMASSAGE À L'ARRIVÉE (game feel, 2026-12).
+
+         La règle donne la couronne dès le clic (applyMoveCore) : le gardien
+         la portait donc sur la tête pendant tout le trajet, figé dans le geste
+         de ramassage. Désormais, tant que son visuel n'a pas atteint la case,
+         la couronne reste dessinée au sol ; à l'arrivée seulement, il la
+         ramasse (geste, éclat, son) et ce qui attendait (notification) suit.
+         Pur affichage : l'état de jeu ne change pas. */
+      function kaykitDiffererRamassage(charId, artifact, fromR, fromC) {
+        if (ilyosSimulationActive || !kaykit3D || !artifact) return false;
+        const visual = kaykit3D.characterVisuals.get(String(charId));
+        if (!visual || visual.fall) return false;
+        const ailleurs = visual.r !== fromR || visual.c !== fromC
+          || (visual.move && visual.move.route?.length > 1);
+        if (!ailleurs) return false;
+        if (!kaykit3D.ramassages) kaykit3D.ramassages = new Map();
+        kaykit3D.ramassages.set(String(charId), {
+          artifactId: artifact.id, r: fromR, c: fromC,
+          depuis: performance.now(), suites: []
+        });
+        return true;
+      }
+
+      /** Exécute `fn` quand le gardien a réellement ramassé sa couronne. */
+      function kaykitApresRamassage(charId, fn) {
+        const attente = kaykit3D?.ramassages?.get(String(charId));
+        if (attente) attente.suites.push(fn);
+        else fn();
+      }
+
+      function kaykitCouronneEnAttente(artifact) {
+        if (!kaykit3D?.ramassages || !artifact) return null;
+        for (const [charId, attente] of kaykit3D.ramassages) {
+          if (attente.artifactId === artifact.id && artifact.carrierId != null && String(artifact.carrierId) === charId) return attente;
+        }
+        return null;
+      }
+
+      function kaykitLibererRamassage(charId, { animer = true } = {}) {
+        const attente = kaykit3D?.ramassages?.get(String(charId));
+        if (!attente) return;
+        kaykit3D.ramassages.delete(String(charId));
+        if (animer) {
+          playCrownPickup(charId, attente.r, attente.c);
+          try { playSfx("crownTake", { c: attente.c }); } catch (_) { }
+        }
+        attente.suites.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
+        scheduleKayKitSync();
+      }
+
+      /* Appelé à chaque image : libère dès que le gardien est arrivé, et
+         oublie une attente devenue sans objet (annulation, chute, passe). */
+      function kaykitVerifierRamassages(now) {
+        if (!kaykit3D?.ramassages?.size) return;
+        for (const [charId, attente] of [...kaykit3D.ramassages]) {
+          const visual = kaykit3D.characterVisuals.get(charId);
+          const artifact = artifactSlots().filter(Boolean).find(a => a.id === attente.artifactId);
+          if (!visual || visual.fall || !artifact || String(artifact.carrierId) !== charId) {
+            kaykitLibererRamassage(charId, { animer: false });
+            continue;
+          }
+          if (now - attente.depuis > 200 && !visual.move && !visual.shove) kaykitLibererRamassage(charId);
+          else if (now - attente.depuis > 6000) kaykitLibererRamassage(charId);
+        }
       }
 
       /**
@@ -15297,21 +15441,28 @@
           // position ou leur disponibilité a changé depuis la sync précédente.
           artifactSlots().filter(Boolean).forEach((artifact, idx) => {
             const slot = artifact.id != null ? String(artifact.id) : (idx === 0 ? "primary" : "secondary");
-            const active = !!(artifact.active && !artifact.carrierId && Number.isFinite(artifact.r) && Number.isFinite(artifact.c));
+            const enAttente = kaykitCouronneEnAttente(artifact);
+            const posee = enAttente ? { r: enAttente.r, c: enAttente.c } : artifact;
+            const active = !!(enAttente || (artifact.active && !artifact.carrierId && Number.isFinite(posee.r) && Number.isFinite(posee.c)));
             /* Le NIVEAU DU SOL fait partie de la signature. Sans lui, une
                couronne restée sur sa case gardait la hauteur calculée à sa
                pose : qu'une rotation amène une île sous elle et elle se
                retrouvait incrustée dedans ; que l'île s'en aille et elle
                flottait. La case ne changeait pas, donc rien n'était reconstruit. */
             const signature = active
-              ? `${artifact.r},${artifact.c},${kaykitCellSurfaceY(artifact.r, artifact.c).toFixed(3)},${artifact.teinte ?? ""}`
+              ? `${posee.r},${posee.c},${kaykitCellSurfaceY(posee.r, posee.c).toFixed(3)},${artifact.teinte ?? ""}`
               : "";
             const existing = kaykit3D.looseCrownRegistry.get(slot);
+            /* Couronne poussée : elle reste à sa place jusqu'au contact. */
+            if (existing && existing.signature !== signature && kaykitAvantDepart() > 0) {
+              kaykit3D.visualSequences.push({ at: kaykit3D.impact.fin, run: () => scheduleKayKitSync() });
+              return;
+            }
             if (existing && existing.signature === signature) {
               if (active && existing.crown) {
                 existing.crown.userData.ilyosContour = "couronne";
-                registerKayKitCellVisual(artifact.r, artifact.c, existing.crown);
-                registerKayKitInteractive(existing.crown, "crown-loose", artifact.r, artifact.c);
+                registerKayKitCellVisual(posee.r, posee.c, existing.crown);
+                registerKayKitInteractive(existing.crown, "crown-loose", posee.r, posee.c);
               }
               return;
             }
@@ -15320,15 +15471,15 @@
               kaykit3D.looseCrownRegistry.delete(slot);
             }
             if (!active) return;
-            const p = kaykitCellPosition(artifact.r, artifact.c, 0);
-            const surfaceY = kaykitCellSurfaceY(artifact.r, artifact.c);
+            const p = kaykitCellPosition(posee.r, posee.c, 0);
+            const surfaceY = kaykitCellSurfaceY(posee.r, posee.c);
             const crown = makeCrown(artifact.teinte ?? null);
             crown.scale.setScalar(.96);
             crown.position.set(p.x, surfaceY + .012, p.z);
             dynamic.add(crown);
             crown.userData.ilyosContour = "couronne";
-            registerKayKitCellVisual(artifact.r, artifact.c, crown);
-            registerKayKitInteractive(crown, "crown-loose", artifact.r, artifact.c);
+            registerKayKitCellVisual(posee.r, posee.c, crown);
+            registerKayKitInteractive(crown, "crown-loose", posee.r, posee.c);
             const light = new THREE.PointLight(Number.isFinite(artifact.teinte) ? artifact.teinte : 0xffcf52, .44, 1.8);
             light.position.set(p.x, surfaceY + .34, p.z);
             dynamic.add(light);
@@ -15665,6 +15816,7 @@
       function kaykitSceneAgitee(maintenant) {
         const k = kaykit3D;
         if (kaykitCinematique || k.cameraTween || k.choc || k.userInteracting
+          || (k.impact && maintenant < k.impact.fin)
           || (k.ralentiJusqua && maintenant < k.ralentiJusqua)
           || k.visualSequences?.length || k.fxTweens?.length || k.crownFlights?.length
           || k.islandDrops?.length || k.soulevees?.length) return true;
@@ -15757,7 +15909,8 @@
         // Ralenti du coup gagnant (kaykitMomentVictoire) : seuls les gardiens
         // ralentissent, le temps d'un battement.
         const ralenti = kaykit3D.ralentiJusqua && frameNow < kaykit3D.ralentiJusqua ? .4 : 1;
-        updateKayKitCharacters(delta * ralenti, elapsed, frameNow);
+        updateKayKitCharacters(delta * ralenti * kaykitFacteurArret(frameNow), elapsed, frameNow);
+        kaykitVerifierRamassages(frameNow);
         updateKayKitSequences(frameNow);
         animerSurvolsKayKit(frameNow, elapsed);
         kaykit3D.animatedObjects.forEach(object => {
@@ -17618,9 +17771,18 @@
             playCrownFlight(previous.r, previous.c, char.r, char.c, { arc: .55, duration: 340 });
           }
           // Une passe entre alliés reste douce ; une couronne arrachée à l'adversaire frappe.
-          if (previous && previous.player !== char.player && typeof kaykitChoc === "function") kaykitChoc(2);
+          if (previous && previous.player !== char.player && typeof kaykitChoc === "function") {
+            kaykitChoc(2);
+            kaykitArretBref();
+          }
         }
-        playCrownPickup(char.id, Number.isFinite(fromR) ? fromR : char.r, Number.isFinite(fromC) ? fromC : char.c);
+        const deR = Number.isFinite(fromR) ? fromR : char.r;
+        const deC = Number.isFinite(fromC) ? fromC : char.c;
+        /* Couronne au sol : ramassée à l'écran quand le gardien arrive dessus
+           (kaykitDiffererRamassage), pas au moment du clic. */
+        if (!(previousCarrierId === null && kaykitDiffererRamassage(char.id, artifact, deR, deC))) {
+          playCrownPickup(char.id, deR, deC);
+        }
         return true;
       }
 
@@ -26554,7 +26716,8 @@
         const resultat = applyMoveCore(char.id, r, c, cost);
         if (resultat) reglesNoter({ type: "MOVE", charId: char.id, r, c, cost });
         if (resultat?.couronneRamassee) {
-          showToast(`${joueurDuGardien(char).name} récupère une couronne !`);
+          const nom = joueurDuGardien(char).name;
+          kaykitApresRamassage(char.id, () => showToast(`${nom} récupère une couronne !`));
         }
 
         const presentation = () => {
@@ -26670,7 +26833,8 @@
            chute démarre pendant la réaction HIT du gardien et se déroule sur
            toute l'éjection puis la descente. */
         if (fallDirection) {
-          playSfx("fall", { c: char.c, delay: .08 });
+          // Au contact du coup de poussée (kaykitPreparerImpact), pas au clic.
+          playSfx("fall", { c: char.c, delay: .08 + kaykitAvantContact() / 1000 });
           // fallDirection ne vaut que pour une vraie chute hors du plateau : un
           // gardien retiré après avoir validé une couronne n'en est pas une.
           compterStatistique(char.player, "chutes");
@@ -26862,6 +27026,11 @@
         const force = forcePousseeCourante();
         if (reglesRefuserAuJoueur({ type: "PUSH", pusherId: pusher.id, r, c, force })) return;
         saveUndoSnapshot();
+        /* Instant du contact, AVANT de lancer les gestes : la réaction du
+           poussé, son glissement, sa chute, le son et la secousse l'attendent.
+           Une chute ou une poussée de force 3 marquent un arrêt bref. */
+        const chutePrevue = (resoudrePousseeBloc(r, c, dr, dc, force)?.chutes || 0) > 0;
+        const avantContact = kaykitPreparerImpact(pusher.id, force, { gros: chutePrevue || force >= 3 });
         queueKayKitActionAnimation(pusher.id, "attack", 900, { r, c, force });
         if (targetChar) queueKayKitActionAnimation(targetChar.id, "hurt", 850, { r: pusher.r, c: pusher.c, force });
         /* Toute la conséquence de règle — ligne poussée, chutes, couronnes
@@ -26916,12 +27085,8 @@
         /* Bandes noires et secousse, uniquement sur la chute. Les bandes se
            referment seules après le plan : une séquence interrompue ne doit
            jamais laisser le joueur derrière un cache. */
-        if (result.fell) {
-          kaykitBandesCinema(true, 1400);
-          kaykitChoc(3);
-        } else {
-          kaykitChoc(force >= 2 ? 2 : 1);
-        }
+        if (result.fell) kaykitBandesCinema(true, 1400);
+        kaykitAuContact(() => kaykitChoc(result.fell ? 3 : force >= 2 ? 2 : 1));
 
         // V78 (passe fluidité) : plus de animateToken() HTML en mode 3D — la
         // résolution logique (fx/sfx/carte consommée) est signalée par une
@@ -26940,7 +27105,7 @@
            la chute raconte déjà l'action à elle seule, et les deux sons
            empilés donnaient exactement la superposition que ce correctif
            cherche à supprimer. */
-        if (!result.fell) playSfx("push", { c: impactCell[1] });
+        if (!result.fell) playSfx("push", { c: impactCell[1], delay: avantContact / 1000 });
 
         // Ne reste ici que la mise en scène : la règle est déjà entièrement
         // appliquée par applyPushCore ci-dessus.
@@ -26954,7 +27119,7 @@
 
         if (isKayKitBoardActive()) {
           state.inputLocked = true;
-          queueKayKitActionAnimation(`__push-complete-${pusher.id}__`, "none", result.fell ? 520 : 360, null, null, () => {
+          queueKayKitActionAnimation(`__push-complete-${pusher.id}__`, "none", (result.fell ? 520 : 360) + avantContact, null, null, () => {
             state.inputLocked = false;
             presentationPoussee();
           });
@@ -28071,7 +28236,8 @@
         if (!characterCarriesCrown(char.id)) {
           const looseArtifact = looseArtifactAt(char.r, char.c);
           if (looseArtifact && giveArtifactToCharacter(looseArtifact, char)) {
-            showToast(`${joueurDuGardien(char).name} récupère une couronne !`);
+            const nom = joueurDuGardien(char).name;
+            kaykitApresRamassage(char.id, () => showToast(`${nom} récupère une couronne !`));
           }
         }
 
