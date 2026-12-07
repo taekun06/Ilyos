@@ -2936,7 +2936,8 @@
         const resultat = applyMoveCore(char.id, r, c, cost);
         if (resultat) reglesNoter({ type: "MOVE", charId: char.id, r, c, cost });
         if (resultat?.couronneRamassee) {
-          showToast(`${joueurDuGardien(char).name} récupère une couronne !`);
+          const nom = joueurDuGardien(char).name;
+          kaykitApresRamassage(char.id, () => showToast(`${nom} récupère une couronne !`));
         }
 
         const presentation = () => {
@@ -3052,7 +3053,8 @@
            chute démarre pendant la réaction HIT du gardien et se déroule sur
            toute l'éjection puis la descente. */
         if (fallDirection) {
-          playSfx("fall", { c: char.c, delay: .08 });
+          // Au contact du coup de poussée (kaykitPreparerImpact), pas au clic.
+          playSfx("fall", { c: char.c, delay: .08 + kaykitAvantContact() / 1000 });
           // fallDirection ne vaut que pour une vraie chute hors du plateau : un
           // gardien retiré après avoir validé une couronne n'en est pas une.
           compterStatistique(char.player, "chutes");
@@ -3230,6 +3232,11 @@
         const force = forcePousseeCourante();
         if (reglesRefuserAuJoueur({ type: "PUSH", pusherId: pusher.id, r, c, force })) return;
         saveUndoSnapshot();
+        /* Instant du contact, AVANT de lancer les gestes : la réaction du
+           poussé, son glissement, sa chute, le son et la secousse l'attendent.
+           Une chute ou une poussée de force 3 marquent un arrêt bref. */
+        const chutePrevue = (resoudrePousseeBloc(r, c, dr, dc, force)?.chutes || 0) > 0;
+        const avantContact = kaykitPreparerImpact(pusher.id, force, { gros: chutePrevue || force >= 3 });
         queueKayKitActionAnimation(pusher.id, "attack", 900, { r, c, force });
         if (targetChar) queueKayKitActionAnimation(targetChar.id, "hurt", 850, { r: pusher.r, c: pusher.c, force });
         /* Toute la conséquence de règle — ligne poussée, chutes, couronnes
@@ -3284,12 +3291,8 @@
         /* Bandes noires et secousse, uniquement sur la chute. Les bandes se
            referment seules après le plan : une séquence interrompue ne doit
            jamais laisser le joueur derrière un cache. */
-        if (result.fell) {
-          kaykitBandesCinema(true, 1400);
-          kaykitChoc(3);
-        } else {
-          kaykitChoc(force >= 2 ? 2 : 1);
-        }
+        if (result.fell) kaykitBandesCinema(true, 1400);
+        kaykitAuContact(() => kaykitChoc(result.fell ? 3 : force >= 2 ? 2 : 1));
 
         // V78 (passe fluidité) : plus de animateToken() HTML en mode 3D — la
         // résolution logique (fx/sfx/carte consommée) est signalée par une
@@ -3308,7 +3311,7 @@
            la chute raconte déjà l'action à elle seule, et les deux sons
            empilés donnaient exactement la superposition que ce correctif
            cherche à supprimer. */
-        if (!result.fell) playSfx("push", { c: impactCell[1] });
+        if (!result.fell) playSfx("push", { c: impactCell[1], delay: avantContact / 1000 });
 
         // Ne reste ici que la mise en scène : la règle est déjà entièrement
         // appliquée par applyPushCore ci-dessus.
@@ -3322,7 +3325,7 @@
 
         if (isKayKitBoardActive()) {
           state.inputLocked = true;
-          queueKayKitActionAnimation(`__push-complete-${pusher.id}__`, "none", result.fell ? 520 : 360, null, null, () => {
+          queueKayKitActionAnimation(`__push-complete-${pusher.id}__`, "none", (result.fell ? 520 : 360) + avantContact, null, null, () => {
             state.inputLocked = false;
             presentationPoussee();
           });
@@ -4394,7 +4397,8 @@
         if (!characterCarriesCrown(char.id)) {
           const looseArtifact = looseArtifactAt(char.r, char.c);
           if (looseArtifact && giveArtifactToCharacter(looseArtifact, char)) {
-            showToast(`${joueurDuGardien(char).name} récupère une couronne !`);
+            const nom = joueurDuGardien(char).name;
+            kaykitApresRamassage(char.id, () => showToast(`${nom} récupère une couronne !`));
           }
         }
 

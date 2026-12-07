@@ -1777,9 +1777,18 @@
             playCrownFlight(previous.r, previous.c, char.r, char.c, { arc: .55, duration: 340 });
           }
           // Une passe entre alliés reste douce ; une couronne arrachée à l'adversaire frappe.
-          if (previous && previous.player !== char.player && typeof kaykitChoc === "function") kaykitChoc(2);
+          if (previous && previous.player !== char.player && typeof kaykitChoc === "function") {
+            kaykitChoc(2);
+            kaykitArretBref();
+          }
         }
-        playCrownPickup(char.id, Number.isFinite(fromR) ? fromR : char.r, Number.isFinite(fromC) ? fromC : char.c);
+        const deR = Number.isFinite(fromR) ? fromR : char.r;
+        const deC = Number.isFinite(fromC) ? fromC : char.c;
+        /* Couronne au sol : ramassée à l'écran quand le gardien arrive dessus
+           (kaykitDiffererRamassage), pas au moment du clic. */
+        if (!(previousCarrierId === null && kaykitDiffererRamassage(char.id, artifact, deR, deC))) {
+          playCrownPickup(char.id, deR, deC);
+        }
         return true;
       }
 
