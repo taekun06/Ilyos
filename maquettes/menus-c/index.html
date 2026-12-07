@@ -994,10 +994,22 @@ body.face-on[data-vue=reglage] .voile{background:radial-gradient(ellipse 34% 70%
  .ofp{padding:12px 18px!important}.ofa{margin-top:6px}.ofa .oj .il{width:min(60px,100%)}.ofa .oj.auj .il{width:min(90px,100%)}
 }
 
+
+/* ===== accueil vivant, repris de l'ancien menu (menu/menu.css + frame.js) ===== */
+@keyframes respire{from{scale:1}to{scale:1.06}}
+body[data-vue=accueil] .toile.ciel{animation:respire 16s ease-in-out infinite alternate}
+.brume{position:absolute;inset:-18%;pointer-events:none;mix-blend-mode:screen;opacity:0;background:radial-gradient(ellipse at 16% 73%,rgba(246,250,255,.22) 0 9%,transparent 28%),radial-gradient(ellipse at 77% 64%,rgba(224,241,255,.16) 0 8%,transparent 25%),radial-gradient(ellipse at 50% 92%,rgba(210,228,244,.15) 0 10%,transparent 30%);filter:blur(18px);transition:opacity 1s}
+body[data-vue=accueil] .brume{opacity:.14;animation:brume 20s linear infinite alternate}
+@keyframes brume{from{transform:translateX(-2%) scale(1.02)}to{transform:translateX(3%) translateY(-1%) scale(1.08)}}
+.halo{position:absolute;left:50%;top:55%;width:20vh;max-width:300px;min-width:190px;aspect-ratio:1;border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);opacity:0;background:radial-gradient(circle,rgba(255,226,146,.30),rgba(255,195,67,.11) 22%,rgba(94,191,255,.07) 45%,transparent 72%);transition:opacity 1s}
+body[data-vue=accueil] .halo{animation:halo 3.7s ease-in-out infinite}
+@keyframes halo{0%,100%{opacity:.55;transform:translate(-50%,-50%) scale(.94)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}}
+#paillettes{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .8s}
+body[data-vue=accueil] #paillettes{opacity:1}
 </style>
 </head>
 <body data-vue="accueil" data-acc="c">
-<div class="scene"><div class="toile ciel"></div><div class="toile duel"></div><div class="voile"></div><div class="grain"></div></div>
+<div class="scene"><div class="toile ciel"></div><div class="toile duel"></div><div class="brume"></div><div class="halo"></div><div class="voile"></div><canvas id="paillettes"></canvas><div class="grain"></div></div>
 
 <header class="haut">
   <img class="logo" src="logo.webp" alt="Ilyos, les îles célestes">
@@ -1618,6 +1630,16 @@ $('#go').addEventListener('click',e=>{if(mode.id!=='ligne'||vue!=='reglage')retu
 const allerAvant=aller;
 aller=function(v){allerAvant(v);if(v==='reglage'&&mode.id==='ligne')setTimeout(()=>cadrer(1.02,'50%','50%'),260)};
 
+
+/* paillettes d'or de l'ancien accueil : même densité et même dérive, 60 images/s au plus, rien dessiné hors de l'accueil */
+(()=>{const cv=$('#paillettes');if(!cv||matchMedia('(prefers-reduced-motion:reduce)').matches)return;const cx=cv.getContext('2d');let pts=[],der=0,vide=false;
+ function taille(){const w=innerWidth,h=innerHeight,d=Math.min(devicePixelRatio||1,2);cv.width=w*d;cv.height=h*d;cv.style.width=w+'px';cv.style.height=h+'px';cx.setTransform(d,0,0,d,0,0);
+  const n=Math.round(Math.min(320,Math.max(140,w*h/6000)));pts=Array.from({length:n},()=>({x:Math.random()*w,y:Math.random()*h,r:.6+Math.random()*2.1,v:.05+Math.random()*.2,a:.22+Math.random()*.58,p:Math.random()*6.28}))}
+ function dessin(t){requestAnimationFrame(dessin);const w=innerWidth,h=innerHeight;
+  if(vue!=='accueil'||document.hidden||$('#jeu').classList.contains('on')){if(!vide){cx.clearRect(0,0,w,h);vide=true}der=0;return}
+  if(der&&t-der<1000/60-2)return;const pas=der?Math.min(4,(t-der)/(1000/60)):1;der=t;vide=false;cx.clearRect(0,0,w,h);
+  for(const p of pts){p.y-=p.v*pas;p.x+=Math.sin(t*.00035+p.p)*.07*pas;if(p.y<-8){p.y=h+8;p.x=Math.random()*w}const a=p.a*(.65+.35*Math.sin(t*.002+p.p));cx.beginPath();cx.arc(p.x,p.y,p.r,0,6.28);cx.fillStyle=`rgba(255,215,125,${a})`;cx.fill()}}
+ addEventListener('resize',taille);document.addEventListener('fullscreenchange',taille);taille();requestAnimationFrame(dessin)})();
 const h=location.hash.slice(1);
 choisirMenu(0);aides();
 if(!h)requestAnimationFrame(()=>requestAnimationFrame(()=>{$('#accueil').classList.add('on');choisirMenu(0)}));
