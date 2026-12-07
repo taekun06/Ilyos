@@ -1446,6 +1446,263 @@
         kaykit3D.uiNodes.forEach(node => node.style.display = "none");
       }
 
+      /* MOINS DE DESSINS, MÊME IMAGE. Chaque maillage coûte un « dessin » par
+         image (et un de plus dans la carte d'ombre) : préparer l'appel, régler
+         le matériau, transmettre les matrices. Sur une machine modeste, c'est
+         ce coût par dessin — pas les triangles — qui occupe le processeur.
+         Mesuré le 06/12 sur un plateau de départ : ~250 dessins par image, dont
+         24 pour une seule couronne (9 pièces d'or, 9 perles…) et 10 par gardien.
+         Les pièces qui partagent EXACTEMENT le même matériau et ne bougent pas
+         les unes par rapport aux autres sont réunies en un seul maillage : les
+         triangles, les couleurs et les ombres restent identiques au pixel près,
+         seule la façon de les envoyer à la carte graphique change. */
+      /* Pièces d'origine de chaque maillage réuni : seulement pour le banc qui
+         vérifie que l'image est identique (tests/fusion-dessins.spec.js). */
+      const kaykitPiecesFusionnees = new WeakMap();
+      window.ILYOS_FUSION = { pieces: maillage => kaykitPiecesFusionnees.get(maillage) || null };
+      function kaykitFusionnerGeometries(geometries) {
+        if (geometries.length < 2) return null;
+        const noms = Object.keys(geometries[0].attributes).sort();
+        const compatibles = geometries.every(g => {
+          const n = Object.keys(g.attributes).sort();
+          return n.length === noms.length && n.every((nom, i) => nom === noms[i]
+            && g.attributes[nom].itemSize === geometries[0].attributes[nom].itemSize
+            && !g.attributes[nom].isInterleavedBufferAttribute
+            && g.attributes[nom].array.constructor === geometries[0].attributes[nom].array.constructor
+            && g.attributes[nom].normalized === geometries[0].attributes[nom].normalized)
+            && !g.morphAttributes?.position?.length && !(g.groups?.length > 1);
+        });
+        if (!compatibles) return null;
+        // Indexées et non indexées ne se mélangent pas : on déplie alors tout.
+        const toutesIndexees = geometries.every(g => g.index);
+        const sources = toutesIndexees ? geometries : geometries.map(g => g.index ? g.toNonIndexed() : g);
+        const fusion = new THREE.BufferGeometry();
+        noms.forEach(nom => {
+          const a0 = sources[0].attributes[nom];
+          const total = sources.reduce((s, g) => s + g.attributes[nom].array.length, 0);
+          const tableau = new a0.array.constructor(total);
+          let decalage = 0;
+          sources.forEach(g => { tableau.set(g.attributes[nom].array, decalage); decalage += g.attributes[nom].array.length; });
+          fusion.setAttribute(nom, new THREE.BufferAttribute(tableau, a0.itemSize, a0.normalized));
+        });
+        if (toutesIndexees) {
+          const sommets = sources.reduce((s, g) => s + g.attributes.position.count, 0);
+          const total = sources.reduce((s, g) => s + g.index.count, 0);
+          const indices = sommets > 65535 ? new Uint32Array(total) : new Uint16Array(total);
+          let decalage = 0, base = 0;
+          sources.forEach(g => {
+            for (let i = 0; i < g.index.count; i++) indices[decalage + i] = g.index.getX(i) + base;
+            decalage += g.index.count;
+            base += g.attributes.position.count;
+          });
+          fusion.setIndex(new THREE.BufferAttribute(indices, 1));
+        }
+        fusion.computeBoundingBox();
+        fusion.computeBoundingSphere();
+        return fusion;
+      }
+
+      /* Pièces rigides d'un objet construit dans le code (couronne) : enfants
+         directs, sans nom ni enfant, opaques et visibles, regroupés par
+         matériau (même instance) et réglages d'ombre et d'ordre. La géométrie
+         réunie est mise en cache : toutes les couronnes la partagent. */
+      function kaykitFusionnerPieces(groupe, prefixe) {
+        const lots = new Map();
+        groupe.children.forEach(enfant => {
+          const m = enfant.material;
+          if (!enfant.isMesh || enfant.isSkinnedMesh || enfant.isInstancedMesh || enfant.name || enfant.children.length
+            || !m || Array.isArray(m) || m.visible === false || m.transparent || !enfant.visible) return;
+          const cle = [m.uuid, enfant.castShadow, enfant.receiveShadow, enfant.renderOrder, enfant.frustumCulled].join("|");
+          if (!lots.has(cle)) lots.set(cle, []);
+          lots.get(cle).push(enfant);
+        });
+        let indexLot = 0;
+        lots.forEach(pieces => {
+          indexLot++;
+          if (pieces.length < 2) return;
+          pieces.forEach(p => p.updateMatrix());
+          const cleGeo = prefixe + ":" + pieces.map(p => p.geometry.uuid + "@" + p.matrix.elements.map(v => Math.round(v * 1e5)).join(",")).join(";");
+          const geometrie = kaykitGeometry(cleGeo, () => kaykitFusionnerGeometries(pieces.map(p => p.geometry.clone().applyMatrix4(p.matrix))));
+          if (!geometrie) return;
+          const modele = pieces[0];
+          const fusion = new THREE.Mesh(geometrie, modele.material);
+          fusion.castShadow = modele.castShadow;
+          fusion.receiveShadow = modele.receiveShadow;
+          fusion.renderOrder = modele.renderOrder;
+          fusion.frustumCulled = modele.frustumCulled;
+          fusion.userData = { ...modele.userData, ilyosFusion: pieces.length };
+          groupe.children.splice(groupe.children.indexOf(modele), 0, fusion);
+          fusion.parent = groupe;
+          kaykitPiecesFusionnees.set(fusion, pieces.map(p => ({ objet: p, parent: groupe })));
+          pieces.forEach(p => groupe.remove(p));
+        });
+        return groupe;
+      }
+
+      /* Signature d'un matériau de personnage : deux maillages ne sont réunis
+         que si TOUT ce qui se voit est identique (même texture, mêmes
+         couleurs, même éclat, même programme de rendu). */
+      function kaykitSignatureMateriau(m) {
+        if (!m || Array.isArray(m)) return null;
+        const couleur = c => c ? c.getHexString() : "";
+        return [m.type, m.map?.uuid || "", couleur(m.color), couleur(m.emissive), m.emissiveIntensity, m.roughness, m.metalness,
+          m.transparent, m.opacity, m.side, m.alphaTest, m.depthWrite, m.depthTest, m.vertexColors, m.flatShading, m.visible,
+          m.normalMap?.uuid || "", m.emissiveMap?.uuid || "", m.roughnessMap?.uuid || "", m.metalnessMap?.uuid || "",
+          m.aoMap?.uuid || "", m.envMap?.uuid || "", m.toneMapped, m.fog, m.blending,
+          m.onBeforeCompile === THREE.Material.prototype.onBeforeCompile ? "" : String(m.onBeforeCompile),
+          m.customProgramCacheKey ? m.customProgramCacheKey() : ""].join("|");
+      }
+
+      /* Corps d'un personnage KayKit : bras, jambes, buste (et tête quand
+         son matériau est le même) sont des maillages animés par le MÊME
+         squelette, avec la même matrice de liaison. Réunis, ils se déforment
+         exactement comme avant (chaque sommet garde ses os et ses poids).
+         Les pièces portées (casque, cape, armes) suivent chacune un os : quand
+         leur matériau est le même, elles rejoignent le corps, chaque sommet
+         entièrement lié à cet os — la même position, à chaque image, que si
+         la pièce était accrochée à l'os. Appelée APRÈS character-materials-v1
+         (enregistrement du visuel) : on compare les matériaux définitifs. */
+      const kaykitMatriceCle = m => m.elements.map(v => Math.round(v * 1e5)).join(",");
+      function kaykitPiecePortee(o, skinnes) {
+        // Pièce rigide accrochée (directement ou par un nœud fixe) à un os
+        // d'un squelette du personnage, en mode de liaison « attached ».
+        let os = o.parent;
+        while (os && !os.isBone) {
+          if (os.isSkinnedMesh) return null;
+          os = os.parent;
+        }
+        if (!os) return null;
+        for (const ref of skinnes) {
+          const i = ref.skeleton.bones.indexOf(os);
+          if (i >= 0 && ref.bindMode === "attached") return { os, indexOs: i, ref };
+        }
+        return null;
+      }
+      function kaykitGeometriePieceLiee(piece, os, indexOs, ref) {
+        const geometrie = piece.geometry.clone();
+        // Repère de l'os → repère de liaison du maillage de référence :
+        // inverse(bindMatrix) × inverse(boneInverse) × (os → pièce).
+        piece.updateWorldMatrix(true, false);
+        const osVersPiece = new THREE.Matrix4().copy(os.matrixWorld).invert().multiply(piece.matrixWorld);
+        const versLiaison = new THREE.Matrix4().copy(ref.bindMatrix).invert()
+          .multiply(new THREE.Matrix4().copy(ref.skeleton.boneInverses[indexOs]).invert())
+          .multiply(osVersPiece);
+        geometrie.applyMatrix4(versLiaison);
+        const n = geometrie.attributes.position.count;
+        const modeleIndex = ref.geometry.attributes.skinIndex;
+        const modelePoids = ref.geometry.attributes.skinWeight;
+        if (!modeleIndex || !modelePoids) return null;
+        const indices = new modeleIndex.array.constructor(n * 4);
+        const poids = new modelePoids.array.constructor(n * 4);
+        const un = !modelePoids.normalized ? 1 : modelePoids.array instanceof Uint8Array ? 255 : modelePoids.array instanceof Uint16Array ? 65535 : 1;
+        for (let i = 0; i < n; i++) { indices[i * 4] = indexOs; poids[i * 4] = un; }
+        geometrie.setAttribute("skinIndex", new THREE.BufferAttribute(indices, 4, modeleIndex.normalized));
+        geometrie.setAttribute("skinWeight", new THREE.BufferAttribute(poids, 4, modelePoids.normalized));
+        return geometrie;
+      }
+      function kaykitFusionnerCorps(visual) {
+        if (!visual?.wrapper || visual.usesFallback || window.ILYOS_SANS_FUSION) return 0;
+        const skinnes = [], rigides = [];
+        visual.wrapper.traverse(o => {
+          if (!o.isMesh || o.children.length || !o.material || Array.isArray(o.material)) return;
+          for (let p = o; p; p = p.parent) if (!p.visible) return;
+          if (o.isSkinnedMesh) { if (o.skeleton && o.bindMode === "attached") skinnes.push(o); }
+          else if (!o.isInstancedMesh) rigides.push(o);
+        });
+        if (!skinnes.length) return 0;
+        const reglages = (o, sig) => [o.castShadow, o.receiveShadow, o.renderOrder, o.frustumCulled, sig].join("#");
+        const lots = new Map();
+        skinnes.forEach(o => {
+          const sig = kaykitSignatureMateriau(o.material);
+          if (!sig) return;
+          o.updateMatrix();
+          const cle = [o.skeleton.uuid, reglages(o, sig)].join("#");
+          if (!lots.has(cle)) lots.set(cle, { parties: [], liees: [] });
+          lots.get(cle).parties.push(o);
+        });
+        rigides.forEach(o => {
+          const sig = kaykitSignatureMateriau(o.material);
+          const portee = sig && kaykitPiecePortee(o, skinnes);
+          if (!portee) return;
+          const cle = [portee.ref.skeleton.uuid, reglages(o, sig)].join("#");
+          if (!lots.has(cle)) lots.set(cle, { parties: [], liees: [] });
+          lots.get(cle).liees.push({ piece: o, ...portee });
+        });
+        let retires = 0;
+        lots.forEach(({ parties, liees }) => {
+          if (parties.length + liees.length < 2) return;
+          // Toutes les parties animées doivent partager parent, matrice locale
+          // et matrice de liaison ; sinon on garde la première et on laisse
+          // les autres telles quelles.
+          const ref = parties[0] || skinnes.find(o => o.parent && o.skeleton === liees[0].ref.skeleton);
+          if (!ref) return;
+          const memeRepere = o => o.parent === ref.parent && kaykitMatriceCle(o.matrix) === kaykitMatriceCle(ref.matrix)
+            && kaykitMatriceCle(o.bindMatrix) === kaykitMatriceCle(ref.bindMatrix);
+          const animees = parties.filter(memeRepere);
+          const portees = liees.filter(l => l.ref.skeleton === ref.skeleton);
+          if (animees.length + portees.length < 2) return;
+          /* Même ordre de dessin qu'avant : chaque pièce avait son propre
+             clone de matériau, et Three.js dessinait les pièces opaques dans
+             l'ordre de création de ces clones. Là où deux pièces se touchent
+             à profondeur égale (casque sur la tête, cape sur le dos), c'est la
+             dernière dessinée qui l'emporte : on garde donc cet ordre. */
+          const membres = [...animees.map(p => ({ objet: p })), ...portees.map(l => ({ objet: l.piece, liee: l }))]
+            .sort((a, b) => a.objet.material.id - b.objet.material.id);
+          const cleGeo = "corps-fusion-v2:" + ref.geometry.uuid + ":" + membres.map(({ objet, liee }) => objet.geometry.uuid
+            + (liee ? "@" + liee.indexOs + "@" + kaykitMatriceCle(new THREE.Matrix4().copy(liee.os.matrixWorld).invert().multiply(objet.matrixWorld)) : "")).join(";");
+          const geometrie = kaykitGeometry(cleGeo, () => {
+            const sources = [];
+            for (const { objet, liee } of membres) {
+              const g = liee ? kaykitGeometriePieceLiee(objet, liee.os, liee.indexOs, ref) : objet.geometry;
+              if (!g) return null;
+              sources.push(g);
+            }
+            return kaykitFusionnerGeometries(sources);
+          });
+          if (!geometrie) return;
+          const modele = membres[0].objet;
+          const parent = ref.parent;
+          /* Three r128 : un maillage animé exige un matériau « skinning ».
+             Celui d'une partie animée convient tel quel ; sinon (lot fait
+             seulement de pièces portées, chapeau et cape du mage) on passe en
+             animé le clone propre à la première pièce — le garder, plutôt
+             qu'en refaire un, conserve aussi sa place dans l'ordre de dessin. */
+          const animee = membres.find(m => m.objet.isSkinnedMesh && m.objet.material.skinning);
+          const materiau = animee ? animee.objet.material : modele.material;
+          if (!materiau.skinning) { materiau.skinning = true; materiau.needsUpdate = true; }
+          const fusion = new THREE.SkinnedMesh(geometrie, materiau);
+          fusion.name = membres.map(m => m.objet.name).join("+");
+          fusion.position.copy(ref.position);
+          fusion.quaternion.copy(ref.quaternion);
+          fusion.scale.copy(ref.scale);
+          fusion.castShadow = modele.castShadow;
+          fusion.receiveShadow = modele.receiveShadow;
+          fusion.renderOrder = modele.renderOrder;
+          fusion.frustumCulled = modele.frustumCulled;
+          fusion.userData = { ...modele.userData, ilyosFusion: animees.length + portees.length };
+          fusion.bindMode = ref.bindMode;
+          const place = animees[0] ? parent.children.indexOf(animees[0]) : parent.children.length;
+          parent.children.splice(place, 0, fusion);
+          fusion.parent = parent;
+          fusion.bind(ref.skeleton, ref.bindMatrix);
+          const retirees = membres.map(m => m.objet);
+          kaykitPiecesFusionnees.set(fusion, retirees.map(p => ({ objet: p, parent: p.parent })));
+          retirees.forEach(p => p.parent.remove(p));
+          skinnes.push(fusion);
+          retires += retirees.length - 1;
+        });
+        if (retires) {
+          // Les matériaux retirés ne doivent plus recevoir les fondus (chute).
+          const encore = new Set();
+          visual.wrapper.traverse(o => {
+            if (!o.isMesh || !o.material) return;
+            (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => encore.add(m));
+          });
+          visual.glowMaterials = visual.glowMaterials.filter(m => encore.has(m));
+        }
+        return retires;
+      }
+
       function kaykitGeometry(name, factory) {
         if (!kaykit3D) return factory();
         if (!kaykit3D.geometries.has(name)) kaykit3D.geometries.set(name, factory());
@@ -4353,7 +4610,9 @@
         return group;
       }
 
-      function makeCrown(teinte = null) {
+      /* fusion : false pour les couronnes translucides (fantômes) — réunir
+         leurs pièces changerait l'ordre de mélange de la transparence. */
+      function makeCrown(teinte = null, { fusion = true } = {}) {
         const group = new THREE.Group();
         /* Couronne DE COULEUR (énigmes des six couleurs) : l'or reste, le
            velours, le joyau et le halo prennent la couleur de son Gardien. */
@@ -4436,6 +4695,8 @@
         hitProxy.name = "ilyos-couronne-cible";
         group.add(hitProxy);
         group.userData.isCrown = true;
+        // 24 pièces opaques → 6 dessins (or, filets et perles, velours, joyaux).
+        if (fusion && !window.ILYOS_SANS_FUSION) kaykitFusionnerPieces(group, "couronne-fusion-v1");
         return group;
       }
 
@@ -9604,7 +9865,7 @@
              l'intérieur de la couronne à travers. Elle remplace celle du
              porteur, masquée juste après — le nombre de lumières de la scène
              ne change pas. */
-          const fantome = makeCrown();
+          const fantome = makeCrown(null, { fusion: false });
           if (fantome) {
             const pos = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c) + .02);
             fantome.position.set(pos.x, pos.y, pos.z);
@@ -9638,7 +9899,7 @@
         if (crown) {
           // La couronne n'est pas un asset KayKit mais une géométrie construite
           // par makeCrown() — même modèle que celui posé sur le plateau.
-          piece = makeCrown();
+          piece = makeCrown(null, { fusion: false });
           if (!piece) return null;
         } else {
           const assetKey = KAYKIT_SPAWN_GHOST_HERO[playerId] || "hero0";
@@ -13002,6 +13263,8 @@
           lastUpdate: 0
         };
         kaykit3D.characterVisuals.set(visual.id, visual);
+        // Après la passe de matériaux (déclenchée par set) : corps réuni.
+        kaykitFusionnerCorps(visual);
 
         // Apparition : un gardien qui vient d'être posé mérite une vraie
         // animation, pas un simple affichage. Les gardiens déjà présents au
