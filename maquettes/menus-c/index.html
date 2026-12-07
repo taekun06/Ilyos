@@ -996,7 +996,8 @@ body.face-on[data-vue=reglage] .voile{background:radial-gradient(ellipse 34% 70%
 
 
 /* ===== accueil vivant, repris de l'ancien menu (menu/menu.css + frame.js) ===== */
-@keyframes respire{from{scale:1}to{scale:1.06}}
+@keyframes respire{from{scale:1}to{scale:1.2307692}}
+body[data-vue=accueil] .toile.ciel{animation:respire 16s ease-in-out infinite alternate;will-change:transform}
 .brume{position:absolute;inset:-18%;pointer-events:none;mix-blend-mode:screen;opacity:0;background:radial-gradient(ellipse at 16% 73%,rgba(246,250,255,.22) 0 9%,transparent 28%),radial-gradient(ellipse at 77% 64%,rgba(224,241,255,.16) 0 8%,transparent 25%),radial-gradient(ellipse at 50% 92%,rgba(210,228,244,.15) 0 10%,transparent 30%);filter:blur(18px);transition:opacity 1s}
 body[data-vue=accueil] .brume{opacity:.14;animation:brume 20s linear infinite alternate}
 @keyframes brume{from{transform:translateX(-2%) scale(1.02)}to{transform:translateX(3%) translateY(-1%) scale(1.08)}}
