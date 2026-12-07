@@ -1,10 +1,6 @@
       let toastTimer = null;
       let lastWheelAt = 0;
       let lastKeyRotateAt = 0;
-      // Conservé pour la sérialisation/compatibilité : la durée réelle d'un tour
-      // vient désormais de state.turnDurationSeconds (0 = aucune limite, défaut),
-      // choisi dans le menu de configuration. Voir turnTimerControlsHTML().
-      const TURN_DURATION_SECONDS = 180;
       const STATE_SCHEMA_VERSION = 22;
       const LOCAL_STORAGE_KEY = "ilyos-local-session-v22";
       const ONLINE_STORAGE_KEY = "ilyos-online-session-v1";
@@ -951,10 +947,6 @@
         return AI_LEVELS[state?.aiDifficulty || "normal"] || AI_LEVELS.normal;
       }
 
-      function isOnlineMode() {
-        return !!state?.onlineMode;
-      }
-
       function canLocalPlayerAct() {
         if (!state) return false;
         if (!state.onlineMode) return !isCurrentPlayerAI();
@@ -1495,7 +1487,6 @@
         if (!char) return undefined;
         return char.creature ? CAMP_CREATURE : state.players[char.player];
       }
-      function selectedCard() { return state.selectedActionType ? { action: state.selectedActionType } : null; }
       function unusedCardsOfType(type, player = currentPlayer()) {
         return (player?.hand || []).filter(card => !card.used && card.action === type);
       }
@@ -1806,15 +1797,6 @@
       function playerShortName(player) {
         return player.name && player.name.trim() ? player.name.trim().charAt(0).toUpperCase() : "J";
       }
-      function avatarHTML(player, cls = "portrait-avatar") {
-        return `
-        <span class="${cls}" style="--avatarColor:${player.color}">
-          <span class="avatar-crest"></span>
-          <span class="avatar-helm"></span>
-          <span class="avatar-face"></span>
-        </span>
-      `;
-      }
       function clearMagicPreview() {
         state.selectedMagicPivot = null;
         state.magicPreviewDirection = 0;
@@ -1945,19 +1927,6 @@
         // survolée (voir getPushHoverPreview) : n'a plus de sens dès que le
         // survol change de case, donc réinitialisée avec le reste du hover.
         state.smartPushForce = null;
-      }
-
-      // Cases adjacentes que `char` pourrait pousser dès maintenant (adversaire
-      // ou couronne libre), pour l'affichage discret au repos une fois le
-      // gardien sélectionné. Ne simule aucune poussée : getPushHoverPreview()
-      // reste la seule source de vérité pour le calcul réel.
-      function pushableTargetsForCharacter(char) {
-        if (!char || availableActionCount("PUSH") <= 0) return new Set();
-        return new Set(
-          orthogonalNeighbors(char.r, char.c)
-            .filter(([nr, nc]) => occupantPoussable(nr, nc))
-            .map(([nr, nc]) => key(nr, nc))
-        );
       }
 
       function beginSmartCharacterAction(char) {
