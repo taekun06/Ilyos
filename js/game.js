@@ -54654,6 +54654,55 @@
             {a: "MOVE", who: "VI", to: [6, 2]},
             {a: "MOVE", who: "OR", to: [10, 3]}
           ]
+        },
+        /* -----------------------------------------------------------------
+           LE BAC ET LA FRONDE — Acte XI, les leviers.
+           Le porteur lâche la couronne et la pousse sur le Bac, qui pivote deux
+           fois pour la livrer au second Gardien ; le Coude tourne, et le rival
+           de la porte finit chassé.
+
+           Optimum 8 PROUVÉ (109359 nœuds, recherche par coût croissant). */
+        {
+          id: "p46-bac-et-fronde",
+          acte: "XI",
+          principe: "TRACE",
+          verite: "Un rival bien placé est un mur sur lequel on s'appuie.",
+          title: "Le bac et la fronde",
+          tagline: "Le rival garde la porte. Il ne la gardera pas longtemps.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 1]],
+            [[1, 0]],
+            [[2, 4]],
+            [[5, 2]],
+            {key: "BAC", cells: [[6, 4], [6, 5], [6, 6]]},
+            {key: "COUDE", cells: [[2, 1], [3, 1], [3, 2]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 6, c: 6, crown: 1},
+            {key: "H", p: 0, r: 3, c: 2},
+            {key: "R", p: 1, r: 1, c: 0}
+          ],
+          hand: {MOVE: 3, PUSH: 2, MAGIC: 3},
+          par: 8,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "La fronde a lâché",
+          winLine: "Le bac a porté, le coude a lancé, la porte s'est ouverte.",
+          failLine: "Un levier n'a pas encore servi.",
+          solution: [
+            {a: "DROP", who: "G", on: [6, 5]},
+            {a: "PUSH", who: "G", on: [6, 5], force: 1},
+            {a: "MAGIC", island: "BAC", pivot: [6, 4], turns: 1, direction: -1},
+            {a: "MAGIC", island: "BAC", pivot: [4, 4], turns: 1, direction: 1},
+            {a: "PICKUP", who: "H", on: [4, 2]},
+            {a: "MAGIC", island: "COUDE", pivot: [2, 1], turns: 1, direction: -1},
+            {a: "MOVE", who: "H", to: [0, 0]},
+            {a: "PUSH", who: "H", on: [1, 0], force: 1}
+          ]
         }
       );
       /* =====================================================================
