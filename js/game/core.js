@@ -1616,15 +1616,31 @@
         return artifactSlots().find(artifact => artifact.id === id) || null;
       }
 
+      /* Ces deux lectures sont appelées des centaines de milliers de fois par
+         tour de l'IA : même parcours qu'activeArtifacts(), dans le même
+         ordre, mais sans fabriquer de tableau à chaque appel. */
+      function premiereCouronneActive(test) {
+        ensureArtifactState();
+        const a = state.artifact, b = state.secondArtifact;
+        if (a.active !== false && test(a)) return a;
+        if (b.active !== false && test(b)) return b;
+        const extra = state.extraArtifacts;
+        if (Array.isArray(extra)) {
+          for (let i = 0; i < extra.length; i++) {
+            if (extra[i].active !== false && test(extra[i])) return extra[i];
+          }
+        }
+        return null;
+      }
+
       function looseArtifactAt(r, c) {
-        return activeArtifacts().find(artifact =>
-          artifact.carrierId === null && artifact.r === r && artifact.c === c
-        ) || null;
+        return premiereCouronneActive(artifact =>
+          artifact.carrierId === null && artifact.r === r && artifact.c === c);
       }
 
       function artifactCarriedBy(characterId) {
         if (!characterId) return null;
-        return activeArtifacts().find(artifact => artifact.carrierId === characterId) || null;
+        return premiereCouronneActive(artifact => artifact.carrierId === characterId);
       }
 
       function characterCarriesCrown(characterId) {
@@ -1821,7 +1837,27 @@
       }
 
 
+      /* Arêtes de déplacement d'une case : ne dépendent que de la taille du
+         plateau. La recherche de l'IA les demande des centaines de milliers de
+         fois par tour ; elles sont donc construites une fois par case et
+         partagées (lecture seule : aucun appelant ne les modifie). */
+      let aretesCache = null;
+      let aretesCacheTaille = 0;
       function movementEdges(r, c) {
+        let edges;
+        if (inside(r, c)) {
+          if (aretesCacheTaille !== GRID) { aretesCache = new Array(GRID * GRID); aretesCacheTaille = GRID; }
+          const i = r * GRID + c;
+          edges = aretesCache[i] || (aretesCache[i] = construireAretes(r, c));
+        } else {
+          edges = construireAretes(r, c);
+        }
+        // Murs étoilés (murs.js) : un mur coupe le passage. Filtré ici pour
+        // que tous les parcours (jeu, IA, aperçus) le respectent.
+        if (mursActifs()) return edges.filter(e => !passageBloque(r, c, e.r, e.c));
+        return edges;
+      }
+      function construireAretes(r, c) {
         const edges = orthogonalNeighbors(r, c).map(([nr, nc]) => ({
           r: nr,
           c: nc,
@@ -1843,10 +1879,6 @@
             });
           }
         }
-
-        // Murs étoilés (murs.js) : un mur coupe le passage. Filtré ici pour
-        // que tous les parcours (jeu, IA, aperçus) le respectent.
-        if (mursActifs()) return edges.filter(e => !passageBloque(r, c, e.r, e.c));
         return edges;
       }
 
