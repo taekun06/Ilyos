@@ -53,3 +53,33 @@ test('campagne coop · Feux, mise en place', async ({ page }) => {
   expect(cp.gardiens).toHaveLength(2);
   expect(erreurs).toEqual([]);
 });
+
+// Acte III (Le Siège) : village commun, nids, assaillants qui sortent à
+// leur manche ; l'équipe CPU joue jusqu'à l'issue, cohérente avec la règle.
+test('campagne coop · Siège chapitre 1', async ({ page }) => {
+  test.setTimeout(300000);
+  const erreurs = [];
+  page.on('pageerror', e => erreurs.push(e.message));
+  await page.goto('/?campagne');
+  await page.waitForSelector('#campagneVoile [data-acte="siege"]', { timeout: 60000 });
+  await page.click('[data-acte="siege"]');
+  await page.click('[data-onglet="recit"]');
+  await page.click('[data-chapitre="siege-1"]');
+  await page.waitForSelector('#campagneVoile [data-action="go"]', { timeout: 30000 });
+  const cp = await page.evaluate(() => ILYOS_CAMPAGNE.etat());
+  expect(cp.but).toBe('siege');
+  expect(cp.nids).toHaveLength(2);
+  expect(cp.attente).toHaveLength(4);
+  expect(cp.gardiens).toHaveLength(2);
+  await page.click('[data-action="go"]');
+  expect(await page.evaluate(() => ILYOS_CAMPAGNE.toutCPU())).toBe(true);
+  await page.waitForFunction(() => ILYOS_CAMPAGNE.etat().winner !== null, null, { timeout: 280000, polling: 1000 });
+  const fin = await page.evaluate(() => ILYOS_CAMPAGNE.etat());
+  if (fin.winner === 0) {
+    expect(fin.envahi).toBe(false);
+    expect(fin.gardiens).toHaveLength(2);
+  } else {
+    expect(fin.envahi || fin.gardiens.length < 2).toBe(true);
+  }
+  expect(erreurs).toEqual([]);
+});
