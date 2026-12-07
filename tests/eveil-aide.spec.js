@@ -16,6 +16,8 @@ test("l'aide monte jusqu'au Fantome, sans effacer le Gardien", async ({ page }) 
   page.on('pageerror', e => errs.push(e.message));
   await page.goto('/');
   const menu = page.frameLocator('iframe[src*="menu/frame.html"]');
+  // L'Immersion est rangée dans le groupe DÉCOUVERTE de l'accueil.
+  await menu.locator('[data-groupe="decouverte"]').first().click();
   await menu.locator('[data-action="tutorial"]').first().click();
   await page.waitForFunction(() => window.ILYOS_TUTORIAL?._debug()?.pret, null, { timeout: 30000 });
 

@@ -8854,43 +8854,6 @@
        border-color: rgba(255, 255, 255, .14);
    }
 
-   /* Poignées pour ouvrir/replier le HUD. */
-   .v12-panel-toggle {
-       position: absolute;
-       top: 50%;
-       z-index: 44;
-       width: 38px;
-       height: 62px;
-       display: grid;
-       place-items: center;
-       transform: translateY(-50%);
-       border: 1px solid rgba(255, 255, 255, .22);
-       border-radius: 13px;
-       color: #fff;
-       background: rgba(12, 28, 41, .72);
-       box-shadow: 0 10px 28px rgba(5, 15, 24, .20);
-       backdrop-filter: blur(12px);
-       cursor: pointer;
-       font-size: 17px;
-       transition: background .16s ease, transform .16s ease;
-   }
-
-   .v12-panel-toggle:hover {
-       background: rgba(18, 47, 63, .90)
-   }
-
-   .v12-panel-toggle.left {
-       left: 8px
-   }
-
-   .v12-panel-toggle.right {
-       right: 8px
-   }
-
-   .v12-panel-toggle:active {
-       transform: translateY(-50%) scale(.96)
-   }
-
    /* Menu son cohérent avec le HUD. */
    body[data-visual-mode="alternative"] .sound-menu {
        color: var(--v12-text) !important;
@@ -8994,14 +8957,6 @@
        right: 0 !important
    }
 
-   body[data-visual-mode="alternative"] .v12-panel-toggle.left {
-       left: 4px
-   }
-
-   body[data-visual-mode="alternative"] .v12-panel-toggle.right {
-       right: 4px
-   }
-
    #gameScreen:fullscreen,
    #gameScreen:-webkit-full-screen {
        width: 100vw !important;
@@ -9032,12 +8987,6 @@
    #gameScreen:-webkit-full-screen .banner-panel {
        display: flex !important;
        z-index: 80 !important
-   }
-
-   #gameScreen:fullscreen .v12-panel-toggle,
-   #gameScreen:-webkit-full-screen .v12-panel-toggle {
-       display: grid !important;
-       z-index: 90 !important
    }
 
    #gameScreen:fullscreen .kaykit-controls,

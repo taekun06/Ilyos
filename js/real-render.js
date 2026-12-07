@@ -2,8 +2,6 @@
       'use strict';
       const VERSION = 'V76';
       function apply() {
-        window.ILYOS_BUILD = VERSION; document.title = 'ILYOS — Les îles célestes';
-        const badge = document.getElementById('ilyosBuildBadge'); if (badge) badge.textContent = 'VERSION V76';
         if (window.kaykit3D) {
           const k = window.kaykit3D;
           k.minZoom = 6.4; k.maxZoom = 25;

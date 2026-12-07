@@ -30,6 +30,7 @@ const BUDGET_TOURS = 80;
 const BLOCAGE_MS = 90 * 1000;
 
 const SONDAGE_MS = 2 * 1000;
+const VITESSE_IA = 0.15;
 const CHARGEMENT_MS = 45 * 1000;
 const DEMARRAGE_MS = 60 * 1000;
 
@@ -98,6 +99,10 @@ test.describe('ILYOS de bout en bout', () => {
   });
 
   test("une partie IA contre IA se joue jusqu'à la victoire", async ({ page, baseURL }) => {
+    /* Plafond relevé à 25 min : une partie Expert type (~30 tours) prend
+       ~10 min sur un poste de travail, et les runners GitHub sont plus lents.
+       Un vrai blocage reste détecté en 90 s par attendreFinDePartie. */
+    test.setTimeout(25 * 60 * 1000);
     const incidents = surveillerIncidents(page, new URL(baseURL).origin);
     const debut = Date.now();
 
@@ -107,9 +112,16 @@ test.describe('ILYOS de bout en bout', () => {
     /* playAIvsAI règle le menu (plateau classique, deux joueurs, tous deux en
        IA), lance la partie, puis attend que l'écran de préparation soit
        réellement passé avant de rendre la main aux bots. */
+    /* Temporisations de l'IA réduites (ILYOS_BENCH.vitesse) : elles ne servent
+       qu'à rendre le tour lisible à un spectateur et ne changent aucune
+       décision. À vitesse normale, une partie Expert prend ~12 min sur un poste
+       de travail et dépassait les 15 min du test sur les runners GitHub. */
     await page.evaluate(
-      budget => window.ILYOS_TEST.playAIvsAI({ difficulty: 'expert', maxTurns: budget }),
-      BUDGET_TOURS
+      ([budget, vitesse]) => {
+        window.ILYOS_BENCH.vitesse(vitesse);
+        window.ILYOS_TEST.playAIvsAI({ difficulty: 'expert', maxTurns: budget });
+      },
+      [BUDGET_TOURS, VITESSE_IA]
     );
 
     try {
