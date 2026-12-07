@@ -69,9 +69,9 @@
     { id: 'couronnes', nom: 'Couronnes', ligne: 'Ramène 3 couronnes', dispo: true },
     { id: 'balises', nom: 'Balises', ligne: 'Tiens les balises · 10 points', dispo: true },
     { id: 'effondrement', nom: 'Effondrement', ligne: 'L’archipel coule · 5 chutes', dispo: true },
-    { id: 'traversee', nom: 'Traversée', ligne: 'Relie tes deux villages' },
+    { id: 'traversee', nom: 'Traversée', ligne: 'D’un de tes villages à l’autre', dispo: true },
     { id: 'pelerin', nom: 'Pèlerin', ligne: 'Pousse le pèlerin chez toi' },
-    { id: 'territoire', nom: 'Territoire', ligne: 'Le plus de cases' },
+    { id: 'territoire', nom: 'Territoire', ligne: 'Le plus de terres reliées', dispo: true },
     { id: 'moisson', nom: 'Moisson', ligne: 'Rapporte 5 cristaux' },
     { id: 'maree', nom: 'Marée', ligne: 'Coopératif contre les créatures' }
   ];
