@@ -997,7 +997,6 @@ body.face-on[data-vue=reglage] .voile{background:radial-gradient(ellipse 34% 70%
 
 /* ===== accueil vivant, repris de l'ancien menu (menu/menu.css + frame.js) ===== */
 @keyframes respire{from{scale:1}to{scale:1.06}}
-body[data-vue=accueil] .toile.ciel{animation:respire 16s ease-in-out infinite alternate}
 .brume{position:absolute;inset:-18%;pointer-events:none;mix-blend-mode:screen;opacity:0;background:radial-gradient(ellipse at 16% 73%,rgba(246,250,255,.22) 0 9%,transparent 28%),radial-gradient(ellipse at 77% 64%,rgba(224,241,255,.16) 0 8%,transparent 25%),radial-gradient(ellipse at 50% 92%,rgba(210,228,244,.15) 0 10%,transparent 30%);filter:blur(18px);transition:opacity 1s}
 body[data-vue=accueil] .brume{opacity:.14;animation:brume 20s linear infinite alternate}
 @keyframes brume{from{transform:translateX(-2%) scale(1.02)}to{transform:translateX(3%) translateY(-1%) scale(1.08)}}
@@ -1006,6 +1005,7 @@ body[data-vue=accueil] .halo{animation:halo 3.7s ease-in-out infinite}
 @keyframes halo{0%,100%{opacity:.55;transform:translate(-50%,-50%) scale(.94)}50%{opacity:1;transform:translate(-50%,-50%) scale(1.08)}}
 #paillettes{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .8s}
 body[data-vue=accueil] #paillettes{opacity:1}
+.toile{transition:transform .12s ease-out,opacity .9s var(--e),filter 1.2s var(--e)!important}
 </style>
 </head>
 <body data-vue="accueil" data-acc="c">
@@ -1155,7 +1155,7 @@ const btns=[...liste.querySelectorAll('.it')];
 $('#portes').innerHTML=MODES.map((m,i)=>`<button class="porte entre" style="--dy:30px;--dx:0px;--i:${i+2};--bs:${m.bs};--bp:${m.bp}" data-i="${i}">${m.bp2?`<span class="img moit"></span><span class="img moit2" style="--bp:${m.bp2}"></span><i class="fil"></i>`:`<span class="img"${m.src?` style="--src:${m.src}"`:''}></span>`}<span class="ar"></span><span class="big">${['I','II','III','IV'][i]}</span><span class="cnt"><span class="num">0${i+1}</span><h3>${m.t}</h3><p>${m.p}</p><span class="pts">${'<i class="p"></i>'.repeat(m.n)}${'<i></i>'.repeat(4-m.n)}</span></span></button>`).join('');
 const portes=[...document.querySelectorAll('.porte')];
 
-function cadrer(z,ox,oy){if(innerWidth<700)z=1+(z-1)*.35;toiles.forEach(t=>{t.style.setProperty('--z',z);t.style.setProperty('--ox',ox);t.style.setProperty('--oy',oy)})}
+function cadrer(z,ox,oy){z=1.04;ox='50%';oy='50%';if(innerWidth<700)z=1+(z-1)*.35;toiles.forEach(t=>{t.style.setProperty('--z',z);t.style.setProperty('--ox',ox);t.style.setProperty('--oy',oy)})}
 function choisirMenu(i){return arc(i)}
 function arc(i){
  iMenu=(i+items.length)%items.length;const m=items[iMenu],n=items.length,tel=innerWidth<700&&innerHeight>520;
@@ -1221,7 +1221,7 @@ addEventListener('keydown',e=>{
  else if(vue==='ecran'){if(e.key==='Escape')aller('accueil')}
  else if(vue==='reglage'){if(e.key==='Enter'&&!e.target.closest('.seg'))lancer();if(e.key==='Escape')aller('modes')}
 });
-if(!tactile)addEventListener('pointermove',e=>{const x=e.clientX/innerWidth-.5,y=e.clientY/innerHeight-.5;toiles.forEach(t=>{t.style.setProperty('--px',(-x*14).toFixed(1)+'px');t.style.setProperty('--py',(-y*9).toFixed(1)+'px')})},{passive:true});
+if(!tactile)addEventListener('pointermove',e=>{const x=e.clientX/innerWidth-.5,y=e.clientY/innerHeight-.5;toiles.forEach(t=>{t.style.setProperty('--px',(-x*20).toFixed(1)+'px');t.style.setProperty('--py',(-y*12).toFixed(1)+'px')})},{passive:true});
 addEventListener('resize',()=>{if(vue==='accueil')choisirMenu(iMenu);document.querySelectorAll('.seg').forEach(placer)});
 
 /* ----- accueils A / B / C ----- */
