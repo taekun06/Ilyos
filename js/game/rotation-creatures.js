@@ -741,11 +741,61 @@
         });
       }
 
+      /* Intention des loups (maquette O1 validée par Taekun le 05/12/2026) :
+         une fine flèche pleine posée au sol montre ce que chaque loup fera en
+         fin de tour — avancer d'une case (flèche claire) ou bondir sur le
+         gardien voisin (flèche rouge). Jamais de pointillés. Recalculée à
+         chaque synchronisation de la scène ; rien d'animé. */
+      function creaturesFleche(r, c, dr, dc, attaque) {
+        const geometrie = kaykitGeometry("loup-fleche-v1", () => {
+          const L = .7, w = .05, tw = .17, tl = .2;
+          const forme = new THREE.Shape();
+          forme.moveTo(0, -w / 2); forme.lineTo(L - tl, -w / 2); forme.lineTo(L - tl, -tw / 2); forme.lineTo(L, 0);
+          forme.lineTo(L - tl, tw / 2); forme.lineTo(L - tl, w / 2); forme.lineTo(0, w / 2); forme.closePath();
+          const g = new THREE.ShapeGeometry(forme);
+          g.rotateX(-Math.PI / 2);
+          return g;
+        });
+        const materiau = new THREE.MeshBasicMaterial({ color: attaque ? 0xff6a4d : 0xffe2b0, transparent: true, opacity: .92, depthWrite: false, side: THREE.DoubleSide });
+        const fleche = new THREE.Mesh(geometrie, materiau);
+        fleche.renderOrder = 22;
+        fleche.raycast = () => {};
+        const y = (isLand(r, c) ? kaykitCellSurfaceY(r, c) : KAYKIT_LEVELS.islandTop) + .05;
+        const p = kaykitCellPosition(r, c, y);
+        fleche.rotation.y = Math.atan2(-dr, dc);
+        fleche.position.set(p.x + dc * .22, y, p.z + dr * .22);
+        return fleche;
+      }
+      function creaturesSyncIntentions3D() {
+        if (!kaykit3D?.scene) return;
+        let groupe = kaykit3D.rotationIntentions;
+        if (groupe) [...groupe.children].forEach(o => { groupe.remove(o); o.material?.dispose?.(); });
+        const loups = (creaturesActives() && !creaturesPhaseEnCours && !ilyosSimulationActive && state?.winner === null) ? loupsVivants() : [];
+        if (!loups.length) { if (groupe) groupe.visible = false; return; }
+        if (!groupe) {
+          groupe = new THREE.Group();
+          groupe.name = "rotation-intentions";
+          kaykit3D.scene.add(groupe);
+          kaykit3D.rotationIntentions = groupe;
+        }
+        groupe.visible = true;
+        loups.forEach(loup => {
+          if (loupAdjacents(loup).length) {
+            const choix = loupChoixPoussee(loup);
+            if (choix) groupe.add(creaturesFleche(loup.r, loup.c, choix.dr, choix.dc, true));
+            return;
+          }
+          const vers = loupPas(loup);
+          if (vers) groupe.add(creaturesFleche(loup.r, loup.c, vers[0] - loup.r, vers[1] - loup.c, false));
+        });
+      }
+
       const creaturesSyncSceneBase = syncKayKitScene;
       syncKayKitScene = function syncKayKitSceneCreatures() {
         creaturesSyncSceneBase();
         try {
           creaturesSyncOeufs3D();
+          creaturesSyncIntentions3D();
           creaturesTeinter();
         } catch (erreur) {
           console.warn("[ILYOS] œufs 3D", erreur);
