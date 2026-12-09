@@ -500,7 +500,8 @@
           const secours = campagneCaseDeSecours(char);
           if (secours) {
             state.rules = { ...state.rules, campagne: { ...cpP, plume: cpP.plume - 1 } };
-            campagneExpeditionMaj(campagneChapitre(cpP.chapitre)?.acte.id, ex => { ex.reliques.plume = Math.max(0, (ex.reliques.plume || 0) - 1); });
+            if (cpP.roguelite) campagneRogueMaj(co => { co.reliques.plume = Math.max(0, (co.reliques.plume || 0) - 1); });
+            else campagneExpeditionMaj(campagneChapitre(cpP.chapitre)?.acte.id, ex => { ex.reliques.plume = Math.max(0, (ex.reliques.plume || 0) - 1); });
             [char.r, char.c] = secours;
             playSfx("victory");
             showToast("La Plume rattrape le gardien.");
@@ -528,6 +529,7 @@
         els.gameScreen.classList.remove("ai-turn");
         const cp = campagne();
         if (cp.expedition) campagneExpeditionFinChapitre(cp.chapitre, victoire);
+        if (cp.roguelite) campagneRogueFinChapitre(cp.chapitre, victoire);
         if (victoire) {
           campagneNoterVictoire(cp.chapitre, state.round);
           playVictoryCelebration(0);
@@ -536,7 +538,7 @@
           playSfx("defeat");
         }
         if (!state.onlineMode) clearLocalSession();
-        setTimeout(() => cp.expedition ? campagneEcranFinExpedition(victoire, cp) : campagneEcranFin(victoire, cp), victoire ? 1300 : 900);
+        setTimeout(() => cp.roguelite ? campagneRogueOuvrir() : cp.expedition ? campagneEcranFinExpedition(victoire, cp) : campagneEcranFin(victoire, cp), victoire ? 1300 : 900);
       }
 
       /* ---------- Le Siège (acte III) --------------------------------------
@@ -935,21 +937,24 @@
         if (!trouve || !state) return;
         const { chapitre, acte } = trouve;
         // Expédition : les reliques gagnées s'appliquent au chapitre.
-        const rel = demande.expedition ? campagneExpedition(acte.id)?.reliques || {} : {};
+        const course = demande.roguelite ? campagneRogue() : null;
+        const rel = demande.expedition ? campagneExpedition(acte.id)?.reliques || {} : course?.reliques || {};
+        // Roguelite : tous les trois chapitres gagnés, la nuit presse d'une manche.
+        const dur = course ? Math.floor((course.score || 0) / 3) : 0;
         state.rules = {
           ...(state.rules || {}), disableSecondCrown: true, gardiensPartages: true,
           campagne: {
             chapitre: chapitre.id, nuit: 0, manche: 0, total: chapitre.gardiens.length,
             // Le Siège n'a pas de nuit qui avance : la Lanterne y avance l'aube.
-            repit: chapitre.aube ? 999 : (chapitre.repit || 1) + (rel.lanterne || 0),
-            expedition: !!demande.expedition, plume: rel.plume || 0, talisman: !!rel.talisman,
+            repit: chapitre.aube ? 999 : Math.max(1, (chapitre.repit || 1) - dur) + (rel.lanterne || 0),
+            expedition: !!demande.expedition, roguelite: !!demande.roguelite, dur, plume: rel.plume || 0, talisman: !!rel.talisman,
             but: chapitre.but || acte.but || "refuge", sens: chapitre.sens || acte.sens || "bas",
             balises: (chapitre.balises || []).map(b => [b[0], b[1]]),
             ...(chapitre.couronnes ? {
               couronnes: chapitre.couronnes.map(([r, c]) => ({ r, c, porteur: null, deposee: false, perdue: false }))
             } : {}),
             ...(chapitre.aube ? {
-              aube: chapitre.aube - (rel.lanterne || 0), forcent: !!chapitre.forcent,
+              aube: chapitre.aube + dur - (rel.lanterne || 0), forcent: !!chapitre.forcent,
               nids: chapitre.nids.map(n => [n[0], n[1]]),
               attente: chapitre.vagues.map(([manche, nid]) => ({ manche, nid })),
               tombes: 0, envahi: false, prochain: 0
@@ -1528,7 +1533,7 @@
           <div class="cp-onglets" role="tablist">
             <button type="button" role="tab" data-onglet="recit" aria-selected="${onglet === "recit"}">Récit<small>Chapitres dans l'ordre</small></button>
             <button type="button" role="tab" data-onglet="expedition" aria-selected="${onglet === "expedition"}">Expédition<small>Carte, choix, reliques</small></button>
-            <button type="button" role="tab" disabled>Roguelite<small>Bientôt</small></button>
+            <button type="button" role="tab" data-onglet="roguelite" aria-selected="${onglet === "roguelite"}">Roguelite<small>Course sans fin, score</small></button>
           </div>`;
 
       let campagneOnglet = "expedition";
@@ -1537,6 +1542,7 @@
       function campagneOuvrir(onglet = campagneOnglet) {
         campagneOnglet = onglet;
         campagneStyleCarte();
+        if (onglet === "roguelite") return campagneRogueOuvrir();
         const acte = campagneActe();
         let corps = "", large = false;
         if (onglet === "recit") {
@@ -1668,6 +1674,155 @@
         return CAMPAGNE_ACTES_A_VENIR.length ? `La suite arrive : ${CAMPAGNE_ACTES_A_VENIR.join(", puis ")}.` : "Le dernier feu brûle : l'archipel est sauvé. La campagne est terminée.";
       }
 
+
+      /* ---------- Roguelite : « La longue nuit » ------------------------------
+         Une course sans fin à travers les quatre actes : à chaque étape, deux
+         chapitres tirés au hasard parmi tous ceux de la campagne ; gagné, on
+         choisit une relique (gardée toute la course) et le score monte d'un.
+         Tous les trois chapitres gagnés, la nuit presse : une manche de
+         répit de moins (l'aube une manche plus tard au Siège). Un chapitre
+         perdu termine la course ; le meilleur score reste sur l'appareil. */
+      const CAMPAGNE_ROGUE = "ilyos-campagne-roguelite-v1";
+      const campagneRogueMeilleur = () => { try { return Number(localStorage.getItem(`${CAMPAGNE_ROGUE}-meilleur`)) || 0; } catch (_) { return 0; } };
+      function campagneRogue() {
+        try { return JSON.parse(localStorage.getItem(CAMPAGNE_ROGUE)) || null; } catch (_) { return null; }
+      }
+      function campagneRogueEcrire(co) {
+        try {
+          localStorage.setItem(CAMPAGNE_ROGUE, JSON.stringify(co));
+          if ((co.score || 0) > campagneRogueMeilleur()) localStorage.setItem(`${CAMPAGNE_ROGUE}-meilleur`, String(co.score));
+        } catch (_) { }
+      }
+      function campagneRogueMaj(fn) {
+        const co = campagneRogue();
+        if (!co) return null;
+        fn(co);
+        campagneRogueEcrire(co);
+        return co;
+      }
+      function campagneRogueTirer(co) {
+        const tous = CAMPAGNE_ACTES.flatMap(a => a.chapitres.map(ch => ch.id));
+        const recents = new Set(co.chemin.slice(-3));
+        let pool = tous.filter(id => !recents.has(id));
+        if (pool.length < 2) pool = tous.slice();
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        co.offre = pool.slice(0, 2);
+      }
+      function campagneRogueNouvelle() {
+        const co = { chemin: [], score: 0, reliques: { lanterne: 0, plume: 0, talisman: false }, etat: "carte", offre: [], reliquesOffre: null, depart: Date.now() };
+        campagneRogueTirer(co);
+        campagneRogueEcrire(co);
+        return co;
+      }
+      function campagneRogueFinChapitre(id, victoire) {
+        campagneRogueMaj(co => {
+          if (!victoire) { co.etat = "perdue"; co.perdu = id; return; }
+          co.chemin.push(id);
+          co.score = (co.score || 0) + 1;
+          co.reliquesOffre = ["lanterne", "plume", "talisman"].filter(r => r !== "talisman" || !co.reliques.talisman);
+          co.etat = "recompense";
+        });
+      }
+
+      function campagneRogueStyle() {
+        if (document.getElementById("campagneStyleRogue")) return;
+        const style = document.createElement("style");
+        style.id = "campagneStyleRogue";
+        style.textContent = `
+          .cp-score{display:flex;align-items:center;gap:18px;margin:0 0 14px;padding:14px 18px;border-radius:16px;
+            background:linear-gradient(90deg,rgba(255,216,121,.12),rgba(255,216,121,.02));border:1px solid rgba(255,216,121,.28)}
+          .cp-score b{font:700 38px/1 "Cinzel",Georgia,serif;color:#ffe29a}
+          .cp-score span{font-size:13px;line-height:1.35;color:#d8cfbb}
+          .cp-score em{margin-left:auto;font-style:normal;font-size:12.5px;color:#c9bfa9;text-align:right}
+          .cp-score em strong{display:block;font:700 18px "Cinzel",Georgia,serif;color:#fff1c4}
+          .cp-tirage{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:0 0 14px}
+          .cp-tirage button{display:grid;gap:6px;padding:16px 16px 14px;border-radius:16px;cursor:pointer;text-align:left;font:inherit;color:inherit;
+            background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015));border:1px solid rgba(255,216,121,.26)}
+          .cp-tirage button:hover,.cp-tirage button:focus-visible{border-color:#ffd879;background:linear-gradient(180deg,rgba(255,216,121,.14),rgba(255,216,121,.03));outline:none}
+          .cp-tirage small{font:700 10.5px system-ui;letter-spacing:.16em;text-transform:uppercase;color:#ffd879}
+          .cp-tirage b{font:700 19px/1.15 "Cinzel",Georgia,serif;color:#fff6df}
+          .cp-tirage span{font-size:12.5px;line-height:1.4;color:#c9bfa9}
+          .cp-tirage i{font-style:normal;font-size:12px;color:#ffb38a}
+        `;
+        document.head.appendChild(style);
+      }
+
+      function campagneRogueOuvrir() {
+        campagneStyleCarte();
+        campagneRogueStyle();
+        campagneOnglet = "roguelite";
+        let co = campagneRogue();
+        if (!co) co = campagneRogueNouvelle();
+        const meilleur = campagneRogueMeilleur();
+        const dur = Math.floor((co.score || 0) / 3);
+        const butNom = { refuge: "Refuge", balises: "Feux", siege: "Siège", couronnes: "Couronnes" };
+        let corps = "";
+        if (co.etat === "recompense") {
+          const dernier = campagneChapitre(co.chemin[co.chemin.length - 1])?.chapitre;
+          corps = `<p class="cp-texte">« ${dernier ? dernier.titre : ""} » est franchi. Une relique pour la suite de la course :</p>
+            <div class="cp-offre">${co.reliquesOffre.map(cle => {
+              const r = CAMPAGNE_RELIQUES[cle];
+              return `<button type="button" data-relique="${cle}"><i>${r.icone}</i><b>${r.nom}</b><small>${r.texte}</small></button>`;
+            }).join("")}</div>`;
+        } else if (co.etat === "perdue") {
+          const perdu = campagneChapitre(co.perdu)?.chapitre;
+          corps = `<p class="cp-texte">La nuit a gagné sur « ${perdu ? perdu.titre : "?"} ». ${co.score >= meilleur && co.score > 0 ? "C'est votre meilleure course !" : `Votre record reste ${meilleur}.`}</p>`;
+        } else {
+          corps = `<p class="cp-texte">Deux îles au choix, tirées dans toute la campagne. Gagnez pour avancer ; un chapitre perdu, et la course s'arrête.${dur ? ` La nuit presse : ${dur} manche${dur > 1 ? "s" : ""} de répit en moins.` : ""}</p>
+            <div class="cp-tirage">${co.offre.map(id => {
+              const { acte, chapitre: ch } = campagneChapitre(id);
+              const but = butNom[ch.but || acte.but || "refuge"];
+              const lan = co.reliques.lanterne || 0;
+              const detail = ch.aube ? `${ch.vagues.length} assaillants · aube manche ${ch.aube + dur - lan}` : `répit ${Math.max(1, ch.repit - dur) + lan}`;
+              return `<button type="button" data-rogue="${id}"><small>${acte.titre.split(" · ")[0]} · ${but}</small><b>${ch.titre}</b>
+                <span>${ch.gardiens.length} gardiens · ${detail}</span>${ch.fin ? `<i>★ Chapitre de fin : plus dur</i>` : ""}</button>`;
+            }).join("")}</div>${campagneChoixJoueursHtml()}`;
+        }
+        const carte = campagneVoile(`
+          <div class="cp-kicker">Campagne coop · Roguelite</div>
+          <h2 class="cp-titre">La longue nuit</h2>
+          ${campagneOngletsHtml("roguelite")}
+          <div class="cp-score"><b>${co.score || 0}</b><span>chapitre${(co.score || 0) > 1 ? "s" : ""} gagné${(co.score || 0) > 1 ? "s" : ""}<br>dans cette course</span><em>Record<strong>${Math.max(meilleur, co.score || 0)}</strong></em></div>
+          ${corps}
+          ${campagneReliquesHtml(co)}
+          <div class="cp-actions">
+            ${co.etat === "carte" && co.score > 0 ? `<button type="button" class="cp-btn" data-action="abandon">Abandonner</button>` : ""}
+            <button type="button" class="cp-btn" data-action="fermer">Retour</button>
+            ${co.etat === "perdue" ? `<button type="button" class="cp-btn is-or" data-action="nouvelle">Nouvelle course</button>` : ""}
+          </div>`);
+        carte.classList.add("is-large");
+        carte.addEventListener("click", ev => {
+          const tab = ev.target.closest("[data-onglet]");
+          if (tab) { campagneOuvrir(tab.dataset.onglet); return; }
+          const mode = ev.target.closest("[data-mode]");
+          if (mode) {
+            campagneModeJoueurs = mode.dataset.mode;
+            carte.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", String(b === mode)));
+            return;
+          }
+          const choix = ev.target.closest("[data-rogue]");
+          if (choix) { campagneLancer(choix.dataset.rogue, { roguelite: true }); return; }
+          const relique = ev.target.closest("[data-relique]")?.dataset.relique;
+          if (relique) {
+            campagneRogueMaj(c => {
+              if (relique === "talisman") c.reliques.talisman = true;
+              else c.reliques[relique] = (c.reliques[relique] || 0) + 1;
+              c.reliquesOffre = null;
+              c.etat = "carte";
+              campagneRogueTirer(c);
+            });
+            campagneRogueOuvrir();
+            return;
+          }
+          const action = ev.target.closest("[data-action]")?.dataset.action;
+          if (action === "nouvelle" || action === "abandon") { campagneRogueNouvelle(); campagneRogueOuvrir(); }
+          else if (action === "fermer") campagneFermer();
+        });
+      }
+
       function campagneLancer(id, options = {}) {
         campagneActeId = campagneChapitre(id)?.acte.id || campagneActeId;
         const champ = (cle, valeur) => {
@@ -1682,7 +1837,7 @@
         champ("turnTimerSelect", "0");
         champ("aiDifficultySelect", "normal");
         campagneFermer();
-        campagneDemande = { chapitre: id, expedition: !!options.expedition };
+        campagneDemande = { chapitre: id, expedition: !!options.expedition, roguelite: !!options.roguelite };
         (document.getElementById("altStartBtn") || els.startBtn).click();
       }
 
@@ -1749,6 +1904,7 @@
         /* Banc : clôt le chapitre en cours comme gagné ou perdu. */
         terminer: victoire => { if (campagne()) campagneTerminer(!!victoire); },
         nouvelleExpedition: () => campagneExpeditionNouvelle(),
+        roguelite: () => campagneRogue(),
         lancer: (id, mode = "cpu", options = {}) => { campagneModeJoueurs = mode; campagneLancer(id, options); },
         etat: () => {
           const cp = campagne();
