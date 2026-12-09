@@ -83,3 +83,33 @@ test('campagne coop · Siège chapitre 1', async ({ page }) => {
   }
   expect(erreurs).toEqual([]);
 });
+
+// Acte IV (La Nuit tout autour) : nuit en anneau, trois couronnes à
+// ramener au Sanctuaire ; l'équipe CPU joue jusqu'à l'issue.
+test('campagne coop · Nuit tout autour chapitre 1', async ({ page }) => {
+  test.setTimeout(240000);
+  const erreurs = [];
+  page.on('pageerror', e => erreurs.push(e.message));
+  await page.goto('/?campagne');
+  await page.waitForSelector('#campagneVoile [data-acte="nuit"]', { timeout: 60000 });
+  await page.click('[data-acte="nuit"]');
+  await page.click('[data-onglet="recit"]');
+  await page.click('[data-chapitre="nuit-1"]');
+  await page.waitForSelector('#campagneVoile [data-action="go"]', { timeout: 30000 });
+  const cp = await page.evaluate(() => ILYOS_CAMPAGNE.etat());
+  expect(cp.but).toBe('couronnes');
+  expect(cp.sens).toBe('anneau');
+  expect(cp.couronnes).toHaveLength(3);
+  expect(cp.gardiens).toHaveLength(3);
+  await page.click('[data-action="go"]');
+  expect(await page.evaluate(() => ILYOS_CAMPAGNE.toutCPU())).toBe(true);
+  await page.waitForFunction(() => ILYOS_CAMPAGNE.etat().winner !== null, null, { timeout: 220000, polling: 1000 });
+  const fin = await page.evaluate(() => ILYOS_CAMPAGNE.etat());
+  if (fin.winner === 0) {
+    expect(fin.couronnes.every(k => k.deposee)).toBe(true);
+    expect(fin.gardiens).toHaveLength(3);
+  } else {
+    expect(fin.couronnes.some(k => k.perdue) || fin.gardiens.length < 3).toBe(true);
+  }
+  expect(erreurs).toEqual([]);
+});
