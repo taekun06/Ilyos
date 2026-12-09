@@ -42978,9 +42978,156 @@
             repit: 3
           }
         ]
+      }, {
+        /* Acte III · LE SIÈGE — plus de nuit qui avance : des assaillants
+           sortent des nids (œufs chiffrés = manches avant la sortie) et
+           marchent vers le village commun (V), une case par manche, par le
+           plus court chemin d'îles. Un assaillant au village : perdu.
+           Gagner : tenir jusqu'à l'aube, ou faire tomber tous les
+           assaillants. On les pousse dans le vide ; la Magie peut aussi
+           tourner un pont pour leur couper la route. */
+        id: "siege", titre: "Acte III · Le Siège", but: "siege",
+        recit: "Les feux ont attiré ce qui rôde dans la nuit. Les assaillants sortent de leurs nids et marchent sur le village : tenez les ponts jusqu'à l'aube.",
+        chapitres: [
+          {
+            id: "siege-1", titre: "Les deux portes",
+            texte: "Deux ponts mènent au village, un nid au bout de chacun. Postez-vous aux coudes des ponts : de là, une poussée suffit à jeter un assaillant dans le vide.",
+            carte: [
+              "...........",
+              ".NN........",
+              "..B........",
+              "..B........",
+              "..BBVVV....",
+              "....VVV....",
+              "....VVVCC..",
+              "........C..",
+              "........C..",
+              ".......MM..",
+              "..........."
+            ],
+            nids: [[1, 1], [9, 8]],
+            vagues: [[2, 0], [3, 1], [5, 0], [6, 1]],
+            gardiens: [[5, 4], [5, 6]],
+            aube: 10
+          },
+          {
+            id: "siege-2", titre: "Les trois sentiers",
+            texte: "Trois nids, trois sentiers tordus, trois gardiens. Chacun tient le sien, mais un assaillant ne s'arrête que devant un gardien.",
+            carte: [
+              "...........",
+              "...........",
+              "...........",
+              ".........EE",
+              "....VVV.DD.",
+              "W.BBVVVDD..",
+              "WBB.VVV....",
+              "....F......",
+              "....FF.....",
+              ".....F.....",
+              ".....SS...."
+            ],
+            nids: [[5, 0], [3, 10], [10, 6]],
+            vagues: [[2, 0], [3, 1], [4, 2], [6, 0], [7, 1], [8, 2]],
+            gardiens: [[5, 4], [5, 6], [6, 5]],
+            aube: 11
+          },
+          {
+            id: "siege-3", titre: "La nuit des brutes", fin: true, forcent: true,
+            texte: "Chapitre de fin. Quatre nids, et des Colosses qui ne s'arrêtent plus devant vous : ils poussent le gardien qui leur barre la route. Ne restez jamais dos au vide.",
+            carte: [
+              "...NN......",
+              "....A......",
+              "....AA.....",
+              ".....A...EE",
+              "....VVV.DD.",
+              "W.BBVVVDD..",
+              "WBB.VVV....",
+              "....F......",
+              "....FF.....",
+              ".....F.....",
+              ".....SS...."
+            ],
+            nids: [[5, 0], [3, 10], [10, 6], [0, 3]],
+            vagues: [[2, 0], [2, 1], [3, 2], [3, 3], [5, 0], [5, 1], [6, 2], [6, 3]],
+            gardiens: [[5, 4], [5, 6], [5, 5]],
+            aube: 11
+          }
+        ]
+      }, {
+        /* Acte IV · LA NUIT TOUT AUTOUR — la finale. La nuit se referme
+           depuis les quatre bords à la fois, un anneau par manche. Trois
+           couronnes gisent au bout des îles : un gardien qui s'arrête dessus
+           la ramasse (il peut en porter plusieurs), et la dépose en entrant
+           au Sanctuaire doré, au centre. Gagner : les trois couronnes au
+           Sanctuaire. Une couronne laissée sur une île qui tombe s'éteint :
+           perdu. */
+        id: "nuit", titre: "Acte IV · La Nuit tout autour", but: "couronnes", sens: "anneau",
+        recit: "Il ne reste qu'un seul feu : le Sanctuaire, au cœur de l'archipel. La nuit se referme de tous côtés. Ramenez-y les trois couronnes avant qu'elle ne les éteigne.",
+        chapitres: [
+          {
+            id: "nuit-1", titre: "Les trois couronnes",
+            texte: "Trois couronnes, trois chemins, trois gardiens. La nuit se referme depuis les quatre bords : allez les chercher, et rentrez au Sanctuaire.",
+            carte: [
+              "...........",
+              ".....a.....",
+              ".....b.....",
+              ".....c.....",
+              "....RRR....",
+              ".defRRRghi.",
+              "....RRR....",
+              "...........",
+              "...........",
+              "...........",
+              "..........."
+            ],
+            couronnes: [[1, 5], [5, 1], [5, 9]],
+            gardiens: [[4, 5], [5, 4], [5, 6]],
+            repit: 2
+          },
+          {
+            id: "nuit-2", titre: "Deux pour trois",
+            texte: "Deux gardiens seulement pour trois couronnes : l'un d'eux devra en rapporter deux. Choisissez bien qui va où.",
+            carte: [
+              "...........",
+              ".....a.....",
+              ".....b.....",
+              ".....c.....",
+              "....RRR....",
+              ".defRRR....",
+              "....RRR....",
+              ".....g.....",
+              ".....h.....",
+              ".....i.....",
+              "..........."
+            ],
+            couronnes: [[1, 5], [5, 1], [9, 5]],
+            gardiens: [[4, 5], [6, 5]],
+            repit: 2
+          },
+          {
+            id: "nuit-3", titre: "Minuit", fin: true,
+            texte: "Chapitre de fin. Des sentiers tordus, un pont à tourner pour la couronne du sud, et la nuit qui se referme. Le dernier feu de l'archipel vous attend.",
+            carte: [
+              "...........",
+              "..a........",
+              "..bbb....d.",
+              "....c..fee.",
+              "....RRRf...",
+              "....RRR....",
+              "....RRR....",
+              "......PP...",
+              "...........",
+              "......q....",
+              "..........."
+            ],
+            couronnes: [[1, 2], [2, 9], [9, 6]],
+            gardiens: [[4, 4], [4, 6], [6, 5]],
+            repit: 3
+          }
+        ]
       }];
       // Actes annoncés, pas encore jouables.
-      const CAMPAGNE_ACTES_A_VENIR = ["Acte III · Le Siège", "Acte IV · La Nuit tout autour"];
+      const CAMPAGNE_ACTES_A_VENIR = [];
 
       const CAMPAGNE_STOCKAGE = "ilyos-campagne-v1";
       let campagneDemande = null;
@@ -43005,7 +43152,8 @@
       };
       const campagneMemeEquipeBase = memeEquipe;
       memeEquipe = function memeEquipeCampagne(a, b) {
-        return campagne() ? true : campagneMemeEquipeBase(a, b);
+        // Un seul camp… sauf les assaillants du Siège (camp -1), jamais confiés.
+        return campagne() ? a === b || (a !== -1 && b !== -1) : campagneMemeEquipeBase(a, b);
       };
       const campagneSansCouronnesBase = butSansCouronnes;
       butSansCouronnes = function butSansCouronnesCampagne(source = state) {
@@ -43036,6 +43184,7 @@
          première rangée ou colonne emportée). */
       function campagneProfondeur(r, c, source = state) {
         const sens = campagne(source)?.sens || "bas";
+        if (sens === "anneau") return Math.min(r, c, GRID - 1 - r, GRID - 1 - c);
         return sens === "gauche" ? c : sens === "droite" ? GRID - 1 - c : sens === "haut" ? r : GRID - 1 - r;
       }
 
@@ -43071,6 +43220,7 @@
         (state.characters || []).filter(g => sous.has(`${g.r},${g.c}`) || campagneNoire(g.r, g.c)).forEach(g => {
           removeCharacterFromGame(g, g.r, g.c, { dr: 0, dc: 0, toR: g.r, toC: g.c });
         });
+        campagneCouronnesEteindre();
       }
 
       const campagneDebutTourBase = scoreCrownsAtTurnStart;
@@ -43080,6 +43230,7 @@
         if (options.immediat || state.winner !== null || cp.manche === state.round) return 0;
         if (state.round > cp.repit) campagneAvancerNuit();
         else state.rules = { ...state.rules, campagne: { ...cp, manche: state.round } };
+        if (cp.but === "siege") campagneSiegeManche();
         return 0;
       };
 
@@ -43108,6 +43259,9 @@
         const gardiens = campagneGardiens(source);
         if (!cp || gardiens.length !== cp.total) return false;
         if (cp.but === "balises") return campagneBalisesTenues(source) === cp.balises.length;
+        if (cp.but === "couronnes") return cp.couronnes.every(k => k.deposee);
+        if (cp.but === "siege") return !cp.envahi && ((source.round || 1) >= cp.aube
+          || (!cp.attente.length && !campagneAssaillants(source).length));
         return gardiens.every(g => campagneSurRefuge(g, source));
       }
 
@@ -43133,13 +43287,18 @@
           const secours = campagneCaseDeSecours(char);
           if (secours) {
             state.rules = { ...state.rules, campagne: { ...cpP, plume: cpP.plume - 1 } };
-            campagneExpeditionMaj(campagneChapitre(cpP.chapitre)?.acte.id, ex => { ex.reliques.plume = Math.max(0, (ex.reliques.plume || 0) - 1); });
+            if (cpP.roguelite) campagneRogueMaj(co => { co.reliques.plume = Math.max(0, (co.reliques.plume || 0) - 1); });
+            else campagneExpeditionMaj(campagneChapitre(cpP.chapitre)?.acte.id, ex => { ex.reliques.plume = Math.max(0, (ex.reliques.plume || 0) - 1); });
             [char.r, char.c] = secours;
             playSfx("victory");
             showToast("La Plume rattrape le gardien.");
             renderAll();
             return;
           }
+        }
+        const cpA = campagne();
+        if (cpA?.but === "siege" && char?.creature) {
+          state.rules = { ...state.rules, campagne: { ...cpA, tombes: (cpA.tombes || 0) + 1 } };
         }
         const resultat = campagneRemoveBase(char, ...args);
         if (campagne() && char && !char.creature && !ilyosSimulationActive && state.winner === null) {
@@ -43157,6 +43316,7 @@
         els.gameScreen.classList.remove("ai-turn");
         const cp = campagne();
         if (cp.expedition) campagneExpeditionFinChapitre(cp.chapitre, victoire);
+        if (cp.roguelite) campagneRogueFinChapitre(cp.chapitre, victoire);
         if (victoire) {
           campagneNoterVictoire(cp.chapitre, state.round);
           playVictoryCelebration(0);
@@ -43165,7 +43325,279 @@
           playSfx("defeat");
         }
         if (!state.onlineMode) clearLocalSession();
-        setTimeout(() => cp.expedition ? campagneEcranFinExpedition(victoire, cp) : campagneEcranFin(victoire, cp), victoire ? 1300 : 900);
+        setTimeout(() => cp.roguelite ? campagneRogueOuvrir() : cp.expedition ? campagneEcranFinExpedition(victoire, cp) : campagneEcranFin(victoire, cp), victoire ? 1300 : 900);
+      }
+
+      /* ---------- Le Siège (acte III) --------------------------------------
+         Au début de chaque manche : 1) chaque assaillant avance d'une case
+         vers le village, par le plus court chemin d'îles (le plus proche du
+         village d'abord) ; un gardien sur sa route l'arrête, sauf les Colosses
+         (chapitre « forcent ») qui le poussent d'une case et prennent sa
+         place ; 2) les vagues dues sortent de leur nid (une case de nid
+         occupée retarde la sortie). Un assaillant qui entre au village : le
+         chapitre est perdu. Même code dans les simulations du CPU : il voit
+         les assaillants avancer. */
+      CREATURES.rodeur = { nom: "Rôdeur", modele: "heroSkeletonMinion" };
+      CREATURES.colosse = { nom: "Colosse", modele: "heroSkeletonWarrior" };
+
+      function campagneAssaillants(source = state) {
+        return (source.characters || []).filter(g => g.creature);
+      }
+
+      function campagneVillage(source = state) {
+        return (source.islands || []).find(is => is.refuge) || null;
+      }
+
+      /* Distances de marche jusqu'au village ; `murs` : clés "r,c" des cases
+         que l'on ne traverse pas. */
+      function campagneSiegeDistances(murs = null, source = state) {
+        const village = campagneVillage(source);
+        const dist = new Array(GRID * GRID).fill(Infinity);
+        if (!village) return dist;
+        const file = [];
+        village.cells.forEach(([r, c]) => { dist[r * GRID + c] = 0; file.push([r, c]); });
+        for (let i = 0; i < file.length; i++) {
+          const [r, c] = file[i];
+          for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+            const nr = r + dr, nc = c + dc;
+            if (nr < 0 || nc < 0 || nr >= GRID || nc >= GRID || dist[nr * GRID + nc] !== Infinity) continue;
+            if (!isLand(nr, nc) || murs?.has(`${nr},${nc}`)) continue;
+            dist[nr * GRID + nc] = dist[r * GRID + c] + 1;
+            file.push([nr, nc]);
+          }
+        }
+        return dist;
+      }
+
+      /* Le pas d'un assaillant : d'abord un chemin libre (gardiens et autres
+         assaillants contournés) ; sinon le chemin le plus court, quitte à
+         buter sur un gardien. Rend { r, c, dr, dc } ou null. */
+      function campagneSiegePas(a) {
+        const occupees = new Set((state.characters || []).filter(g => g !== a).map(g => `${g.r},${g.c}`));
+        const choisir = dist => {
+          const d = dist[a.r * GRID + a.c];
+          if (d === Infinity || d === 0) return null;
+          for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+            const r = a.r + dr, c = a.c + dc;
+            if (r >= 0 && c >= 0 && r < GRID && c < GRID && dist[r * GRID + c] === d - 1) return { r, c, dr, dc };
+          }
+          return null;
+        };
+        return choisir(campagneSiegeDistances(occupees)) || choisir(campagneSiegeDistances());
+      }
+
+      function campagneSiegeManche() {
+        let cp = campagne();
+        if (!cp || cp.envahi || state.round >= cp.aube) return;
+        const village = campagneVillage();
+        if (!village) return;
+        const auVillage = (r, c) => village.cells.some(([vr, vc]) => vr === r && vc === c);
+        const anime = !ilyosSimulationActive && isKayKitBoardActive() && !kaykitReducedMotion();
+        let envahi = false;
+        // 1) Les assaillants avancent, le plus proche du village d'abord.
+        const dist = campagneSiegeDistances();
+        const ordre = campagneAssaillants().slice().sort((x, y) => dist[x.r * GRID + x.c] - dist[y.r * GRID + y.c]);
+        for (const a of ordre) {
+          if (!characterById(a.id)) continue;
+          if (auVillage(a.r, a.c)) { envahi = true; break; }
+          const pas = campagneSiegePas(a);
+          if (!pas) continue;
+          let bloqueur = characterAt(pas.r, pas.c);
+          if (bloqueur && !bloqueur.creature && a.creature === "colosse") {
+            const plan = resoudrePousseeBloc(pas.r, pas.c, pas.dr, pas.dc, 1);
+            if (plan) {
+              if (anime) {
+                queueKayKitActionAnimation(a.id, "attack", 900, { r: pas.r, c: pas.c });
+                plan.mouvements.filter(mv => mv.kind !== "crown" && mv.id != null && !mv.chute)
+                  .forEach(mv => queueKayKitActionAnimation(mv.id, "hurt", 850, { r: a.r, c: a.c }));
+                plan.mouvements.filter(mv => mv.chute && mv.kind !== "crown" && mv.id != null)
+                  .forEach(mv => queueKayKitCharacterFall(mv.id, [mv.to[0] - mv.from[0], mv.to[1] - mv.from[1]]));
+                playSfx("push", { c: a.c });
+              }
+              appliquerPousseeBloc(plan, pas.dr, pas.dc);
+              if (!state || state.winner !== null || !campagne()) return;
+            }
+            bloqueur = characterAt(pas.r, pas.c);
+          }
+          if (bloqueur) continue;
+          const de = [a.r, a.c];
+          a.r = pas.r; a.c = pas.c;
+          if (anime) queueKayKitActionAnimation(a.id, "move", 700, { r: a.r, c: a.c }, [[a.r, a.c]], null, de);
+          if (auVillage(a.r, a.c)) { envahi = true; break; }
+        }
+        // 2) Les vagues dues sortent de leur nid.
+        cp = campagne();
+        let prochain = cp.prochain || 0;
+        const attente = [];
+        cp.attente.forEach(v => {
+          const [r, c] = cp.nids[v.nid];
+          if (envahi || v.manche > state.round || !isLand(r, c) || characterAt(r, c)) { attente.push(v); return; }
+          const espece = cp.forcent ? "colosse" : "rodeur";
+          state.characters.push({ id: `cp-as-${prochain++}`, player: -1, creature: espece, r, c });
+          if (!ilyosSimulationActive) playSfx("fall", { c, delay: .02 });
+        });
+        state.rules = { ...state.rules, campagne: { ...cp, attente, prochain, envahi } };
+        if (envahi && !ilyosSimulationActive) {
+          showToast("Un assaillant est entré au village !");
+          campagneTerminer(false);
+        }
+      }
+
+      /* Ce que le CPU cherche au Siège : faire tomber les assaillants,
+         surtout les plus avancés ; aller au-devant d'eux ; barrer les
+         chemins (un gardien sur la route arrête un Rôdeur) ; et ne jamais se
+         tenir là où un Colosse le pousserait dans le vide. */
+      function campagneSiegeEvaluer(cp, gardiens) {
+        let valeur = (cp.tombes || 0) * 2600;
+        const assaillants = campagneAssaillants();
+        const murs = cp.forcent ? null : new Set(gardiens.map(g => `${g.r},${g.c}`));
+        const dist = campagneSiegeDistances(murs);
+        assaillants.forEach(a => {
+          const d = dist[a.r * GRID + a.c];
+          if (d === 0) { valeur -= 1e6; return; }
+          if (d === Infinity) { valeur -= 60; return; }
+          valeur -= (14 - Math.min(d, 13)) ** 2 * 26 + (d <= 1 ? 5000 : d <= 2 ? 1200 : 0);
+        });
+        // Les cibles : les assaillants, sinon les nids d'où sortira la suite.
+        const cibles = assaillants.length
+          ? assaillants.map(a => [a.r, a.c])
+          : cp.attente.map(v => cp.nids[v.nid]);
+        gardiens.forEach(g => {
+          if (cibles.length) {
+            const m = Math.min(...cibles.map(([r, c]) => Math.abs(r - g.r) + Math.abs(c - g.c)));
+            valeur -= Math.max(0, m - 1) * 45;
+          }
+        });
+        if (cp.forcent) {
+          assaillants.forEach(a => {
+            const pas = campagneSiegePas(a);
+            const g = pas && characterAt(pas.r, pas.c);
+            if (!g || g.creature) return;
+            const plan = resoudrePousseeBloc(pas.r, pas.c, pas.dr, pas.dc, 1);
+            if (plan?.mouvements?.some(mv => mv.chute && mv.kind !== "crown" && !characterById(mv.id)?.creature)) valeur -= 9000;
+          });
+        }
+        if (plannerTraceEval) plannerTraceEval.push({ terme: "campagne-siege", montant: valeur, note: null });
+        return valeur;
+      }
+
+      /* ---------- Les couronnes (acte IV) ----------------------------------
+         Trois couronnes propres à la campagne (le moteur n'en porte que
+         deux) : { r, c, porteur, deposee, perdue } dans state.rules.campagne,
+         donc copiées avec les clones du planner. Mises à jour après chaque
+         geste (déplacement, poussée, magie) : un gardien sur la case d'une
+         couronne au sol la ramasse ; un porteur sur le Sanctuaire la dépose. */
+      function campagneCouronnesMaj() {
+        const cp = campagne();
+        if (!cp?.couronnes) return;
+        let change = false;
+        const couronnes = cp.couronnes.map(k => {
+          if (k.deposee || k.perdue) return k;
+          const n = { ...k };
+          if (n.porteur) {
+            const g = characterById(n.porteur);
+            if (!g) return k;
+            if (n.r !== g.r || n.c !== g.c) { n.r = g.r; n.c = g.c; change = true; }
+          } else {
+            const g = characterAt(n.r, n.c);
+            if (!g || g.creature) return k;
+            n.porteur = g.id;
+            change = true;
+            if (!ilyosSimulationActive) { playSfx("crownTake", { c: n.c }); showToast("Une couronne est ramassée."); }
+          }
+          const g = characterById(n.porteur);
+          if (g && campagneSurRefuge(g)) {
+            n.deposee = true;
+            n.porteur = null;
+            change = true;
+            if (!ilyosSimulationActive) { playSfx("victory"); showToast("Une couronne rejoint le Sanctuaire."); }
+          }
+          return n;
+        });
+        if (change) state.rules = { ...state.rules, campagne: { ...cp, couronnes } };
+      }
+
+      // La nuit a avancé : une couronne au sol sans île dessous s'éteint.
+      function campagneCouronnesEteindre() {
+        const cp = campagne();
+        if (!cp?.couronnes) return;
+        let eteinte = false;
+        const couronnes = cp.couronnes.map(k => {
+          if (k.deposee || k.perdue || k.porteur || (isLand(k.r, k.c) && !campagneNoire(k.r, k.c))) return k;
+          eteinte = true;
+          return { ...k, perdue: true };
+        });
+        if (!eteinte) return;
+        state.rules = { ...state.rules, campagne: { ...cp, couronnes } };
+        if (!ilyosSimulationActive) {
+          showToast("Une couronne s'est éteinte dans la nuit.");
+          campagneTerminer(false);
+        }
+      }
+
+      const campagneMoveCoreBase = applyMoveCore;
+      applyMoveCore = function applyMoveCoreCampagne(...args) {
+        const res = campagneMoveCoreBase(...args);
+        if (res && campagne()?.couronnes) campagneCouronnesMaj();
+        return res;
+      };
+      const campagnePushCoreBase = applyPushCore;
+      applyPushCore = function applyPushCoreCampagne(...args) {
+        const res = campagnePushCoreBase(...args);
+        if (res && campagne()?.couronnes) campagneCouronnesMaj();
+        return res;
+      };
+      // Une couronne au sol tourne avec son île (les cases gardent leur ordre).
+      const campagneMagieCoreBase = applyMagicRotationCore;
+      applyMagicRotationCore = function applyMagicRotationCoreCampagne(islandId, ...args) {
+        const cp = campagne();
+        const ile = cp?.couronnes ? state.islands.find(is => is.id === islandId) : null;
+        const suivies = ile ? cp.couronnes.map((k, i) => (!k.porteur && !k.deposee && !k.perdue)
+          ? { i, j: ile.cells.findIndex(([r, c]) => r === k.r && c === k.c) } : null).filter(x => x && x.j >= 0) : [];
+        const res = campagneMagieCoreBase(islandId, ...args);
+        if (res && suivies.length) {
+          const apres = state.islands.find(is => is.id === islandId);
+          const cpA = campagne();
+          const couronnes = cpA.couronnes.map((k, i) => {
+            const s = suivies.find(x => x.i === i);
+            return s && apres?.cells[s.j] ? { ...k, r: apres.cells[s.j][0], c: apres.cells[s.j][1] } : k;
+          });
+          state.rules = { ...state.rules, campagne: { ...cpA, couronnes } };
+        }
+        if (res && campagne()?.couronnes) campagneCouronnesMaj();
+        return res;
+      };
+
+      /* Ce que le CPU cherche : déposer les couronnes, rapprocher les
+         porteurs du Sanctuaire, envoyer quelqu'un vers chaque couronne au
+         sol, et ne laisser aucune couronne sur une île que la prochaine
+         nuit emportera. */
+      function campagneCouronnesEvaluer(cp, gardiens, cout) {
+        let valeur = 0;
+        const versRefuge = campagneDistances();
+        const refuge = state.islands.find(is => is.refuge);
+        const porteurs = new Set();
+        cp.couronnes.forEach(k => {
+          if (k.deposee) { valeur += 8000; return; }
+          if (k.porteur) {
+            const g = characterById(k.porteur);
+            if (!g) return;
+            porteurs.add(g.id);
+            valeur += 4000 - cout(versRefuge, g, refuge ? refuge.cells : []) * 4;
+            return;
+          }
+          const dist = campagneDistances(state, [[k.r, k.c]]);
+          const libres = gardiens.filter(g => !porteurs.has(g.id));
+          const proches = (libres.length ? libres : gardiens).map(g => cout(dist, g, [[k.r, k.c]]));
+          valeur -= Math.min(...proches) * 5;
+          const ile = islandAt(k.r, k.c);
+          if (!ile || campagneMenace(k.r, k.c) || campagneIleMenacee(ile)) valeur -= 6000;
+        });
+        // Un gardien sans couronne à aller chercher rentre au Sanctuaire.
+        if (cp.couronnes.every(k => k.deposee || k.porteur)) {
+          gardiens.filter(g => !porteurs.has(g.id)).forEach(g => { valeur -= cout(versRefuge, g, refuge ? refuge.cells : []) * .3; });
+        }
+        return valeur;
       }
 
       /* ---------- IA coéquipière ------------------------------------------ */
@@ -43194,8 +43626,10 @@
       function campagneEvaluer() {
         const cp = campagne();
         const gardiens = campagneGardiens(state);
-        if (gardiens.length < cp.total) return -1e7;
+        if (gardiens.length < cp.total || cp.envahi) return -1e7;
         if (campagneGagnee()) return 1e7;
+        if (cp.but === "siege") return campagneSiegeEvaluer(cp, gardiens);
+        if (cp.couronnes?.some(k => k.perdue)) return -1e7;
         const refuge = state.islands.find(is => is.refuge);
         // Coût de marche d'un gardien vers une cible (case ou cases).
         const cout = (dist, g, cibles) => {
@@ -43221,6 +43655,8 @@
           essayer(0, new Set(), 0);
           valeur -= meilleur;
           valeur += campagneBalisesTenues() * 400;
+        } else if (cp.but === "couronnes") {
+          valeur += campagneCouronnesEvaluer(cp, gardiens, cout);
         } else {
           const dist = campagneDistances();
           gardiens.forEach(g => {
@@ -43236,12 +43672,41 @@
           if (!campagneSurRefuge(g)) {
             const prof = ile ? Math.min(...ile.cells.map(([r, c]) => campagneProfondeur(r, c))) : campagneProfondeur(g.r, g.c);
             const marge = prof - cp.nuit;
-            if (marge < 4) valeur -= (4 - marge) * 700;
+            // Couronnes : il faut sortir les chercher, la marge ne pèse qu'au bord de la nuit.
+            const seuil = cp.but === "couronnes" ? 2 : 4;
+            if (marge < seuil) valeur -= (seuil - marge) * 700;
           }
         });
         if (plannerTraceEval) plannerTraceEval.push({ terme: "campagne", montant: valeur, note: null });
         return valeur;
       }
+
+      /* Les intentions du planner (ses coups candidats) ne connaissent que
+         couronnes et villages du jeu classique : en campagne, on lui donne
+         aussi le but du chapitre, sans quoi un coup utile peut ne jamais
+         être proposé (constaté sur l'acte IV : deux gardiens sur trois ne
+         sortaient jamais chercher leur couronne). */
+      const campagneIntentionsBase = plannerIntentionsGardien;
+      plannerIntentionsGardien = function plannerIntentionsGardienCampagne(playerId, gardien) {
+        const intentions = campagneIntentionsBase(playerId, gardien);
+        const cp = campagne();
+        if (!cp) return intentions;
+        const refuge = state.islands.find(is => is.refuge)?.cells || [];
+        let cibles = [];
+        if (cp.but === "couronnes") {
+          const porte = cp.couronnes.some(k => k.porteur === gardien.id);
+          const sol = cp.couronnes.filter(k => !k.porteur && !k.deposee && !k.perdue).map(k => [k.r, k.c]);
+          cibles = porte || !sol.length ? refuge : sol;
+          if (porte && sol.length) intentions.push({ but: "campagne-couronne", cibles: sol });
+        } else if (cp.but === "balises") cibles = cp.balises;
+        else if (cp.but === "siege") {
+          cibles = [];
+          campagneAssaillants().forEach(a => orthogonalNeighbors(a.r, a.c).forEach(([r, c]) => { if (isLand(r, c)) cibles.push([r, c]); }));
+          if (!cibles.length) cibles = cp.attente.map(v => cp.nids[v.nid]);
+        } else cibles = refuge;
+        if (cibles.length) intentions.push({ but: "campagne", cibles: cibles.map(([r, c]) => [r, c]) });
+        return intentions;
+      };
 
       const campagneEvaluerBase = evaluerEtatStrategique;
       evaluerEtatStrategique = function evaluerEtatStrategiqueCampagne(playerId) {
@@ -43259,15 +43724,28 @@
         if (!trouve || !state) return;
         const { chapitre, acte } = trouve;
         // Expédition : les reliques gagnées s'appliquent au chapitre.
-        const rel = demande.expedition ? campagneExpedition(acte.id)?.reliques || {} : {};
+        const course = demande.roguelite ? campagneRogue() : null;
+        const rel = demande.expedition ? campagneExpedition(acte.id)?.reliques || {} : course?.reliques || {};
+        // Roguelite : tous les trois chapitres gagnés, la nuit presse d'une manche.
+        const dur = course ? Math.floor((course.score || 0) / 3) : 0;
         state.rules = {
           ...(state.rules || {}), disableSecondCrown: true, gardiensPartages: true,
           campagne: {
             chapitre: chapitre.id, nuit: 0, manche: 0, total: chapitre.gardiens.length,
-            repit: (chapitre.repit || 1) + (rel.lanterne || 0),
-            expedition: !!demande.expedition, plume: rel.plume || 0, talisman: !!rel.talisman,
+            // Le Siège n'a pas de nuit qui avance : la Lanterne y avance l'aube.
+            repit: chapitre.aube ? 999 : Math.max(1, (chapitre.repit || 1) - dur) + (rel.lanterne || 0),
+            expedition: !!demande.expedition, roguelite: !!demande.roguelite, dur, plume: rel.plume || 0, talisman: !!rel.talisman,
             but: chapitre.but || acte.but || "refuge", sens: chapitre.sens || acte.sens || "bas",
-            balises: (chapitre.balises || []).map(b => [b[0], b[1]])
+            balises: (chapitre.balises || []).map(b => [b[0], b[1]]),
+            ...(chapitre.couronnes ? {
+              couronnes: chapitre.couronnes.map(([r, c]) => ({ r, c, porteur: null, deposee: false, perdue: false }))
+            } : {}),
+            ...(chapitre.aube ? {
+              aube: chapitre.aube + dur - (rel.lanterne || 0), forcent: !!chapitre.forcent,
+              nids: chapitre.nids.map(n => [n[0], n[1]]),
+              attente: chapitre.vagues.map(([manche, nid]) => ({ manche, nid })),
+              tombes: 0, envahi: false, prochain: 0
+            } : {})
           }
         };
         state.islands = [];
@@ -43280,7 +43758,8 @@
         }));
         for (const [lettre, cases] of parLettre) {
           const idIle = tutoAddIsland(cases, 0);
-          if (lettre === "R") state.islands.find(is => is.id === idIle).refuge = true;
+          // R : le Refuge ; V : le village du Siège. Ni l'un ni l'autre ne tourne.
+          if (lettre === "R" || lettre === "V") state.islands.find(is => is.id === idIle).refuge = true;
         }
         chapitre.gardiens.forEach(([r, c], i) => {
           state.characters.push({ id: `cp-${i}`, player: 0, proprietaire: i % state.players.length, r, c });
@@ -43334,6 +43813,7 @@
       // Victoire : vérifiée après chaque geste, dès que l'écran se redessine.
       const campagneRenderAllBase = renderAll;
       renderAll = function renderAllCampagne(...args) {
+        if (campagne()?.couronnes && !ilyosSimulationActive) campagneCouronnesMaj();
         const r = campagneRenderAllBase(...args);
         if (campagne() && !ilyosSimulationActive && state.winner === null && campagneGagnee()) {
           campagneTerminer(true);
@@ -43348,9 +43828,12 @@
         if (!cp) return campagneScoreHudBase(joueur);
         if (joueur.id === 0) {
           if (cp.but === "balises") return `<span class="hud-v2-balises-score cp-hud" title="Balises tenues">✦ ${campagneBalisesTenues()}/${cp.balises.length}</span>`;
+          if (cp.but === "couronnes") return `<span class="hud-v2-balises-score cp-hud" title="Couronnes au Sanctuaire">♛ ${cp.couronnes.filter(k => k.deposee).length}/${cp.couronnes.length}</span>`;
+          if (cp.but === "siege") return `<span class="hud-v2-balises-score cp-hud" title="Assaillants encore debout ou à venir">☠ ${campagneAssaillants().length + cp.attente.length}</span>`;
           const arrives = campagneGardiens().filter(g => campagneSurRefuge(g)).length;
           return `<span class="hud-v2-balises-score cp-hud" title="Gardiens au Refuge">⌂ ${arrives}/${cp.total}</span>`;
         }
+        if (cp.but === "siege") return `<span class="hud-v2-balises-score cp-hud" title="L'aube">☀ dans ${Math.max(0, cp.aube - state.round)}</span>`;
         const avant = Math.max(0, cp.repit - state.round + 1);
         return `<span class="hud-v2-balises-score cp-hud" title="La nuit">${avant > 0 ? `☾ dans ${avant}` : `☾ ${cp.nuit}`}</span>`;
       };
@@ -43382,7 +43865,7 @@
         if (!kaykit3D?.dynamicGroup) return;
         const cp = campagne();
         const menacees = cp && state.winner === null ? state.islands.filter(ile => campagneIleMenacee(ile)) : [];
-        const cle = cp ? `${cp.nuit}|${state.winner}|${state.islands.map(is => `${is.id}:${is.cells.join(";")}`).join("/")}|${cp.but === "balises" ? campagneGardiens().map(g => `${g.r},${g.c}`).join(";") : ""}` : null;
+        const cle = cp ? `${cp.nuit}|${state.winner}|${state.islands.map(is => `${is.id}:${is.cells.join(";")}`).join("/")}|${cp.but === "balises" ? campagneGardiens().map(g => `${g.r},${g.c}`).join(";") : ""}|${cp.couronnes ? JSON.stringify(cp.couronnes) : ""}|${cp.but === "siege" ? `${state.round}|${(state.characters || []).map(g => `${g.id}@${g.r},${g.c}`).join(";")}|${cp.attente.length}` : ""}` : null;
         const actuel = kaykit3D.campagneCalque;
         if (actuel && actuel.parent && actuel.userData.cle === cle) return;
         if (actuel) { disposeKayKitObjects([actuel]); kaykit3D.campagneCalque = null; }
@@ -43407,6 +43890,28 @@
           piece.position.set(pos.x, terre ? pos.y + .005 : KAYKIT_LEVELS.islandTop + .01, pos.z);
           calque.add(piece);
         });
+        if (cp.but === "siege" && state.winner === null) campagneSiege3D(calque, cp);
+        (cp.couronnes || []).forEach(k => {
+          if (k.porteur || k.perdue || k.deposee || !isLand(k.r, k.c)) return;
+          const couronne = makeCrown();
+          couronne.scale.setScalar(.8);
+          const p = kaykitCellPosition(k.r, k.c, kaykitCellSurfaceY(k.r, k.c));
+          couronne.position.set(p.x, p.y + .12, p.z);
+          calque.add(couronne);
+        });
+        // Couronnes déposées : en cercle au cœur du Sanctuaire.
+        const deposees = (cp.couronnes || []).filter(k => k.deposee).length;
+        if (deposees && refuge) {
+          const rs = refuge.cells.map(([r, c]) => kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c)));
+          const cx = rs.reduce((t, p) => t + p.x, 0) / rs.length, cz = rs.reduce((t, p) => t + p.z, 0) / rs.length;
+          for (let i = 0; i < deposees; i++) {
+            const couronne = makeCrown();
+            couronne.scale.setScalar(.7);
+            const a = i * Math.PI * 2 / 3 - Math.PI / 2;
+            couronne.position.set(cx + Math.cos(a) * .42, rs[0].y + .12, cz + Math.sin(a) * .42);
+            calque.add(couronne);
+          }
+        }
         if (cp.nuit > 0) {
           // Voile de nuit : une plaque sombre posée sur les rangées (ou
           // colonnes) perdues, et une ligne bleue sur son front.
@@ -43415,6 +43920,8 @@
           for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) if (campagneNoire(r, c)) noires.push(kaykitCellPosition(r, c));
           const minX = Math.min(...noires.map(p => p.x)) - S / 2, maxX = Math.max(...noires.map(p => p.x)) + S / 2;
           const minZ = Math.min(...noires.map(p => p.z)) - S / 2, maxZ = Math.max(...noires.map(p => p.z)) + S / 2;
+          if ((cp.sens || "bas") === "anneau") { campagneVoileAnneau(calque, cp.nuit); noires.length = 0; }
+          if (noires.length) {
           const voile = new THREE.Mesh(
             new THREE.BoxGeometry(maxX - minX + .3, .06, maxZ - minZ + .3),
             new THREE.MeshBasicMaterial({ color: 0x060914, transparent: true, opacity: .78, depthWrite: false, toneMapped: false })
@@ -43432,11 +43939,110 @@
           const bord = { bas: [(minX + maxX) / 2, minZ], haut: [(minX + maxX) / 2, maxZ], gauche: [maxX, (minZ + maxZ) / 2], droite: [minX, (minZ + maxZ) / 2] }[sens];
           front.position.set(bord[0], KAYKIT_LEVELS.islandTop + .23, bord[1]);
           calque.add(front);
+          }
         }
         calque.traverse(o => { o.raycast = () => {}; });
         kaykit3D.dynamicGroup.add(calque);
         kaykit3D.campagneCalque = calque;
       }
+
+      /* Siège : un œuf sur chaque nid qui attend encore une vague, avec le
+         nombre de manches avant la sortie ; un fin cadre braise sur la case
+         où chaque assaillant posera le pied à la prochaine manche. */
+      const campagneChiffres = new Map();
+      function campagneChiffre(n) {
+        if (!campagneChiffres.has(n)) {
+          const toile = document.createElement("canvas");
+          toile.width = toile.height = 64;
+          const ctx = toile.getContext("2d");
+          ctx.font = "bold 46px Georgia, serif";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+          ctx.strokeStyle = "rgba(255,240,230,.92)"; ctx.lineWidth = 6;
+          ctx.strokeText(String(n), 32, 35);
+          ctx.fillStyle = "#3a0d12";
+          ctx.fillText(String(n), 32, 35);
+          campagneChiffres.set(n, new THREE.CanvasTexture(toile));
+        }
+        return campagneChiffres.get(n);
+      }
+      function campagneSiege3D(calque, cp) {
+        cp.nids.forEach(([r, c], i) => {
+          const vagues = cp.attente.filter(v => v.nid === i);
+          if (!vagues.length || !isLand(r, c) || characterAt(r, c)) return;
+          const n = Math.max(1, Math.min(...vagues.map(v => v.manche)) - state.round);
+          const oeuf = creaturesConstruireOeuf();
+          oeuf.traverse(o => {
+            if (!o.material) return;
+            o.material = o.material.clone();
+            o.material.userData = { ilyosTransient: true };
+          });
+          // Coquille sombre veinée de braise : ce n'est pas l'œuf de la Rotation.
+          const coquille = oeuf.children[0].material;
+          coquille.color.setHex(n <= 1 ? 0x8a1d24 : 0x3b2a4a);
+          coquille.emissive.setHex(n <= 1 ? 0xff3a10 : 0x5a1030);
+          coquille.emissiveIntensity = n <= 1 ? .8 : .45;
+          oeuf.children[1].material.color.setHex(0xff6a3a);
+          const chiffre = oeuf.userData.chiffre;
+          chiffre.material.map = campagneChiffre(n);
+          const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c));
+          oeuf.position.set(p.x, p.y, p.z);
+          calque.add(oeuf);
+        });
+        if (state.round + 1 >= cp.aube) return;
+        campagneAssaillants().forEach(a => {
+          const pas = campagneSiegePas(a);
+          if (!pas) return;
+          const bloque = characterAt(pas.r, pas.c) && a.creature !== "colosse";
+          if (bloque) return;
+          calque.add(campagneLisere({ cells: [[pas.r, pas.c]] }, EFFONDREMENT_BRAISE));
+        });
+      }
+
+      /* Nuit en anneau : quatre bandes sombres sur les bords perdus, et un
+         cadre bleu sur leur front intérieur. */
+      function campagneVoileAnneau(calque, n) {
+        const S = KAYKIT_CELL_SPACING;
+        const bande = (r0, c0, r1, c1) => {
+          const a = kaykitCellPosition(r0, c0), b = kaykitCellPosition(r1, c1);
+          const minX = Math.min(a.x, b.x) - S / 2, maxX = Math.max(a.x, b.x) + S / 2;
+          const minZ = Math.min(a.z, b.z) - S / 2, maxZ = Math.max(a.z, b.z) + S / 2;
+          return { minX, maxX, minZ, maxZ };
+        };
+        const g = GRID - 1;
+        const bandes = [bande(0, 0, n - 1, g), bande(g - n + 1, 0, g, g), bande(n, 0, g - n, n - 1), bande(n, g - n + 1, g - n, g)]
+          .filter(b => b.maxX > b.minX && b.maxZ > b.minZ && n <= g - n + 1);
+        const matiere = new THREE.MeshBasicMaterial({ color: 0x060914, transparent: true, opacity: .78, depthWrite: false, toneMapped: false });
+        matiere.userData = { ilyosTransient: true };
+        bandes.forEach(b => {
+          const geo = new THREE.BoxGeometry(b.maxX - b.minX, .06, b.maxZ - b.minZ);
+          geo.userData = { ilyosTransient: true };
+          const m = new THREE.Mesh(geo, matiere);
+          m.position.set((b.minX + b.maxX) / 2, KAYKIT_LEVELS.islandTop + .2, (b.minZ + b.maxZ) / 2);
+          calque.add(m);
+        });
+        if (n > g / 2) return;
+        const dedans = bande(n, n, g - n, g - n);
+        const ligne = new THREE.MeshBasicMaterial({ color: 0x6f86ff, toneMapped: false });
+        ligne.userData = { ilyosTransient: true };
+        const L = dedans.maxX - dedans.minX, P = dedans.maxZ - dedans.minZ, y = KAYKIT_LEVELS.islandTop + .23;
+        [[L, .05, (dedans.minX + dedans.maxX) / 2, dedans.minZ], [L, .05, (dedans.minX + dedans.maxX) / 2, dedans.maxZ],
+          [.05, P, dedans.minX, (dedans.minZ + dedans.maxZ) / 2], [.05, P, dedans.maxX, (dedans.minZ + dedans.maxZ) / 2]].forEach(([lx, lz, x, z]) => {
+          const geo = new THREE.BoxGeometry(lx, .04, lz);
+          geo.userData = { ilyosTransient: true };
+          const m = new THREE.Mesh(geo, ligne);
+          m.position.set(x, y, z);
+          calque.add(m);
+        });
+      }
+
+      // Couronnes portées : sur la tête du porteur, comme une vraie couronne.
+      const campagneSyncPersosBase = syncKayKitCharacters;
+      syncKayKitCharacters = function syncKayKitCharactersCampagne(parPorteur, ...args) {
+        (campagne()?.couronnes || []).forEach(k => {
+          if (k.porteur && !k.deposee && parPorteur && !parPorteur.has(k.porteur)) parPorteur.set(k.porteur, { campagne: true });
+        });
+        return campagneSyncPersosBase(parPorteur, ...args);
+      };
 
       const campagneSyncSceneBase = syncKayKitScene;
       syncKayKitScene = function syncKayKitSceneCampagne() {
@@ -43524,7 +44130,7 @@
          l'appareil (localStorage) : on reprend où on s'était arrêté. */
       const CAMPAGNE_EXPEDITION = "ilyos-campagne-expedition-v1";
       const CAMPAGNE_RELIQUES = {
-        lanterne: { nom: "Lanterne", icone: "✺", texte: "Une manche de répit de plus avant la nuit, à chaque chapitre. Se cumule." },
+        lanterne: { nom: "Lanterne", icone: "✺", texte: "Une manche de répit de plus avant la nuit (au Siège : l’aube vient une manche plus tôt), à chaque chapitre. Se cumule." },
         plume: { nom: "Plume", icone: "➶", texte: "La prochaine chute est rattrapée : le gardien est reposé sur la case sûre la plus proche." },
         talisman: { nom: "Talisman du vent", icone: "✧", texte: "Au premier tour de chaque chapitre, chaque joueur reçoit une Magie de plus." }
       };
@@ -43668,7 +44274,7 @@
             ${fait ? `<circle cx="${x + 30}" cy="${y - 14}" r="11" fill="#ffd879"/><path d="M${x + 25} ${y - 14} l4 4 l7 -8" fill="none" stroke="#1b1530" stroke-width="2.4" stroke-linecap="round"/>` : ""}
             <circle class="cp-anneau" cx="${x}" cy="${y + 6}" r="34" fill="none" stroke="${ouvert ? "#ffd879" : "transparent"}" stroke-width="2.2"/>
             <text x="${x + 46}" y="${y + 4}" text-anchor="start" fill="${ouvert || fait ? "#fff6df" : "#c9bfa9"}" font-family="'Cinzel Decorative',Cinzel,Georgia,serif" font-weight="700" font-size="15">${ch.titre}</text>
-            <text x="${x + 46}" y="${y + 21}" text-anchor="start" fill="#bfb49c" font-family="system-ui,sans-serif" font-size="11.5">${fin ? "Chapitre de fin · " : ""}${ch.gardiens.length} gardiens${ch.balises ? ` · ${ch.balises.length} feux` : ""} · répit ${ch.repit + (ex.reliques.lanterne || 0)}</text>
+            <text x="${x + 46}" y="${y + 21}" text-anchor="start" fill="#bfb49c" font-family="system-ui,sans-serif" font-size="11.5">${fin ? "Chapitre de fin · " : ""}${ch.gardiens.length} gardiens${ch.balises ? ` · ${ch.balises.length} feux` : ""}${ch.couronnes ? ` · ${ch.couronnes.length} couronnes` : ""}${ch.aube ? ` · ${ch.vagues.length} assaillants` : ` · répit ${ch.repit + (ex.reliques.lanterne || 0)}`}</text>
           </g>`;
         }));
         // La nuit monte derrière l'expédition.
@@ -43714,7 +44320,7 @@
           <div class="cp-onglets" role="tablist">
             <button type="button" role="tab" data-onglet="recit" aria-selected="${onglet === "recit"}">Récit<small>Chapitres dans l'ordre</small></button>
             <button type="button" role="tab" data-onglet="expedition" aria-selected="${onglet === "expedition"}">Expédition<small>Carte, choix, reliques</small></button>
-            <button type="button" role="tab" disabled>Roguelite<small>Bientôt</small></button>
+            <button type="button" role="tab" data-onglet="roguelite" aria-selected="${onglet === "roguelite"}">Roguelite<small>Course sans fin, score</small></button>
           </div>`;
 
       let campagneOnglet = "expedition";
@@ -43723,6 +44329,7 @@
       function campagneOuvrir(onglet = campagneOnglet) {
         campagneOnglet = onglet;
         campagneStyleCarte();
+        if (onglet === "roguelite") return campagneRogueOuvrir();
         const acte = campagneActe();
         let corps = "", large = false;
         if (onglet === "recit") {
@@ -43733,7 +44340,7 @@
             const fait = progres[ch.id];
             return `<button type="button" class="cp-chap${ch.fin ? " is-fin" : ""}" data-chapitre="${ch.id}" ${ouvert ? "" : "disabled"}>
               <span class="cp-num">${ch.fin ? "★" : i + 1}</span>
-              <span><b>${ch.titre}</b><small>${ch.gardiens.length} gardiens${ch.balises ? ` · ${ch.balises.length} feux` : ""} · répit de ${ch.repit} manche${ch.repit > 1 ? "s" : ""}</small></span>
+              <span><b>${ch.titre}</b><small>${ch.gardiens.length} gardiens${ch.balises ? ` · ${ch.balises.length} feux` : ""}${ch.couronnes ? ` · ${ch.couronnes.length} couronnes` : ""}${ch.aube ? ` · ${ch.vagues.length} assaillants · l'aube à la manche ${ch.aube}` : ` · répit de ${ch.repit} manche${ch.repit > 1 ? "s" : ""}`}</small></span>
               <span class="cp-etat">${fait ? `✓ en ${fait} manches` : ouvert ? "" : "🔒"}</span>
             </button>`;
           }).join("")}</div>`;
@@ -43756,7 +44363,7 @@
         const carte = campagneVoile(`
           <div class="cp-kicker">Campagne coop · L'Archipel qui s'éteint</div>
           <h2 class="cp-titre">${acte.titre}</h2>
-          <div class="cp-actes" role="group" aria-label="Actes">${CAMPAGNE_ACTES.map((a, i) => `<button type="button" data-acte="${a.id}" aria-pressed="${a.id === acte.id}">${["I", "II", "III", "IV"][i]}<small>${a.titre.split("· ")[1]}</small></button>`).join("")}${CAMPAGNE_ACTES_A_VENIR.map((t, i) => `<button type="button" disabled>${["III", "IV"][i]}<small>${t.split("· ")[1]}</small></button>`).join("")}</div>
+          <div class="cp-actes" role="group" aria-label="Actes">${CAMPAGNE_ACTES.map((a, i) => `<button type="button" data-acte="${a.id}" aria-pressed="${a.id === acte.id}">${["I", "II", "III", "IV"][i]}<small>${a.titre.split("· ")[1]}</small></button>`).join("")}${CAMPAGNE_ACTES_A_VENIR.map((t, i) => `<button type="button" disabled>${["I", "II", "III", "IV"][CAMPAGNE_ACTES.length + i]}<small>${t.split("· ")[1]}</small></button>`).join("")}</div>
           ${campagneOngletsHtml(onglet)}
           ${corps}
           <div class="cp-actions">
@@ -43825,10 +44432,10 @@
         const { acte, chapitre } = campagneChapitre(cp.chapitre);
         const carte = campagneVoile(`
           <div class="cp-kicker">${acte.titre} · Expédition</div>
-          <h2 class="cp-titre">${victoire ? "L'acte est gagné" : "La nuit vous a rattrapés"}</h2>
+          <h2 class="cp-titre">${victoire ? "L'acte est gagné" : cp.but === "siege" ? "Le village est tombé" : "La nuit vous a rattrapés"}</h2>
           <p class="cp-texte">${victoire
             ? `${chapitre.titre} est franchi en ${state.round} manches : l'expédition a gagné ${acte.titre}. ${campagneSuiteTexte(acte)}`
-            : `Un gardien est tombé sur « ${chapitre.titre} ». L'expédition repart du village, avec un nouveau tirage des îles.`}</p>
+            : campagneDefaiteTexte(cp, "L'expédition repart du village, avec un nouveau tirage des îles.")}</p>
           <div class="cp-actions">
             <button type="button" class="cp-btn" data-action="carte">Voir la carte</button>
             <button type="button" class="cp-btn is-or" data-action="nouvelle">Nouvelle expédition</button>
@@ -43840,10 +44447,167 @@
         });
       }
 
+      function campagneDefaiteTexte(cp, suite) {
+        const etat = campagne();
+        const raison = etat?.envahi ? "Un assaillant est entré au village."
+          : etat?.couronnes?.some(k => k.perdue) ? "Une couronne s'est éteinte dans la nuit." : "Un gardien est tombé.";
+        return `${raison} ${suite}`;
+      }
+
       function campagneSuiteTexte(acte) {
         const i = CAMPAGNE_ACTES.indexOf(acte);
         const suivant = CAMPAGNE_ACTES[i + 1];
-        return suivant ? `${suivant.titre} vous attend.` : `La suite arrive : ${CAMPAGNE_ACTES_A_VENIR.join(", puis ")}.`;
+        if (suivant) return `${suivant.titre} vous attend.`;
+        return CAMPAGNE_ACTES_A_VENIR.length ? `La suite arrive : ${CAMPAGNE_ACTES_A_VENIR.join(", puis ")}.` : "Le dernier feu brûle : l'archipel est sauvé. La campagne est terminée.";
+      }
+
+
+      /* ---------- Roguelite : « La longue nuit » ------------------------------
+         Une course sans fin à travers les quatre actes : à chaque étape, deux
+         chapitres tirés au hasard parmi tous ceux de la campagne ; gagné, on
+         choisit une relique (gardée toute la course) et le score monte d'un.
+         Tous les trois chapitres gagnés, la nuit presse : une manche de
+         répit de moins (l'aube une manche plus tard au Siège). Un chapitre
+         perdu termine la course ; le meilleur score reste sur l'appareil. */
+      const CAMPAGNE_ROGUE = "ilyos-campagne-roguelite-v1";
+      const campagneRogueMeilleur = () => { try { return Number(localStorage.getItem(`${CAMPAGNE_ROGUE}-meilleur`)) || 0; } catch (_) { return 0; } };
+      function campagneRogue() {
+        try { return JSON.parse(localStorage.getItem(CAMPAGNE_ROGUE)) || null; } catch (_) { return null; }
+      }
+      function campagneRogueEcrire(co) {
+        try {
+          localStorage.setItem(CAMPAGNE_ROGUE, JSON.stringify(co));
+          if ((co.score || 0) > campagneRogueMeilleur()) localStorage.setItem(`${CAMPAGNE_ROGUE}-meilleur`, String(co.score));
+        } catch (_) { }
+      }
+      function campagneRogueMaj(fn) {
+        const co = campagneRogue();
+        if (!co) return null;
+        fn(co);
+        campagneRogueEcrire(co);
+        return co;
+      }
+      function campagneRogueTirer(co) {
+        const tous = CAMPAGNE_ACTES.flatMap(a => a.chapitres.map(ch => ch.id));
+        const recents = new Set(co.chemin.slice(-3));
+        let pool = tous.filter(id => !recents.has(id));
+        if (pool.length < 2) pool = tous.slice();
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        co.offre = pool.slice(0, 2);
+      }
+      function campagneRogueNouvelle() {
+        const co = { chemin: [], score: 0, reliques: { lanterne: 0, plume: 0, talisman: false }, etat: "carte", offre: [], reliquesOffre: null, depart: Date.now() };
+        campagneRogueTirer(co);
+        campagneRogueEcrire(co);
+        return co;
+      }
+      function campagneRogueFinChapitre(id, victoire) {
+        campagneRogueMaj(co => {
+          if (!victoire) { co.etat = "perdue"; co.perdu = id; return; }
+          co.chemin.push(id);
+          co.score = (co.score || 0) + 1;
+          co.reliquesOffre = ["lanterne", "plume", "talisman"].filter(r => r !== "talisman" || !co.reliques.talisman);
+          co.etat = "recompense";
+        });
+      }
+
+      function campagneRogueStyle() {
+        if (document.getElementById("campagneStyleRogue")) return;
+        const style = document.createElement("style");
+        style.id = "campagneStyleRogue";
+        style.textContent = `
+          .cp-score{display:flex;align-items:center;gap:18px;margin:0 0 14px;padding:14px 18px;border-radius:16px;
+            background:linear-gradient(90deg,rgba(255,216,121,.12),rgba(255,216,121,.02));border:1px solid rgba(255,216,121,.28)}
+          .cp-score b{font:700 38px/1 "Cinzel",Georgia,serif;color:#ffe29a}
+          .cp-score span{font-size:13px;line-height:1.35;color:#d8cfbb}
+          .cp-score em{margin-left:auto;font-style:normal;font-size:12.5px;color:#c9bfa9;text-align:right}
+          .cp-score em strong{display:block;font:700 18px "Cinzel",Georgia,serif;color:#fff1c4}
+          .cp-tirage{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:0 0 14px}
+          .cp-tirage button{display:grid;gap:6px;padding:16px 16px 14px;border-radius:16px;cursor:pointer;text-align:left;font:inherit;color:inherit;
+            background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015));border:1px solid rgba(255,216,121,.26)}
+          .cp-tirage button:hover,.cp-tirage button:focus-visible{border-color:#ffd879;background:linear-gradient(180deg,rgba(255,216,121,.14),rgba(255,216,121,.03));outline:none}
+          .cp-tirage small{font:700 10.5px system-ui;letter-spacing:.16em;text-transform:uppercase;color:#ffd879}
+          .cp-tirage b{font:700 19px/1.15 "Cinzel",Georgia,serif;color:#fff6df}
+          .cp-tirage span{font-size:12.5px;line-height:1.4;color:#c9bfa9}
+          .cp-tirage i{font-style:normal;font-size:12px;color:#ffb38a}
+        `;
+        document.head.appendChild(style);
+      }
+
+      function campagneRogueOuvrir() {
+        campagneStyleCarte();
+        campagneRogueStyle();
+        campagneOnglet = "roguelite";
+        let co = campagneRogue();
+        if (!co) co = campagneRogueNouvelle();
+        const meilleur = campagneRogueMeilleur();
+        const dur = Math.floor((co.score || 0) / 3);
+        const butNom = { refuge: "Refuge", balises: "Feux", siege: "Siège", couronnes: "Couronnes" };
+        let corps = "";
+        if (co.etat === "recompense") {
+          const dernier = campagneChapitre(co.chemin[co.chemin.length - 1])?.chapitre;
+          corps = `<p class="cp-texte">« ${dernier ? dernier.titre : ""} » est franchi. Une relique pour la suite de la course :</p>
+            <div class="cp-offre">${co.reliquesOffre.map(cle => {
+              const r = CAMPAGNE_RELIQUES[cle];
+              return `<button type="button" data-relique="${cle}"><i>${r.icone}</i><b>${r.nom}</b><small>${r.texte}</small></button>`;
+            }).join("")}</div>`;
+        } else if (co.etat === "perdue") {
+          const perdu = campagneChapitre(co.perdu)?.chapitre;
+          corps = `<p class="cp-texte">La nuit a gagné sur « ${perdu ? perdu.titre : "?"} ». ${co.score >= meilleur && co.score > 0 ? "C'est votre meilleure course !" : `Votre record reste ${meilleur}.`}</p>`;
+        } else {
+          corps = `<p class="cp-texte">Deux îles au choix, tirées dans toute la campagne. Gagnez pour avancer ; un chapitre perdu, et la course s'arrête.${dur ? ` La nuit presse : ${dur} manche${dur > 1 ? "s" : ""} de répit en moins.` : ""}</p>
+            <div class="cp-tirage">${co.offre.map(id => {
+              const { acte, chapitre: ch } = campagneChapitre(id);
+              const but = butNom[ch.but || acte.but || "refuge"];
+              const lan = co.reliques.lanterne || 0;
+              const detail = ch.aube ? `${ch.vagues.length} assaillants · aube manche ${ch.aube + dur - lan}` : `répit ${Math.max(1, ch.repit - dur) + lan}`;
+              return `<button type="button" data-rogue="${id}"><small>${acte.titre.split(" · ")[0]} · ${but}</small><b>${ch.titre}</b>
+                <span>${ch.gardiens.length} gardiens · ${detail}</span>${ch.fin ? `<i>★ Chapitre de fin : plus dur</i>` : ""}</button>`;
+            }).join("")}</div>${campagneChoixJoueursHtml()}`;
+        }
+        const carte = campagneVoile(`
+          <div class="cp-kicker">Campagne coop · Roguelite</div>
+          <h2 class="cp-titre">La longue nuit</h2>
+          ${campagneOngletsHtml("roguelite")}
+          <div class="cp-score"><b>${co.score || 0}</b><span>chapitre${(co.score || 0) > 1 ? "s" : ""} gagné${(co.score || 0) > 1 ? "s" : ""}<br>dans cette course</span><em>Record<strong>${Math.max(meilleur, co.score || 0)}</strong></em></div>
+          ${corps}
+          ${campagneReliquesHtml(co)}
+          <div class="cp-actions">
+            ${co.etat === "carte" && co.score > 0 ? `<button type="button" class="cp-btn" data-action="abandon">Abandonner</button>` : ""}
+            <button type="button" class="cp-btn" data-action="fermer">Retour</button>
+            ${co.etat === "perdue" ? `<button type="button" class="cp-btn is-or" data-action="nouvelle">Nouvelle course</button>` : ""}
+          </div>`);
+        carte.classList.add("is-large");
+        carte.addEventListener("click", ev => {
+          const tab = ev.target.closest("[data-onglet]");
+          if (tab) { campagneOuvrir(tab.dataset.onglet); return; }
+          const mode = ev.target.closest("[data-mode]");
+          if (mode) {
+            campagneModeJoueurs = mode.dataset.mode;
+            carte.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", String(b === mode)));
+            return;
+          }
+          const choix = ev.target.closest("[data-rogue]");
+          if (choix) { campagneLancer(choix.dataset.rogue, { roguelite: true }); return; }
+          const relique = ev.target.closest("[data-relique]")?.dataset.relique;
+          if (relique) {
+            campagneRogueMaj(c => {
+              if (relique === "talisman") c.reliques.talisman = true;
+              else c.reliques[relique] = (c.reliques[relique] || 0) + 1;
+              c.reliquesOffre = null;
+              c.etat = "carte";
+              campagneRogueTirer(c);
+            });
+            campagneRogueOuvrir();
+            return;
+          }
+          const action = ev.target.closest("[data-action]")?.dataset.action;
+          if (action === "nouvelle" || action === "abandon") { campagneRogueNouvelle(); campagneRogueOuvrir(); }
+          else if (action === "fermer") campagneFermer();
+        });
       }
 
       function campagneLancer(id, options = {}) {
@@ -43860,7 +44624,7 @@
         champ("turnTimerSelect", "0");
         champ("aiDifficultySelect", "normal");
         campagneFermer();
-        campagneDemande = { chapitre: id, expedition: !!options.expedition };
+        campagneDemande = { chapitre: id, expedition: !!options.expedition, roguelite: !!options.roguelite };
         (document.getElementById("altStartBtn") || els.startBtn).click();
       }
 
@@ -43875,11 +44639,19 @@
           <h2 class="cp-titre">${chapitre.titre}</h2>
           <p class="cp-texte">${chapitre.texte}</p>
           <div class="cp-regles">
-            ${cp.but === "balises"
+            ${cp.but === "couronnes"
+              ? `<i>♛</i><span>Un gardien qui s'arrête sur une couronne la ramasse (il peut en porter plusieurs) ; il la dépose en entrant au Sanctuaire doré. Gagné quand les <b>trois</b> y sont.</span>
+                 <i>☾</i><span>La nuit se referme depuis les quatre bords, un anneau par manche, après ${cp.repit} manches de répit. Une couronne laissée sur une île qui tombe s'éteint : c'est perdu.</span>
+                 <i>✋</i><span>Un seul gardien perdu, et c'est fini. Le Sanctuaire ne tombe jamais.</span>`
+              : cp.but === "siege"
+              ? `<i>⌂</i><span>Un seul assaillant au village doré, et c'est perdu. Ils sortent des nids (le chiffre de l'œuf : dans combien de manches) et avancent d'une case à chaque manche ; le cadre rouge montre leur prochain pas.</span>
+                 <i>☀</i><span>Gagné à l'aube (manche ${cp.aube}), ou dès que tous les assaillants sont tombés. Poussez-les dans le vide : chaque assaillant abattu donne une carte.</span>
+                 <i>${cp.forcent ? "⚔" : "✋"}</i><span>${cp.forcent ? "Les Colosses poussent d'une case le gardien qui leur barre la route." : "Un gardien posté sur leur route les arrête."} Un seul gardien perdu, et c'est fini.</span>`
+              : cp.but === "balises"
               ? `<i>✦</i><span>Gagné quand <b>chaque</b> balise porte un gardien, toutes en même temps. Une balise sans île dessous est éteinte.</span>`
               : `<i>⌂</i><span>Gagné quand <b>tous</b> les gardiens sont sur le Refuge doré.</span>`}
-            <i>☾</i><span>La nuit ${{ gauche: "arrive de l'ouest, une colonne", droite: "arrive de l'est, une colonne", haut: "descend du nord, une rangée" }[cp.sens] || "monte d'une rangée"} par manche${cp.repit > 1 ? `, après ${cp.repit} manches de répit` : ""}. Les îles bordées de braise tombent à la prochaine.</span>
-            <i>✋</i><span>Un seul gardien perdu, et c'est fini. Vous jouez tous les gardiens, chacun avec ses cartes.</span>
+            ${cp.but === "siege" || cp.but === "couronnes" ? "" : `<i>☾</i><span>La nuit ${{ gauche: "arrive de l'ouest, une colonne", droite: "arrive de l'est, une colonne", haut: "descend du nord, une rangée" }[cp.sens] || "monte d'une rangée"} par manche${cp.repit > 1 ? `, après ${cp.repit} manches de répit` : ""}. Les îles bordées de braise tombent à la prochaine.</span>
+            <i>✋</i><span>Un seul gardien perdu, et c'est fini. Vous jouez tous les gardiens, chacun avec ses cartes.</span>`}
           </div>
           <div class="cp-actions"><button type="button" class="cp-btn is-or" data-action="go">Commencer</button></div>`);
         carte.querySelector("[data-action='go']").addEventListener("click", () => {
@@ -43896,10 +44668,10 @@
         const suivant = victoire ? acte.chapitres[index + 1] : null;
         const carte = campagneVoile(`
           <div class="cp-kicker">${acte.titre} · ${chapitre.titre}</div>
-          <h2 class="cp-titre">${victoire ? (chapitre.fin ? "L'acte est gagné" : cp.but === "balises" ? "Les feux brûlent !" : "Au Refuge !") : "La nuit vous a rattrapés"}</h2>
+          <h2 class="cp-titre">${victoire ? (chapitre.fin ? "L'acte est gagné" : cp.but === "balises" ? "Les feux brûlent !" : cp.but === "siege" ? "Le village tient !" : cp.but === "couronnes" ? "Le dernier feu brûle" : "Au Refuge !") : cp.but === "siege" ? "Le village est tombé" : "La nuit vous a rattrapés"}</h2>
           <p class="cp-texte">${victoire
-            ? `${cp.but === "balises" ? "Toutes les balises brûlent" : "Tous les gardiens ont atteint le Refuge"} en ${state.round} manches.${chapitre.fin ? ` ${campagneSuiteTexte(acte)}` : ""}`
-            : "Un gardien est tombé. On recommence le chapitre : la nuit, elle, ne change pas."}</p>
+            ? `${cp.but === "balises" ? `Toutes les balises brûlent en ${state.round} manches.` : cp.but === "couronnes" ? `Les trois couronnes sont au Sanctuaire, en ${state.round} manches.` : cp.but === "siege" ? `${campagne()?.tombes || 0} assaillant${(campagne()?.tombes || 0) > 1 ? "s" : ""} abattu${(campagne()?.tombes || 0) > 1 ? "s" : ""}, et pas un seul au village.` : `Tous les gardiens ont atteint le Refuge en ${state.round} manches.`}${chapitre.fin ? ` ${campagneSuiteTexte(acte)}` : ""}`
+            : campagneDefaiteTexte(cp, "On recommence le chapitre.")}</p>
           <div class="cp-actions">
             <button type="button" class="cp-btn" data-action="chapitres">Chapitres</button>
             <button type="button" class="cp-btn${suivant ? "" : " is-or"}" data-action="rejouer">${victoire ? "Rejouer" : "Recommencer"}</button>
@@ -43919,12 +44691,21 @@
         /* Banc : clôt le chapitre en cours comme gagné ou perdu. */
         terminer: victoire => { if (campagne()) campagneTerminer(!!victoire); },
         nouvelleExpedition: () => campagneExpeditionNouvelle(),
+        roguelite: () => campagneRogue(),
         lancer: (id, mode = "cpu", options = {}) => { campagneModeJoueurs = mode; campagneLancer(id, options); },
         etat: () => {
           const cp = campagne();
           return cp ? { ...cp, gardiens: campagneGardiens().map(g => ({ r: g.r, c: g.c, refuge: campagneSurRefuge(g) })), winner: state.winner } : null;
         },
         chapitres: () => CAMPAGNE_ACTES.flatMap(a => a.chapitres.map(ch => ch.id)),
+        /* Banc : note du CPU sur la position, gardien `id` posé en (r, c). */
+        evaluer: (id = null, r = null, c = null) => {
+          if (!campagne()) return null;
+          const g = id ? characterById(id) : null;
+          const avant = g ? [g.r, g.c] : null;
+          if (g) { g.r = r; g.c = c; }
+          try { return Math.round(campagneEvaluer()); } finally { if (g) [g.r, g.c] = avant; }
+        },
         repitChapitre: id => campagneChapitre(id)?.chapitre.repit ?? null,
         /* Banc : tous les sièges au CPU, pour vérifier qu'un chapitre se
            gagne sans aide. */

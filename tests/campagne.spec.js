@@ -53,3 +53,90 @@ test('campagne coop · Feux, mise en place', async ({ page }) => {
   expect(cp.gardiens).toHaveLength(2);
   expect(erreurs).toEqual([]);
 });
+
+// Acte III (Le Siège) : village commun, nids, assaillants qui sortent à
+// leur manche ; l'équipe CPU joue jusqu'à l'issue, cohérente avec la règle.
+test('campagne coop · Siège chapitre 1', async ({ page }) => {
+  test.setTimeout(300000);
+  const erreurs = [];
+  page.on('pageerror', e => erreurs.push(e.message));
+  await page.goto('/?campagne');
+  await page.waitForSelector('#campagneVoile [data-acte="siege"]', { timeout: 60000 });
+  await page.click('[data-acte="siege"]');
+  await page.click('[data-onglet="recit"]');
+  await page.click('[data-chapitre="siege-1"]');
+  await page.waitForSelector('#campagneVoile [data-action="go"]', { timeout: 30000 });
+  const cp = await page.evaluate(() => ILYOS_CAMPAGNE.etat());
+  expect(cp.but).toBe('siege');
+  expect(cp.nids).toHaveLength(2);
+  expect(cp.attente).toHaveLength(4);
+  expect(cp.gardiens).toHaveLength(2);
+  await page.click('[data-action="go"]');
+  expect(await page.evaluate(() => ILYOS_CAMPAGNE.toutCPU())).toBe(true);
+  await page.waitForFunction(() => ILYOS_CAMPAGNE.etat().winner !== null, null, { timeout: 280000, polling: 1000 });
+  const fin = await page.evaluate(() => ILYOS_CAMPAGNE.etat());
+  if (fin.winner === 0) {
+    expect(fin.envahi).toBe(false);
+    expect(fin.gardiens).toHaveLength(2);
+  } else {
+    expect(fin.envahi || fin.gardiens.length < 2).toBe(true);
+  }
+  expect(erreurs).toEqual([]);
+});
+
+// Acte IV (La Nuit tout autour) : nuit en anneau, trois couronnes à
+// ramener au Sanctuaire ; l'équipe CPU joue jusqu'à l'issue.
+test('campagne coop · Nuit tout autour chapitre 1', async ({ page }) => {
+  test.setTimeout(240000);
+  const erreurs = [];
+  page.on('pageerror', e => erreurs.push(e.message));
+  await page.goto('/?campagne');
+  await page.waitForSelector('#campagneVoile [data-acte="nuit"]', { timeout: 60000 });
+  await page.click('[data-acte="nuit"]');
+  await page.click('[data-onglet="recit"]');
+  await page.click('[data-chapitre="nuit-1"]');
+  await page.waitForSelector('#campagneVoile [data-action="go"]', { timeout: 30000 });
+  const cp = await page.evaluate(() => ILYOS_CAMPAGNE.etat());
+  expect(cp.but).toBe('couronnes');
+  expect(cp.sens).toBe('anneau');
+  expect(cp.couronnes).toHaveLength(3);
+  expect(cp.gardiens).toHaveLength(3);
+  await page.click('[data-action="go"]');
+  expect(await page.evaluate(() => ILYOS_CAMPAGNE.toutCPU())).toBe(true);
+  await page.waitForFunction(() => ILYOS_CAMPAGNE.etat().winner !== null, null, { timeout: 220000, polling: 1000 });
+  const fin = await page.evaluate(() => ILYOS_CAMPAGNE.etat());
+  if (fin.winner === 0) {
+    expect(fin.couronnes.every(k => k.deposee)).toBe(true);
+    expect(fin.gardiens).toHaveLength(3);
+  } else {
+    expect(fin.couronnes.some(k => k.perdue) || fin.gardiens.length < 3).toBe(true);
+  }
+  expect(erreurs).toEqual([]);
+});
+
+// Roguelite : une course démarre avec deux chapitres tirés ; un chapitre
+// perdu termine la course, et l'écran propose d'en recommencer une.
+test('campagne coop · Roguelite, tirage et fin de course', async ({ page }) => {
+  test.setTimeout(120000);
+  const erreurs = [];
+  page.on('pageerror', e => erreurs.push(e.message));
+  await page.goto('/?campagne');
+  await page.waitForSelector('#campagneVoile [data-onglet="roguelite"]', { timeout: 60000 });
+  await page.click('[data-onglet="roguelite"]');
+  await page.waitForSelector('#campagneVoile [data-rogue]', { timeout: 10000 });
+  const ids = await page.$$eval('[data-rogue]', bs => bs.map(b => b.dataset.rogue));
+  expect(ids).toHaveLength(2);
+  expect(ids[0]).not.toBe(ids[1]);
+  await page.click(`[data-rogue="${ids[0]}"]`);
+  await page.waitForSelector('#campagneVoile [data-action="go"]', { timeout: 30000 });
+  const cp = await page.evaluate(() => ILYOS_CAMPAGNE.etat());
+  expect(cp.chapitre).toBe(ids[0]);
+  expect(cp.roguelite).toBe(true);
+  await page.click('[data-action="go"]');
+  await page.evaluate(() => ILYOS_CAMPAGNE.terminer(false));
+  await page.waitForSelector('#campagneVoile [data-action="nouvelle"]', { timeout: 10000 });
+  const co = await page.evaluate(() => ILYOS_CAMPAGNE.roguelite());
+  expect(co.etat).toBe('perdue');
+  expect(co.score).toBe(0);
+  expect(erreurs).toEqual([]);
+});
