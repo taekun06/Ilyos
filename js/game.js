@@ -10384,7 +10384,16 @@
         kaykit3D.interactiveMeshes = (kaykit3D.interactiveMeshes || []).filter(object => !!object?.parent);
         kaykit3D.animatedObjects = kaykit3D.animatedObjects.filter(object => object?.parent);
 
-        if (state.phase === "PLACE_SPAWN" && (state.pendingSpawnIslandId || state.draft)) {
+        if (invocationPortailEnCours()) {
+          /* Portails (portails.js) : toutes les cases où l'on peut invoquer. */
+          const hoverKey = state.hoverAnchor ? key(state.hoverAnchor[0], state.hoverAnchor[1]) : null;
+          const cases = casesDePortail(state.currentPlayer);
+          cases.forEach(([r, c]) => { if (key(r, c) !== hoverKey) addKayKitSpawnAffordance(r, c); });
+          if (hoverKey && cases.some(([r, c]) => key(r, c) === hoverKey)) {
+            addKayKitSpawnGuardianGhost(state.hoverAnchor[0], state.hoverAnchor[1], state.currentPlayer);
+          }
+          return;
+        } else if (state.phase === "PLACE_SPAWN" && (state.pendingSpawnIslandId || state.draft)) {
           /* Mise en place personnalisée : le gardien n'est pas rattaché à une
              île fraîchement posée, les cases ouvertes sont toutes celles du
              joueur (voir draftGuardianCellAllowed). */
@@ -13298,7 +13307,19 @@
           // sur un trône, il y reste : la pose assise est tenue image par
           // image (kaykitAppliquerPoseAssise). Le remettre debout à chaque
           // synchronisation le faisait se lever et se rasseoir en un éclair.
-          if (visual.animator && !visual.animator.locked && !visual.move && !visual.fall && !visual.abattu
+          /* Portails (portails.js) : le gardien invoqué dort assis par terre
+             jusqu'au début du prochain tour de son camp, puis se relève. */
+          const dort = !!character.endormi && !visual.abattu;
+          if (dort && visual.animator?.hasState("ABATTU")) {
+            if (!visual.dort) { visual.dort = true; kaykitEndormir(visual); }
+            else if (!/^ABATTU/.test(visual.animator.state || "")) kaykitEndormir(visual);
+          } else if (!dort && visual.dort) {
+            visual.dort = false;
+            if (visual.animator && /^ABATTU/.test(visual.animator.state || "")) {
+              visual.animator.play(ANIM_STATES().IDLE, { fade: .3, force: true });
+            }
+          }
+          if (visual.animator && !visual.animator.locked && !visual.move && !visual.fall && !visual.abattu && !visual.dort
             && !(visual.canaliseJusqua > performance.now())
             && !(visual.assis && visual.animator.state === "assis")) {
             visual.animator.toIdle({ selected: visual.selected, carrying: visual.carrying });
@@ -13572,6 +13593,23 @@
           run: () => { if (visual.fall) visual.animator?.play(states.FALL, { fade: 0.1, force: true }); }
         });
         emitVisualEvent("characterFell", { id: visual.id, r: visual.r, c: visual.c });
+      }
+
+      /** Portails : le gardien invoqué s'assoit par terre et dort jusqu'au
+       *  prochain tour de son camp. Si une animation le tient (apparition,
+       *  poussée), on réessaie un peu plus tard, sans boucle continue. */
+      function kaykitEndormir(visual) {
+        if (ilyosSimulationActive) return;
+        const essayer = () => {
+          if (!visual.dort || !kaykit3D?.characterVisuals.has(visual.id) || !visual.animator) return;
+          if (visual.fall || visual.move || visual.animator.locked) {
+            kaykit3D.visualSequences.push({ at: performance.now() + 250, run: essayer });
+            return;
+          }
+          if (/^ABATTU/.test(visual.animator.state || "")) return;
+          visual.animator.play("ABATTU_DESCENTE", { fade: 0.2, force: true, returnTo: "ABATTU" });
+        };
+        essayer();
       }
 
       /** Défaite : le gardien s'assoit par terre et y reste jusqu'à la partie suivante. */
@@ -17508,6 +17546,8 @@
 
       function beginSmartCharacterAction(char) {
         if (!char || char.player !== state.currentPlayer) return;
+        // Portails : un gardien invoqué dort jusqu'au prochain tour de son camp.
+        if (gardienEndormi(char)) { refuserAction("Ce gardien dort jusqu’à ton prochain tour."); return; }
         state.phase = "SMART_CHAR";
         state.selectedCharId = char.id;
         state.selectedIslandId = null;
@@ -18955,6 +18995,7 @@
         const pioche = Number(els.customDrawCountSelect?.value ?? PIOCHE_CLASSIQUE);
         if (pioche !== PIOCHE_CLASSIQUE) regles.cartesPiochees = pioche;
         if (els.customPaidIslandsCheckbox?.checked) regles.ilesPayantes = true;
+        if (document.getElementById("customPortalsCheckbox")?.checked) regles.portails = true;
         if (els.customScorerLeavesCheckbox?.checked) regles.gardienRetireAuPoint = true;
         if (document.getElementById("customImmediateScoreCheckbox")?.checked) regles.validationImmediate = true;
         if (document.getElementById("customWallsCheckbox")?.checked) regles.murs = true;
@@ -21429,6 +21470,19 @@
             await sleep(320);
             return true;
           }
+          case "INVOCATION": {
+            // Portails (portails.js) : 2 cartes, un gardien endormi.
+            const applique = applyInvocationCore(action.r, action.c);
+            if (!applique) return false;
+            reglesNoter(action);
+            benchJournaliser({ type: "INVOCATION", r: action.r, c: action.c });
+            animateCellPulse(action.r, action.c, "spawn-arrival");
+            playSfx("spawn");
+            renderAll();
+            scheduleKayKitSync();
+            await sleep(620);
+            return true;
+          }
           case "DISSOLUTION": {
             const applique = applyDissolutionCore(action.islandId);
             if (!applique) return false;
@@ -23509,6 +23563,7 @@
           case "PLACE_ISLAND":
             return { label: "Poser l’île", instruction: "Prochain clic : une zone verte du plateau." };
           case "PLACE_SPAWN":
+            if (state.portailInvocation) return { label: "Invocation", instruction: `Prochain clic : une case allumée (${COUT_PORTAIL} cartes).` };
             return { label: "Invocation obligatoire", instruction: "Prochain clic : une case libre de la nouvelle île." };
           case "DROP_TREASURE":
             return { label: "Transmettre ou poser", instruction: "Prochain clic : un allié ou une case libre adjacente." };
@@ -23616,6 +23671,7 @@
           return { kind: "build", kicker: "ÎLE À POSER", title: `Rotation : ${degrees}°`, next: consignePoseIle() };
         }
         if (state.phase === "PLACE_SPAWN") {
+          if (state.portailInvocation) return { kind: "build", kicker: `INVOCATION · ${COUT_PORTAIL} CARTES`, title: "Choisir une case", next: "Cliquez une case allumée, ou INVOQUER pour renoncer." };
           return { kind: "build", kicker: "INVOCATION", title: "Choisir une case", next: "Cliquez une case en surbrillance." };
         }
         if (state.phase === "DROP_TREASURE") {
@@ -23847,6 +23903,7 @@
         MOVE: "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 3v18M3 12h18M12 3l-2.6 2.6M12 3l2.6 2.6M12 21l-2.6-2.6M12 21l2.6-2.6M3 12l2.6-2.6M3 12l2.6 2.6M21 12l-2.6-2.6M21 12l-2.6 2.6\"/></svg>",
         PUSH: "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"2.1\"/><path d=\"M12 7.2V2.4M12 7.2l-1.8 1.8M12 7.2l1.8 1.8\"/><path d=\"M12 16.8v4.8M12 16.8l-1.8-1.8M12 16.8l1.8-1.8\"/><path d=\"M16.8 12h4.8M16.8 12l-1.8-1.8M16.8 12l-1.8 1.8\"/><path d=\"M7.2 12H2.4M7.2 12l1.8-1.8M7.2 12l1.8 1.8\"/></svg>",
         MAGIC: "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M20.5 12A8.5 8.5 0 1 1 17 5.6\"/><path d=\"M20.5 5.6v4.2h-4.2\"/><path d=\"M11 2.8l1.35 4.05L16.4 8.2l-3.65 2.15L11 14.4l-1.75-4.05L5.6 8.2l3.65-1.35L11 2.8z\"/></svg>",
+        PORTAL: "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><ellipse cx=\"12\" cy=\"17.5\" rx=\"8\" ry=\"3\"/><path d=\"M7.5 16.6V9.5a4.5 4.5 0 0 1 9 0v7.1\"/><path d=\"M12 8.2v5.2M9.4 10.8h5.2\"/></svg>",
         CROWN: "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 18.5h16l1.1-9.6-5.3 3.3L12 5.8 8.2 12.2 2.9 8.9 4 18.5z\"/></svg>"
       };
 
@@ -23996,6 +24053,20 @@
           btn.classList.toggle("hud-v2-pill-active", isActive);
           btn.title = disabled ? reason : action.name;
         });
+
+        // --- INVOQUER (portails.js) : seulement avec l'option Portails ---
+        const invokeBtn = document.getElementById("hudV2InvokeBtn");
+        if (invokeBtn) {
+          const actifs = portailsActifs() && !state.draft;
+          invokeBtn.classList.toggle("hidden", !actifs);
+          const refus = actifs ? refusInvocation(state.currentPlayer) : "pas de portails";
+          const enCours = invocationPortailEnCours();
+          invokeBtn.disabled = !actifs || (!!refus && !enCours) || !canLocalPlayerAct();
+          invokeBtn.classList.toggle("hud-v2-pill-active", enCours);
+          invokeBtn.dataset.sousTitre = `${COUT_PORTAIL} CARTES`;
+          invokeBtn.innerHTML = `<span class="hud-v2-pill-icon" aria-hidden="true">${HUD_V2_ICONS.PORTAL}</span><span class="hud-v2-pill-word">INVOQUER</span>`;
+          invokeBtn.title = refus && !enCours ? `Invocation impossible : ${refus}.` : `Invoquer un gardien : ${COUT_PORTAIL} cartes.`;
+        }
 
         // --- Rangée contextuelle Magie (rotation en cours) ---
         const magicRow = document.getElementById("hudV2MagicRow");
@@ -24529,7 +24600,9 @@
 
             // En mise en place personnalisée le gardien n'est pas lié à une île
             // fraîchement posée : toutes les cases libres du joueur sont ouvertes.
-            const spawnAllowed = state.draft
+            const spawnAllowed = invocationPortailEnCours()
+              ? caseDePortail(state.currentPlayer, r, c)
+              : state.draft
               ? state.phase === "PLACE_SPAWN" && draftGuardianCellAllowed(state.currentPlayer, r, c)
               : spawnIsland && spawnIsland.cells.some(([ir, ic]) => ir === r && ic === c) && !char;
             if (spawnAllowed) classes.push("spawn-choice");
@@ -25211,6 +25284,11 @@
           return;
         }
 
+        if (invocationPortailEnCours()) {
+          invoquerSurCase(r, c);
+          return;
+        }
+
         if (state.phase === "PLACE_SPAWN") {
           /* Pendant la mise en place personnalisée, le gardien ne naît pas sur
              l'île qu'on vient de poser : le joueur le place librement sur
@@ -25866,6 +25944,8 @@
          * Toutes les autres sélections temporaires peuvent être abandonnées
          * instantanément en cliquant sur une nouvelle action.
          */
+        // Portails : le choix d'une case d'invocation s'abandonne librement.
+        if (invocationPortailEnCours()) quitterInvocationPortail({ rendre: false });
         if (state.phase === "PLACE_SPAWN") {
           showToast("Placez d’abord le nouveau gardien sur son île.");
           return false;
@@ -28594,6 +28674,7 @@
 
       function applyFreeDropCore(charId, r, c) {
         const gardien = characterById(charId);
+        if (gardienEndormi(gardien)) return null;
         const couronne = gardien && artifactCarriedBy(charId);
         if (!couronne || Math.abs(gardien.r - r) + Math.abs(gardien.c - c) !== 1
           || !isLand(r, c) || characterAt(r, c) || looseArtifactAt(r, c)) return null;
@@ -28944,7 +29025,11 @@
        *  les tests de fidélité. Une action est une donnée, pas un appel. */
       function appliquerActionNoyau(action) {
         if (!action) return null;
+        /* Portails : un gardien invoqué dort jusqu'au prochain tour de son camp. */
+        if ((action.type === "MOVE" && gardienEndormi(characterById(action.charId)))
+          || ((action.type === "PUSH" || action.type === "POUSSER_MUR") && gardienEndormi(characterById(action.pusherId)))) return null;
         switch (action.type) {
+          case "INVOCATION": return applyInvocationCore(action.r, action.c);
           case "MOVE": return applyMoveCore(action.charId, action.r, action.c, action.cost);
           case "PUSH": return applyPushCore(action.pusherId, action.r, action.c, action.force);
           case "MAGIC": {
@@ -29997,6 +30082,207 @@
           optionsPoussee: pusherId => optionsPousseeMur(characterById(pusherId), 3).map(o => ({ murId: o.murId, force: o.force, apres: o.apercu.apres, tombe: o.apercu.tombe })),
           planMagie: (ileId, pivot, steps, mode) => { const p = planMagieMurs(state.islands.find(i => i.id === ileId), pivot, steps, mode); return p ? { mode: p.mode, valid: p.valid, murs: p.murs.map(x => x.apres) } : null; }
         };
+      }
+      /* ==================================================================
+         PORTAILS À LA MAJORITÉ (Taekun, décembre 2026)
+
+         Option de partie `rules.portails` (Personnalisé) ou `?portails=1`.
+
+         - Pendant son tour, on peut défausser 2 cartes (main ou réserve, dans
+           l'ordre Déplacer, Pousser, Magie, comme les îles payantes) pour
+           INVOQUER un gardien.
+         - Il apparaît sur une case libre (sans gardien ni couronne au sol)
+           d'une île que l'on a posée soi-même, et où l'on a PLUS de gardiens
+           que l'adversaire : au moins un, donc. Les îles de mise en place
+           n'appartiennent à personne et ne servent pas de portail.
+         - Une invocation par tour, 6 gardiens au maximum.
+         - Le gardien invoqué arrive ENDORMI : il ne se déplace pas, ne pousse
+           pas, ne prend ni ne reçoit de couronne avant le début du prochain
+           tour de son camp. Il occupe sa case, compte pour la majorité, bloque
+           un village et peut être poussé comme les autres.
+         - La pose d'île reste obligatoire et fait toujours naître son gardien.
+
+         Action de moteur : INVOCATION { r, c }.
+      ================================================================== */
+      const COUT_PORTAIL = 2;
+
+      /* `?portails=1` dans l'adresse : la partie classique avec portails. */
+      const PORTAILS_PAR_ADRESSE = (() => {
+        try { return new URLSearchParams(location.search).get("portails") === "1"; } catch (erreur) { return false; }
+      })();
+
+      function portailsActifs(source = state) {
+        if (!source) return false;
+        if (source.rules?.portails) return true;
+        return PORTAILS_PAR_ADRESSE && !source.puzzle && !source.tutorial && !source.quick && !source.boucles;
+      }
+
+      function gardienEndormi(gardien) {
+        return !!gardien && !!gardien.endormi;
+      }
+
+      /** Gardiens des deux camps sur les cases de l'île (créatures exclues). */
+      function majoriteSurIle(ile, playerId) {
+        let miens = 0;
+        let autres = 0;
+        for (const [r, c] of ile.cells) {
+          const g = characterAt(r, c);
+          if (!g || g.creature) continue;
+          if (g.player === playerId) miens++;
+          else autres++;
+        }
+        return { miens, autres, majoritaire: miens > autres };
+      }
+
+      /** Îles du joueur qui servent de portail en ce moment. */
+      function portailsDuJoueur(playerId) {
+        if (!portailsActifs() || !state) return [];
+        return (state.islands || []).filter(ile =>
+          ile.owner === playerId && !ile.fromSetup && majoriteSurIle(ile, playerId).majoritaire);
+      }
+
+      /** Cases où le joueur peut invoquer maintenant, sans compter le coût. */
+      function casesDePortail(playerId) {
+        const cases = [];
+        for (const ile of portailsDuJoueur(playerId)) {
+          for (const [r, c] of ile.cells) {
+            if (!characterAt(r, c) && !looseArtifactAt(r, c)) cases.push([r, c]);
+          }
+        }
+        return cases;
+      }
+
+      function caseDePortail(playerId, r, c) {
+        return casesDePortail(playerId).some(([pr, pc]) => pr === r && pc === c);
+      }
+
+      /** Raison pour laquelle le joueur au trait ne peut pas invoquer, ou null. */
+      function refusInvocation(playerId = state?.currentPlayer) {
+        if (!portailsActifs()) return "pas de portails dans cette partie";
+        if (playerId !== state.currentPlayer) return "seul le joueur qui a la main invoque";
+        if (state.invocationFaiteCeTour) return "une invocation a déjà eu lieu ce tour";
+        if (!canCreateGuardian(playerId)) return `${MAX_GUARDIANS_PER_PLAYER} gardiens au maximum`;
+        if (cartesDisponibles(state.players[playerId]) < COUT_PORTAIL) return `il faut ${COUT_PORTAIL} cartes`;
+        if (!casesDePortail(playerId).length) return "aucune île où tu es majoritaire";
+        return null;
+      }
+
+      function peutInvoquer(playerId = state?.currentPlayer) {
+        return !!state && !refusInvocation(playerId);
+      }
+
+      function payerPortail(player) {
+        if (!player || cartesDisponibles(player) < COUT_PORTAIL) return null;
+        const payes = [];
+        for (const type of ORDRE_PAIEMENT_ILE) {
+          while (payes.length < COUT_PORTAIL && availableActionCount(type, player) > 0) {
+            if (consumeAvailableActions(type, 1, player) < 1) break;
+            payes.push(type);
+          }
+        }
+        return payes.length === COUT_PORTAIL ? payes : null;
+      }
+
+      /** Noyau de l'invocation, partagé par le jeu, le CPU et le moteur. */
+      function applyInvocationCore(r, c) {
+        const playerId = state.currentPlayer;
+        if (refusInvocation(playerId) || !caseDePortail(playerId, r, c)) return null;
+        const paiement = payerPortail(state.players[playerId]);
+        if (!paiement) return null;
+        const gardien = { id: `char-${state.nextCharId++}`, player: playerId, r, c, endormi: true };
+        state.characters.push(gardien);
+        state.invocationFaiteCeTour = true;
+        return { type: "INVOCATION", charId: gardien.id, r, c, cout: paiement };
+      }
+
+      /** Début du tour d'un camp : ses gardiens se réveillent. */
+      function reveillerGardiens(playerId) {
+        if (!state) return;
+        state.invocationFaiteCeTour = false;
+        (state.characters || []).forEach(g => {
+          if (g.endormi && g.player === playerId) delete g.endormi;
+        });
+      }
+
+      /* CPU : quelques invocations, sur les cases les plus utiles (près d'une
+         couronne, d'un village à défendre ou à attaquer). L'évaluation juge
+         ensuite, comme pour tout coup. */
+      const PLAN_INVOCATION_MAX = 4;
+      function plannerCandidatsInvocation(playerId) {
+        if (!peutInvoquer(playerId)) return [];
+        const reperes = [
+          ...activeArtifacts().map(a => {
+            const p = a.carrierId ? characterById(a.carrierId) : null;
+            return p ? [p.r, p.c] : [a.r, a.c];
+          }),
+          ...state.players.flatMap(p => (p.villages || (p.village ? [p.village] : [])).map(v => [v.r, v.c]))
+        ];
+        const proximite = (r, c) => reperes.length
+          ? Math.min(...reperes.map(([pr, pc]) => Math.abs(r - pr) + Math.abs(c - pc)))
+          : 0;
+        return casesDePortail(playerId)
+          .map(([r, c]) => ({ r, c, d: proximite(r, c) }))
+          .sort((a, b) => a.d - b.d)
+          .slice(0, PLAN_INVOCATION_MAX)
+          .map(({ r, c }) => ({ type: "INVOCATION", r, c }));
+      }
+
+      /* ---------------------------------------------------------------- jeu
+         Le joueur clique INVOQUER : les cases de ses portails s'allument
+         (mêmes anneaux que l'invocation après une pose, PLACE_SPAWN), puis un
+         clic sur l'une d'elles fait naître le gardien endormi. Un nouveau
+         clic sur INVOQUER, ou sur une autre action, abandonne le choix. */
+      function invocationPortailEnCours() {
+        return !!state && state.phase === "PLACE_SPAWN" && !!state.portailInvocation;
+      }
+
+      function quitterInvocationPortail({ rendre = true } = {}) {
+        if (!state?.portailInvocation) return;
+        state.portailInvocation = false;
+        if (state.phase === "PLACE_SPAWN" && !state.pendingSpawnIslandId) state.phase = "ACTION_SELECT";
+        state.hoverAnchor = null;
+        if (rendre) renderAll();
+      }
+
+      function commencerInvocationPortail() {
+        if (!state || state.winner !== null || state.inputLocked || !canLocalPlayerAct()) return;
+        if (invocationPortailEnCours()) { quitterInvocationPortail(); return; }
+        if (state.phase === "PLACE_SPAWN" || state.phase === "PLACE_ISLAND" || state.phase === "CHOOSE_ISLAND_SHAPE") {
+          refuserAction("Termine d’abord la pose de l’île.");
+          return;
+        }
+        const refus = refusInvocation(state.currentPlayer);
+        if (refus) { refuserAction(`Invocation impossible : ${refus}.`); return; }
+        if (!prepareActionSwitch()) return;
+        state.phase = "PLACE_SPAWN";
+        state.portailInvocation = true;
+        state.pendingSpawnIslandId = null;
+        state.selectedCharId = null;
+        state.selectedActionType = null;
+        state.selectedIslandId = null;
+        state.reachable = new Set();
+        state.hoverAnchor = null;
+        renderAll();
+      }
+
+      function invoquerSurCase(r, c) {
+        if (!caseDePortail(state.currentPlayer, r, c)) {
+          refuserAction("Choisis une case allumée d’une île où tu es majoritaire.");
+          return;
+        }
+        const action = { type: "INVOCATION", r, c };
+        if (reglesRefuserAuJoueur(action)) return;
+        saveUndoSnapshot();
+        const applique = applyInvocationCore(r, c);
+        if (!applique) { discardLastUndoSnapshot(); refuserAction("Invocation impossible."); return; }
+        reglesNoter(action);
+        state.portailInvocation = false;
+        state.phase = "ACTION_SELECT";
+        state.hoverAnchor = null;
+        resetKayKitPointerFeedback();
+        renderAll();
+        animateCellPulse(r, c, "spawn-arrival");
+        playSfx("spawn");
       }
       /* =====================================================================
          CERVEAU EXPERT V2 — évaluateur, candidats, recherche de plan de tour.
@@ -33239,7 +33525,7 @@
         const couronne = [state.artifact, state.secondArtifact]
           .find(a => a && a.id === artifactId);
         if (!gardien || !couronne || couronne.carrierId !== null || !couronne.active) return null;
-        if (characterCarriesCrown(gardien.id)) return null;
+        if (characterCarriesCrown(gardien.id) || gardienEndormi(gardien)) return null;
         if (Math.abs(gardien.r - couronne.r) + Math.abs(gardien.c - couronne.c) !== 1) return null;
         return giveArtifactToCharacter(couronne, gardien)
           ? { type: "RAMASSAGE", charId, artifactId }
@@ -33290,7 +33576,7 @@
         const couronne = [state.artifact, state.secondArtifact].find(a => a && a.id === artifactId);
         const porteur = couronne && couronne.carrierId ? characterById(couronne.carrierId) : null;
         if (!gardien || !porteur || porteur.player === gardien.player || !couronne.active) return null;
-        if (characterCarriesCrown(gardien.id)) return null;
+        if (characterCarriesCrown(gardien.id) || gardienEndormi(gardien)) return null;
         if (Math.abs(gardien.r - porteur.r) + Math.abs(gardien.c - porteur.c) !== 1) return null;
         const auSanctuaire = porteur.r === CENTER.r && porteur.c === CENTER.c;
         if (auSanctuaire && state.centerCrownTakenThisTurn) return null;
@@ -33310,6 +33596,7 @@
         const porteur = characterById(deId);
         const allie = characterById(versId);
         if (!porteur || !allie || porteur.player !== allie.player || characterCarriesCrown(allie.id)) return null;
+        if (gardienEndormi(porteur) || gardienEndormi(allie)) return null;
         const couronne = artifactCarriedBy(porteur.id);
         if (!couronne) return null;
         const directe = Math.abs(porteur.r - allie.r) + Math.abs(porteur.c - allie.c) === 1;
@@ -33592,7 +33879,8 @@
             ...chronometrer("move", () => plannerCandidatsMove(playerId)),
             ...chronometrer("push", () => plannerCandidatsPush(playerId)),
             ...chronometrer("magic", () => plannerCandidatsMagic(playerId)),
-            ...chronometrer("pose", () => plannerCandidatsPose(playerId))
+            ...chronometrer("pose", () => plannerCandidatsPose(playerId)),
+            ...plannerCandidatsInvocation(playerId)
           ];
         } finally {
           plannerCandidatsEcartes = ecartesMemoire;
@@ -33849,7 +34137,8 @@
                 ...plannerCandidatsMagic(playerId),
                 ...plannerCandidatsPose(playerId),
                 ...plannerCandidatsLancer(playerId),
-                ...plannerCandidatsDissolution(playerId)
+                ...plannerCandidatsDissolution(playerId),
+                ...plannerCandidatsInvocation(playerId)
               ];
               return [...gratuites, ...payantes];
             }));
@@ -34896,6 +35185,7 @@
            DEPOT { charId, r, c }   RAMASSAGE { charId, artifactId }
            VOL { charId, artifactId }   TRANSMISSION { deId, versId }
            DISSOLUTION { islandId }     SEQUENCE { actions: [...] }
+           INVOCATION { r, c }          (portails.js, option rules.portails)
            FIN_TOUR {}
 
          La légalité ne recopie aucune règle : elle interroge les fonctions
@@ -34936,6 +35226,7 @@
         if (!gardien) return { refus: "gardien introuvable" };
         if (gardien.creature) return { refus: "une créature ne se commande pas" };
         if (gardien.player !== state.currentPlayer) return { refus: "ce gardien n'est pas au joueur qui a la main" };
+        if (gardienEndormi(gardien)) return { refus: "ce gardien dort jusqu'à ton prochain tour" };
         return { gardien };
       }
 
@@ -35044,7 +35335,15 @@
           case "VOL":
             return reglesGardienDuJoueur(action.charId).refus || null;
           case "TRANSMISSION":
-            return reglesGardienDuJoueur(action.deId).refus || null;
+            return reglesGardienDuJoueur(action.deId).refus
+              || (gardienEndormi(characterById(action.versId)) ? "ce gardien dort jusqu'à ton prochain tour" : null);
+          case "INVOCATION": {
+            if (!reglesCase(action.r, action.c)) return "case hors du plateau";
+            const refus = refusInvocation(state.currentPlayer);
+            if (refus) return refus;
+            if (!caseDePortail(state.currentPlayer, action.r, action.c)) return "case hors d'un portail";
+            return null;
+          }
           case "DISSOLUTION":
             return null;
           case "FIN_TOUR":
@@ -35231,6 +35530,7 @@
         if (!entrant) return null;
         state.journalCoups = [];
         confierGardiensEquipe(entrant.id);
+        reveillerGardiens(entrant.id);
         confierMinionNeutre(entrant.id);
         scoreCrownsAtTurnStart(entrant);
         if (state.winner !== null && state.winner !== undefined) return { continuer: false, vainqueur: state.winner, raison: "couronnes" };
@@ -35319,7 +35619,8 @@
         RAMASSAGE: ["charId", "artifactId"],
         VOL: ["charId", "artifactId"],
         TRANSMISSION: ["deId", "versId"],
-        DISSOLUTION: ["islandId"]
+        DISSOLUTION: ["islandId"],
+        INVOCATION: ["r", "c"]
       };
 
       function reglesNoter(action) {
@@ -62536,7 +62837,7 @@
         const carte = menuDuelCarte();
         carte?.querySelectorAll("select[data-pas], select[data-seg], select[data-compteur]").forEach(lierListeMenu);
         [els.customPaidIslandsCheckbox, els.customScorerLeavesCheckbox, document.getElementById("customImmediateScoreCheckbox"),
-          document.getElementById("customWallsCheckbox"),
+          document.getElementById("customWallsCheckbox"), document.getElementById("customPortalsCheckbox"),
           els.symmetricAllowDissolveCheckbox]
           .forEach(caseACocher => caseACocher?.addEventListener("change", majMenuPerso));
 
@@ -65076,6 +65377,8 @@
         drawer?.setAttribute("aria-hidden", "false");
         document.getElementById("hudV2IslandStatus")?.setAttribute("aria-expanded", "true");
       });
+
+      document.getElementById("hudV2InvokeBtn")?.addEventListener("click", () => commencerInvocationPortail());
 
       ["hudV2MoveCount", "hudV2PushCount", "hudV2MagicCount"].forEach((id, index) => {
         const type = ["MOVE", "PUSH", "MAGIC"][index];

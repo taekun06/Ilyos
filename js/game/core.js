@@ -1980,6 +1980,8 @@
 
       function beginSmartCharacterAction(char) {
         if (!char || char.player !== state.currentPlayer) return;
+        // Portails : un gardien invoqué dort jusqu'au prochain tour de son camp.
+        if (gardienEndormi(char)) { refuserAction("Ce gardien dort jusqu’à ton prochain tour."); return; }
         state.phase = "SMART_CHAR";
         state.selectedCharId = char.id;
         state.selectedIslandId = null;
@@ -3427,6 +3429,7 @@
         const pioche = Number(els.customDrawCountSelect?.value ?? PIOCHE_CLASSIQUE);
         if (pioche !== PIOCHE_CLASSIQUE) regles.cartesPiochees = pioche;
         if (els.customPaidIslandsCheckbox?.checked) regles.ilesPayantes = true;
+        if (document.getElementById("customPortalsCheckbox")?.checked) regles.portails = true;
         if (els.customScorerLeavesCheckbox?.checked) regles.gardienRetireAuPoint = true;
         if (document.getElementById("customImmediateScoreCheckbox")?.checked) regles.validationImmediate = true;
         if (document.getElementById("customWallsCheckbox")?.checked) regles.murs = true;

@@ -278,7 +278,7 @@ document.title = "ILYOS — Les îles célestes";
   });
 
   const scripts = [
-    './js/hud-organique-v2.js?v=14-reconnexion',
+    './js/hud-organique-v2.js?v=15-portails',
     './js/hud-organique-v2-final-v8.js?v=12.7',
     /* Les scripts depth-v9 et depth-v10 ont été retirés : ils ne réglaient que
        les lumières de scène, jamais le HUD malgré leur nom, et ces réglages

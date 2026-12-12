@@ -64,6 +64,7 @@
           case "PLACE_ISLAND":
             return { label: "Poser l’île", instruction: "Prochain clic : une zone verte du plateau." };
           case "PLACE_SPAWN":
+            if (state.portailInvocation) return { label: "Invocation", instruction: `Prochain clic : une case allumée (${COUT_PORTAIL} cartes).` };
             return { label: "Invocation obligatoire", instruction: "Prochain clic : une case libre de la nouvelle île." };
           case "DROP_TREASURE":
             return { label: "Transmettre ou poser", instruction: "Prochain clic : un allié ou une case libre adjacente." };
@@ -171,6 +172,7 @@
           return { kind: "build", kicker: "ÎLE À POSER", title: `Rotation : ${degrees}°`, next: consignePoseIle() };
         }
         if (state.phase === "PLACE_SPAWN") {
+          if (state.portailInvocation) return { kind: "build", kicker: `INVOCATION · ${COUT_PORTAIL} CARTES`, title: "Choisir une case", next: "Cliquez une case allumée, ou INVOQUER pour renoncer." };
           return { kind: "build", kicker: "INVOCATION", title: "Choisir une case", next: "Cliquez une case en surbrillance." };
         }
         if (state.phase === "DROP_TREASURE") {
@@ -402,6 +404,7 @@
         MOVE: "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 3v18M3 12h18M12 3l-2.6 2.6M12 3l2.6 2.6M12 21l-2.6-2.6M12 21l2.6-2.6M3 12l2.6-2.6M3 12l2.6 2.6M21 12l-2.6-2.6M21 12l-2.6 2.6\"/></svg>",
         PUSH: "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"2.1\"/><path d=\"M12 7.2V2.4M12 7.2l-1.8 1.8M12 7.2l1.8 1.8\"/><path d=\"M12 16.8v4.8M12 16.8l-1.8-1.8M12 16.8l1.8-1.8\"/><path d=\"M16.8 12h4.8M16.8 12l-1.8-1.8M16.8 12l-1.8 1.8\"/><path d=\"M7.2 12H2.4M7.2 12l1.8-1.8M7.2 12l1.8 1.8\"/></svg>",
         MAGIC: "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M20.5 12A8.5 8.5 0 1 1 17 5.6\"/><path d=\"M20.5 5.6v4.2h-4.2\"/><path d=\"M11 2.8l1.35 4.05L16.4 8.2l-3.65 2.15L11 14.4l-1.75-4.05L5.6 8.2l3.65-1.35L11 2.8z\"/></svg>",
+        PORTAL: "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><ellipse cx=\"12\" cy=\"17.5\" rx=\"8\" ry=\"3\"/><path d=\"M7.5 16.6V9.5a4.5 4.5 0 0 1 9 0v7.1\"/><path d=\"M12 8.2v5.2M9.4 10.8h5.2\"/></svg>",
         CROWN: "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 18.5h16l1.1-9.6-5.3 3.3L12 5.8 8.2 12.2 2.9 8.9 4 18.5z\"/></svg>"
       };
 
@@ -551,6 +554,20 @@
           btn.classList.toggle("hud-v2-pill-active", isActive);
           btn.title = disabled ? reason : action.name;
         });
+
+        // --- INVOQUER (portails.js) : seulement avec l'option Portails ---
+        const invokeBtn = document.getElementById("hudV2InvokeBtn");
+        if (invokeBtn) {
+          const actifs = portailsActifs() && !state.draft;
+          invokeBtn.classList.toggle("hidden", !actifs);
+          const refus = actifs ? refusInvocation(state.currentPlayer) : "pas de portails";
+          const enCours = invocationPortailEnCours();
+          invokeBtn.disabled = !actifs || (!!refus && !enCours) || !canLocalPlayerAct();
+          invokeBtn.classList.toggle("hud-v2-pill-active", enCours);
+          invokeBtn.dataset.sousTitre = `${COUT_PORTAIL} CARTES`;
+          invokeBtn.innerHTML = `<span class="hud-v2-pill-icon" aria-hidden="true">${HUD_V2_ICONS.PORTAL}</span><span class="hud-v2-pill-word">INVOQUER</span>`;
+          invokeBtn.title = refus && !enCours ? `Invocation impossible : ${refus}.` : `Invoquer un gardien : ${COUT_PORTAIL} cartes.`;
+        }
 
         // --- Rangée contextuelle Magie (rotation en cours) ---
         const magicRow = document.getElementById("hudV2MagicRow");
@@ -1084,7 +1101,9 @@
 
             // En mise en place personnalisée le gardien n'est pas lié à une île
             // fraîchement posée : toutes les cases libres du joueur sont ouvertes.
-            const spawnAllowed = state.draft
+            const spawnAllowed = invocationPortailEnCours()
+              ? caseDePortail(state.currentPlayer, r, c)
+              : state.draft
               ? state.phase === "PLACE_SPAWN" && draftGuardianCellAllowed(state.currentPlayer, r, c)
               : spawnIsland && spawnIsland.cells.some(([ir, ic]) => ir === r && ic === c) && !char;
             if (spawnAllowed) classes.push("spawn-choice");
@@ -1766,6 +1785,11 @@
           return;
         }
 
+        if (invocationPortailEnCours()) {
+          invoquerSurCase(r, c);
+          return;
+        }
+
         if (state.phase === "PLACE_SPAWN") {
           /* Pendant la mise en place personnalisée, le gardien ne naît pas sur
              l'île qu'on vient de poser : le joueur le place librement sur
@@ -2421,6 +2445,8 @@
          * Toutes les autres sélections temporaires peuvent être abandonnées
          * instantanément en cliquant sur une nouvelle action.
          */
+        // Portails : le choix d'une case d'invocation s'abandonne librement.
+        if (invocationPortailEnCours()) quitterInvocationPortail({ rendre: false });
         if (state.phase === "PLACE_SPAWN") {
           showToast("Placez d’abord le nouveau gardien sur son île.");
           return false;

@@ -10001,7 +10001,16 @@
         kaykit3D.interactiveMeshes = (kaykit3D.interactiveMeshes || []).filter(object => !!object?.parent);
         kaykit3D.animatedObjects = kaykit3D.animatedObjects.filter(object => object?.parent);
 
-        if (state.phase === "PLACE_SPAWN" && (state.pendingSpawnIslandId || state.draft)) {
+        if (invocationPortailEnCours()) {
+          /* Portails (portails.js) : toutes les cases où l'on peut invoquer. */
+          const hoverKey = state.hoverAnchor ? key(state.hoverAnchor[0], state.hoverAnchor[1]) : null;
+          const cases = casesDePortail(state.currentPlayer);
+          cases.forEach(([r, c]) => { if (key(r, c) !== hoverKey) addKayKitSpawnAffordance(r, c); });
+          if (hoverKey && cases.some(([r, c]) => key(r, c) === hoverKey)) {
+            addKayKitSpawnGuardianGhost(state.hoverAnchor[0], state.hoverAnchor[1], state.currentPlayer);
+          }
+          return;
+        } else if (state.phase === "PLACE_SPAWN" && (state.pendingSpawnIslandId || state.draft)) {
           /* Mise en place personnalisée : le gardien n'est pas rattaché à une
              île fraîchement posée, les cases ouvertes sont toutes celles du
              joueur (voir draftGuardianCellAllowed). */
@@ -12915,7 +12924,19 @@
           // sur un trône, il y reste : la pose assise est tenue image par
           // image (kaykitAppliquerPoseAssise). Le remettre debout à chaque
           // synchronisation le faisait se lever et se rasseoir en un éclair.
-          if (visual.animator && !visual.animator.locked && !visual.move && !visual.fall && !visual.abattu
+          /* Portails (portails.js) : le gardien invoqué dort assis par terre
+             jusqu'au début du prochain tour de son camp, puis se relève. */
+          const dort = !!character.endormi && !visual.abattu;
+          if (dort && visual.animator?.hasState("ABATTU")) {
+            if (!visual.dort) { visual.dort = true; kaykitEndormir(visual); }
+            else if (!/^ABATTU/.test(visual.animator.state || "")) kaykitEndormir(visual);
+          } else if (!dort && visual.dort) {
+            visual.dort = false;
+            if (visual.animator && /^ABATTU/.test(visual.animator.state || "")) {
+              visual.animator.play(ANIM_STATES().IDLE, { fade: .3, force: true });
+            }
+          }
+          if (visual.animator && !visual.animator.locked && !visual.move && !visual.fall && !visual.abattu && !visual.dort
             && !(visual.canaliseJusqua > performance.now())
             && !(visual.assis && visual.animator.state === "assis")) {
             visual.animator.toIdle({ selected: visual.selected, carrying: visual.carrying });
@@ -13189,6 +13210,23 @@
           run: () => { if (visual.fall) visual.animator?.play(states.FALL, { fade: 0.1, force: true }); }
         });
         emitVisualEvent("characterFell", { id: visual.id, r: visual.r, c: visual.c });
+      }
+
+      /** Portails : le gardien invoqué s'assoit par terre et dort jusqu'au
+       *  prochain tour de son camp. Si une animation le tient (apparition,
+       *  poussée), on réessaie un peu plus tard, sans boucle continue. */
+      function kaykitEndormir(visual) {
+        if (ilyosSimulationActive) return;
+        const essayer = () => {
+          if (!visual.dort || !kaykit3D?.characterVisuals.has(visual.id) || !visual.animator) return;
+          if (visual.fall || visual.move || visual.animator.locked) {
+            kaykit3D.visualSequences.push({ at: performance.now() + 250, run: essayer });
+            return;
+          }
+          if (/^ABATTU/.test(visual.animator.state || "")) return;
+          visual.animator.play("ABATTU_DESCENTE", { fade: 0.2, force: true, returnTo: "ABATTU" });
+        };
+        essayer();
       }
 
       /** Défaite : le gardien s'assoit par terre et y reste jusqu'à la partie suivante. */

@@ -2427,6 +2427,8 @@
         document.getElementById("hudV2IslandStatus")?.setAttribute("aria-expanded", "true");
       });
 
+      document.getElementById("hudV2InvokeBtn")?.addEventListener("click", () => commencerInvocationPortail());
+
       ["hudV2MoveCount", "hudV2PushCount", "hudV2MagicCount"].forEach((id, index) => {
         const type = ["MOVE", "PUSH", "MAGIC"][index];
         document.getElementById(id)?.addEventListener("click", () => {

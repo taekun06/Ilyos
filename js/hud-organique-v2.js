@@ -14,6 +14,9 @@
   const moveSvg = `<svg class="ov2-ico" viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M16 7h13l2 16 9 5-4 10H13l-5-6 7-9 1-16Z" stroke="#f0d383" stroke-width="3"/><path d="M11 34h25" stroke="#f0d383" stroke-width="3"/></svg>`;
   const pushSvg = `<svg class="ov2-ico" viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M6 24h23M23 14l10 10-10 10" stroke="#ff9b38" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M39 11l2.2 7 6.8 2.2-6.8 2.2-2.2 7-2.2-7-6.8-2.2 6.8-2.2 2.2-7Z" fill="#ff9b38"/></svg>`;
   const magicSvg = `<svg class="ov2-ico" viewBox="0 0 48 48" fill="none" aria-hidden="true"><circle cx="24" cy="24" r="13" stroke="#c69aff" stroke-width="2.5"/><path d="m24 6 4.5 11.5L42 24l-13.5 6.5L24 42l-4.5-11.5L6 24l13.5-6.5L24 6Z" stroke="#c69aff" stroke-width="2.4"/><circle cx="24" cy="24" r="4" fill="#c69aff"/></svg>`;
+  /* Portail (option Portails, js/game/portails.js) : une arche turquoise posée
+     sur un socle, la même teinte que les anneaux d'invocation au sol. */
+  const portalSvg = `<svg class="ov2-ico" viewBox="0 0 48 48" fill="none" aria-hidden="true"><ellipse cx="24" cy="37" rx="15" ry="5" stroke="#53e6d1" stroke-width="2.6"/><path d="M14 36V20a10 10 0 0 1 20 0v16" stroke="#53e6d1" stroke-width="3" stroke-linecap="round"/><path d="M24 17v11M18.5 22.5h11" stroke="#ffd879" stroke-width="2.6" stroke-linecap="round"/></svg>`;
   const miniMoveSvg = `<svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M16 7h13l2 16 9 5-4 10H13l-5-6 7-9 1-16Z" stroke="#8fe26f" stroke-width="3"/><path d="M11 34h25" stroke="#8fe26f" stroke-width="3"/></svg>`;
   const miniPushSvg = `<svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M6 24h23M23 14l10 10-10 10" stroke="#ff9b38" stroke-width="3.4" stroke-linecap="round"/><path d="M39 11l2.2 7 6.8 2.2-6.8 2.2-2.2 7-2.2-7-6.8-2.2 6.8-2.2 2.2-7Z" fill="#ff9b38"/></svg>`;
 
@@ -164,6 +167,7 @@
         <button id="ov2Move" class="ov2-action ov2-interactive" type="button" data-legacy="hudV2MoveCount">${moveSvg}<strong>DÉPLACER</strong><small id="ov2MoveCount">×0</small></button>
         <button id="ov2Push" class="ov2-action ov2-interactive" type="button" data-legacy="hudV2PushCount">${pushSvg}<strong>POUSSER</strong><small id="ov2PushCount">×0</small></button>
         <button id="ov2Magic" class="ov2-action ov2-interactive ov2-magic" type="button" data-legacy="hudV2MagicCount">${magicSvg}<strong>MAGIE</strong><small id="ov2MagicCount">×0</small></button>
+        <button id="ov2Invoke" class="ov2-action ov2-interactive ov2-invoke ov2-off" type="button" data-legacy="hudV2InvokeBtn">${portalSvg}<strong>INVOQUER</strong><small>2 CARTES</small></button>
       </div>
 
       <button id="ov2End" class="ov2-end ov2-interactive" type="button"><svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M12 40V8M14 10h22l-6 8 6 8H14" stroke="#ffd879" stroke-width="3" stroke-linejoin="round"/></svg><b>FIN DU TOUR</b></button>
@@ -361,6 +365,14 @@
       const sousTitre = island.querySelector('small');
       const voulu = oldIsland?.dataset.sousTitre || 'OBLIGATOIRE';
       if (sousTitre && sousTitre.textContent !== voulu) sousTitre.textContent = voulu;
+    }
+    const invoke = legacy('ov2Invoke'), oldInvoke = legacy('hudV2InvokeBtn');
+    if (invoke) {
+      invoke.classList.toggle('ov2-off',!oldInvoke || oldInvoke.classList.contains('hidden'));
+      invoke.disabled = !oldInvoke || !!oldInvoke.disabled;
+      invoke.classList.toggle('ov2-selected',!!oldInvoke?.classList.contains('hud-v2-pill-active'));
+      const sous = invoke.querySelector('small'), voulu = oldInvoke?.dataset.sousTitre || '2 CARTES';
+      if (sous && sous.textContent !== voulu) sous.textContent = voulu;
     }
     const end = legacy('ov2End'), oldEnd = legacy('endTurnBtn');
     if (end) end.disabled = !oldEnd || !!oldEnd.disabled;

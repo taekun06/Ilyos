@@ -117,6 +117,7 @@
 
       function applyFreeDropCore(charId, r, c) {
         const gardien = characterById(charId);
+        if (gardienEndormi(gardien)) return null;
         const couronne = gardien && artifactCarriedBy(charId);
         if (!couronne || Math.abs(gardien.r - r) + Math.abs(gardien.c - c) !== 1
           || !isLand(r, c) || characterAt(r, c) || looseArtifactAt(r, c)) return null;
@@ -467,7 +468,11 @@
        *  les tests de fidélité. Une action est une donnée, pas un appel. */
       function appliquerActionNoyau(action) {
         if (!action) return null;
+        /* Portails : un gardien invoqué dort jusqu'au prochain tour de son camp. */
+        if ((action.type === "MOVE" && gardienEndormi(characterById(action.charId)))
+          || ((action.type === "PUSH" || action.type === "POUSSER_MUR") && gardienEndormi(characterById(action.pusherId)))) return null;
         switch (action.type) {
+          case "INVOCATION": return applyInvocationCore(action.r, action.c);
           case "MOVE": return applyMoveCore(action.charId, action.r, action.c, action.cost);
           case "PUSH": return applyPushCore(action.pusherId, action.r, action.c, action.force);
           case "MAGIC": {
