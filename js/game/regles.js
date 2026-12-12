@@ -30,6 +30,7 @@
            DEPOT { charId, r, c }   RAMASSAGE { charId, artifactId }
            VOL { charId, artifactId }   TRANSMISSION { deId, versId }
            DISSOLUTION { islandId }     SEQUENCE { actions: [...] }
+           INVOCATION { r, c }          (portails.js, option rules.portails)
            FIN_TOUR {}
 
          La légalité ne recopie aucune règle : elle interroge les fonctions
@@ -179,6 +180,14 @@
             return reglesGardienDuJoueur(action.charId).refus || null;
           case "TRANSMISSION":
             return reglesGardienDuJoueur(action.deId).refus || null;
+          case "INVOCATION": {
+            if (!reglesCase(action.r, action.c)) return "case hors du plateau";
+            const refus = refusInvocation(state.currentPlayer);
+            if (refus) return refus;
+            if (!caseDePortail(state.currentPlayer, action.r, action.c)) return "case hors d'un portail";
+            if (action.paiement && !paiementPortailValide(action.paiement, state.players[state.currentPlayer])) return "ces cartes ne sont pas en main";
+            return null;
+          }
           case "DISSOLUTION":
             return null;
           case "FIN_TOUR":
@@ -365,6 +374,7 @@
         if (!entrant) return null;
         state.journalCoups = [];
         confierGardiensEquipe(entrant.id);
+        state.invocationFaiteCeTour = false;
         confierMinionNeutre(entrant.id);
         scoreCrownsAtTurnStart(entrant);
         if (state.winner !== null && state.winner !== undefined) return { continuer: false, vainqueur: state.winner, raison: "couronnes" };
@@ -453,7 +463,8 @@
         RAMASSAGE: ["charId", "artifactId"],
         VOL: ["charId", "artifactId"],
         TRANSMISSION: ["deId", "versId"],
-        DISSOLUTION: ["islandId"]
+        DISSOLUTION: ["islandId"],
+        INVOCATION: ["r", "c", "paiement"]
       };
 
       function reglesNoter(action) {

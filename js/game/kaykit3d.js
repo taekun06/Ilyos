@@ -10001,7 +10001,16 @@
         kaykit3D.interactiveMeshes = (kaykit3D.interactiveMeshes || []).filter(object => !!object?.parent);
         kaykit3D.animatedObjects = kaykit3D.animatedObjects.filter(object => object?.parent);
 
-        if (state.phase === "PLACE_SPAWN" && (state.pendingSpawnIslandId || state.draft)) {
+        if (invocationPortailEnCours()) {
+          /* Portails (portails.js) : toutes les cases où l'on peut invoquer. */
+          const hoverKey = state.hoverAnchor ? key(state.hoverAnchor[0], state.hoverAnchor[1]) : null;
+          const cases = casesDePortail(state.currentPlayer);
+          cases.forEach(([r, c]) => { if (key(r, c) !== hoverKey) addKayKitSpawnAffordance(r, c); });
+          if (hoverKey && cases.some(([r, c]) => key(r, c) === hoverKey)) {
+            addKayKitSpawnGuardianGhost(state.hoverAnchor[0], state.hoverAnchor[1], state.currentPlayer);
+          }
+          return;
+        } else if (state.phase === "PLACE_SPAWN" && (state.pendingSpawnIslandId || state.draft)) {
           /* Mise en place personnalisée : le gardien n'est pas rattaché à une
              île fraîchement posée, les cases ouvertes sont toutes celles du
              joueur (voir draftGuardianCellAllowed). */

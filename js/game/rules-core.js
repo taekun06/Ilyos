@@ -468,6 +468,7 @@
       function appliquerActionNoyau(action) {
         if (!action) return null;
         switch (action.type) {
+          case "INVOCATION": return applyInvocationCore(action.r, action.c, action.paiement);
           case "MOVE": return applyMoveCore(action.charId, action.r, action.c, action.cost);
           case "PUSH": return applyPushCore(action.pusherId, action.r, action.c, action.force);
           case "MAGIC": {

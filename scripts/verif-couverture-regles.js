@@ -240,6 +240,33 @@ const assert = require('node:assert/strict');
         });
         resultat['MAGIC mur seul'] = { genere: murSeul, applique: murSeul };
         state.murs = [];
+        /* PORTAILS (portails.js, 12/12) : 2 cartes choisies par le joueur, un
+           gardien sur une île du joueur où il est majoritaire ; il agit tout
+           de suite, une seule invocation par tour. */
+        benchPoserPosition({ seed: 7, islandPlacedThisTurn: true, aiPlayer: 0,
+          islands: [{ owner: 0, cells: [[5,1],[5,2],[5,3]], fromSetup: false }, { owner: 0, cells: [[7,1],[7,2]], fromSetup: false }, { owner: 1, cells: [[8,8]] }],
+          characters: [{ id: 'A', player: 0, r: 5, c: 1 }, { id: 'P', player: 0, r: 7, c: 1 }, { id: 'Q', player: 1, r: 7, c: 2 },
+                       { id: 'E', player: 1, r: 8, c: 8 }],
+          crowns: [null, null], hands: [['MOVE', 'MOVE', 'PUSH'], []] });
+        state.currentPlayer = 0;
+        state.rules = { ...(state.rules || {}), portails: true };
+        const invocations = avecGrilleTerre(() => plannerCandidatsInvocation(0));
+        const surMajorite = invocations.length > 0 && invocations.every(a => a.r === 5);
+        const invocation = invocations.find(a => a.c === 3) || null;
+        const choisie = invocation && { ...invocation, paiement: ['PUSH', 'MOVE'] };
+        const sansCarte = invocation && { ...invocation, paiement: ['MAGIC', 'MOVE'] };
+        resultat['INVOCATION portail'] = { genere: surMajorite,
+          applique: !!choisie && reglesVerifier(choisie, { essai: false }).ok && !reglesVerifier(sansCarte, { essai: false }).ok
+            && withSimulatedState(cloneStateForSimulation(), () => {
+            if (!plannerAppliquerAction(choisie)) return false;
+            const ne = characterAt(choisie.r, choisie.c);
+            const main = state.players[0];
+            const paye = !!ne && availableActionCount('PUSH', main) === 0 && availableActionCount('MOVE', main) === 1;
+            const bouge = reglesVerifier({ type: 'MOVE', charId: ne.id, r: 5, c: 2, cost: 1 }, { essai: false }).ok;
+            const encore = avecGrilleTerre(() => plannerCandidatsInvocation(0)).length;
+            return paye && bouge && encore === 0;
+          }) };
+        state.rules = { ...state.rules, portails: false };
         // Les gratuites selon le moteur.
         resultat.gratuites = ['RAMASSAGE', 'DEPOT', 'TRANSMISSION', 'VOL']
           .filter(t => !plannerActionGratuite({ type: t }));

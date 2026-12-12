@@ -1116,6 +1116,8 @@
             <button id="hudV2MoveCount" type="button" class="hud-v2-pill" disabled>DÉPLACER ×0</button>
             <button id="hudV2PushCount" type="button" class="hud-v2-pill" disabled>POUSSER ×0</button>
             <button id="hudV2MagicCount" type="button" class="hud-v2-pill" disabled>MAGIE ×0</button>
+            <!-- Portails à la majorité (js/game/portails.js) : visible seulement avec l'option. -->
+            <button id="hudV2InvokeBtn" type="button" class="hud-v2-pill hidden" disabled>INVOQUER</button>
           </div>
         </div>
         <div class="hud-v2-action-zone hud-v2-action-zone-right">
@@ -1338,6 +1340,10 @@
               <label class="perso-bascule" for="customWallsCheckbox">
                 <input type="checkbox" id="customWallsCheckbox">
                 <span><b>Murs étoilés</b><small>Deux murs neutres entre les cases : ils bloquent passages et poussées, se poussent et tournent avec la Magie.</small></span>
+              </label>
+              <label class="perso-bascule" for="customPortalsCheckbox">
+                <input type="checkbox" id="customPortalsCheckbox">
+                <span><b>Portails</b><small>Pour 2 cartes au choix, un gardien apparaît sur une de tes îles où tu as plus de gardiens que l’adversaire.</small></span>
               </label>
               <div id="duelOptionsPerso" class="duel-options-slot"></div>
             </section>

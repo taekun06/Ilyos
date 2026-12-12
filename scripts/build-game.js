@@ -21,6 +21,9 @@ const fragmentNames = [
   // Murs étoilés : règles (passage, poussée, magie) appelées par core.js,
   // rules-core.js, ui.js et le planner.
   'murs.js',
+  // Portails à la majorité (option rules.portails) : invocation pour 2
+  // cartes choisies. Lu par rules-core.js, regles.js, le planner et ui.js.
+  'portails.js',
   // Cerveau Expert V2 : s'appuie sur les noyaux de rules-core.js et sur
   // withSimulatedState, donc placé juste après.
   'planner.js',

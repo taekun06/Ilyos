@@ -3592,7 +3592,8 @@
             ...chronometrer("move", () => plannerCandidatsMove(playerId)),
             ...chronometrer("push", () => plannerCandidatsPush(playerId)),
             ...chronometrer("magic", () => plannerCandidatsMagic(playerId)),
-            ...chronometrer("pose", () => plannerCandidatsPose(playerId))
+            ...chronometrer("pose", () => plannerCandidatsPose(playerId)),
+            ...plannerCandidatsInvocation(playerId)
           ];
         } finally {
           plannerCandidatsEcartes = ecartesMemoire;
@@ -3849,7 +3850,8 @@
                 ...plannerCandidatsMagic(playerId),
                 ...plannerCandidatsPose(playerId),
                 ...plannerCandidatsLancer(playerId),
-                ...plannerCandidatsDissolution(playerId)
+                ...plannerCandidatsDissolution(playerId),
+                ...plannerCandidatsInvocation(playerId)
               ];
               return [...gratuites, ...payantes];
             }));
