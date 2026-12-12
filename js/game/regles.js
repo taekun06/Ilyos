@@ -71,7 +71,6 @@
         if (!gardien) return { refus: "gardien introuvable" };
         if (gardien.creature) return { refus: "une créature ne se commande pas" };
         if (gardien.player !== state.currentPlayer) return { refus: "ce gardien n'est pas au joueur qui a la main" };
-        if (gardienEndormi(gardien)) return { refus: "ce gardien dort jusqu'à ton prochain tour" };
         return { gardien };
       }
 
@@ -180,13 +179,13 @@
           case "VOL":
             return reglesGardienDuJoueur(action.charId).refus || null;
           case "TRANSMISSION":
-            return reglesGardienDuJoueur(action.deId).refus
-              || (gardienEndormi(characterById(action.versId)) ? "ce gardien dort jusqu'à ton prochain tour" : null);
+            return reglesGardienDuJoueur(action.deId).refus || null;
           case "INVOCATION": {
             if (!reglesCase(action.r, action.c)) return "case hors du plateau";
             const refus = refusInvocation(state.currentPlayer);
             if (refus) return refus;
             if (!caseDePortail(state.currentPlayer, action.r, action.c)) return "case hors d'un portail";
+            if (action.paiement && !paiementPortailValide(action.paiement, state.players[state.currentPlayer])) return "ces cartes ne sont pas en main";
             return null;
           }
           case "DISSOLUTION":
@@ -375,7 +374,7 @@
         if (!entrant) return null;
         state.journalCoups = [];
         confierGardiensEquipe(entrant.id);
-        reveillerGardiens(entrant.id);
+        state.invocationFaiteCeTour = false;
         confierMinionNeutre(entrant.id);
         scoreCrownsAtTurnStart(entrant);
         if (state.winner !== null && state.winner !== undefined) return { continuer: false, vainqueur: state.winner, raison: "couronnes" };
@@ -465,7 +464,7 @@
         VOL: ["charId", "artifactId"],
         TRANSMISSION: ["deId", "versId"],
         DISSOLUTION: ["islandId"],
-        INVOCATION: ["r", "c"]
+        INVOCATION: ["r", "c", "paiement"]
       };
 
       function reglesNoter(action) {

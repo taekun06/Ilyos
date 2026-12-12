@@ -350,6 +350,13 @@
       if (!direct) return;
       direct.disabled = !source || !!source.disabled;
       direct.classList.toggle('ov2-selected',!!source?.classList.contains('hud-v2-pill-active'));
+      /* Portails : carte(s) payée(s) pour l'invocation en cours. */
+      const paye = source?.dataset.paye || '';
+      direct.classList.toggle('ov2-paye',!!paye);
+      if (paye) direct.dataset.paye = paye; else delete direct.dataset.paye;
+      let pastille = direct.querySelector('.ov2-paye-pastille');
+      if (paye && !pastille) { pastille = document.createElement('i'); pastille.className = 'ov2-paye-pastille'; pastille.setAttribute('aria-hidden','true'); direct.appendChild(pastille); }
+      if (pastille) { pastille.hidden = !paye; if (paye && pastille.textContent !== `−${paye}`) pastille.textContent = `−${paye}`; }
       legacy(countId).textContent = countFrom(legacyId);
     });
     const island = legacy('ov2Island');

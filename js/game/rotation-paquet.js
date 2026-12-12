@@ -225,6 +225,13 @@
        *  Recliquer la carte armée l'annule. */
       function paquetJouerCarte(action, type) {
         if (!canLocalPlayerAct()) return;
+        /* Portails : pendant l'invocation, une carte de base désigne une des
+           2 cartes payées ; une carte avancée ne paie pas d'invocation. */
+        if (invocationPortailEnCours()) {
+          if (carteForte({ action })) refuserAction("L’invocation se paie avec Déplacer, Pousser ou Magie.");
+          else choisirPaiementPortail(type);
+          return;
+        }
         const joueur = currentPlayer();
         const carte = carteForte({ action }) ? (joueur.hand || []).find(c => c.action === action && carteForte(c)) : null;
         if (carte && PAQUET_CARTES[action].reserve) {
@@ -921,11 +928,14 @@
           if (g.forte ? !aMoi : (!bouton || bouton.disabled)) classes.push("rt-main-off");
           const active = state.selectedActionType === g.type && (state.phase === "ACTION" || state.phase === "SMART_CHAR");
           if (active && (g.forte ? armee?.action === g.action : !armee)) classes.push("rt-main-actif");
+          /* Portails : la carte de base qui paie l'invocation en cours. */
+          const paye = g.forte ? 0 : (paiementPortailParType()[g.type] || 0);
+          if (paye) classes.push("rt-main-paye");
           /* Un seul chiffre, en haut à droite : tout ce qui reste jouable de
              cette carte, main et réserve comprises (Taekun, 2026-11-05). */
           const total = g.n + (g.reserve || 0);
           const titre = `${nom} : ${total} disponible${total > 1 ? "s" : ""}${g.forte && def?.effet ? ` — ${def.effet} (clic pour la jouer)` : ""}`;
-          return `<button type="button" class="${classes.join(" ")}" data-type="${g.type}" data-action="${g.action}" title="${titre}" aria-label="${titre}">`
+          return `<button type="button" class="${classes.join(" ")}" data-type="${g.type}" data-action="${g.action}"${paye ? ` data-paye="${paye}"` : ""} title="${titre}" aria-label="${titre}">`
             + `<span class="rt-main-eventail" data-n="${visibles}">${cartes}</span>`
             + `<b class="rt-main-qte">${total}</b></button>`;
         }).join("");

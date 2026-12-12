@@ -1044,8 +1044,8 @@
             return true;
           }
           case "INVOCATION": {
-            // Portails (portails.js) : 2 cartes, un gardien endormi.
-            const applique = applyInvocationCore(action.r, action.c);
+            // Portails (portails.js) : 2 cartes, un gardien de plus.
+            const applique = applyInvocationCore(action.r, action.c, action.paiement || null);
             if (!applique) return false;
             reglesNoter(action);
             benchJournaliser({ type: "INVOCATION", r: action.r, c: action.c });

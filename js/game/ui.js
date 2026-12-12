@@ -172,7 +172,7 @@
           return { kind: "build", kicker: "ÎLE À POSER", title: `Rotation : ${degrees}°`, next: consignePoseIle() };
         }
         if (state.phase === "PLACE_SPAWN") {
-          if (state.portailInvocation) return { kind: "build", kicker: `INVOCATION · ${COUT_PORTAIL} CARTES`, title: "Choisir une case", next: "Cliquez une case allumée, ou INVOQUER pour renoncer." };
+          if (state.portailInvocation) return { kind: "build", kicker: `INVOCATION · ${COUT_PORTAIL} CARTES`, title: "Choisir une case", next: "Cliquez une case allumée. Changez les cartes payées avec Déplacer, Pousser ou Magie." };
           return { kind: "build", kicker: "INVOCATION", title: "Choisir une case", next: "Cliquez une case en surbrillance." };
         }
         if (state.phase === "DROP_TREASURE") {
@@ -534,13 +534,17 @@
         const pillLabels = { MOVE: "DÉPLACER", PUSH: "POUSSER", MAGIC: "MAGIE" };
         const pillIcons = { MOVE: HUD_V2_ICONS.MOVE, PUSH: HUD_V2_ICONS.PUSH, MAGIC: HUD_V2_ICONS.MAGIC };
         const smartSelected = state.phase === "SMART_CHAR" && !!state.selectedCharId;
+        /* Portails : pendant l'invocation, ces boutons choisissent les 2 cartes
+           payées ; chacune porte le nombre de cartes qu'elle paie. */
+        const invocationEnCours = invocationPortailEnCours();
+        const payeParType = paiementPortailParType();
         [["MOVE", "hudV2MoveCount"], ["PUSH", "hudV2PushCount"], ["MAGIC", "hudV2MagicCount"]].forEach(([type, id]) => {
           const btn = document.getElementById(id);
           if (!btn) return;
           const action = ACTIONS[type];
           const remaining = availableActionCount(type, joueurDuDock() || active);
           const reason = actionUnavailableReason(type);
-          const disabled = remaining <= 0 || !!reason;
+          const disabled = invocationEnCours ? remaining <= 0 : (remaining <= 0 || !!reason);
           const isActive = (state.phase === "ACTION" && state.selectedActionType === type)
             || (smartSelected && (type === "MOVE" || type === "PUSH"));
           const label = `${pillLabels[type]} ×${remaining}`;
@@ -552,7 +556,10 @@
           btn.setAttribute("aria-label", label);
           btn.disabled = disabled;
           btn.classList.toggle("hud-v2-pill-active", isActive);
-          btn.title = disabled ? reason : action.name;
+          btn.title = invocationEnCours ? `Payer l’invocation avec ${action.name}` : (disabled ? reason : action.name);
+          const paye = payeParType[type] || 0;
+          btn.classList.toggle("hud-v2-pill-paye", paye > 0);
+          if (paye > 0) btn.dataset.paye = String(paye); else delete btn.dataset.paye;
         });
 
         // --- INVOQUER (portails.js) : seulement avec l'option Portails ---

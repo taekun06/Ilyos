@@ -1980,8 +1980,6 @@
 
       function beginSmartCharacterAction(char) {
         if (!char || char.player !== state.currentPlayer) return;
-        // Portails : un gardien invoqué dort jusqu'au prochain tour de son camp.
-        if (gardienEndormi(char)) { refuserAction("Ce gardien dort jusqu’à ton prochain tour."); return; }
         state.phase = "SMART_CHAR";
         state.selectedCharId = char.id;
         state.selectedIslandId = null;

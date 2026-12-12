@@ -30,7 +30,7 @@
       (function setupIlyosClavier() {
         if (typeof document === "undefined") return;
 
-        const DOCK = { a: "ov2Island", z: "ov2Move", e: "ov2Push", r: "ov2Magic" };
+        const DOCK = { a: "ov2Island", z: "ov2Move", e: "ov2Push", r: "ov2Magic", t: "ov2Invoke" };
 
         /* Touche clavier, puis manette (disposition standard, gamepad.js).
            Deplacer n'a pas de bouton direct a la manette : on y va par le dock. */
@@ -39,6 +39,8 @@
           { id: "ov2Move", clavier: "Z", manette: "", dock: true },
           { id: "ov2Push", clavier: "E", manette: "X", dock: true },
           { id: "ov2Magic", clavier: "R", manette: "RT", dock: true },
+          // Portails (portails.js) : présent seulement avec l'option.
+          { id: "ov2Invoke", clavier: "T", manette: "", dock: true },
           { id: "ov2End", clavier: "↵", manette: "⧉", angle: true },
           // Échap de retour sur MENU (images de référence, 2026-10-22).
           { id: "ov2Gear", clavier: "Échap", manette: "≡" },

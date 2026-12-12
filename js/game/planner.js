@@ -3239,7 +3239,7 @@
         const couronne = [state.artifact, state.secondArtifact]
           .find(a => a && a.id === artifactId);
         if (!gardien || !couronne || couronne.carrierId !== null || !couronne.active) return null;
-        if (characterCarriesCrown(gardien.id) || gardienEndormi(gardien)) return null;
+        if (characterCarriesCrown(gardien.id)) return null;
         if (Math.abs(gardien.r - couronne.r) + Math.abs(gardien.c - couronne.c) !== 1) return null;
         return giveArtifactToCharacter(couronne, gardien)
           ? { type: "RAMASSAGE", charId, artifactId }
@@ -3290,7 +3290,7 @@
         const couronne = [state.artifact, state.secondArtifact].find(a => a && a.id === artifactId);
         const porteur = couronne && couronne.carrierId ? characterById(couronne.carrierId) : null;
         if (!gardien || !porteur || porteur.player === gardien.player || !couronne.active) return null;
-        if (characterCarriesCrown(gardien.id) || gardienEndormi(gardien)) return null;
+        if (characterCarriesCrown(gardien.id)) return null;
         if (Math.abs(gardien.r - porteur.r) + Math.abs(gardien.c - porteur.c) !== 1) return null;
         const auSanctuaire = porteur.r === CENTER.r && porteur.c === CENTER.c;
         if (auSanctuaire && state.centerCrownTakenThisTurn) return null;
@@ -3310,7 +3310,6 @@
         const porteur = characterById(deId);
         const allie = characterById(versId);
         if (!porteur || !allie || porteur.player !== allie.player || characterCarriesCrown(allie.id)) return null;
-        if (gardienEndormi(porteur) || gardienEndormi(allie)) return null;
         const couronne = artifactCarriedBy(porteur.id);
         if (!couronne) return null;
         const directe = Math.abs(porteur.r - allie.r) + Math.abs(porteur.c - allie.c) === 1;
