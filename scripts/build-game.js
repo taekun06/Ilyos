@@ -56,6 +56,12 @@ const fragmentNames = [
   // But Effondrement : enveloppe le passage de tour, les chutes, le HUD,
   // l'évaluation et la sync 3D après les autres fragments de la Rotation.
   'rotation-effondrement.js',
+  // But Territoire : enveloppe le passage de tour, la fin au décompte, le
+  // HUD, l'évaluation et la sync 3D, comme Effondrement.
+  'rotation-territoire.js',
+  // But Traversée : enveloppe les noyaux de coups, le passage de tour, le HUD,
+  // l'évaluation et la sync 3D.
+  'rotation-traversee.js',
   // 2 contre 2, tour d'équipe simultané (essai) : enveloppe beginTurn,
   // endTurn, le passage de tour et renderControls après tous les modes.
   'equipe-simul.js',
