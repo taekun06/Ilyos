@@ -40743,8 +40743,20 @@
         if (reste < PAQUET_PRIX) return null;
         const visibles = state.rotation.marche.visibles;
         /* Bancs : PLAN_POIDS.marcheStrategie 1 = ne jamais acheter, 2 = carte
-           au hasard (mesurer ce que vaut le choix du CPU). */
+           au hasard (mesurer ce que vaut le choix du CPU) ; choixStrategie 2 =
+           choix de départ au hasard. */
         if (PLAN_POIDS.marcheStrategie === 1) return null;
+        /* 3 = n'acheter qu'avec des cartes qui seraient perdues : les cartes
+           de base non jouées qui ne tiendraient plus dans la réserve (5 par
+           type) partent à la défausse en fin de tour ; payer avec elles ne
+           coûte rien. Sinon l'achat vide la réserve de demain. */
+        if (PLAN_POIDS.marcheStrategie === 3) {
+          const surplus = PAQUET_PAIEMENT.reduce((total, type) => {
+            const enMain = (player.hand || []).filter(c => !c.used && c.action === type).length;
+            return total + Math.max(0, enMain + storedActionCount(type, player) - PAQUET_RESERVE_MAX);
+          }, 0);
+          if (surplus < PAQUET_PRIX) return null;
+        }
         if (PLAN_POIDS.marcheStrategie === 2) {
           return { type: "ACHAT", index: Math.floor(gameRandom() * visibles.length), exiler: paquetCompte(player, "MOVE") > 4 };
         }
@@ -40843,7 +40855,7 @@
           .filter(k => PAQUET_CARTES[k].type === type)
           .reduce((total, k) => total + paquetCompte(player, k) * PAQUET_CARTES[k].valeur, 0);
         let meilleur = -1, note = -Infinity;
-        if (PLAN_POIDS.marcheStrategie === 2) {
+        if (PLAN_POIDS.choixStrategie === 2) {
           const libres = choix.cartes.map((_, i) => i).filter(i => !choix.pris.some(x => x.index === i));
           return libres.length ? { type: "CHOIX_DEPART", index: libres[Math.floor(gameRandom() * libres.length)] } : null;
         }
