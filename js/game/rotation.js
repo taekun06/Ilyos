@@ -518,6 +518,7 @@
               return notes.slice(0, gardiensAPoser).reduce((t, n) => t + n, 0) + rotationDraftCourse(playerId);
             });
           });
+          plannerDraftNoter(pose, note);
           if (note > meilleureNote) { meilleureNote = note; meilleure = pose; }
         }
         return meilleure;
@@ -538,6 +539,7 @@
               + rotationDraftCourse(playerId)
               - PLAN_POIDS.draftVulnerabilite * plannerDraftVulnerabilite(playerId, r, c, plannerDraftChampAdverse(playerId)));
           });
+          plannerDraftNoter([r, c], note);
           if (note > meilleureNote) { meilleureNote = note; meilleure = [r, c]; }
         }
         return meilleure;

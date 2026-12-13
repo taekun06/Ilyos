@@ -19357,6 +19357,69 @@
          la plus proche du sanctuaire — le plus souvent un bord d'île face au
          vide, éjectable au premier tour. */
       function decisionDraft(expert = !!aiConfig().globalPlanning) {
+        const k = expert && PLAN_POIDS.draftExpert ? Math.floor(PLAN_POIDS.draftAnticipation || 0) : 0;
+        if (k < 2 || plannerDraftClassement) return decisionDraftDirecte(expert);
+        plannerDraftClassement = [];
+        let decision, classement;
+        try {
+          decision = decisionDraftDirecte(expert);
+          classement = plannerDraftClassement;
+        } finally {
+          plannerDraftClassement = null;
+        }
+        if (!decision || classement.length < 2) return decision;
+        /* Les k meilleurs choix distincts de la note du moment, chacun rejoué
+           jusqu'à la fin du draft (rollout ci-dessous). */
+        const vus = new Set();
+        const choix = [...classement].sort((a, b) => b.note - a.note).filter(({ choix }) => {
+          const cle = JSON.stringify(choix.cells || choix);
+          if (vus.has(cle)) return false;
+          vus.add(cle);
+          return true;
+        }).slice(0, k);
+        let meilleure = decision, meilleureNote = -Infinity;
+        for (const { choix: c } of choix) {
+          const essai = decision.kind === "island"
+            ? { ...decision, placement: c }
+            : { ...decision, cell: c };
+          const note = draftNoteApresRollout(essai, expert);
+          if (note > meilleureNote) { meilleureNote = note; meilleure = essai; }
+        }
+        return meilleure;
+      }
+
+      /** Joue ce choix puis tout le reste du draft (même logique pour les deux
+       *  camps, sans anticipation), et note la position de départ obtenue
+       *  pour le joueur qui choisit : sa note moins celle de l'adversaire. */
+      function draftNoteApresRollout(decision, expert) {
+        const joueur = decision.player;
+        const clone = cloneStateForSimulation();
+        clone.draft = copieRapide(state.draft);
+        return withSimulatedState(clone, () => {
+          plannerDraftClassement = null;
+          const ancienne = PLAN_POIDS.draftAnticipation;
+          PLAN_POIDS.draftAnticipation = 0;
+          try {
+            appliquerDecisionDraft(decision);
+            state.draft.index++;
+            let garde = 0;
+            while (draftCurrentPick() && garde++ < 60) {
+              state.currentPlayer = draftCurrentPick().player;
+              appliquerDecisionDraft(decisionDraftDirecte(expert));
+              state.draft.index++;
+            }
+            const draft = state.draft;
+            state.currentPlayer = draft && (draft.miroir || !draft.order.length) ? draft.premier : 0;
+            state.draft = null;
+            const adverse = plannerAdversaire(joueur);
+            return evaluateStrategicState(joueur) - (adverse ? evaluateStrategicState(adverse.id) : 0);
+          } finally {
+            PLAN_POIDS.draftAnticipation = ancienne;
+          }
+        });
+      }
+
+      function decisionDraftDirecte(expert) {
         const pick = draftCurrentPick();
         if (!pick) return null;
 
@@ -30479,6 +30542,9 @@
         draftExpert: 1,
         draftIles: 1,
         draftGardiens: 1,
+        /* Draft : nombre de meilleurs choix rejoués jusqu'au bout du draft
+           (voir plannerDraftClassement) ; 0 = choix sur la note du moment. */
+        draftAnticipation: 0,
         draftAcces: 600,
         draftVulnerabilite: 900,
         draftRoute: 300,
@@ -35116,6 +35182,18 @@
         return Math.min(...depuis.map(([r, c]) => cout.get(key(r, c)) ?? 60));
       }
 
+      /* ANTICIPATION DU DRAFT. Les choix du draft (île ou case de gardien)
+         étaient notés un par un, sur la position du moment : ni les poses
+         suivantes de l'adversaire ni les miennes n'entraient dans la note.
+         Avec PLAN_POIDS.draftAnticipation, decisionDraft (core.js) reprend
+         les meilleurs choix de cette note, joue pour chacun le RESTE du draft
+         (les deux camps avec la même logique) et garde celui dont la position
+         de départ est la meilleure. Ce relevé lui donne la liste classée. */
+      let plannerDraftClassement = null;
+      function plannerDraftNoter(choix, note) {
+        if (plannerDraftClassement) plannerDraftClassement.push({ choix, note });
+      }
+
       /** Choix d'île du draft : l'emplacement qui offre les meilleurs postes
        *  de gardien et la meilleure route pour la couronne. */
       function plannerDraftIle(playerId) {
@@ -35168,6 +35246,7 @@
               return total;
             });
           });
+          plannerDraftNoter(pose, note);
           if (note > meilleureNote) { meilleureNote = note; meilleure = pose; }
         }
         return meilleure;
@@ -35197,6 +35276,7 @@
             return evaluation + course - avecGrilleTerre(() => PLAN_POIDS.draftVulnerabilite
               * plannerDraftVulnerabilite(playerId, r, c, plannerDraftChampAdverse(playerId)));
           });
+          plannerDraftNoter([r, c], note);
           if (note > meilleureNote) { meilleureNote = note; meilleure = [r, c]; }
         }
         return meilleure;
@@ -39937,6 +40017,7 @@
               return notes.slice(0, gardiensAPoser).reduce((t, n) => t + n, 0) + rotationDraftCourse(playerId);
             });
           });
+          plannerDraftNoter(pose, note);
           if (note > meilleureNote) { meilleureNote = note; meilleure = pose; }
         }
         return meilleure;
@@ -39957,6 +40038,7 @@
               + rotationDraftCourse(playerId)
               - PLAN_POIDS.draftVulnerabilite * plannerDraftVulnerabilite(playerId, r, c, plannerDraftChampAdverse(playerId)));
           });
+          plannerDraftNoter([r, c], note);
           if (note > meilleureNote) { meilleureNote = note; meilleure = [r, c]; }
         }
         return meilleure;

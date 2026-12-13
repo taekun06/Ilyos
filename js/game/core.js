@@ -3812,6 +3812,69 @@
          la plus proche du sanctuaire — le plus souvent un bord d'île face au
          vide, éjectable au premier tour. */
       function decisionDraft(expert = !!aiConfig().globalPlanning) {
+        const k = expert && PLAN_POIDS.draftExpert ? Math.floor(PLAN_POIDS.draftAnticipation || 0) : 0;
+        if (k < 2 || plannerDraftClassement) return decisionDraftDirecte(expert);
+        plannerDraftClassement = [];
+        let decision, classement;
+        try {
+          decision = decisionDraftDirecte(expert);
+          classement = plannerDraftClassement;
+        } finally {
+          plannerDraftClassement = null;
+        }
+        if (!decision || classement.length < 2) return decision;
+        /* Les k meilleurs choix distincts de la note du moment, chacun rejoué
+           jusqu'à la fin du draft (rollout ci-dessous). */
+        const vus = new Set();
+        const choix = [...classement].sort((a, b) => b.note - a.note).filter(({ choix }) => {
+          const cle = JSON.stringify(choix.cells || choix);
+          if (vus.has(cle)) return false;
+          vus.add(cle);
+          return true;
+        }).slice(0, k);
+        let meilleure = decision, meilleureNote = -Infinity;
+        for (const { choix: c } of choix) {
+          const essai = decision.kind === "island"
+            ? { ...decision, placement: c }
+            : { ...decision, cell: c };
+          const note = draftNoteApresRollout(essai, expert);
+          if (note > meilleureNote) { meilleureNote = note; meilleure = essai; }
+        }
+        return meilleure;
+      }
+
+      /** Joue ce choix puis tout le reste du draft (même logique pour les deux
+       *  camps, sans anticipation), et note la position de départ obtenue
+       *  pour le joueur qui choisit : sa note moins celle de l'adversaire. */
+      function draftNoteApresRollout(decision, expert) {
+        const joueur = decision.player;
+        const clone = cloneStateForSimulation();
+        clone.draft = copieRapide(state.draft);
+        return withSimulatedState(clone, () => {
+          plannerDraftClassement = null;
+          const ancienne = PLAN_POIDS.draftAnticipation;
+          PLAN_POIDS.draftAnticipation = 0;
+          try {
+            appliquerDecisionDraft(decision);
+            state.draft.index++;
+            let garde = 0;
+            while (draftCurrentPick() && garde++ < 60) {
+              state.currentPlayer = draftCurrentPick().player;
+              appliquerDecisionDraft(decisionDraftDirecte(expert));
+              state.draft.index++;
+            }
+            const draft = state.draft;
+            state.currentPlayer = draft && (draft.miroir || !draft.order.length) ? draft.premier : 0;
+            state.draft = null;
+            const adverse = plannerAdversaire(joueur);
+            return evaluateStrategicState(joueur) - (adverse ? evaluateStrategicState(adverse.id) : 0);
+          } finally {
+            PLAN_POIDS.draftAnticipation = ancienne;
+          }
+        });
+      }
+
+      function decisionDraftDirecte(expert) {
         const pick = draftCurrentPick();
         if (!pick) return null;
 
