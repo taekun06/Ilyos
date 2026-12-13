@@ -3107,5 +3107,72 @@
             {a: "MOVE", who: "H", to: [0, 0]},
             {a: "PUSH", who: "H", on: [1, 0], force: 1}
           ]
+        },
+        /* -----------------------------------------------------------------
+           LE GRAND ŒUVRE — Acte XI, toutes les mécaniques d'un seul tour.
+           La Barre tourne pour ouvrir le chemin, le Crochet tourne deux fois
+           pour fermer la brèche du nord ; le Gardien du sud traverse en
+           diagonale, vole la couronne au rival, la lâche, et l'autre Gardien
+           entre au village. Le Crochet tourne encore : la couronne, poussée de
+           trois cases, traverse le vide jusqu'au pied du village, où elle est
+           ramassée ; le rival qui tient la dernière case est chassé.
+
+           Toute la main sert (16 cartes). Optimum 16 PROUVÉ hors moteur
+           (recherche par coût croissant, 289 554 nœuds), solution unique ;
+           conçu par montée de colline sur « magie + vol + passes + lancer ». */
+        {
+          id: "p47-grand-oeuvre",
+          acte: "XI",
+          principe: "TRACE",
+          verite: "Chaque carte de la main a une seule place.",
+          title: "Le grand œuvre",
+          tagline: "Seize cartes, seize gestes. Aucun n'est de trop, aucun n'est évident.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 1]],
+            [[1, 0]],
+            [[2, 0]],
+            [[3, 1]],
+            [[3, 2]],
+            [[3, 3]],
+            [[4, 4]],
+            [[5, 5]],
+            [[6, 6]],
+            {key: "CROCHET", cells: [[1, 3], [1, 4], [0, 4]]},
+            {key: "BARRE", cells: [[2, 4], [2, 5], [2, 6]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 6, c: 6},
+            {key: "H", p: 0, r: 1, c: 0},
+            {key: "R", p: 1, r: 4, c: 4, crown: 1},
+            {key: "T", p: 1, r: 2, c: 5},
+            {key: "S", p: 1, r: 0, c: 1}
+          ],
+          hand: {MOVE: 8, PUSH: 4, MAGIC: 4},
+          par: 16,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le grand œuvre est accompli",
+          winLine: "Deux îles, un vol, un lancer par-dessus le vide : pas une carte de trop.",
+          failLine: "Il restait une carte, ou il en manquait une.",
+          solution: [
+            {a: "MAGIC", island: "BARRE", pivot: [2, 6], turns: 1, direction: -1},
+            {a: "MAGIC", island: "CROCHET", pivot: [1, 4], turns: 1, direction: -1},
+            {a: "MAGIC", island: "CROCHET", pivot: [2, 4], turns: 2, direction: 1},
+            {a: "MOVE", who: "G", to: [5, 5]},
+            {a: "MOVE", who: "G", to: [4, 6]},
+            {a: "MOVE", who: "G", to: [3, 5]},
+            {a: "MOVE", who: "G", to: [3, 4]},
+            {a: "TRANSFER", who: "R", to: "G"},
+            {a: "DROP", who: "G", on: [3, 5]},
+            {a: "MOVE", who: "H", to: [0, 0]},
+            {a: "MAGIC", island: "CROCHET", pivot: [2, 4], turns: 2, direction: 1},
+            {a: "PUSH", who: "G", on: [1, 3], force: 3},
+            {a: "PICKUP", who: "H", on: [1, 0]},
+            {a: "PUSH", who: "H", on: [0, 1], force: 1}
+          ]
         }
       );
