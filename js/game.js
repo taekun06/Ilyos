@@ -44709,7 +44709,7 @@
           .cp-boutique button{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;cursor:pointer;text-align:left;font:600 12.5px system-ui;color:#e4dccb;
             background:rgba(255,255,255,.03);border:1px solid rgba(159,176,255,.3)}
           .cp-boutique button:disabled{cursor:default;opacity:.45}
-          .cp-boutique button.is-acquis{opacity:1;border-color:rgba(255,216,121,.45);color:#fff1c4}
+          .cp-boutique button.is-acquis,.cp-boutique button.is-acquis:disabled{opacity:1;border-color:rgba(255,216,121,.45);color:#fff1c4}
           .cp-boutique i{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-style:normal;background:#2b3266;color:#c9d2ff}
           .cp-boutique em{margin-left:auto;font-style:normal;color:#b9c7ff;white-space:nowrap}
           .cp-soustitre{margin:2px 0 8px;font:700 11px system-ui;letter-spacing:.18em;text-transform:uppercase;color:#ffd879;opacity:.85}
