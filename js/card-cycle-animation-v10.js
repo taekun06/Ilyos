@@ -20,7 +20,10 @@
   /* Illustrations KayKit par défaut ; `?cartes=planche` remet celles de la
      planche d'origine de Taekun (css/card-art-v12.css). */
   try {
-    if (new URLSearchParams(location.search).get('cartes') === 'planche') {
+    const url = new URLSearchParams(location.search).get('cartes');
+    // Réglages › Graphismes › Rendus d'essai (localStorage "ilyos-rendus-essai").
+    const stocke = new URLSearchParams(localStorage.getItem('ilyos-rendus-essai') || '').get('cartes');
+    if ((url || stocke) === 'planche') {
       document.documentElement.dataset.cartes = 'planche';
     }
   } catch (_) {}
