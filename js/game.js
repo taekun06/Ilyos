@@ -59657,6 +59657,98 @@
             {a: "PICKUP", who: "H", on: [1, 0]},
             {a: "PUSH", who: "H", on: [0, 1], force: 1}
           ]
+        },
+        /* -----------------------------------------------------------------
+           L'ARCHIPEL DES SEPT FORMES — Acte XI, toutes les mécaniques.
+           Sept îles de sept formes (barre, serpent, domino, équerre, T, carré,
+           croix), une couronne tenue par un rival au cœur d'une forteresse,
+           deux rivaux sur la porte du village, et six Gardiens : l'armée est
+           pleine, la pose d'île ne fait donc naître PERSONNE, elle ne sert que
+           de pont (deux cartes).
+
+           Deux routes connues. Sans pont, le chevalier du sud-est traverse
+           tout l'archipel (29 cartes, toute la main). Avec le pont posé au
+           pied de la forteresse, le Gardien oublié du sud vole la couronne, la
+           lance par-dessus le vide jusqu'au Domino qui tourne, et la Barre la
+           ramène au village : 19 cartes, meilleure connue (recherche en
+           faisceau, plateau trop grand pour une preuve exhaustive). */
+        {
+          id: "p48-sept-formes",
+          acte: "XI",
+          principe: "TRACE",
+          verite: "Le plus court chemin passe par le Gardien qu'on oublie.",
+          title: "L'archipel des sept formes",
+          tagline: "Sept îles, six Gardiens, une forteresse. Et un pont qui n'existe pas encore.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 1]],
+            [[4, 8]],
+            [[5, 8]],
+            [[6, 5]],
+            [[5, 5]],
+            [[6, 7]],
+            [[7, 5]],
+            [[7, 7]],
+            [[8, 6]],
+            [[11, 4]],
+            [[12, 4]],
+            [[8, 7]],
+            [[12, 0]],
+            [[0, 12]],
+            [[12, 9]],
+            {key: "BARRE", cells: [[2, 2], [2, 3], [2, 4]]},
+            {key: "SERPENT", cells: [[6, 10], [6, 11], [7, 9], [7, 10]]},
+            {key: "DOMINO", cells: [[4, 5], [4, 6]]},
+            {key: "EQUERRE", cells: [[4, 0], [5, 0], [5, 1]]},
+            {key: "TE", cells: [[3, 11], [2, 11], [1, 11], [2, 12]]},
+            {key: "CARRE", cells: [[10, 11], [10, 12], [11, 11], [11, 12]]},
+            {key: "CROIX", cells: [[8, 9], [9, 8], [9, 9], [9, 10], [10, 9]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 11, c: 12},
+            {key: "H", p: 0, r: 2, c: 2},
+            {key: "K", p: 0, r: 12, c: 4},
+            {key: "R", p: 1, r: 8, c: 6, crown: 1},
+            {key: "U", p: 1, r: 4, c: 5},
+            {key: "V", p: 1, r: 5, c: 5},
+            {key: "X", p: 1, r: 4, c: 8},
+            {key: "S", p: 1, r: 0, c: 1},
+            {key: "T", p: 1, r: 2, c: 3},
+            {key: "A", p: 0, r: 12, c: 0},
+            {key: "B", p: 0, r: 0, c: 12},
+            {key: "C", p: 0, r: 12, c: 9}
+          ],
+          hand: {MOVE: 14, PUSH: 8, MAGIC: 7},
+          placement: {formes: {l3: 1}, payante: true},
+          par: 19,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Les sept formes ont parlé",
+          winLine: "Un pont, un vol, un lancer, trois îles qui tournent : la couronne est rentrée.",
+          failLine: "La couronne n'est pas rentrée, ou la main n'a pas suffi.",
+          solution: [
+            {a: "MAGIC", island: "BARRE", pivot: [2, 2], turns: 2, direction: 1},
+            {a: "MAGIC", island: "BARRE", pivot: [2, 1], turns: 1, direction: -1},
+            {a: "PUSH", who: "H", on: [0, 1], force: 1},
+            {a: "MOVE", who: "K", to: [11, 4]},
+            {a: "POSE", forme: "l3", cells: [[9, 5], [9, 6], [10, 5]], ile: "PONT"},
+            {a: "MOVE", who: "K", to: [10, 5]},
+            {a: "MOVE", who: "K", to: [9, 6]},
+            {a: "TRANSFER", who: "R", to: "K"},
+            {a: "MAGIC", island: "PONT", pivot: [9, 5], turns: 1, direction: -1},
+            {a: "MOVE", who: "K", to: [7, 5]},
+            {a: "DROP", who: "K", on: [6, 5]},
+            {a: "MAGIC", island: "DOMINO", pivot: [4, 5], turns: 2, direction: 1},
+            {a: "PUSH", who: "K", on: [6, 5], force: 2},
+            {a: "MAGIC", island: "DOMINO", pivot: [4, 4], turns: 2, direction: 1},
+            {a: "MAGIC", island: "BARRE", pivot: [3, 1], turns: 1, direction: 1},
+            {a: "PICKUP", who: "H", on: [4, 3]},
+            {a: "MAGIC", island: "BARRE", pivot: [3, 1], turns: 1, direction: -1},
+            {a: "MOVE", who: "H", to: [0, 1]}
+          ]
         }
       );
       /* =====================================================================
