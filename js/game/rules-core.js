@@ -204,7 +204,9 @@
           visualVariant: chooseIslandVisualVariant(cellules, identifiant, state.islands)
         };
         state.islands.push(ile);
-        state.islandPlacedThisTurn = true;
+        /* Une énigme peut ouvrir plusieurs poses dans le même tour
+           (placement.plusieursParTour, puzzle.js). */
+        state.islandPlacedThisTurn = !puzzlePoseEncoreOuverte();
 
         let gardien = null;
         let couronneRamassee = null;

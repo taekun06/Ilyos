@@ -86,7 +86,6 @@
 
          Toujours faux en jeu normal. */
       let ilyosSimulationActive = false;
-      function enSimulation() { return ilyosSimulationActive; }
 
       /* Taille du plateau. Variable, pas constante : le joueur peut choisir
          11×11 ou 13×13 au menu. GRID, CENTER et CORNERS sont recalculés
@@ -519,23 +518,6 @@
         medievalTextures: "https://cdn.jsdelivr.net/gh/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0@main/addons/kaykit_medieval_hexagon_pack/Textures/"
       };
 
-      /* Tous les dépôts gratuits officiels publiés par KayKit sur GitHub.
-         Le catalogue complet est découvert en ligne puis mis en cache.
-         Les modèles sont chargés paresseusement : tous les packs sont disponibles,
-         mais le navigateur ne télécharge pas des centaines de modèles inutiles. */
-      const KAYKIT_OFFICIAL_PACKS = [
-        { id: "adventurers", label: "Aventuriers", repo: "KayKit-Character-Pack-Adventures-1.0", keywords: ["Knight.glb", "Mage.glb", "Rogue.glb", "Barbarian.glb"] },
-        { id: "skeletons", label: "Squelettes", repo: "KayKit-Character-Pack-Skeletons-1.0", keywords: ["Skeleton_Warrior.glb", "Skeleton_Mage.glb", "Skeleton_Rogue.glb", "Skeleton_Minion.glb"] },
-        { id: "medieval", label: "Hexagones médiévaux", repo: "KayKit-Medieval-Hexagon-Pack-1.0", keywords: ["building_castle", "mountain", "tree_single", "hex_grass"] },
-        { id: "dungeon", label: "Donjon", repo: "KayKit-Dungeon-Remastered-1.0", keywords: ["chest", "barrel", "pillar", "banner", "torch", "crate"] },
-        { id: "halloween", label: "Halloween", repo: "KayKit-Halloween-Bits-1.0", keywords: ["mausoleum", "gravestone", "grave", "pumpkin", "dead_tree", "lantern"] },
-        { id: "restaurant", label: "Restaurant", repo: "KayKit-Restaurant-Bits-1.0", keywords: ["counter", "oven", "stove", "table", "food", "burger", "pizza"] },
-        { id: "space", label: "Base spatiale", repo: "KayKit-Space-Base-Bits-1.0", keywords: ["module", "satellite", "antenna", "solar", "airlock", "crate"] },
-        { id: "furniture", label: "Mobilier", repo: "KayKit-Furniture-Bits-1.0", keywords: ["bookshelf", "sofa", "armchair", "table", "chair", "bed"] },
-        { id: "city", label: "Ville", repo: "KayKit-City-Builder-Bits-1.0", keywords: ["building", "house", "car", "lamp", "road", "tree"] },
-        { id: "prototype", label: "Prototype", repo: "KayKit-Prototype-Bits-1.0", keywords: ["gem", "star", "flag", "coin", "chest", "sphere", "cube"] },
-        { id: "blockBits", label: "Block Bits", repo: "KayKit_BlockBits_1.0_FREE", keywords: ["dirt_with_grass", "dirt", "grass", "stone"] }
-      ];
       /* Héros chargés seulement quand une partie en a besoin.
          resolveHeroAssetKey() n'utilise que hero0 et hero1 à deux joueurs ; les
          trois autres ne servent qu'aux parties à trois ou quatre. Ils pèsent
@@ -547,10 +529,6 @@
          ignore. Toute demande ultérieure passe par ensureKayKitAsset(), qui
          mémoïse via kaykit3D.assetPromises. */
       const KAYKIT_DEFERRED_ASSETS = new Set(["hero2", "hero2Hooded", "hero3", "heroSkeletonWarrior", "heroSkeletonRogue", "heroSkeletonMage", "heroSkeletonMinion"]);
-
-      const KAYKIT_CATALOG_CACHE_VERSION = "v45-local-2026-08";
-      const KAYKIT_ASSET_MODE = "local-verified";
-      const KAYKIT_USE_LOCAL = true;
 
       const KAYKIT_LOCAL_ROOT = "./assets/kaykit/";
       function kaykitAssetSpec(group, relativePath, textureUrl = null) {
@@ -1145,111 +1123,6 @@
       }
 
 
-      function kaykitPackCacheKey(pack) {
-        return `ilyos:${KAYKIT_CATALOG_CACHE_VERSION}:${pack.repo}`;
-      }
-
-      function kaykitIsModelPath(path) {
-        return /\.(gltf|glb)$/i.test(path) && !/(demo|preview|collider|collision|lod|source|example)/i.test(path);
-      }
-
-      async function fetchKayKitPackCatalog(pack) {
-        if (!kaykit3D) return [];
-        if (kaykit3D.packCatalog.has(pack.id)) return kaykit3D.packCatalog.get(pack.id);
-        const cacheKey = kaykitPackCacheKey(pack);
-        try {
-          const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
-          if (cached && Date.now() - cached.savedAt < 7 * 24 * 3600 * 1000 && Array.isArray(cached.files)) {
-            kaykit3D.packCatalog.set(pack.id, cached.files);
-            return cached.files;
-          }
-        } catch (_) { /* cache facultatif */ }
-
-        let paths = [];
-        const githubUrl = `https://api.github.com/repos/KayKit-Game-Assets/${pack.repo}/git/trees/main?recursive=1`;
-        try {
-          const response = await fetch(githubUrl, { headers: { Accept: "application/vnd.github+json" } });
-          if (response.ok) {
-            const data = await response.json();
-            paths = (data.tree || []).filter(item => item.type === "blob" && kaykitIsModelPath(item.path)).map(item => item.path);
-          }
-        } catch (error) {
-          console.warn(`Catalogue GitHub indisponible pour ${pack.label}`, error);
-        }
-
-        if (!paths.length) {
-          const jsdelivrUrl = `https://data.jsdelivr.com/v1/package/gh/KayKit-Game-Assets/${pack.repo}@main/flat`;
-          try {
-            const response = await fetch(jsdelivrUrl);
-            if (response.ok) {
-              const data = await response.json();
-              paths = (data.files || []).map(item => String(item.name || "").replace(/^\//, ""))
-                .filter(kaykitIsModelPath);
-            }
-          } catch (error) {
-            console.warn(`Catalogue jsDelivr indisponible pour ${pack.label}`, error);
-          }
-        }
-
-        paths = [...new Set(paths)].sort();
-        kaykit3D.packCatalog.set(pack.id, paths);
-        try { localStorage.setItem(cacheKey, JSON.stringify({ savedAt: Date.now(), files: paths })); } catch (_) { /* quota */ }
-        return paths;
-      }
-
-      function kaykitPackFileScore(pack, path) {
-        const lower = path.toLowerCase();
-        let score = 0;
-        if (lower.includes("/gltf/")) score += 30;
-        if (lower.endsWith(".gltf")) score += 8;
-        if (lower.endsWith(".glb")) score += 6;
-        pack.keywords.forEach((keyword, index) => {
-          if (lower.includes(keyword.toLowerCase())) score += 120 - index * 8;
-        });
-        if (/(building|tree|chest|crate|table|module|house|grave|gem|character)/i.test(lower)) score += 12;
-        if (/(floor|wall|roof|corner|straight|half|quarter|small)/i.test(lower)) score -= 8;
-        return score;
-      }
-
-      function chooseKayKitPackRepresentative(pack, files) {
-        if (!files.length) return null;
-        const ranked = files.map(path => ({ path, score: kaykitPackFileScore(pack, path) }))
-          .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path));
-        const top = ranked.slice(0, Math.min(8, ranked.length));
-        const index = Math.floor(kaykitHash(pack.id, kaykit3D?.universeSeed || 1) * top.length);
-        return top[index]?.path || ranked[0]?.path || null;
-      }
-
-      function kaykitRepoCdnUrl(pack, path) {
-        return `https://cdn.jsdelivr.net/gh/KayKit-Game-Assets/${pack.repo}@main/${path}`;
-      }
-
-      async function registerKayKitPackRepresentative(pack) {
-        if (!kaykit3D) return;
-        const files = await fetchKayKitPackCatalog(pack);
-        if (!files.length) {
-          kaykit3D.packErrors.add(pack.id);
-          updateKayKitLoadStatus();
-          return;
-        }
-        const path = chooseKayKitPackRepresentative(pack, files);
-        if (!path) return;
-        const assetKey = `officialPack_${pack.id}`;
-        if (!kaykit3D.assetPromises.has(assetKey)) kaykit3D.totalAssets++;
-        const loaded = await loadKayKitAsset(assetKey, {
-          group: `official:${pack.id}`,
-          relativePath: path,
-          urls: [kaykitRepoCdnUrl(pack, path)],
-          textures: []
-        });
-        if (loaded) {
-          kaykit3D.packRepresentatives.set(pack.id, assetKey);
-          kaykit3D.packReady.add(pack.id);
-          scheduleKayKitSync();
-        } else kaykit3D.packErrors.add(pack.id);
-        updateKayKitLoadStatus();
-      }
-
       async function initKayKitOfficialUniverse() {
         if (!kaykit3D) return;
         // V45 stable : tous les modèles utilisés par le jeu sont locaux.
@@ -1838,6 +1711,263 @@
         kaykit3D.uiNodes.forEach(node => node.style.display = "none");
       }
 
+      /* MOINS DE DESSINS, MÊME IMAGE. Chaque maillage coûte un « dessin » par
+         image (et un de plus dans la carte d'ombre) : préparer l'appel, régler
+         le matériau, transmettre les matrices. Sur une machine modeste, c'est
+         ce coût par dessin — pas les triangles — qui occupe le processeur.
+         Mesuré le 06/12 sur un plateau de départ : ~250 dessins par image, dont
+         24 pour une seule couronne (9 pièces d'or, 9 perles…) et 10 par gardien.
+         Les pièces qui partagent EXACTEMENT le même matériau et ne bougent pas
+         les unes par rapport aux autres sont réunies en un seul maillage : les
+         triangles, les couleurs et les ombres restent identiques au pixel près,
+         seule la façon de les envoyer à la carte graphique change. */
+      /* Pièces d'origine de chaque maillage réuni : seulement pour le banc qui
+         vérifie que l'image est identique (tests/fusion-dessins.spec.js). */
+      const kaykitPiecesFusionnees = new WeakMap();
+      window.ILYOS_FUSION = { pieces: maillage => kaykitPiecesFusionnees.get(maillage) || null };
+      function kaykitFusionnerGeometries(geometries) {
+        if (geometries.length < 2) return null;
+        const noms = Object.keys(geometries[0].attributes).sort();
+        const compatibles = geometries.every(g => {
+          const n = Object.keys(g.attributes).sort();
+          return n.length === noms.length && n.every((nom, i) => nom === noms[i]
+            && g.attributes[nom].itemSize === geometries[0].attributes[nom].itemSize
+            && !g.attributes[nom].isInterleavedBufferAttribute
+            && g.attributes[nom].array.constructor === geometries[0].attributes[nom].array.constructor
+            && g.attributes[nom].normalized === geometries[0].attributes[nom].normalized)
+            && !g.morphAttributes?.position?.length && !(g.groups?.length > 1);
+        });
+        if (!compatibles) return null;
+        // Indexées et non indexées ne se mélangent pas : on déplie alors tout.
+        const toutesIndexees = geometries.every(g => g.index);
+        const sources = toutesIndexees ? geometries : geometries.map(g => g.index ? g.toNonIndexed() : g);
+        const fusion = new THREE.BufferGeometry();
+        noms.forEach(nom => {
+          const a0 = sources[0].attributes[nom];
+          const total = sources.reduce((s, g) => s + g.attributes[nom].array.length, 0);
+          const tableau = new a0.array.constructor(total);
+          let decalage = 0;
+          sources.forEach(g => { tableau.set(g.attributes[nom].array, decalage); decalage += g.attributes[nom].array.length; });
+          fusion.setAttribute(nom, new THREE.BufferAttribute(tableau, a0.itemSize, a0.normalized));
+        });
+        if (toutesIndexees) {
+          const sommets = sources.reduce((s, g) => s + g.attributes.position.count, 0);
+          const total = sources.reduce((s, g) => s + g.index.count, 0);
+          const indices = sommets > 65535 ? new Uint32Array(total) : new Uint16Array(total);
+          let decalage = 0, base = 0;
+          sources.forEach(g => {
+            for (let i = 0; i < g.index.count; i++) indices[decalage + i] = g.index.getX(i) + base;
+            decalage += g.index.count;
+            base += g.attributes.position.count;
+          });
+          fusion.setIndex(new THREE.BufferAttribute(indices, 1));
+        }
+        fusion.computeBoundingBox();
+        fusion.computeBoundingSphere();
+        return fusion;
+      }
+
+      /* Pièces rigides d'un objet construit dans le code (couronne) : enfants
+         directs, sans nom ni enfant, opaques et visibles, regroupés par
+         matériau (même instance) et réglages d'ombre et d'ordre. La géométrie
+         réunie est mise en cache : toutes les couronnes la partagent. */
+      function kaykitFusionnerPieces(groupe, prefixe) {
+        const lots = new Map();
+        groupe.children.forEach(enfant => {
+          const m = enfant.material;
+          if (!enfant.isMesh || enfant.isSkinnedMesh || enfant.isInstancedMesh || enfant.name || enfant.children.length
+            || !m || Array.isArray(m) || m.visible === false || m.transparent || !enfant.visible) return;
+          const cle = [m.uuid, enfant.castShadow, enfant.receiveShadow, enfant.renderOrder, enfant.frustumCulled].join("|");
+          if (!lots.has(cle)) lots.set(cle, []);
+          lots.get(cle).push(enfant);
+        });
+        let indexLot = 0;
+        lots.forEach(pieces => {
+          indexLot++;
+          if (pieces.length < 2) return;
+          pieces.forEach(p => p.updateMatrix());
+          const cleGeo = prefixe + ":" + pieces.map(p => p.geometry.uuid + "@" + p.matrix.elements.map(v => Math.round(v * 1e5)).join(",")).join(";");
+          const geometrie = kaykitGeometry(cleGeo, () => kaykitFusionnerGeometries(pieces.map(p => p.geometry.clone().applyMatrix4(p.matrix))));
+          if (!geometrie) return;
+          const modele = pieces[0];
+          const fusion = new THREE.Mesh(geometrie, modele.material);
+          fusion.castShadow = modele.castShadow;
+          fusion.receiveShadow = modele.receiveShadow;
+          fusion.renderOrder = modele.renderOrder;
+          fusion.frustumCulled = modele.frustumCulled;
+          fusion.userData = { ...modele.userData, ilyosFusion: pieces.length };
+          groupe.children.splice(groupe.children.indexOf(modele), 0, fusion);
+          fusion.parent = groupe;
+          kaykitPiecesFusionnees.set(fusion, pieces.map(p => ({ objet: p, parent: groupe })));
+          pieces.forEach(p => groupe.remove(p));
+        });
+        return groupe;
+      }
+
+      /* Signature d'un matériau de personnage : deux maillages ne sont réunis
+         que si TOUT ce qui se voit est identique (même texture, mêmes
+         couleurs, même éclat, même programme de rendu). */
+      function kaykitSignatureMateriau(m) {
+        if (!m || Array.isArray(m)) return null;
+        const couleur = c => c ? c.getHexString() : "";
+        return [m.type, m.map?.uuid || "", couleur(m.color), couleur(m.emissive), m.emissiveIntensity, m.roughness, m.metalness,
+          m.transparent, m.opacity, m.side, m.alphaTest, m.depthWrite, m.depthTest, m.vertexColors, m.flatShading, m.visible,
+          m.normalMap?.uuid || "", m.emissiveMap?.uuid || "", m.roughnessMap?.uuid || "", m.metalnessMap?.uuid || "",
+          m.aoMap?.uuid || "", m.envMap?.uuid || "", m.toneMapped, m.fog, m.blending,
+          m.onBeforeCompile === THREE.Material.prototype.onBeforeCompile ? "" : String(m.onBeforeCompile),
+          m.customProgramCacheKey ? m.customProgramCacheKey() : ""].join("|");
+      }
+
+      /* Corps d'un personnage KayKit : bras, jambes, buste (et tête quand
+         son matériau est le même) sont des maillages animés par le MÊME
+         squelette, avec la même matrice de liaison. Réunis, ils se déforment
+         exactement comme avant (chaque sommet garde ses os et ses poids).
+         Les pièces portées (casque, cape, armes) suivent chacune un os : quand
+         leur matériau est le même, elles rejoignent le corps, chaque sommet
+         entièrement lié à cet os — la même position, à chaque image, que si
+         la pièce était accrochée à l'os. Appelée APRÈS character-materials-v1
+         (enregistrement du visuel) : on compare les matériaux définitifs. */
+      const kaykitMatriceCle = m => m.elements.map(v => Math.round(v * 1e5)).join(",");
+      function kaykitPiecePortee(o, skinnes) {
+        // Pièce rigide accrochée (directement ou par un nœud fixe) à un os
+        // d'un squelette du personnage, en mode de liaison « attached ».
+        let os = o.parent;
+        while (os && !os.isBone) {
+          if (os.isSkinnedMesh) return null;
+          os = os.parent;
+        }
+        if (!os) return null;
+        for (const ref of skinnes) {
+          const i = ref.skeleton.bones.indexOf(os);
+          if (i >= 0 && ref.bindMode === "attached") return { os, indexOs: i, ref };
+        }
+        return null;
+      }
+      function kaykitGeometriePieceLiee(piece, os, indexOs, ref) {
+        const geometrie = piece.geometry.clone();
+        // Repère de l'os → repère de liaison du maillage de référence :
+        // inverse(bindMatrix) × inverse(boneInverse) × (os → pièce).
+        piece.updateWorldMatrix(true, false);
+        const osVersPiece = new THREE.Matrix4().copy(os.matrixWorld).invert().multiply(piece.matrixWorld);
+        const versLiaison = new THREE.Matrix4().copy(ref.bindMatrix).invert()
+          .multiply(new THREE.Matrix4().copy(ref.skeleton.boneInverses[indexOs]).invert())
+          .multiply(osVersPiece);
+        geometrie.applyMatrix4(versLiaison);
+        const n = geometrie.attributes.position.count;
+        const modeleIndex = ref.geometry.attributes.skinIndex;
+        const modelePoids = ref.geometry.attributes.skinWeight;
+        if (!modeleIndex || !modelePoids) return null;
+        const indices = new modeleIndex.array.constructor(n * 4);
+        const poids = new modelePoids.array.constructor(n * 4);
+        const un = !modelePoids.normalized ? 1 : modelePoids.array instanceof Uint8Array ? 255 : modelePoids.array instanceof Uint16Array ? 65535 : 1;
+        for (let i = 0; i < n; i++) { indices[i * 4] = indexOs; poids[i * 4] = un; }
+        geometrie.setAttribute("skinIndex", new THREE.BufferAttribute(indices, 4, modeleIndex.normalized));
+        geometrie.setAttribute("skinWeight", new THREE.BufferAttribute(poids, 4, modelePoids.normalized));
+        return geometrie;
+      }
+      function kaykitFusionnerCorps(visual) {
+        if (!visual?.wrapper || visual.usesFallback || window.ILYOS_SANS_FUSION) return 0;
+        const skinnes = [], rigides = [];
+        visual.wrapper.traverse(o => {
+          if (!o.isMesh || o.children.length || !o.material || Array.isArray(o.material)) return;
+          for (let p = o; p; p = p.parent) if (!p.visible) return;
+          if (o.isSkinnedMesh) { if (o.skeleton && o.bindMode === "attached") skinnes.push(o); }
+          else if (!o.isInstancedMesh) rigides.push(o);
+        });
+        if (!skinnes.length) return 0;
+        const reglages = (o, sig) => [o.castShadow, o.receiveShadow, o.renderOrder, o.frustumCulled, sig].join("#");
+        const lots = new Map();
+        skinnes.forEach(o => {
+          const sig = kaykitSignatureMateriau(o.material);
+          if (!sig) return;
+          o.updateMatrix();
+          const cle = [o.skeleton.uuid, reglages(o, sig)].join("#");
+          if (!lots.has(cle)) lots.set(cle, { parties: [], liees: [] });
+          lots.get(cle).parties.push(o);
+        });
+        rigides.forEach(o => {
+          const sig = kaykitSignatureMateriau(o.material);
+          const portee = sig && kaykitPiecePortee(o, skinnes);
+          if (!portee) return;
+          const cle = [portee.ref.skeleton.uuid, reglages(o, sig)].join("#");
+          if (!lots.has(cle)) lots.set(cle, { parties: [], liees: [] });
+          lots.get(cle).liees.push({ piece: o, ...portee });
+        });
+        let retires = 0;
+        lots.forEach(({ parties, liees }) => {
+          if (parties.length + liees.length < 2) return;
+          // Toutes les parties animées doivent partager parent, matrice locale
+          // et matrice de liaison ; sinon on garde la première et on laisse
+          // les autres telles quelles.
+          const ref = parties[0] || skinnes.find(o => o.parent && o.skeleton === liees[0].ref.skeleton);
+          if (!ref) return;
+          const memeRepere = o => o.parent === ref.parent && kaykitMatriceCle(o.matrix) === kaykitMatriceCle(ref.matrix)
+            && kaykitMatriceCle(o.bindMatrix) === kaykitMatriceCle(ref.bindMatrix);
+          const animees = parties.filter(memeRepere);
+          const portees = liees.filter(l => l.ref.skeleton === ref.skeleton);
+          if (animees.length + portees.length < 2) return;
+          /* Même ordre de dessin qu'avant : chaque pièce avait son propre
+             clone de matériau, et Three.js dessinait les pièces opaques dans
+             l'ordre de création de ces clones. Là où deux pièces se touchent
+             à profondeur égale (casque sur la tête, cape sur le dos), c'est la
+             dernière dessinée qui l'emporte : on garde donc cet ordre. */
+          const membres = [...animees.map(p => ({ objet: p })), ...portees.map(l => ({ objet: l.piece, liee: l }))]
+            .sort((a, b) => a.objet.material.id - b.objet.material.id);
+          const cleGeo = "corps-fusion-v2:" + ref.geometry.uuid + ":" + membres.map(({ objet, liee }) => objet.geometry.uuid
+            + (liee ? "@" + liee.indexOs + "@" + kaykitMatriceCle(new THREE.Matrix4().copy(liee.os.matrixWorld).invert().multiply(objet.matrixWorld)) : "")).join(";");
+          const geometrie = kaykitGeometry(cleGeo, () => {
+            const sources = [];
+            for (const { objet, liee } of membres) {
+              const g = liee ? kaykitGeometriePieceLiee(objet, liee.os, liee.indexOs, ref) : objet.geometry;
+              if (!g) return null;
+              sources.push(g);
+            }
+            return kaykitFusionnerGeometries(sources);
+          });
+          if (!geometrie) return;
+          const modele = membres[0].objet;
+          const parent = ref.parent;
+          /* Three r128 : un maillage animé exige un matériau « skinning ».
+             Celui d'une partie animée convient tel quel ; sinon (lot fait
+             seulement de pièces portées, chapeau et cape du mage) on passe en
+             animé le clone propre à la première pièce — le garder, plutôt
+             qu'en refaire un, conserve aussi sa place dans l'ordre de dessin. */
+          const animee = membres.find(m => m.objet.isSkinnedMesh && m.objet.material.skinning);
+          const materiau = animee ? animee.objet.material : modele.material;
+          if (!materiau.skinning) { materiau.skinning = true; materiau.needsUpdate = true; }
+          const fusion = new THREE.SkinnedMesh(geometrie, materiau);
+          fusion.name = membres.map(m => m.objet.name).join("+");
+          fusion.position.copy(ref.position);
+          fusion.quaternion.copy(ref.quaternion);
+          fusion.scale.copy(ref.scale);
+          fusion.castShadow = modele.castShadow;
+          fusion.receiveShadow = modele.receiveShadow;
+          fusion.renderOrder = modele.renderOrder;
+          fusion.frustumCulled = modele.frustumCulled;
+          fusion.userData = { ...modele.userData, ilyosFusion: animees.length + portees.length };
+          fusion.bindMode = ref.bindMode;
+          const place = animees[0] ? parent.children.indexOf(animees[0]) : parent.children.length;
+          parent.children.splice(place, 0, fusion);
+          fusion.parent = parent;
+          fusion.bind(ref.skeleton, ref.bindMatrix);
+          const retirees = membres.map(m => m.objet);
+          kaykitPiecesFusionnees.set(fusion, retirees.map(p => ({ objet: p, parent: p.parent })));
+          retirees.forEach(p => p.parent.remove(p));
+          skinnes.push(fusion);
+          retires += retirees.length - 1;
+        });
+        if (retires) {
+          // Les matériaux retirés ne doivent plus recevoir les fondus (chute).
+          const encore = new Set();
+          visual.wrapper.traverse(o => {
+            if (!o.isMesh || !o.material) return;
+            (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => encore.add(m));
+          });
+          visual.glowMaterials = visual.glowMaterials.filter(m => encore.has(m));
+        }
+        return retires;
+      }
+
       function kaykitGeometry(name, factory) {
         if (!kaykit3D) return factory();
         if (!kaykit3D.geometries.has(name)) kaykit3D.geometries.set(name, factory());
@@ -1952,39 +2082,6 @@
             return kaykitTexturesPartagees.get(cle);
           }
         };
-      }
-
-      function loadKayKitTextureCandidates(urls) {
-        if (!kaykit3D?.textureLoader || !urls?.length) return Promise.resolve(null);
-        const cacheKey = urls.join("|");
-        if (kaykit3D.textureCache.has(cacheKey)) return kaykit3D.textureCache.get(cacheKey);
-        const promise = new Promise(resolve => {
-          const tryAt = index => {
-            const url = urls[index];
-            if (!url) return resolve(null);
-            kaykit3D.textureLoader.load(url, texture => resolve(configureKayKitTexture(texture)), undefined, () => tryAt(index + 1));
-          };
-          tryAt(0);
-        });
-        kaykit3D.textureCache.set(cacheKey, promise);
-        return promise;
-      }
-
-      function makeKayKitMissingTexture() {
-        if (kaykit3D?.missingTexture) return kaykit3D.missingTexture;
-        const canvas = document.createElement('canvas');
-        canvas.width = 64; canvas.height = 64;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#291a32'; ctx.fillRect(0, 0, 64, 64);
-        ctx.fillStyle = '#ff2fb3';
-        ctx.fillRect(0, 0, 32, 32); ctx.fillRect(32, 32, 32, 32);
-        const texture = new THREE.CanvasTexture(canvas);
-        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-        texture.repeat.set(2, 2);
-        texture.encoding = THREE.sRGBEncoding;
-        texture.needsUpdate = true;
-        if (kaykit3D) kaykit3D.missingTexture = texture;
-        return texture;
       }
 
       function normalizeKayKitMaterial(material) {
@@ -2640,7 +2737,6 @@
         // quel que soit l'azimut de caméra sans avoir à tourner.
         const bandStart = holeEnd;
         const bandWidth = size2D * .17;
-        const maxBandWorld = bandStart + bandWidth;
         // Peu de secteurs, grands amas : un premier essai avec beaucoup de petits
         // amas ne perçait pas assez près du plateau pour se distinguer. Le nombre de
         // secteurs et la taille de chaque amas sont maintenant dérivés de la
@@ -2717,231 +2813,6 @@
         texture.anisotropy = Math.min(16, kaykit3D?.renderer?.capabilities?.getMaxAnisotropy?.() || 1);
         if (kaykit3D?.materials) kaykit3D.materials.set(key, texture);
         return texture;
-      }
-
-      // Silhouette d'îlot lointain : bloc évasé + éventuelle tour claire. Volumes
-      // très simples, matériau non éclairé et légèrement bleuté — ces éléments ne
-      // doivent jamais attirer le clic ni concurrencer les bâtiments joueurs.
-      // Perspective atmosphérique : plus un objet est loin, plus il se rapproche de la
-      // couleur de la brume et perd son contraste propre. C'est ce qui crée la profondeur
-      // — et accessoirement ce qui neutralise les couleurs d'équipe des bâtiments, qui
-      // reçoivent volontairement une dose plus forte que le terrain.
-      // Perspective atmosphérique : plus un objet est loin, plus il tire vers la couleur
-      // de la brume et perd son contraste propre.
-      //
-      // Le matériau est en même temps APLATI en MeshBasicMaterial, et ce n'est pas un
-      // détail. Premier essai : je me contentais de tirer `color` vers la brume sur le
-      // MeshStandardMaterial d'origine — mesuré à #62758c, donc correctement assombri —
-      // et les îles ressortaient malgré tout en vert vif à l'écran. La DirectionalLight
-      // principale est à 2,05 : elle rallumait exactement ce que la brume venait
-      // d'éteindre. Un décor lointain ne doit pas être éclairé, sinon sa valeur ne se
-      // pilote plus. C'est aussi ce que faisaient les anciens îlots procéduraux.
-      // Perspective atmosphérique : plus un objet est loin, plus il tire vers la couleur
-      // de la brume et perd son contraste propre.
-      //
-      // CHOIX DU MATÉRIAU — c'est ici que se joue l'équilibre coût / rendu.
-      //   · MeshStandardMaterial (l'original des modèles) : éclairage PBR par pixel. Sous
-      //     la DirectionalLight à 2,05 il rallumait exactement ce que la brume venait
-      //     d'éteindre, et c'est le plus cher des trois.
-      //   · MeshBasicMaterial : aucun éclairage. La valeur redevenait pilotable, mais les
-      //     bâtiments se détachaient comme des découpages plats, sans volume ni ombre.
-      //   · MeshLambertMaterial : éclairage diffus calculé PAR SOMMET, pas par pixel. Il
-      //     rend le volume et intègre les bâtiments à la lumière de la scène, pour un
-      //     surcoût négligeable sur des modèles KayKit de quelques centaines de sommets.
-      //
-      // La dose de brume est appliquée un peu plus fort qu'en non-éclairé, puisque la
-      // lumière va en récupérer une partie.
-      function kaykitHazeObject(object, amount) {
-        const haze = new THREE.Color(KAYKIT_SKY_COLORS.fogColor);
-        const dose = THREE.MathUtils.clamp(amount, 0, 1);
-        // Compensation de la relance par l'éclairage : sans elle, le vert des prairies
-        // et les couleurs d'équipe des bâtiments remontaient au premier plan visuel.
-        const doseEclairee = Math.min(1, dose * 1.18);
-        object.traverse(child => {
-          if (!child.isMesh || !child.material) return;
-          const list = Array.isArray(child.material) ? child.material : [child.material];
-          const rendus = list.map(material => {
-            // Déjà converti (double passage sur le bâti) : on ne fait qu'enfoncer la teinte.
-            if (material.isMeshLambertMaterial) {
-              material.color.lerp(haze, dose);
-              return material;
-            }
-            const color = material.color ? material.color.clone() : new THREE.Color(0xffffff);
-            const lambert = new THREE.MeshLambertMaterial({
-              map: material.map || null,
-              color: color.lerp(haze, doseEclairee),
-              transparent: material.transparent,
-              opacity: material.opacity,
-              side: material.side,
-              alphaTest: material.alphaTest,
-              fog: true
-            });
-            material.dispose();
-            return lambert;
-          });
-          child.material = Array.isArray(child.material) ? rendus : rendus[0];
-        });
-      }
-
-      // ÎLE FLOTTANTE LOINTAINE, assemblée à partir des VRAIES pièces KayKit — les mêmes
-      // que le plateau lui-même, d'où la cohérence. Remplace un empilement de cônes et de
-      // cylindres procéduraux qui ne ressemblait à rien.
-      //
-      //   socle    hex_grass_bottom  (le dessous rocheux d'un hexagone : y de -1 à 0)
-      //   dessus   hex_grass
-      //   relief   montagne (avec herbe et arbres) ou colline, parfois un rocher
-      //   bâti     une tour, un moulin ou une église sur une île sur trois environ
-      //
-      // `haze` (0..1) applique la perspective atmosphérique en fonction de l'éloignement.
-      // ÎLE FLOTTANTE LOINTAINE — une montagne RETOURNÉE, pointe vers le bas.
-      //
-      // Première tentative : un socle `hex_grass_bottom` surmonté d'un pont `hex_grass`.
-      // Résultat, de gros blocs cubiques : un hexagone reste un hexagone, et vu d'une
-      // caméra plongeante on n'en voyait que le dessus plat. Aucune silhouette d'île.
-      //
-      // Une montagne nue inversée résout tout d'un coup : sa pente donne la pointe
-      // rocheuse caractéristique de l'île suspendue, et sa base — large et plate —
-      // devient naturellement le plateau du dessus, sans qu'on ait à poser quoi que ce
-      // soit pour le fabriquer. La rotation de π autour de X envoie y → -y : le modèle,
-      // construit de 0 à h, occupe alors -h à 0, pile sous l'origine de l'île.
-      //
-      // Dessus : une colline herbue (le vert), et sur une île sur trois une tour, un
-      // moulin ou une église (le monde habité).
-      function makeKayKitFloatingIsle(seed, width, haze) {
-        const rnd = salt => {
-          const x = Math.sin((seed + 1) * 17.31 + salt * 41.77) * 43758.5453;
-          return x - Math.floor(x);
-        };
-        const isle = new THREE.Group();
-
-        const roche = cloneKayKitAsset(
-          ["bareMountainA", "bareMountainB", "bareMountainC"][Math.floor(rnd(1) * 3) % 3],
-          { maxWidth: width, maxHeight: width * (.72 + rnd(2) * .45), targetFloor: 0 }
-        );
-        if (!roche) return null;
-        roche.rotation.x = Math.PI;   // pointe en bas
-        isle.add(roche);
-
-        // LA FACE SUPÉRIEURE EST EXACTEMENT À y = 0, et ce n'est pas une estimation :
-        // cloneKayKitAsset pose le modèle sur targetFloor = 0, il occupe donc 0..h ; la
-        // rotation de π envoie y → -y, soit -h..0. Comme la base d'une montagne est
-        // plate, l'île offre un disque plat pile à l'origine.
-        //
-        // C'est là que tout se pose. Un premier essai plaçait le bâti à width × 0,22,
-        // hauteur devinée pour « le sommet de la colline » : les bâtiments flottaient en
-        // l'air, d'autant plus qu'ils étaient décalés latéralement au hasard.
-        //
-        // Les collines `hill_single` ont été retirées : à cette échelle elles se lisaient
-        // comme un bloc vert facetté posé sur le rocher. De l'herbe véritable — semée en
-        // touffes — donne le vert sans la masse. `forestGrass` et `forestBush` sont déjà
-        // chargés par le jeu, aucun asset supplémentaire n'est nécessaire.
-        const rayonUtile = width * .34;
-
-        // BOSQUETS, pas touffes d'herbe. Ce qui donnait le bon rendu sur les îles était
-        // la végétation en volume, pas un tapis vert. Les `trees_*` KayKit contiennent
-        // DÉJÀ plusieurs arbres par modèle : deux à quatre bosquets suffisent à habiller
-        // une île, pour deux à quatre draw calls — là où semer de l'herbe brin par brin
-        // en coûtait un par touffe.
-        //
-        // Réservés aux îles les moins voilées : au-delà, la brume les réduit de toute
-        // façon à des silhouettes, et le coût ne serait pas payé en retour.
-        if (haze < .72) {
-          const bosquets = 2 + Math.floor(rnd(20) * 3);
-          for (let g = 0; g < bosquets; g++) {
-            const bosquet = cloneKayKitAsset(
-              ["treesASmall", "treesAMedium", "treesBSmall", "treesBMedium"][Math.floor(rnd(30 + g) * 4) % 4],
-              {
-                maxWidth: width * (.20 + rnd(40 + g) * .14),
-                maxHeight: width * (.26 + rnd(50 + g) * .16),
-                targetFloor: 0
-              }
-            );
-            if (!bosquet) continue;
-            const angle = rnd(60 + g) * Math.PI * 2;
-            // Racine carrée : uniforme en AIRE, sinon tout s'entasse au centre.
-            const rayon = Math.sqrt(rnd(70 + g)) * rayonUtile;
-            bosquet.position.x += Math.cos(angle) * rayon;
-            bosquet.position.z += Math.sin(angle) * rayon;
-            bosquet.rotation.y = rnd(80 + g) * Math.PI * 2;
-            isle.add(bosquet);
-          }
-        }
-
-        // Une île sur trois habitée : assez pour raconter un monde, assez rare pour
-        // rester un détail qu'on remarque. Posé sur la face réelle (y = 0) et maintenu
-        // bien à l'intérieur du disque, donc jamais en surplomb.
-        if (rnd(10) > .66) {
-          const bati = cloneKayKitAsset(
-            ["distantTower", "distantWindmill", "distantChurch"][Math.floor(rnd(11) * 3) % 3],
-            { maxWidth: width * .28, maxHeight: width * .5, targetFloor: 0 }
-          );
-          if (bati) {
-            const angle = rnd(12) * Math.PI * 2;
-            const rayon = Math.sqrt(rnd(15)) * width * .17;
-            bati.position.x += Math.cos(angle) * rayon;
-            bati.position.z += Math.sin(angle) * rayon;
-            bati.rotation.y = rnd(13) * Math.PI * 2;
-            // Dose renforcée : sans elle le jaune, le vert et le rouge d'équipe des
-            // bâtiments se lisent au loin et brouillent les repères des joueurs.
-            kaykitHazeObject(bati, Math.min(1, haze + .28));
-            isle.add(bati);
-          }
-        }
-
-        isle.rotation.y = rnd(14) * Math.PI * 2;
-        isle.traverse(child => {
-          if (child.isMesh) { child.castShadow = false; child.receiveShadow = false; }
-        });
-        kaykitHazeObject(isle, haze);
-        return isle;
-      }
-
-      function makeKayKitDistantIslet(scale, withTower, seed) {
-        const group = new THREE.Group();
-        const tint = new THREE.Color(KAYKIT_SKY_COLORS.distant);
-        // Roche nettement plus sombre que le dessus : c'est ce contraste interne qui
-        // fait lire une île suspendue plutôt qu'un cône blanc posé dans le ciel. Les
-        // deux tons restent désaturés et plus faibles que ceux du plateau (hiérarchie
-        // §10 : le décor lointain doit toujours passer derrière le jeu).
-        const rockMaterial = new THREE.MeshBasicMaterial({ color: tint.clone().multiplyScalar(.68), fog: true, toneMapped: false });
-        const topMaterial = new THREE.MeshBasicMaterial({ color: tint.clone().lerp(new THREE.Color(0xffffff), .16), fog: true, toneMapped: false });
-        // Enregistrés pour que ILYOS_SKY.ilots() puisse réaccorder la teinte sans
-        // reconstruire la scène — le rapport roche/dessus est conservé.
-        if (kaykit3D) {
-          kaykit3D.skyIsletMaterials = kaykit3D.skyIsletMaterials || [];
-          kaykit3D.skyIsletMaterials.push({ material: rockMaterial, facteur: .68, versBlanc: 0 });
-          kaykit3D.skyIsletMaterials.push({ material: topMaterial, facteur: 1, versBlanc: .16 });
-        }
-        const rock = new THREE.Mesh(
-          kaykitGeometry("distant-islet-rock-v2", () => new THREE.ConeGeometry(.58, .92, 6)),
-          rockMaterial
-        );
-        rock.rotation.x = Math.PI;
-        rock.position.y = -.44;
-        group.add(rock);
-        const top = new THREE.Mesh(
-          kaykitGeometry("distant-islet-top-v2", () => new THREE.CylinderGeometry(.66, .6, .18, 6)),
-          topMaterial
-        );
-        group.add(top);
-        if (withTower) {
-          const tower = new THREE.Mesh(
-            kaykitGeometry("distant-islet-tower-v2", () => new THREE.CylinderGeometry(.1, .13, .7, 6)),
-            topMaterial
-          );
-          tower.position.set(.14, .44, -.08);
-          group.add(tower);
-          const roof = new THREE.Mesh(
-            kaykitGeometry("distant-islet-roof-v2", () => new THREE.ConeGeometry(.17, .24, 6)),
-            rockMaterial
-          );
-          roof.position.set(.14, .91, -.08);
-          group.add(roof);
-        }
-        group.rotation.y = seed * Math.PI * 2;
-        group.scale.setScalar(scale);
-        group.traverse(child => { if (child.isMesh) { child.castShadow = false; child.receiveShadow = false; } });
-        return group;
       }
 
       // Effet de courbure : la nappe de nuages n'est plus un plan strictement rigide
@@ -3683,82 +3554,6 @@
 
       const kaykitBacklitCloudCache = new Map();
 
-      function kaykitBacklitCloudMaterial(source) {
-        if (!source) return source;
-        const cached = kaykitBacklitCloudCache.get(source.uuid);
-        if (cached) return cached;
-
-        // Clone : le matériau vient du GLTF et est partagé par toutes les instances,
-        // le muter en place contaminerait tout autre usage de l'asset.
-        const mat = source.clone();
-        mat.color = new THREE.Color(KAYKIT_CLOUD_BACKLIT.body);
-
-        const sunDir = kaykitSunWorldDirection();
-        mat.onBeforeCompile = shader => {
-          shader.uniforms.uSunDir = { value: sunDir };
-          shader.uniforms.uRimColor = { value: new THREE.Color(KAYKIT_CLOUD_BACKLIT.rim).convertSRGBToLinear() };
-          shader.uniforms.uRimPower = { value: KAYKIT_CLOUD_BACKLIT.rimPower };
-          shader.uniforms.uRimStrength = { value: KAYKIT_CLOUD_BACKLIT.rimStrength };
-          // Conservé pour que le panneau de réglage puisse pousser de nouvelles
-          // valeurs sans recompiler le programme.
-          mat.userData.shader = shader;
-
-          shader.vertexShader = shader.vertexShader
-            .replace("#include <common>",
-              "#include <common>\nvarying vec3 vBacklitN;\nvarying vec3 vBacklitW;")
-            .replace("#include <worldpos_vertex>",
-              "#include <worldpos_vertex>\n" +
-              "  vBacklitN = normalize(mat3(modelMatrix) * objectNormal);\n" +
-              "  vBacklitW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-
-          shader.fragmentShader = shader.fragmentShader
-            .replace("#include <common>",
-              "#include <common>\nvarying vec3 vBacklitN;\nvarying vec3 vBacklitW;\n" +
-              "uniform vec3 uSunDir;\nuniform vec3 uRimColor;\n" +
-              "uniform float uRimPower;\nuniform float uRimStrength;")
-            // ANCRAGE CRITIQUE : avant <tonemapping_fragment>, PAS avant
-            // <dithering_fragment>. À ce dernier point gl_FragColor a déjà subi le
-            // tone mapping ACES ET l'encodage sRGB : y ajouter 1.5 sature tout à blanc
-            // pur, ce qui laissait les nuages exactement aussi cotonneux qu'avant.
-            // Injecté ici, le lisere est une VRAIE lumière : il traverse ACES, se
-            // comporte comme le reste de l'éclairage, et le Bloom pourra le cueillir.
-            .replace("#include <tonemapping_fragment>",
-              "  vec3 bN = vBacklitN * inversesqrt(max(dot(vBacklitN, vBacklitN), 1e-8));\n" +
-              "  vec3 bV = normalize(cameraPosition - vBacklitW);\n" +
-              // 1 - |N·V| : maximal sur la silhouette, nul de face. abs() pour que les
-              // faces arrière (nuages non fermés du pack) s'allument aussi.
-              // Sur un volume OPAQUE, la face qui regarde le soleil est celle qu'on ne voit
-              // PAS : tester dot(N, soleil) n'allume donc jamais rien de visible
-              // (vérifié — nuages passés en noir, aucun bord ne s'allumait). Ce qui
-              // s'embrase à contre-jour, c'est la SILHOUETTE du côté du soleil : on
-              // projette donc normale et direction du soleil sur le plan perpendi-
-              // culaire à la vue, et on compare ces deux directions-là.
-              //
-              // GARDE-FOUS iPhone (2026-10-13) : sur les puces Apple, pow() d'un
-              // nombre négatif et normalize() d'un vecteur nul donnent NaN, là où
-              // les PC rendent 0. Or 1 − |N·V| passe un rien sous zéro dès que les
-              // vecteurs, arrondis, dépassent la longueur 1 : chaque pixel touché
-              // devenait un point de couleur au hasard (élargi ensuite par le
-              // Bloom), semé sur toutes les faces de nuage tournées vers la caméra.
-              "  vec3 nPerp = bN - bV * dot(bN, bV);\n" +
-              "  nPerp *= inversesqrt(max(dot(nPerp, nPerp), 1e-8));\n" +
-              "  vec3 sPerp = uSunDir - bV * dot(uSunDir, bV);\n" +
-              "  sPerp *= inversesqrt(max(dot(sPerp, sPerp), 1e-8));\n" +
-              "  float bRim = pow(clamp(1.0 - abs(dot(bN, bV)), 0.0, 1.0), uRimPower);\n" +
-              // Ne s'allume que du côté qui regarde le soleil : sans ce facteur on
-              // obtient un contour uniforme (effet néon) au lieu d'un contre-jour.
-              "  float bBack = smoothstep(-0.10, 0.90, dot(nPerp, sPerp));\n" +
-              "  gl_FragColor.rgb += uRimColor * clamp(bRim * bBack * uRimStrength, 0.0, 8.0);\n" +
-              "#include <tonemapping_fragment>");
-        };
-        // Trois matériaux identiques compileraient trois programmes sans cette clé.
-        mat.customProgramCacheKey = () => "ilyos-backlit-cloud-v2";
-        mat.needsUpdate = true;
-
-        kaykitBacklitCloudCache.set(source.uuid, mat);
-        return mat;
-      }
-
       // Poussière dorée en suspension. Points additifs : une seule géométrie, un seul
       // draw call, aucune animation propre — le calque est confié au même mécanisme de
       // dérive que les nappes (kaykit3D.skyLayers), donc il respire avec le reste.
@@ -4444,38 +4239,6 @@
         // de sécurité : rien de décoratif n'est ajouté autour du plateau ici.
       }
 
-      function makeFallbackTile(ownerColor = null, isSanctuaryTile = false) {
-        const group = new THREE.Group();
-        const cliff = new THREE.Mesh(
-          kaykitGeometry("tile-cliff", () => new THREE.CylinderGeometry(.49, .38, .42, 8, 1, false, Math.PI / 8)),
-          kaykitMaterial(isSanctuaryTile ? 0xc3b3d9 : 0x8f7a59, { roughness: .98 })
-        );
-        cliff.position.y = -.09; cliff.castShadow = true; cliff.receiveShadow = true; group.add(cliff);
-        const top = new THREE.Mesh(
-          kaykitGeometry("tile-top", () => new THREE.CylinderGeometry(.5, .5, .16, 8, 1, false, Math.PI / 8)),
-          kaykitMaterial(isSanctuaryTile ? 0x9b83ca : 0x73b94f, { roughness: .92 })
-        );
-        top.position.y = .18; top.castShadow = true; top.receiveShadow = true; group.add(top);
-        if (ownerColor) {
-          const trim = new THREE.Mesh(
-            kaykitGeometry("tile-trim", () => new THREE.TorusGeometry(.38, .035, 6, 8)),
-            kaykitMaterial(ownerColor, { roughness: .6, emissive: ownerColor, emissiveIntensity: .06 })
-          );
-          trim.rotation.x = Math.PI / 2; trim.position.y = .285; group.add(trim);
-        }
-        return group;
-      }
-
-      function makeFallbackTree(seed = 0) {
-        const group = new THREE.Group();
-        const trunk = new THREE.Mesh(kaykitGeometry("tree-trunk", () => new THREE.CylinderGeometry(.075, .11, .44, 6)), kaykitMaterial(0x8c613e, { roughness: 1 }));
-        trunk.position.y = .22; trunk.castShadow = true; group.add(trunk);
-        const foliageColor = seed > .5 ? 0x4d9a43 : 0x63ad49;
-        const crown = new THREE.Mesh(kaykitGeometry("tree-crown", () => new THREE.IcosahedronGeometry(.34, 1)), kaykitMaterial(foliageColor, { roughness: 1 }));
-        crown.scale.set(1, .9, 1); crown.position.y = .59; crown.castShadow = true; group.add(crown);
-        return group;
-      }
-
       function makeFallbackCastle(color) {
         const group = new THREE.Group();
         const accent = new THREE.Color(color || 0xffffff);
@@ -4655,69 +4418,6 @@
         return object;
       }
 
-      function addVillageVisibilityBoost(object, color) {
-        if (!object) return object;
-        // FUITE (corrigee) : appelee une fois par village a chaque sync (jusqu'a
-        // 4 fois), les 4 geometries ci-dessous ne dependent jamais de `color`
-        // (seuls les MATERIAUX en dependent) — elles etaient pourtant recreees
-        // a chaque appel au lieu d'etre mises en cache comme le reste du fichier.
-        const accentColor = new THREE.Color(color || 0xffffff);
-        const accent = accentColor.getHex();
-        const basePlate = new THREE.Mesh(
-          kaykitGeometry("village-base-plate-v1", () => new THREE.CylinderGeometry(.62, .66, .075, 8)),
-          new THREE.MeshStandardMaterial({
-            color: accent,
-            roughness: .42,
-            metalness: .06,
-            emissive: accent,
-            emissiveIntensity: .38
-          })
-        );
-        basePlate.position.y = .04;
-        basePlate.castShadow = false;
-        basePlate.receiveShadow = true;
-        object.add(basePlate);
-
-        const ring = new THREE.Mesh(
-          kaykitGeometry("village-ring-v1", () => new THREE.TorusGeometry(.57, .065, 12, 32)),
-          new THREE.MeshStandardMaterial({
-            color: accent,
-            roughness: .26,
-            metalness: .16,
-            emissive: accent,
-            emissiveIntensity: .82,
-            transparent: true,
-            opacity: 1
-          })
-        );
-        ring.rotation.x = Math.PI / 2;
-        ring.position.y = .085;
-        ring.castShadow = false;
-        ring.receiveShadow = false;
-        object.add(ring);
-
-        const flagPole = new THREE.Mesh(
-          kaykitGeometry("village-flagpole-v1", () => new THREE.CylinderGeometry(.018, .018, .52, 8)),
-          new THREE.MeshStandardMaterial({ color: 0xf7f0e1, roughness: .52, metalness: .08 })
-        );
-        flagPole.position.set(.18, .96, 0);
-        object.add(flagPole);
-
-        const flag = new THREE.Mesh(
-          kaykitGeometry("village-flag-v1", () => new THREE.BoxGeometry(.20, .11, .02)),
-          new THREE.MeshStandardMaterial({
-            color: accentColor.clone().offsetHSL(0, .18, .10).getHex(),
-            roughness: .34,
-            metalness: .02,
-            emissive: accent,
-            emissiveIntensity: .34
-          })
-        );
-        flag.position.set(.29, 1.04, 0);
-        object.add(flag);
-        return object;
-      }
-
       function makeFallbackHero(playerId = 0) {
         const color = new THREE.Color(PLAYER_COLORS[playerId] || "#67b8df").getHex();
         const group = new THREE.Group();
@@ -4745,7 +4445,9 @@
         return group;
       }
 
-      function makeCrown(teinte = null) {
+      /* fusion : false pour les couronnes translucides (fantômes) — réunir
+         leurs pièces changerait l'ordre de mélange de la transparence. */
+      function makeCrown(teinte = null, { fusion = true } = {}) {
         const group = new THREE.Group();
         /* Couronne DE COULEUR (énigmes des six couleurs) : l'or reste, le
            velours, le joyau et le halo prennent la couleur de son Gardien. */
@@ -4828,6 +4530,8 @@
         hitProxy.name = "ilyos-couronne-cible";
         group.add(hitProxy);
         group.userData.isCrown = true;
+        // 24 pièces opaques → 6 dessins (or, filets et perles, velours, joyaux).
+        if (fusion && !window.ILYOS_SANS_FUSION) kaykitFusionnerPieces(group, "couronne-fusion-v1");
         return group;
       }
 
@@ -4908,7 +4612,6 @@
       function updateKayKitLoadStatus() {
         if (!kaykit3D) return;
         const done = kaykit3D.loadedCount + kaykit3D.failedAssets.size;
-        const packCount = kaykit3D.packReady.size;
         const clipCount = kaykit3D.animationClipNames.size;
         const failedTextureCount = kaykit3D.failedTextureAssets?.size || 0;
         const textureState = failedTextureCount
@@ -5132,7 +4835,8 @@
             case "hurt":
               // Léger décalage : quand plusieurs gardiens sont poussés d'un coup,
               // leurs réactions se propagent au lieu de partir à l'unisson.
-              playCharacterHit(visual, target, kaykit3D._hitStagger || 0);
+              // Le poussé réagit quand le coup TOUCHE, pas quand le geste part.
+              playCharacterHit(visual, target, (kaykit3D._hitStagger || 0) + kaykitAvantContact());
               kaykit3D._hitStagger = ((kaykit3D._hitStagger || 0) + 70) % 280;
               break;
             case "magic":
@@ -5185,12 +4889,6 @@
         const visual = kaykit3D?.characterVisuals.get(String(characterId));
         if (!visual) return;
         playCharacterFall(visual, direction);
-      }
-
-      /** Le lanceur de sort le plus pertinent pour une rotation d'île. */
-      function kaykitMagicCaster() {
-        const selected = state?.selectedCharId ? characterById(state.selectedCharId) : null;
-        return selected || state?.characters?.find(character => character.player === state.currentPlayer) || null;
       }
 
 
@@ -7250,6 +6948,79 @@
         kaykit3D.choc = { debut: maintenant, fin: maintenant + choc.duree, amplitude: choc.amplitude };
       }
 
+      /* IMPACT DE POUSSÉE (game feel, 2026-12).
+
+         Le coup ne touche qu'à ~45 % du geste du pousseur (voir
+         playCharacterPush). Auparavant, le son, la secousse, la réaction du
+         poussé et son glissement partaient tous AU CLIC : on voyait la cible
+         encaisser avant d'être frappée. kaykitPreparerImpact() calcule l'instant
+         où le poing arrive ; tout ce qui raconte la conséquence l'attend.
+
+         `gros` (chute, force 3 et plus) ajoute un arrêt bref : les gardiens se
+         figent ~70 ms au contact, puis la cible part. Aucun objet ni effet en
+         plus : seul le temps de l'animation est suspendu. */
+      const KAYKIT_ARRET_IMPACT = 70;
+
+      function kaykitDureesPoussee(visual, force = 1, duration = 900) {
+        const animator = visual?.animator;
+        if (!animator) return null;
+        const states = ANIM_STATES();
+        const f = Math.max(1, Math.round(Number(force) || 1));
+        const geste = f >= 3 && animator.hasState("PUSH_TRES_FORT") ? "PUSH_TRES_FORT"
+          : f === 2 && animator.hasState("PUSH_FORT") ? "PUSH_FORT"
+            : states.PUSH;
+        const clipDuration = animator.durationOf(geste);
+        const targetSeconds = Math.max(.34, (duration / 1000) * .82);
+        const timeScale = clipDuration > 0
+          ? THREE.MathUtils.clamp(clipDuration / targetSeconds, 1, 2.6)
+          : 1;
+        const scaledMs = clipDuration > 0 ? (clipDuration / timeScale) * 1000 : duration;
+        return { geste, timeScale, scaledMs, impactDelay: Math.max(70, scaledMs * .45) };
+      }
+
+      /** Renvoie le délai (ms) avant que le coup ne touche ; 0 sans 3D. */
+      function kaykitPreparerImpact(pusherId, force = 1, { gros = false } = {}) {
+        if (ilyosSimulationActive || !kaykit3D) return 0;
+        const visual = kaykit3D.characterVisuals.get(String(pusherId));
+        const durees = kaykitReducedMotion() ? null : kaykitDureesPoussee(visual, force);
+        if (!durees) { kaykit3D.impact = null; return 0; }
+        const at = performance.now() + durees.impactDelay;
+        kaykit3D.impact = { at, fin: at + (gros ? KAYKIT_ARRET_IMPACT : 0) };
+        return durees.impactDelay;
+      }
+
+      /** Arrêt bref immédiat (couronne arrachée), hors poussée. */
+      function kaykitArretBref(duree = KAYKIT_ARRET_IMPACT) {
+        if (ilyosSimulationActive || !kaykit3D || kaykitReducedMotion()) return;
+        const at = performance.now();
+        kaykit3D.impact = { at, fin: at + duree };
+      }
+
+      /** Temps (ms) avant le contact, puis avant la fin de l'arrêt. */
+      function kaykitAvantContact() {
+        const i = kaykit3D?.impact;
+        return i ? Math.max(0, i.at - performance.now()) : 0;
+      }
+      function kaykitAvantDepart() {
+        const i = kaykit3D?.impact;
+        return i ? Math.max(0, i.fin - performance.now()) : 0;
+      }
+
+      /** Exécute `fn` au contact (tout de suite s'il n'y a pas de coup en cours). */
+      function kaykitAuContact(fn) {
+        const attente = kaykitAvantContact();
+        if (attente > 0) kaykit3D.visualSequences.push({ at: kaykit3D.impact.at, run: fn });
+        else fn();
+      }
+
+      /* Facteur appliqué au temps des gardiens : 0,04 pendant l'arrêt bref. */
+      function kaykitFacteurArret(maintenant) {
+        const i = kaykit3D?.impact;
+        if (!i) return 1;
+        if (maintenant >= i.fin) { if (maintenant > i.fin + 2000) kaykit3D.impact = null; return 1; }
+        return maintenant >= i.at && i.fin > i.at ? .04 : 1;
+      }
+
       /* Décale la caméra pour l'image en cours ; renvoie de quoi la remettre
          en place juste après le rendu, pour que ni l'orbite ni les recadrages
          ne voient jamais le tremblement. */
@@ -7401,6 +7172,24 @@
       }
 
       window.ILYOS_VOILE_PLATEAU = { niveau: () => kaykitVoileNiveau, regler: kaykitVoileRegler };
+
+      /* COULEURS DES ÎLES (Menu > Graphismes, désactivé par défaut) : chaque île
+         prend sa propre teinte d'herbe pour distinguer les îles d'un coup d'œil
+         (piste I2, variante A validée). Le changement rebâtit le calque des îles. */
+      const KAYKIT_COULEURS_ILES_CLE = "ilyosCouleursIles";
+      let kaykitCouleursIles = (() => { try { return localStorage.getItem(KAYKIT_COULEURS_ILES_CLE) === "1"; } catch (_) { return false; } })();
+      function kaykitCouleursIlesRegler(actif) {
+        kaykitCouleursIles = !!actif;
+        try { localStorage.setItem(KAYKIT_COULEURS_ILES_CLE, kaykitCouleursIles ? "1" : "0"); } catch (_) { }
+        if (kaykit3D?.islandObjectRegistry) {
+          kaykit3D.islandObjectRegistry.forEach(entry => disposeKayKitObjects(entry.objects));
+          kaykit3D.islandObjectRegistry.clear();
+          kaykit3D.islandsSignature = null;
+          scheduleKayKitSync();
+        }
+        return kaykitCouleursIles;
+      }
+      window.ILYOS_COULEURS_ILES = { actif: () => kaykitCouleursIles, regler: kaykitCouleursIlesRegler };
 
       /* Cadence minimale entre deux recadrages. Une poussée qui déclenche une
          chute, qui déclenche une seconde chute, produit trois demandes en
@@ -7863,10 +7652,6 @@
           kaykit3D.orbit.object.position.copy(kaykit3D.orbit.target).add(offset);
           kaykit3D.orbit.update();
         } else updateKayKitCamera(false);
-      }
-
-      function toggleKayKitCamera() {
-        snapKayKitView("front");
       }
 
       // V78 (passe fluidité) : point d'entrée léger pour les AUTRES scripts
@@ -8362,17 +8147,37 @@
 
         // Quai : deux dalles de pierre, un cran sous les cases pour ne jamais
         // se lire comme une case jouable.
-        const pierre = kaykitMaterial(0x6f6355, { roughness: .92 });
-        const dessous = kaykitMaterial(0x4a3d31, { roughness: .95 });
+        /* Village sur roche (maquette V1 validée le 05/12/2026) : le quai,
+           qui se lisait comme un socle blanc posé sur le ciel, devient de
+           l'herbe sur un bloc de roche sombre, avec des pointes rocheuses
+           dessous, comme les îles et les plateformes de château. */
+        const roche = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x34303d).convertSRGBToLinear(), roughness: .95 });
+        const herbe = new THREE.MeshStandardMaterial({ color: 0x70bd72, map: kaykitCanvasTexture('pedestal', '#79c77b', '#4f9e61'), roughness: .82 });
         const quai = (px0, px1, py0, py1, cle) => {
           const [ax, az] = W(px0, py0), [bx, bz] = W(px1, py1);
           const sx = Math.abs(bx - ax), sz = Math.abs(bz - az);
-          const dalle = new THREE.Mesh(kaykitGeometry(`hameau-quai-${cle}-v1`, () => new THREE.BoxGeometry(sx, .07, sz)), pierre);
+          const dalle = new THREE.Mesh(kaykitGeometry(`hameau-quai-${cle}-v1`, () => new THREE.BoxGeometry(sx, .07, sz)), [roche, roche, herbe, roche, roche, roche]);
           dalle.position.set((ax + bx) / 2, Y - .035, (az + bz) / 2);
           dalle.receiveShadow = true;
-          const socle = new THREE.Mesh(kaykitGeometry(`hameau-socle-${cle}-v1`, () => new THREE.BoxGeometry(sx * .94, .16, sz * .9)), dessous);
+          const socle = new THREE.Mesh(kaykitGeometry(`hameau-socle-${cle}-v1`, () => new THREE.BoxGeometry(sx * .94, .16, sz * .9)), roche);
           socle.position.set((ax + bx) / 2, Y - .15, (az + bz) / 2);
           groupe.add(dalle, socle);
+          // Pointes rocheuses sous le quai : montagnes KayKit retournées, la
+          // même pièce que sous les îles. Tirage fixe par case et par côté.
+          const n = Math.max(2, Math.round(Math.max(sx, sz) / .55));
+          for (let i = 0; i < n; i++) {
+            const f = (i + .5) / n;
+            const variante = ["bareMountainA", "bareMountainB", "bareMountainC"][(r + c + i) % 3];
+            const hauteur = .55 + ((i * 37 + r * 7 + c * 3) % 5) * .09 + (i % 2) * .2;
+            const pointe = cloneKayKitAsset(variante, { maxWidth: .52, maxHeight: hauteur, targetFloor: 0 });
+            if (!pointe) continue;
+            pointe.rotation.x = Math.PI;
+            pointe.rotation.y = i * 1.3 + r;
+            pointe.position.set(sx >= sz ? ax + (bx - ax) * f : (ax + bx) / 2, Y - .2, sx >= sz ? (az + bz) / 2 : az + (bz - az) * f);
+            pointe.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+            kaykitTeinterRocheIle(pointe);
+            groupe.add(pointe);
+          }
         };
         quai(-1.5, bord + prof, bord, bord + prof, "rangee");
         quai(bord, bord + prof, -1.5, bord, "colonne");
@@ -8556,11 +8361,6 @@
           kaykit3D.crownCrossGroup = null;
           kaykit3D.crownCrossGroundBuilt = false;
         }
-      }
-
-      function cellClassSet(r, c) {
-        const cell = els.board.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
-        return cell ? cell.classList : null;
       }
 
       /**
@@ -8817,6 +8617,58 @@
         texture.encoding = THREE.sRGBEncoding;
         if (kaykit3D?.materials) kaykit3D.materials.set(key, texture);
         return texture;
+      }
+
+      /* Disques posés au sol (Taekun, 05/12/2026, maquettes G2 et G3 validées) :
+         l'ombre de contact sous chaque gardien et sous la couronne au sol, et
+         la lueur dorée sous le porteur de couronne. Un plan, la texture radiale
+         partagée, rien d'animé : coût de rendu négligeable, même en Économie. */
+      function kaykitDisqueAuSol(nom, taille, couleur, opacite, additif = false) {
+        const geometrie = kaykitGeometry(`disque-sol-${taille}`, () => {
+          const g = new THREE.PlaneGeometry(taille, taille);
+          g.rotateX(-Math.PI / 2);
+          return g;
+        });
+        const materiau = new THREE.MeshBasicMaterial({
+          map: kaykitGlowTexture(), color: couleur, transparent: true, opacity: opacite,
+          depthWrite: false, blending: additif ? THREE.AdditiveBlending : THREE.NormalBlending
+        });
+        materiau.userData = { ilyosTransient: true };
+        const disque = new THREE.Mesh(geometrie, materiau);
+        disque.name = nom;
+        disque.renderOrder = 3;
+        disque.raycast = () => {};
+        return disque;
+      }
+      function kaykitOmbreContact(taille = .62) {
+        return kaykitDisqueAuSol("ilyos-ombre-contact", taille, 0x000000, .46);
+      }
+
+      /* Magie : axe doré planté sur la case pivot (maquette M1 validée le
+         05/12/2026), à la place du simple disque. On voit autour de quoi l'île
+         va tourner, y compris de loin et de biais. Statique. */
+      function kaykitAxePivot(r, c, opacite = 1) {
+        if (!kaykit3D?.dynamicGroup) return null;
+        const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c));
+        const or = new THREE.MeshStandardMaterial({
+          color: 0xffcf5a, metalness: .6, roughness: .32, emissive: 0x6a4808, emissiveIntensity: .8,
+          transparent: opacite < 1, opacity: opacite, depthWrite: opacite >= 1
+        });
+        or.userData = { ilyosTransient: true };
+        const axe = new THREE.Group();
+        axe.name = "ilyos-axe-pivot";
+        const tige = new THREE.Mesh(kaykitGeometry("magic-pivot-tige-v1", () => new THREE.CylinderGeometry(.03, .03, .9, 12)), or);
+        tige.position.y = .45;
+        const tete = new THREE.Mesh(kaykitGeometry("magic-pivot-tete-v1", () => new THREE.SphereGeometry(.075, 16, 12)), or);
+        tete.position.y = .93;
+        const anneau = new THREE.Mesh(kaykitGeometry("magic-pivot-anneau-v1", () => new THREE.TorusGeometry(.2, .026, 8, 40)), or);
+        anneau.rotation.x = Math.PI / 2;
+        anneau.position.y = .055;
+        axe.add(tige, tete, anneau);
+        axe.traverse(o => { o.renderOrder = 45; o.raycast = () => {}; });
+        axe.position.set(p.x, p.y, p.z);
+        kaykit3D.dynamicGroup.add(axe);
+        return axe;
       }
 
       // Fondu vertical simple (bas opaque → haut transparent), appliqué au flanc
@@ -9900,22 +9752,6 @@
         group.add(hero);
       }
 
-      /* Fantôme d'une pièce à sa destination de poussée.
-
-         Marquer les cases d'arrivée en couleur ne disait pas QUI atterrit où :
-         sur un bloc de trois pièces, il fallait deviner. Un fantôme par pièce
-         lève l'ambiguïté d'un coup d'œil — on lit le bloc entier, sa nouvelle
-         disposition, et qui bascule dans le vide.
-
-         Réutilise l'idiome de addKayKitSpawnGuardianGhost : même clonage, même
-         matériau translucide, même groupe transitoire. */
-      function addKayKitPushGhost(r, c, { playerId = null, crown = false } = {}) {
-        const group = kaykit3D?.actionPreviewGroup;
-        if (!group) return;
-        const piece = makeKayKitPieceGhost(r, c, { playerId, crown });
-        if (piece) group.add(piece);
-      }
-
       /* Le fantôme lui-même, sans groupe : la poussée le pose dans
          actionPreviewGroup, la rotation magique dans les enfants transitoires
          de dynamicGroup. `surfaceY` force la hauteur du sol — une île qui
@@ -9996,7 +9832,7 @@
              l'intérieur de la couronne à travers. Elle remplace celle du
              porteur, masquée juste après — le nombre de lumières de la scène
              ne change pas. */
-          const fantome = makeCrown();
+          const fantome = makeCrown(null, { fusion: false });
           if (fantome) {
             const pos = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c) + .02);
             fantome.position.set(pos.x, pos.y, pos.z);
@@ -10030,7 +9866,7 @@
         if (crown) {
           // La couronne n'est pas un asset KayKit mais une géométrie construite
           // par makeCrown() — même modèle que celui posé sur le plateau.
-          piece = makeCrown();
+          piece = makeCrown(null, { fusion: false });
           if (!piece) return null;
         } else {
           const assetKey = KAYKIT_SPAWN_GHOST_HERO[playerId] || "hero0";
@@ -10175,10 +10011,6 @@
         return kaykitMovePathMateriaux;
       }
 
-      /* Texture des pointillés du trajet : un tiret blanc, puis un vide. Une
-         seule texture pour toute la session ; chaque tronçon en garde une
-         copie légère (clone) pour régler sa propre répétition. */
-      let kaykitTexturePointilles = null;
       function kaykitPastilleTrajet(n, derniere) {
         const toile = document.createElement("canvas");
         toile.width = toile.height = 64;
@@ -10717,30 +10549,6 @@
         kaykit3D.moveZoneRef = null;
       }
 
-
-      function makeKayKitGhost(object, opacity = .5, tintColor = null) {
-        if (!object) return object;
-        object.traverse?.(child => {
-          if (child.isMesh && child.material) {
-            const materials = Array.isArray(child.material) ? child.material : [child.material];
-            const clones = materials.map(material => {
-              const clone = material.clone();
-              clone.transparent = true;
-              clone.opacity = opacity;
-              clone.depthWrite = false;
-              if (tintColor !== null && clone.color) clone.color.lerp(new THREE.Color(tintColor), .18);
-              if (tintColor !== null && "emissive" in clone) {
-                clone.emissive = new THREE.Color(tintColor);
-                clone.emissiveIntensity = .12;
-              }
-              clone.needsUpdate = true;
-              return clone;
-            });
-            child.material = Array.isArray(child.material) ? clones : clones[0];
-          }
-        });
-        return object;
-      }
 
       function kaykitIslandComponents(cells) {
         const remaining = new Map((cells || []).map(([r, c]) => [`${r},${c}`, [r, c]]));
@@ -11377,84 +11185,6 @@
         material.depthWrite = true;
         material.customProgramCacheKey = () => "essai-terre-" + (ILYOS_ESSAI_ROCHE || "base") + (ILYOS_ESSAI_FONDU ? "" : "-net");
       }
-      // Option gazon : UNE roche sculptée par île. Le premier anneau suit
-      // exactement le contour de l'herbe (en léger retrait pour que l'herbe
-      // déborde), puis les anneaux se resserrent vers un centre décalé, avec un
-      // relief irrégulier, jusqu'à une pointe unique. Facettes plates, comme
-      // les modèles KayKit ; aucune pièce par case, donc aucune couture.
-      let kaykitEssaiRocheMateriau = null;
-      function kaykitEssaiRocheGeometrie(contour, graine, profondeur, anneaux) {
-        // Contour subdivisé : assez de sommets pour un relief irrégulier.
-        const points = [];
-        contour.forEach((a, i) => {
-          const b = contour[(i + 1) % contour.length];
-          const pas = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .23));
-          for (let k = 0; k < pas; k++) points.push([a[0] + (b[0] - a[0]) * k / pas, a[1] + (b[1] - a[1]) * k / pas]);
-        });
-        const n = points.length;
-        let cx = 0, cz = 0;
-        points.forEach(([x, z]) => { cx += x; cz += z; });
-        cx /= n; cz /= n;
-        const h = (...k) => kaykitHash("essai-roche", graine, ...k);
-        const tipX = cx + (h("tx") - .5) * .3, tipZ = cz + (h("tz") - .5) * .3;
-        // [profondeur relative, échelle vers le centre, amplitude du relief]
-
-        // Bosses de grande taille (deux ondes de phase aléatoire autour de l'île)
-        // pour une silhouette de rocher, pas d'entonnoir régulier.
-        const phase1 = h("p1") * 6.283, phase2 = h("p2") * 6.283;
-        const bosse = (x, z, a) => {
-          const ang = Math.atan2(z - cz, x - cx);
-          return Math.sin(ang * 3 + phase1 + a * .7) * .5 + Math.sin(ang * 5 + phase2 - a * .4) * .35;
-        };
-        const positions = [];
-        anneaux.forEach(([t, echelle, relief], a) => {
-          // Le centre descend vers la pointe décalée.
-          const ox = cx + (tipX - cx) * t, oz = cz + (tipZ - cz) * t;
-          points.forEach(([x, z], i) => {
-            const e = echelle * (1 + ((h(a, i) - .5) * 1.2 + bosse(x, z, a)) * relief);
-            const y = -t * profondeur + (a ? (h("y", a, i) - .5) * .3 * profondeur * relief : 0);
-            positions.push(ox + (x - cx) * e, y, oz + (z - cz) * e);
-          });
-        });
-        positions.push(anneaux.length > 2 ? tipX : cx, -profondeur, anneaux.length > 2 ? tipZ : cz);
-        const pointe = anneaux.length * n;
-        const index = [];
-        for (let a = 0; a < anneaux.length - 1; a++) {
-          for (let i = 0; i < n; i++) {
-            const j = (i + 1) % n, h0 = a * n, h1 = (a + 1) * n;
-            index.push(h0 + i, h1 + i, h0 + j, h0 + j, h1 + i, h1 + j);
-          }
-        }
-        const dernier = (anneaux.length - 1) * n;
-        for (let i = 0; i < n; i++) index.push(dernier + i, pointe, dernier + (i + 1) % n);
-        const g = new THREE.BufferGeometry();
-        g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-        g.setIndex(index);
-        const plate = g.toNonIndexed();
-        plate.computeVertexNormals();
-        return plate;
-      }
-      function addKayKitEssaiRocheUnique(group, component, contour) {
-        if (contour.length < 3) return;
-        const hautY = KAYKIT_LEVELS.board + ILYOS_ESSAI_BAS_CASE + .02;
-        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-        contour.forEach(([x, z]) => { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); });
-        const graine = component.map(([r, c]) => `${r}.${c}`).sort().join("|");
-        // Bandeau de roche qui part EXACTEMENT du contour de l'herbe, puis les
-        // pointes KayKit prennent le relais en dessous (addKayKitEssaiPointesSousCases).
-        const profondeur = .42;
-        const geometrie = kaykitGeometry(`essai-bandeau-v1:${graine}`, () => kaykitEssaiRocheGeometrie(contour, graine, profondeur, [[0, .975, 0], [.55, .955, .03], [1, .9, .05]]));
-        if (!kaykitEssaiRocheMateriau) {
-          kaykitEssaiRocheMateriau = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x4a4b4f).convertSRGBToLinear(), roughness: .95, metalness: 0, side: THREE.DoubleSide });
-          kaykitEssaiTerreDegrade(kaykitEssaiRocheMateriau, hautY);
-        }
-        const roche = new THREE.Mesh(geometrie, kaykitEssaiRocheMateriau);
-        roche.position.y = hautY;
-        roche.castShadow = false;
-        roche.receiveShadow = true;
-        roche.raycast = () => {};
-        group.add(roche);
-      }
       function addKayKitEssaiPointesSousCases(group, component) {
         const gazon = ILYOS_ILES_ESSAI === "gazon";
         const hautY = KAYKIT_LEVELS.board + ILYOS_ESSAI_BAS_CASE;
@@ -11516,14 +11246,6 @@
         group.add(coeur);
       }
 
-      function kaykitIslandAccentColor(island, { preview = false, previewColor = 0x20f39a } = {}) {
-        if (preview) return new THREE.Color(previewColor);
-        const owner = Number.isInteger(island?.owner) ? island.owner : null;
-        if (owner !== null && state?.players?.[owner]?.color) return new THREE.Color(state.players[owner].color);
-        const hue = (kaykitHash("island-accent", island?.id ?? "preview") + .08) % 1;
-        return new THREE.Color().setHSL(hue, .58, .56);
-      }
-
       // PALETTE RESSERRÉE — même arbitrage que kaykitHullColorAt (voir plus haut) :
       // une famille de teintes doit se lire comme UN archipel avec des nuances, pas
       // comme six pastilles de couleur choisies indépendamment. L'ancienne palette
@@ -11552,32 +11274,6 @@
       // Options d'îles : une seule famille de verts francs, assez proches pour que
       // le plateau se lise comme une prairie, assez distincts pour séparer deux îles.
       const ILYOS_ESSAI_TINTS = [0x5fa83e, 0x4e9a3a, 0x68ad4a, 0x57a244, 0x63aa3f, 0x4f9f42];
-
-      function buildIlyosIslandColorMap(islands) {
-        const list = Array.isArray(islands) ? islands : [];
-        const cellOwner = new Map();
-        list.forEach(island => (island.cells || []).forEach(([r, c]) => cellOwner.set(`${r},${c}`, island.id)));
-        const neighbors = new Map(list.map(island => [String(island.id), new Set()]));
-        list.forEach(island => {
-          const id = String(island.id);
-          (island.cells || []).forEach(([r, c]) => {
-            [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]].forEach(([nr, nc]) => {
-              const other = cellOwner.get(`${nr},${nc}`);
-              if (other !== undefined && String(other) !== id) neighbors.get(id)?.add(String(other));
-            });
-          });
-        });
-        const result = new Map();
-        [...list].sort((a, b) => (neighbors.get(String(b.id))?.size || 0) - (neighbors.get(String(a.id))?.size || 0)).forEach(island => {
-          const id = String(island.id);
-          const forbidden = new Set([...(neighbors.get(id) || [])].map(other => result.get(other)).filter(Number.isInteger));
-          let colorIndex = 0;
-          while (forbidden.has(colorIndex) && colorIndex < ILYOS_ISLAND_TINTS.length - 1) colorIndex++;
-          if (forbidden.has(colorIndex)) colorIndex = Math.abs(Math.floor(kaykitHash('island-color-fallback', id) * ILYOS_ISLAND_TINTS.length)) % ILYOS_ISLAND_TINTS.length;
-          result.set(id, colorIndex);
-        });
-        return result;
-      }
 
       function ilyosIslandTint(island) {
         const index = Number.isInteger(island?.visualVariant)
@@ -11651,6 +11347,26 @@
         texture.name = `${sourceTexture.name || "block-bits"}-island-${variantIndex}`;
         kaykit3D?.islandTintTextures?.set(cacheKey, texture);
         return texture;
+      }
+
+      // Herbe d'une île quand « Couleurs des îles » est actif : texture de
+      // l'herbe des villages, une teinte par île parmi 8 bien distinctes.
+      const KAYKIT_COULEURS_ILES_TEINTES = [0x86c95a, 0x2f9a78, 0xd0b048, 0x3f9fb0, 0xb4cc58, 0x217a52, 0xd8904c, 0x77b0d8];
+      function kaykitHerbeCouleurIle(island) {
+        const id = Math.abs(Number(island?.id) || 0);
+        const index = (id * 5) % KAYKIT_COULEURS_ILES_TEINTES.length;
+        const cle = `herbe-couleur-ile-${index}`;
+        const cache = kaykit3D?.islandTintMaterials?.get(cle);
+        if (cache) return cache;
+        const materiau = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(KAYKIT_COULEURS_ILES_TEINTES[index]).convertSRGBToLinear().multiplyScalar(1.15),
+          map: kaykitCanvasTexture('pedestal', '#79c77b', '#4f9e61'),
+          roughness: .82
+        });
+        materiau.name = cle;
+        materiau.userData.ilyosSharedIslandTint = true;
+        kaykit3D?.islandTintMaterials?.set(cle, materiau);
+        return materiau;
       }
 
       function kaykitIslandTintMaterial(baseMaterial, variant) {
@@ -12046,6 +11762,13 @@
             m.roughness = .9;
           });
         });
+        // « Couleurs des îles » (Menu > Graphismes) : herbe à la teinte de l'île.
+        if (kaykitCouleursIles) plaque.traverse(child => {
+          if (!child.isMesh) return;
+          const mats = Array.isArray(child.material) ? child.material : [child.material];
+          const neufs = mats.map(m => /green/i.test(m.name || "") ? kaykitHerbeCouleurIle(island) : m);
+          child.material = Array.isArray(child.material) ? neufs : neufs[0];
+        });
         groupe.add(plaque);
         return groupe;
       }
@@ -12161,6 +11884,7 @@
               const source = Array.isArray(child.material) ? child.material : [child.material];
               const styled = source.map(material => {
                 if (preview) return material;
+                if (kaykitCouleursIles && !fantome && /green|grass|herbe/i.test(material.name || "")) return kaykitHerbeCouleurIle(island);
                 return kaykitIslandTintMaterial(material, island.visualVariant);
               });
               child.material = Array.isArray(child.material) ? styled : styled[0];
@@ -12680,17 +12404,10 @@
 
         renderKayKitMagicRotationGhosts(originalIsland);
 
-        // Pivot doré clairement visible pendant la rotation.
+        // Pivot : axe doré planté sur la case autour de laquelle l'île tourne.
         if (Array.isArray(state.selectedMagicPivot)) {
           const [r, c] = state.selectedMagicPivot;
-          const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c) + .08);
-          const pivot = new THREE.Mesh(
-            kaykitGeometry("magic-pivot-marker-v1", () => new THREE.CylinderGeometry(.17, .17, .055, 24)),
-            new THREE.MeshBasicMaterial({ color: 0xffd34f, transparent: true, opacity: .96, depthWrite: false })
-          );
-          pivot.position.set(p.x, p.y, p.z);
-          pivot.renderOrder = 45;
-          kaykit3D.dynamicGroup.add(pivot);
+          kaykitAxePivot(r, c, 1);
         }
       }
 
@@ -13066,140 +12783,10 @@
 
         if (Array.isArray(state.magicHoverPivot)) {
           const [r, c] = state.magicHoverPivot;
-          const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c) + .08);
-          const pivot = new THREE.Mesh(
-            kaykitGeometry("magic-pivot-marker-v1", () => new THREE.CylinderGeometry(.17, .17, .055, 24)),
-            new THREE.MeshBasicMaterial({ color: 0xffd34f, transparent: true, opacity: .55, depthWrite: false })
-          );
-          pivot.position.set(p.x, p.y, p.z);
-          pivot.renderOrder = 45;
-          kaykit3D.dynamicGroup.add(pivot);
+          kaykitAxePivot(r, c, .6);
         }
       }
 
-      function addKayKitDecorAsset(group, assetKey, x, y, z, maxWidth, maxHeight, rotation = 0, scale = 1) {
-        let object = cloneKayKitAsset(assetKey, { maxWidth, maxHeight, targetFloor: 0 });
-        if (!object) return null;
-        object.position.set(x, y, z);
-        object.rotation.y = rotation;
-        object.scale.multiplyScalar(scale);
-        group.add(object);
-        return object;
-      }
-
-      function renderKayKitEnvironmentDecor(group) {
-        if (!kaykit3D) return;
-        const decorations = [
-          ["mountainA", -7.8, -.42, -6.9, 2.2, 2.0, .35, .92],
-          ["mountainB", 7.7, -.42, -6.8, 2.1, 1.9, -.4, .9],
-          ["mountainC", -7.7, -.42, 6.9, 2.0, 1.85, 2.4, .88],
-          ["hillA", 7.6, -.42, 6.8, 1.8, 1.1, -2.1, .92],
-          ["hillC", 0, -.46, 7.15, 1.65, 1.0, Math.PI, .88],
-          ["tileSlopeHigh", -5.85, -.38, 6.15, 1.05, .58, .55, .92],
-          ["waterTile", 0, -.53, -6.20, 1.10, .35, 0, 1.0],
-          ["stageA", -4.8, -.28, -6.05, .82, .62, .15, .9],
-          ["stageB", 4.8, -.28, -6.05, .82, .72, -.15, .9],
-          ["treesAMedium", -6.7, -.18, -2.8, 1.1, 1.45, .8, .9],
-          ["treesBMedium", 6.8, -.18, -2.4, 1.1, 1.45, -.7, .9],
-          ["treesASmall", -6.8, -.18, 2.5, .9, 1.2, 2.1, .9],
-          ["treesBSmall", 6.8, -.18, 2.8, .9, 1.2, -2.2, .9],
-          ["rockA", -6.35, -.15, -5.0, .65, .55, .3, 1],
-          ["rockB", 6.25, -.15, -5.1, .65, .55, -.8, 1],
-          ["rockC", -6.3, -.15, 5.0, .62, .52, 1.2, 1],
-          ["rockD", 6.3, -.15, 5.0, .62, .52, -1.1, 1],
-          ["bridgeA", 0, -.34, -6.15, 1.6, .72, 0, .92],
-          ["fenceWood", -3.1, -.18, 6.0, 1.25, .48, .04, 1],
-          ["fenceStone", 3.1, -.18, 6.0, 1.25, .48, -.04, 1],
-          ["grain", -5.95, -.18, .1, .72, .82, Math.PI / 2, .9],
-          ["scaffolding", 5.95, -.18, .1, .72, .90, -Math.PI / 2, .9]
-        ];
-        decorations.forEach(args => addKayKitDecorAsset(group, ...args));
-      }
-
-
-      function renderKayKitOfficialPackDecor(group) {
-        if (!kaykit3D?.packRepresentatives?.size) return;
-        const slots = [
-          [-8.1, -5.3], [-5.5, -7.8], [-1.9, -8.2], [1.9, -8.2], [5.5, -7.8],
-          [8.1, -5.3], [8.25, 0], [8.0, 5.3], [4.4, 8.0], [-4.4, 8.0]
-        ];
-        KAYKIT_OFFICIAL_PACKS.forEach((pack, index) => {
-          const assetKey = kaykit3D.packRepresentatives.get(pack.id);
-          if (!assetKey) return;
-          const [x, z] = slots[index] || [0, 8];
-          let object = cloneKayKitAsset(assetKey, { maxWidth: 1.28, maxHeight: 1.48, targetFloor: 0 });
-          if (!object) return;
-          object.position.set(x, -.25, z);
-          object.rotation.y = Math.atan2(-x, -z);
-          object.scale.multiplyScalar(pack.id === "adventurers" || pack.id === "skeletons" ? .88 : 1);
-          group.add(object);
-
-          const hue = kaykitHash("pack-color", pack.id);
-          const color = new THREE.Color().setHSL(hue, .62, .52).getHex();
-          const pedestal = new THREE.Mesh(
-            kaykitGeometry(`pack-pedestal-${index}`, () => new THREE.CylinderGeometry(.68, .76, .16, 12)),
-            kaykitMaterial(color, { roughness: .68, emissive: color, emissiveIntensity: .06 })
-          );
-          pedestal.position.set(x, -.28, z);
-          pedestal.receiveShadow = true;
-          group.add(pedestal);
-        });
-      }
-
-      function renderKayKitOfficialPackDecorOnIslands(group) {
-        const reserved = new Set();
-        if (!kaykit3D?.packRepresentatives?.size || !state?.islands?.length) return reserved;
-        const occupied = new Set();
-        state.characters.forEach(character => occupied.add(key(character.r, character.c)));
-        artifactSlots().filter(Boolean).forEach(artifact => {
-          if (artifact.active && !artifact.carrierId && Number.isFinite(artifact.r) && Number.isFinite(artifact.c)) occupied.add(key(artifact.r, artifact.c));
-        });
-        const candidates = [];
-        state.islands.forEach(island => {
-          island.cells.forEach(([r, c]) => {
-            const cellKey = key(r, c);
-            if (occupied.has(cellKey) || villageAt(r, c) || isSanctuary(r, c)) return;
-            candidates.push({ r, c, islandId: island.id, score: kaykitHash('official-island-slot', island.id, r, c) });
-          });
-        });
-        candidates.sort((a, b) => b.score - a.score);
-        const usedIslands = new Map();
-        KAYKIT_OFFICIAL_PACKS.forEach(pack => {
-          const assetKey = kaykit3D.packRepresentatives.get(pack.id);
-          if (!assetKey) return;
-          let candidate = candidates.find(item => !reserved.has(key(item.r, item.c)) && (usedIslands.get(item.islandId) || 0) < 2);
-          if (!candidate) candidate = candidates.find(item => !reserved.has(key(item.r, item.c)));
-          if (!candidate) return;
-          const cellKey = key(candidate.r, candidate.c);
-          reserved.add(cellKey);
-          usedIslands.set(candidate.islandId, (usedIslands.get(candidate.islandId) || 0) + 1);
-          const p = kaykitCellPosition(candidate.r, candidate.c, 0);
-          const object = cloneKayKitAsset(assetKey, { maxWidth: .44, maxHeight: .62, targetFloor: 0 });
-          if (!object) return;
-          object.position.set(p.x, .30, p.z);
-          object.rotation.y = kaykitHash('official-rotation', pack.id, candidate.r, candidate.c) * Math.PI * 2;
-          object.scale.multiplyScalar(pack.id === 'adventurers' || pack.id === 'skeletons' ? .74 : .88);
-          group.add(object);
-        });
-        return reserved;
-      }
-
-      function renderKayKitHeroAccessories(group, character, playerId, p) {
-        const accessorySets = [
-          [["sword", .23, .48, .04, .24, .58, -.55], ["shield", -.25, .45, .02, .30, .48, .25]],
-          [["staff", .25, .46, .03, .22, .72, -.18], ["spellbook", -.23, .44, .08, .30, .23, .25]],
-          [["dagger", .23, .43, .04, .18, .46, -.72], ["smokebomb", -.23, .39, .07, .18, .18, .25]],
-          [["axe", .24, .45, .03, .25, .62, -.55], ["barbarianShield", -.25, .44, .02, .30, .48, .18]]
-        ];
-        const set = accessorySets[playerId] || accessorySets[0];
-        set.forEach(([key, dx, dy, dz, w, h, rot]) => {
-          const item = cloneKayKitAsset(key, { maxWidth: w, maxHeight: h, targetFloor: 0 });
-          if (!item) return;
-          item.position.set(p.x + dx, p.y + dy, p.z + dz);
-          item.rotation.set(0, (character.id?.length || 0) * .08 + rot, playerId === 1 ? .08 : -.16);
-          group.add(item);
-        });
-      }
 
       /* ================================================================
        * GARDIENS — registre visuel persistant
@@ -13216,22 +12803,6 @@
        */
       const ANIM = () => window.ILYOS_ANIM || null;
       const ANIM_STATES = () => window.ILYOS_ANIM?.STATES || {};
-
-      // Intentions gameplay (déjà utilisées par le moteur) -> états d'animation.
-      const KAYKIT_INTENT_TO_STATE = {
-        move: "MOVE",
-        attack: "PUSH",
-        push: "PUSH",
-        hurt: "HIT",
-        magic: "MAGIC_CAST",
-        victory: "VICTORY",
-        score: "SCORE",
-        pickup: "CROWN_PICKUP",
-        throw: "CROWN_DROP",
-        spawn: "SPAWN",
-        fall: "FALL",
-        neutral: "IDLE"
-      };
 
       function kaykitReducedMotion() {
         return !!window.ILYOS_ANIM?.prefersReducedMotion?.();
@@ -13357,6 +12928,12 @@
         wrapper.rotation.y = facing;
 
         kaykit3D.characterGroup.add(wrapper);
+        // Ajoutée APRÈS le clonage des matériaux du modèle : elle n'entre pas
+        // dans glowMaterials, et character-materials-v1.js, qui apparie les
+        // maillages par rang, s'arrête aux maillages du modèle.
+        const ombreContact = kaykitOmbreContact();
+        ombreContact.position.y = .04; // au-dessus du dessus réel de la dalle (~.51)
+        wrapper.add(ombreContact);
 
         const visual = {
           id: String(character.id),
@@ -13394,6 +12971,8 @@
           lastUpdate: 0
         };
         kaykit3D.characterVisuals.set(visual.id, visual);
+        // Après la passe de matériaux (déclenchée par set) : corps réuni.
+        kaykitFusionnerCorps(visual);
 
         // Apparition : un gardien qui vient d'être posé mérite une vraie
         // animation, pas un simple affichage. Les gardiens déjà présents au
@@ -13542,9 +13121,21 @@
         kaykit3D.characterGroup.add(crown);
         visual.crown = crown;
         visual.carrying = true;
+        // Lueur dorée fixe sous le porteur : on repère qui tient une couronne
+        // sans chercher au-dessus des têtes.
+        if (!visual.lueurPorteur) {
+          visual.lueurPorteur = kaykitDisqueAuSol("ilyos-lueur-porteur", .95, 0xffcd5a, .7, true);
+          visual.lueurPorteur.position.y = .045;
+          visual.wrapper.add(visual.lueurPorteur);
+        }
       }
 
       function detachVisualCrown(visual) {
+        if (visual?.lueurPorteur) {
+          visual.lueurPorteur.parent?.remove(visual.lueurPorteur);
+          visual.lueurPorteur.material.dispose();
+          visual.lueurPorteur = null;
+        }
         if (!visual?.crown) return;
         visual.crown.parent?.remove(visual.crown);
         visual.crown = null;
@@ -13552,7 +13143,6 @@
       }
 
       /** Position monde visée par la couronne portée. */
-      const KAYKIT_TMP_VEC = new THREE.Vector3();
       function crownAnchorPosition(visual, out) {
         if (visual.headBone) {
           visual.headBone.getWorldPosition(out);
@@ -13676,7 +13266,8 @@
             // sur un simple recalage de surface.
             if (movedLogically && delta > .05 && !kaykitReducedMotion()) {
               visual.shove = {
-                startedAt: performance.now(),
+                // Glisse au contact (après l'arrêt bref s'il y en a un).
+                startedAt: performance.now() + kaykitAvantDepart(),
                 duration: 240,
                 from: visual.wrapper.position.clone(),
                 to: new THREE.Vector3(p.x, p.y, p.z)
@@ -13695,7 +13286,8 @@
 
           setCharacterSelected(visual, character.id === state.selectedCharId);
 
-          const carries = artifactByCarrier.has(character.id);
+          // Couronne pas encore ramassée à l'écran : elle reste au sol.
+          const carries = artifactByCarrier.has(character.id) && !kaykit3D.ramassages?.has(String(character.id));
           const teinteCouronne = carries ? (artifactByCarrier.get(character.id)?.teinte ?? null) : null;
           // Une couronne d'une AUTRE couleur passée de main en main : on refait le modèle.
           if (carries && visual.crown && (visual.crownTeinte ?? null) !== teinteCouronne) detachVisualCrown(visual);
@@ -13799,7 +13391,9 @@
           // d'un pas mieux vu la deuxième fois.
           // Fade ramené à .08s : le fondu est désormais TOUJOURS terminé avant le
           // premier vrai pas, avec 40 ms de marge même dans le cas le plus serré.
-          visual.animator.play(locomotion, { fade: 0.08, timeScale });
+          // `force` : un geste encore en cours (ramassage de couronne joué à
+          // l'arrivée du trajet précédent) ne doit pas figer la marche suivante.
+          visual.animator.play(locomotion, { fade: 0.08, timeScale, force: true });
         }
         emitVisualEvent("characterMoved", { id: visual.id, from: route[0], to: route[route.length - 1], cells });
       }
@@ -13837,16 +13431,7 @@
         // l'action, borné pour ne jamais devenir saccadé ni ridicule.
         /* Le geste dit la force, sans chiffre : poing (1), pied (2), grand
            coup à deux mains (3 et plus). Clips déjà chargés : coût nul. */
-        const force = Math.max(1, Math.round(Number(target?.force) || 1));
-        const geste = force >= 3 && animator.hasState("PUSH_TRES_FORT") ? "PUSH_TRES_FORT"
-          : force === 2 && animator.hasState("PUSH_FORT") ? "PUSH_FORT"
-            : states.PUSH;
-        const clipDuration = animator.durationOf(geste);
-        const targetSeconds = Math.max(.34, (duration / 1000) * .82);
-        const timeScale = clipDuration > 0
-          ? THREE.MathUtils.clamp(clipDuration / targetSeconds, 1, 2.6)
-          : 1;
-        const scaledMs = clipDuration > 0 ? (clipDuration / timeScale) * 1000 : duration;
+        const { geste, timeScale, scaledMs } = kaykitDureesPoussee(visual, target?.force, duration);
 
         // Recul d'armement calé sur la durée réellement jouée.
         visual.recoilPhase = { startedAt: performance.now(), duration: scaledMs };
@@ -13860,8 +13445,9 @@
         // L'impact tombe à ~45 % du clip REJOUÉ (et non de sa durée d'origine) :
         // c'est là que le poing arrive vraiment.
         const impactDelay = Math.max(70, scaledMs * .45);
+        const contactPrevu = kaykit3D.impact && kaykit3D.impact.at > performance.now() ? kaykit3D.impact.at : 0;
         kaykit3D.visualSequences.push({
-          at: performance.now() + impactDelay,
+          at: contactPrevu || performance.now() + impactDelay,
           run: () => {
             if (!target || !Number.isFinite(target.r)) return;
             const surfaceY = kaykitCellSurfaceY(target.r, target.c);
@@ -13967,8 +13553,11 @@
         }
 
         const reduced = kaykitReducedMotion();
+        // Poussée : la chute commence quand le coup a touché.
+        const contact = kaykitAvantContact();
+        const depart = kaykitAvantDepart();
         visual.fall = {
-          startedAt: performance.now(),
+          startedAt: performance.now() + depart,
           // `ejectRatio` : part du temps total consacrée au trajet horizontal
           // au-dessus du plateau, avant que la gravité ne prenne le dessus.
           ejectRatio: to ? .26 : 0,
@@ -13980,9 +13569,14 @@
         };
         // Le gardien réagit d'abord au coup, puis part : jouer directement la
         // chute donnait une bascule molle, sans lien avec la poussée reçue.
-        visual.animator?.play(states.HIT, { fade: 0.06, force: true });
+        if (contact > 0) {
+          kaykit3D.visualSequences.push({
+            at: performance.now() + contact,
+            run: () => { if (visual.fall) visual.animator?.play(states.HIT, { fade: 0.06, force: true }); }
+          });
+        } else visual.animator?.play(states.HIT, { fade: 0.06, force: true });
         kaykit3D.visualSequences.push({
-          at: performance.now() + 130,
+          at: performance.now() + depart + 130,
           run: () => { if (visual.fall) visual.animator?.play(states.FALL, { fade: 0.1, force: true }); }
         });
         emitVisualEvent("characterFell", { id: visual.id, r: visual.r, c: visual.c });
@@ -14152,6 +13746,72 @@
           spawnGroundBurst(new THREE.Vector3(p.x, p.y + .02, p.z), new THREE.Color(0xffcf52), { radius: .3, duration: 420 });
         }
         emitVisualEvent("crownPicked", { id: String(characterId), from: [fromR, fromC] });
+      }
+
+      /* RAMASSAGE À L'ARRIVÉE (game feel, 2026-12).
+
+         La règle donne la couronne dès le clic (applyMoveCore) : le gardien
+         la portait donc sur la tête pendant tout le trajet, figé dans le geste
+         de ramassage. Désormais, tant que son visuel n'a pas atteint la case,
+         la couronne reste dessinée au sol ; à l'arrivée seulement, il la
+         ramasse (geste, éclat, son) et ce qui attendait (notification) suit.
+         Pur affichage : l'état de jeu ne change pas. */
+      function kaykitDiffererRamassage(charId, artifact, fromR, fromC) {
+        if (ilyosSimulationActive || !kaykit3D || !artifact) return false;
+        const visual = kaykit3D.characterVisuals.get(String(charId));
+        if (!visual || visual.fall) return false;
+        const ailleurs = visual.r !== fromR || visual.c !== fromC
+          || (visual.move && visual.move.route?.length > 1);
+        if (!ailleurs) return false;
+        if (!kaykit3D.ramassages) kaykit3D.ramassages = new Map();
+        kaykit3D.ramassages.set(String(charId), {
+          artifactId: artifact.id, r: fromR, c: fromC,
+          depuis: performance.now(), suites: []
+        });
+        return true;
+      }
+
+      /** Exécute `fn` quand le gardien a réellement ramassé sa couronne. */
+      function kaykitApresRamassage(charId, fn) {
+        const attente = kaykit3D?.ramassages?.get(String(charId));
+        if (attente) attente.suites.push(fn);
+        else fn();
+      }
+
+      function kaykitCouronneEnAttente(artifact) {
+        if (!kaykit3D?.ramassages || !artifact) return null;
+        for (const [charId, attente] of kaykit3D.ramassages) {
+          if (attente.artifactId === artifact.id && artifact.carrierId != null && String(artifact.carrierId) === charId) return attente;
+        }
+        return null;
+      }
+
+      function kaykitLibererRamassage(charId, { animer = true } = {}) {
+        const attente = kaykit3D?.ramassages?.get(String(charId));
+        if (!attente) return;
+        kaykit3D.ramassages.delete(String(charId));
+        if (animer) {
+          playCrownPickup(charId, attente.r, attente.c);
+          try { playSfx("crownTake", { c: attente.c }); } catch (_) { }
+        }
+        attente.suites.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
+        scheduleKayKitSync();
+      }
+
+      /* Appelé à chaque image : libère dès que le gardien est arrivé, et
+         oublie une attente devenue sans objet (annulation, chute, passe). */
+      function kaykitVerifierRamassages(now) {
+        if (!kaykit3D?.ramassages?.size) return;
+        for (const [charId, attente] of [...kaykit3D.ramassages]) {
+          const visual = kaykit3D.characterVisuals.get(charId);
+          const artifact = artifactSlots().filter(Boolean).find(a => a.id === attente.artifactId);
+          if (!visual || visual.fall || !artifact || String(artifact.carrierId) !== charId) {
+            kaykitLibererRamassage(charId, { animer: false });
+            continue;
+          }
+          if (now - attente.depuis > 200 && !visual.move && !visual.shove) kaykitLibererRamassage(charId);
+          else if (now - attente.depuis > 6000) kaykitLibererRamassage(charId);
+        }
       }
 
       /**
@@ -15305,21 +14965,28 @@
           // position ou leur disponibilité a changé depuis la sync précédente.
           artifactSlots().filter(Boolean).forEach((artifact, idx) => {
             const slot = artifact.id != null ? String(artifact.id) : (idx === 0 ? "primary" : "secondary");
-            const active = !!(artifact.active && !artifact.carrierId && Number.isFinite(artifact.r) && Number.isFinite(artifact.c));
+            const enAttente = kaykitCouronneEnAttente(artifact);
+            const posee = enAttente ? { r: enAttente.r, c: enAttente.c } : artifact;
+            const active = !!(enAttente || (artifact.active && !artifact.carrierId && Number.isFinite(posee.r) && Number.isFinite(posee.c)));
             /* Le NIVEAU DU SOL fait partie de la signature. Sans lui, une
                couronne restée sur sa case gardait la hauteur calculée à sa
                pose : qu'une rotation amène une île sous elle et elle se
                retrouvait incrustée dedans ; que l'île s'en aille et elle
                flottait. La case ne changeait pas, donc rien n'était reconstruit. */
             const signature = active
-              ? `${artifact.r},${artifact.c},${kaykitCellSurfaceY(artifact.r, artifact.c).toFixed(3)},${artifact.teinte ?? ""}`
+              ? `${posee.r},${posee.c},${kaykitCellSurfaceY(posee.r, posee.c).toFixed(3)},${artifact.teinte ?? ""}`
               : "";
             const existing = kaykit3D.looseCrownRegistry.get(slot);
+            /* Couronne poussée : elle reste à sa place jusqu'au contact. */
+            if (existing && existing.signature !== signature && kaykitAvantDepart() > 0) {
+              kaykit3D.visualSequences.push({ at: kaykit3D.impact.fin, run: () => scheduleKayKitSync() });
+              return;
+            }
             if (existing && existing.signature === signature) {
               if (active && existing.crown) {
                 existing.crown.userData.ilyosContour = "couronne";
-                registerKayKitCellVisual(artifact.r, artifact.c, existing.crown);
-                registerKayKitInteractive(existing.crown, "crown-loose", artifact.r, artifact.c);
+                registerKayKitCellVisual(posee.r, posee.c, existing.crown);
+                registerKayKitInteractive(existing.crown, "crown-loose", posee.r, posee.c);
               }
               return;
             }
@@ -15328,19 +14995,22 @@
               kaykit3D.looseCrownRegistry.delete(slot);
             }
             if (!active) return;
-            const p = kaykitCellPosition(artifact.r, artifact.c, 0);
-            const surfaceY = kaykitCellSurfaceY(artifact.r, artifact.c);
+            const p = kaykitCellPosition(posee.r, posee.c, 0);
+            const surfaceY = kaykitCellSurfaceY(posee.r, posee.c);
             const crown = makeCrown(artifact.teinte ?? null);
             crown.scale.setScalar(.96);
             crown.position.set(p.x, surfaceY + .012, p.z);
             dynamic.add(crown);
             crown.userData.ilyosContour = "couronne";
-            registerKayKitCellVisual(artifact.r, artifact.c, crown);
-            registerKayKitInteractive(crown, "crown-loose", artifact.r, artifact.c);
+            registerKayKitCellVisual(posee.r, posee.c, crown);
+            registerKayKitInteractive(crown, "crown-loose", posee.r, posee.c);
             const light = new THREE.PointLight(Number.isFinite(artifact.teinte) ? artifact.teinte : 0xffcf52, .44, 1.8);
             light.position.set(p.x, surfaceY + .34, p.z);
             dynamic.add(light);
-            kaykit3D.looseCrownRegistry.set(slot, { signature, crown, objects: [crown, light] });
+            const ombre = kaykitOmbreContact(.7);
+            ombre.position.set(p.x, surfaceY + .04, p.z);
+            dynamic.add(ombre);
+            kaykit3D.looseCrownRegistry.set(slot, { signature, crown, objects: [crown, light, ombre] });
           });
           // Les créneaux de couronne qui n'existent plus dans state (couronne
           // désactivée en fin de partie) doivent tout de même être nettoyés.
@@ -15673,6 +15343,7 @@
       function kaykitSceneAgitee(maintenant) {
         const k = kaykit3D;
         if (kaykitCinematique || k.cameraTween || k.choc || k.userInteracting
+          || (k.impact && maintenant < k.impact.fin)
           || (k.ralentiJusqua && maintenant < k.ralentiJusqua)
           || k.visualSequences?.length || k.fxTweens?.length || k.crownFlights?.length
           || k.islandDrops?.length || k.soulevees?.length) return true;
@@ -15765,7 +15436,8 @@
         // Ralenti du coup gagnant (kaykitMomentVictoire) : seuls les gardiens
         // ralentissent, le temps d'un battement.
         const ralenti = kaykit3D.ralentiJusqua && frameNow < kaykit3D.ralentiJusqua ? .4 : 1;
-        updateKayKitCharacters(delta * ralenti, elapsed, frameNow);
+        updateKayKitCharacters(delta * ralenti * kaykitFacteurArret(frameNow), elapsed, frameNow);
+        kaykitVerifierRamassages(frameNow);
         updateKayKitSequences(frameNow);
         animerSurvolsKayKit(frameNow, elapsed);
         kaykit3D.animatedObjects.forEach(object => {
@@ -15865,10 +15537,6 @@
       let toastTimer = null;
       let lastWheelAt = 0;
       let lastKeyRotateAt = 0;
-      // Conservé pour la sérialisation/compatibilité : la durée réelle d'un tour
-      // vient désormais de state.turnDurationSeconds (0 = aucune limite, défaut),
-      // choisi dans le menu de configuration. Voir turnTimerControlsHTML().
-      const TURN_DURATION_SECONDS = 180;
       const STATE_SCHEMA_VERSION = 22;
       const LOCAL_STORAGE_KEY = "ilyos-local-session-v22";
       const ONLINE_STORAGE_KEY = "ilyos-online-session-v1";
@@ -15950,6 +15618,14 @@
       let onlineReconnectTimer = null;
       let onlineConnectTimeoutTimer = null;
       let onlineSyncTimer = null;
+      /* Reconnexion (voir « Pouls et reprise » plus bas). */
+      let onlineDernierSigne = 0;
+      let onlinePoulsTimer = null;
+      let onlinePeerTimer = null;
+      let onlineReprises = 0;
+      let onlineRevisionConfirmee = 0;
+      // Invité : son jeton de place. Hôte : celui de son invité.
+      let onlineJetonInvite = "";
       let networkApplyingState = false;
       let networkRevision = 0;
       let localSaveTimer = null;
@@ -16816,10 +16492,6 @@
         return AI_LEVELS[state?.aiDifficulty || "normal"] || AI_LEVELS.normal;
       }
 
-      function isOnlineMode() {
-        return !!state?.onlineMode;
-      }
-
       function canLocalPlayerAct() {
         if (!state) return false;
         if (!state.onlineMode) return !isCurrentPlayerAI();
@@ -17360,7 +17032,6 @@
         if (!char) return undefined;
         return char.creature ? CAMP_CREATURE : state.players[char.player];
       }
-      function selectedCard() { return state.selectedActionType ? { action: state.selectedActionType } : null; }
       function unusedCardsOfType(type, player = currentPlayer()) {
         return (player?.hand || []).filter(card => !card.used && card.action === type);
       }
@@ -17482,15 +17153,31 @@
         return artifactSlots().find(artifact => artifact.id === id) || null;
       }
 
+      /* Ces deux lectures sont appelées des centaines de milliers de fois par
+         tour de l'IA : même parcours qu'activeArtifacts(), dans le même
+         ordre, mais sans fabriquer de tableau à chaque appel. */
+      function premiereCouronneActive(test) {
+        ensureArtifactState();
+        const a = state.artifact, b = state.secondArtifact;
+        if (a.active !== false && test(a)) return a;
+        if (b.active !== false && test(b)) return b;
+        const extra = state.extraArtifacts;
+        if (Array.isArray(extra)) {
+          for (let i = 0; i < extra.length; i++) {
+            if (extra[i].active !== false && test(extra[i])) return extra[i];
+          }
+        }
+        return null;
+      }
+
       function looseArtifactAt(r, c) {
-        return activeArtifacts().find(artifact =>
-          artifact.carrierId === null && artifact.r === r && artifact.c === c
-        ) || null;
+        return premiereCouronneActive(artifact =>
+          artifact.carrierId === null && artifact.r === r && artifact.c === c);
       }
 
       function artifactCarriedBy(characterId) {
         if (!characterId) return null;
-        return activeArtifacts().find(artifact => artifact.carrierId === characterId) || null;
+        return premiereCouronneActive(artifact => artifact.carrierId === characterId);
       }
 
       function characterCarriesCrown(characterId) {
@@ -17627,9 +17314,18 @@
             playCrownFlight(previous.r, previous.c, char.r, char.c, { arc: .55, duration: 340 });
           }
           // Une passe entre alliés reste douce ; une couronne arrachée à l'adversaire frappe.
-          if (previous && previous.player !== char.player && typeof kaykitChoc === "function") kaykitChoc(2);
+          if (previous && previous.player !== char.player && typeof kaykitChoc === "function") {
+            kaykitChoc(2);
+            kaykitArretBref();
+          }
         }
-        playCrownPickup(char.id, Number.isFinite(fromR) ? fromR : char.r, Number.isFinite(fromC) ? fromC : char.c);
+        const deR = Number.isFinite(fromR) ? fromR : char.r;
+        const deC = Number.isFinite(fromC) ? fromC : char.c;
+        /* Couronne au sol : ramassée à l'écran quand le gardien arrive dessus
+           (kaykitDiffererRamassage), pas au moment du clic. */
+        if (!(previousCarrierId === null && kaykitDiffererRamassage(char.id, artifact, deR, deC))) {
+          playCrownPickup(char.id, deR, deC);
+        }
         return true;
       }
 
@@ -17671,15 +17367,6 @@
       function playerShortName(player) {
         return player.name && player.name.trim() ? player.name.trim().charAt(0).toUpperCase() : "J";
       }
-      function avatarHTML(player, cls = "portrait-avatar") {
-        return `
-        <span class="${cls}" style="--avatarColor:${player.color}">
-          <span class="avatar-crest"></span>
-          <span class="avatar-helm"></span>
-          <span class="avatar-face"></span>
-        </span>
-      `;
-      }
       function clearMagicPreview() {
         state.selectedMagicPivot = null;
         state.magicPreviewDirection = 0;
@@ -17696,7 +17383,27 @@
       }
 
 
+      /* Arêtes de déplacement d'une case : ne dépendent que de la taille du
+         plateau. La recherche de l'IA les demande des centaines de milliers de
+         fois par tour ; elles sont donc construites une fois par case et
+         partagées (lecture seule : aucun appelant ne les modifie). */
+      let aretesCache = null;
+      let aretesCacheTaille = 0;
       function movementEdges(r, c) {
+        let edges;
+        if (inside(r, c)) {
+          if (aretesCacheTaille !== GRID) { aretesCache = new Array(GRID * GRID); aretesCacheTaille = GRID; }
+          const i = r * GRID + c;
+          edges = aretesCache[i] || (aretesCache[i] = construireAretes(r, c));
+        } else {
+          edges = construireAretes(r, c);
+        }
+        // Murs étoilés (murs.js) : un mur coupe le passage. Filtré ici pour
+        // que tous les parcours (jeu, IA, aperçus) le respectent.
+        if (mursActifs()) return edges.filter(e => !passageBloque(r, c, e.r, e.c));
+        return edges;
+      }
+      function construireAretes(r, c) {
         const edges = orthogonalNeighbors(r, c).map(([nr, nc]) => ({
           r: nr,
           c: nc,
@@ -17718,10 +17425,6 @@
             });
           }
         }
-
-        // Murs étoilés (murs.js) : un mur coupe le passage. Filtré ici pour
-        // que tous les parcours (jeu, IA, aperçus) le respectent.
-        if (mursActifs()) return edges.filter(e => !passageBloque(r, c, e.r, e.c));
         return edges;
       }
 
@@ -17810,19 +17513,6 @@
         // survolée (voir getPushHoverPreview) : n'a plus de sens dès que le
         // survol change de case, donc réinitialisée avec le reste du hover.
         state.smartPushForce = null;
-      }
-
-      // Cases adjacentes que `char` pourrait pousser dès maintenant (adversaire
-      // ou couronne libre), pour l'affichage discret au repos une fois le
-      // gardien sélectionné. Ne simule aucune poussée : getPushHoverPreview()
-      // reste la seule source de vérité pour le calcul réel.
-      function pushableTargetsForCharacter(char) {
-        if (!char || availableActionCount("PUSH") <= 0) return new Set();
-        return new Set(
-          orthogonalNeighbors(char.r, char.c)
-            .filter(([nr, nc]) => occupantPoussable(nr, nc))
-            .map(([nr, nc]) => key(nr, nc))
-        );
       }
 
       function beginSmartCharacterAction(char) {
@@ -18026,11 +17716,7 @@
       function reconnectOnlineNow() {
         if (!state?.onlineMode || onlineConnected) return;
         showToast("Tentative de reconnexion…");
-        if (onlineRole === "guest") {
-          connectGuestToHost();
-        } else {
-          try { onlinePeer?.reconnect(); } catch (error) { }
-        }
+        verifierEnLigneAuRetour();
       }
 
       function updateOnlineBadge() {
@@ -18043,6 +17729,9 @@
         els.onlineTools?.classList.remove("hidden");
         if (els.onlineRoomCodeLabel) els.onlineRoomCodeLabel.textContent = onlineRoomCode || "—";
         if (els.reconnectOnlineBtn) els.reconnectOnlineBtn.disabled = onlineConnected;
+        // L'autre joueur, pour le HUD (js/hud-organique-v2.js) : son portrait
+        // s'éteint pendant une coupure.
+        els.onlineBadge.dataset.adversaire = String(localPlayerIndex === 1 ? 0 : 1);
         els.onlineBadge.classList.remove("hidden");
         els.onlineBadge.classList.toggle("connected", onlineConnected);
         els.onlineBadge.classList.toggle("waiting", !onlineConnected);
@@ -18080,6 +17769,7 @@
             roomCode: onlineRoomCode,
             localName: onlineLocalName,
             localPlayerIndex,
+            jeton: onlineJetonInvite,
             revision: networkRevision,
             savedAt: Date.now(),
             state: serializeOnlineState()
@@ -18110,6 +17800,10 @@
           clearTimeout(onlineSyncTimer);
           onlineSyncTimer = null;
         }
+        clearTimeout(onlinePeerTimer);
+        onlinePeerTimer = null;
+        arreterPouls();
+        onlineReprises = 0;
         try { onlineConnection?.close(); } catch (error) { }
         try { onlinePeer?.destroy(); } catch (error) { }
         onlineConnection = null;
@@ -18322,26 +18016,135 @@
         return true;
       }
 
+      /* POULS ET REPRISE.
+         Une connexion WebRTC peut mourir sans prévenir : téléphone mis en
+         veille, Wi-Fi qui bascule en 4G, onglet gelé. Le canal se croit
+         encore ouvert et les coups envoyés se perdent. Chaque côté envoie
+         donc un « pouls » toutes les quelques secondes et répond tout de
+         suite à celui de l'autre (un onglet en arrière-plan, dont les
+         minuteries sont ralenties, répond quand même) ; après un long
+         silence, la connexion est tenue pour perdue et l'invité se
+         reconnecte, de plus en plus espacé, jusqu'à ce que l'hôte réponde.
+         Un pair qui ne connaît pas le pouls (ancienne version du jeu) n'est
+         jamais coupé pour silence.
+         À la reprise, celui qui a joué des coups que l'autre n'a peut-être
+         pas reçus les renvoie : l'hôte renvoie toujours son état, l'invité
+         renvoie le sien s'il est plus récent que le dernier confirmé. Les
+         règles de révision de recevoirEtatEnLigne départagent le reste. */
+      const ONLINE_POULS_MS = 4000;
+      const ONLINE_SILENCE_MS = 15000;
+      let onlinePairPouls = false;
+
+      function nouveauJetonInvite() {
+        try {
+          const octets = crypto.getRandomValues(new Uint8Array(12));
+          return [...octets].map(o => o.toString(16).padStart(2, "0")).join("");
+        } catch (_) {
+          return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+        }
+      }
+
+      function arreterPouls() {
+        clearInterval(onlinePoulsTimer);
+        onlinePoulsTimer = null;
+      }
+
+      function demarrerPouls() {
+        arreterPouls();
+        onlinePoulsTimer = setInterval(() => {
+          if (!onlineConnected) return;
+          if (onlinePairPouls && Date.now() - onlineDernierSigne > ONLINE_SILENCE_MS) {
+            const connexion = onlineConnection;
+            perteConnexion(connexion);
+            try { connexion?.close(); } catch (error) { }
+            return;
+          }
+          sendOnlineMessage({ type: "pouls" });
+        }, ONLINE_POULS_MS);
+      }
+
+      /* La connexion courante est perdue (fermée ou silencieuse). Une
+         ancienne connexion, déjà remplacée, ne compte plus. */
+      function perteConnexion(connection) {
+        if (connection && connection !== onlineConnection) return;
+        arreterPouls();
+        const etaitConnecte = onlineConnected;
+        onlineConnected = false;
+        updateOnlineBadge();
+        if (state?.onlineMode && etaitConnecte) {
+          renderAll();
+          showToast("Connexion interrompue : la partie est conservée, reconnexion automatique…");
+          saveOnlineSession();
+        }
+        if (onlineRole === "guest") scheduleGuestReconnect();
+      }
+
+      /* Retour sur l'onglet, réseau revenu ou bouton Reconnecter : on
+         vérifie tout de suite au lieu d'attendre la prochaine tentative. */
+      function verifierEnLigneAuRetour() {
+        if (!onlineRole || !onlineRoomCode) return;
+        if (onlineConnected) {
+          // Laisse au pair le temps de répondre avant de juger le silence.
+          onlineDernierSigne = Math.max(onlineDernierSigne, Date.now() - ONLINE_SILENCE_MS + 5000);
+          sendOnlineMessage({ type: "pouls" });
+          if (onlinePeer?.disconnected && !onlinePeer.destroyed) planifierRetablissementPeer(0);
+          return;
+        }
+        onlineReprises = 0;
+        if (onlineRole === "guest") {
+          clearTimeout(onlineReconnectTimer);
+          onlineReconnectTimer = null;
+          repriseEnLigne();
+        } else if (!onlinePeer || onlinePeer.destroyed || onlinePeer.disconnected) {
+          planifierRetablissementPeer(0);
+        }
+      }
+
+      try {
+        window.addEventListener("online", () => { if (state?.onlineMode) verifierEnLigneAuRetour(); });
+        document.addEventListener("visibilitychange", () => {
+          if (!document.hidden && state?.onlineMode) verifierEnLigneAuRetour();
+        });
+      } catch (_) { }
+
       function attachOnlineConnection(connection) {
         if (onlineConnection && onlineConnection !== connection) {
-          try { onlineConnection.close(); } catch (error) { }
+          const ancienne = onlineConnection;
+          onlineConnection = connection;
+          try { ancienne.close(); } catch (error) { }
         }
         onlineConnection = connection;
 
         connection.on("open", () => {
+          if (connection !== onlineConnection) return;
           clearTimeout(onlineConnectTimeoutTimer);
           onlineConnectTimeoutTimer = null;
+          clearTimeout(onlineReconnectTimer);
+          onlineReconnectTimer = null;
+          const reprise = !!state?.onlineMode;
           onlineConnected = true;
+          onlineReprises = 0;
+          onlinePairPouls = false;
+          onlineDernierSigne = Date.now();
+          demarrerPouls();
           updateOnlineBadge();
 
           if (onlineRole === "guest") {
             sendOnlineMessage({
               type: "hello",
               name: onlineLocalName,
+              jeton: onlineJetonInvite,
               revision: networkRevision,
               apparence: progressionApparenceLocale()
             });
-            sendOnlineMessage({ type: "request-state" });
+            // Des coups partis pendant la coupure ont pu se perdre : l'état
+            // local plus récent que le dernier confirmé est renvoyé tel quel
+            // (même révision). Sinon, on demande celui de l'hôte.
+            if (state?.onlineMode && networkRevision > onlineRevisionConfirmee) {
+              sendOnlineMessage({ type: "state", revision: networkRevision, state: serializeOnlineState() });
+            } else {
+              sendOnlineMessage({ type: "request-state" });
+            }
           } else if (state?.onlineMode) {
             sendOnlineMessage({
               type: "state",
@@ -18352,15 +18155,31 @@
           saveOnlineSession();
           // L'invité n'a pas encore d'état : il arrive avec la réponse de l'hôte.
           if (state) renderAll();
-          showToast("Connexion en ligne établie.");
+          showToast(reprise ? "Reconnecté : la partie continue." : "Connexion en ligne établie.");
         });
 
         connection.on("data", message => {
           // Une connexion remplacée ne parle plus au nom du pair.
           if (connection !== onlineConnection) return;
           if (!message || typeof message !== "object") return;
+          onlineDernierSigne = Date.now();
+
+          if (message.type === "pouls") {
+            onlinePairPouls = true;
+            sendOnlineMessage({ type: "pouls-retour" });
+            return;
+          }
+          if (message.type === "pouls-retour") {
+            onlinePairPouls = true;
+            return;
+          }
 
           if (message.type === "hello" && onlineRole === "host") {
+            // Le jeton de l'invité lui garde sa place : à son retour après
+            // une coupure, il reprend la connexion même si l'ancienne paraît
+            // encore ouverte. Seul le premier invité de la partie le fixe.
+            const jeton = typeof message.jeton === "string" && /^[0-9a-z]{8,40}$/.test(message.jeton) ? message.jeton : "";
+            if (jeton && (!state?.onlineMode || !onlineJetonInvite)) onlineJetonInvite = jeton;
             if (!state?.onlineMode) {
               createOnlineGame(
                 onlineLocalName || "JOUEUR 1",
@@ -18373,6 +18192,7 @@
                 revision: state.networkRevision || networkRevision,
                 state: serializeOnlineState()
               });
+              saveOnlineSession();
             }
             return;
           }
@@ -18388,6 +18208,7 @@
 
           if (message.type === "state") {
             const adopte = recevoirEtatEnLigne(message);
+            if (adopte) onlineRevisionConfirmee = Math.max(onlineRevisionConfirmee, message.revision);
             // Accusé de réception de l'hôte : l'état adopté, à la même
             // révision. La relever ici ferait refuser à l'hôte l'envoi
             // suivant de l'invité, parti avant d'avoir reçu cet accusé.
@@ -18405,16 +18226,7 @@
           }
         });
 
-        connection.on("close", () => {
-          onlineConnected = false;
-          updateOnlineBadge();
-          if (state?.onlineMode) {
-            renderAll();
-            showToast("Connexion interrompue : la partie est conservée et la reconnexion est automatique.");
-            saveOnlineSession();
-          }
-          if (onlineRole === "guest") scheduleGuestReconnect();
-        });
+        connection.on("close", () => perteConnexion(connection));
 
         connection.on("error", error => {
           console.warn("Connexion PeerJS", error);
@@ -18423,22 +18235,66 @@
 
       function scheduleGuestReconnect() {
         if (onlineReconnectTimer || onlineRole !== "guest") return;
+        // 1 s, 2 s, 4 s, 8 s puis toutes les 10 s.
+        const delai = Math.min(10000, 1000 * 2 ** Math.min(onlineReprises, 4));
+        onlineReprises++;
         onlineReconnectTimer = setTimeout(() => {
           onlineReconnectTimer = null;
-          connectGuestToHost();
-        }, 2800);
+          repriseEnLigne();
+        }, delai);
+      }
+
+      /* Invité : rétablit d'abord le lien au serveur de rendez-vous si besoin
+         (son « open » relance alors la connexion), sinon rappelle l'hôte. */
+      function repriseEnLigne() {
+        if (onlineRole !== "guest" || !onlineRoomCode) return;
+        if (onlineConnected && onlineConnection?.open) return;
+        if (!onlinePeer || onlinePeer.destroyed) {
+          creerPeerEnLigne(onlineRole, onlineRoomCode);
+          scheduleGuestReconnect();
+          return;
+        }
+        if (onlinePeer.disconnected) {
+          try { onlinePeer.reconnect(); } catch (error) { }
+          scheduleGuestReconnect();
+          return;
+        }
+        connectGuestToHost();
+      }
+
+      /* Hôte (et invité) : le lien au serveur de rendez-vous est perdu. Sans
+         lui, l'invité ne peut pas revenir : on le rétablit, avec le même
+         code de salon, en espaçant les essais. */
+      function planifierRetablissementPeer(delaiImpose = null) {
+        if (!onlineRole || !onlineRoomCode) return;
+        clearTimeout(onlinePeerTimer);
+        const delai = delaiImpose ?? Math.min(15000, 1500 * 2 ** Math.min(onlineReprises, 4));
+        onlineReprises++;
+        onlinePeerTimer = setTimeout(() => {
+          onlinePeerTimer = null;
+          if (!onlineRole || !onlineRoomCode) return;
+          if (!onlinePeer || onlinePeer.destroyed) {
+            creerPeerEnLigne(onlineRole, onlineRoomCode);
+          } else if (onlinePeer.disconnected) {
+            try { onlinePeer.reconnect(); } catch (error) { creerPeerEnLigne(onlineRole, onlineRoomCode); }
+          }
+        }, delai);
       }
 
       function connectGuestToHost() {
         if (!onlinePeer || onlineRole !== "guest" || !onlineRoomCode) return;
-        if (onlineConnection?.open) return;
+        if (onlineConnection?.open && onlineConnected) return;
 
         const hostId = `ilyos-${onlineRoomCode.toLowerCase()}-host`;
         const connection = onlinePeer.connect(hostId, {
           reliable: true,
           serialization: "json",
-          metadata: { roomCode: onlineRoomCode, role: "guest", name: onlineLocalName }
+          metadata: { roomCode: onlineRoomCode, role: "guest", name: onlineLocalName, jeton: onlineJetonInvite }
         });
+        if (!connection) {
+          scheduleGuestReconnect();
+          return;
+        }
         attachOnlineConnection(connection);
 
         // Le SDK ne signale ni erreur ni "close" quand l'offre WebRTC ne reçoit
@@ -18451,7 +18307,7 @@
           onlineConnectTimeoutTimer = null;
           if (onlineConnection !== connection || connection.open) return;
           try { connection.close(); } catch (error) { }
-          setOnlineSetupStatus("Connexion impossible : l’hôte est injoignable. Nouvelle tentative…", "error");
+          if (!state?.onlineMode) setOnlineSetupStatus("Connexion impossible : l’hôte est injoignable. Nouvelle tentative…", "error");
           scheduleGuestReconnect();
         }, 12000);
       }
@@ -18466,6 +18322,17 @@
         onlineRole = role;
         onlineRoomCode = roomCode;
         localPlayerIndex = role === "host" ? 0 : 1;
+        if (role === "guest" && !onlineJetonInvite) onlineJetonInvite = nouveauJetonInvite();
+        creerPeerEnLigne(role, roomCode);
+      }
+
+      /* Crée le lien au serveur de rendez-vous, sans toucher à la partie :
+         sert au premier lancement comme à chaque rétablissement. */
+      function creerPeerEnLigne(role, roomCode) {
+        if (typeof Peer === "undefined") return;
+        const ancien = onlinePeer;
+        onlinePeer = null;
+        try { ancien?.destroy(); } catch (error) { }
         const peerId = role === "host" ? `ilyos-${roomCode.toLowerCase()}-host` : undefined;
 
         // PeerJS ne fournit qu'un unique serveur STUN par défaut. Sur certains
@@ -18474,7 +18341,7 @@
         // déclencher d'erreur. Plusieurs STUN redondants + un relais TURN
         // public (OpenRelay, gratuit et sans clé) donnent une vraie chance de
         // réussir même quand le pair-à-pair direct est impossible.
-        onlinePeer = new Peer(peerId, {
+        const peer = new Peer(peerId, {
           debug: 1,
           config: {
             iceServers: [
@@ -18487,48 +18354,66 @@
             ]
           }
         });
+        onlinePeer = peer;
+        // Un lien remplacé ne parle plus au nom du salon.
+        const courant = () => peer === onlinePeer;
 
-        onlinePeer.on("open", () => {
+        peer.on("open", () => {
+          if (!courant()) return;
           if (role === "host") {
+            onlineReprises = 0;
+            if (state?.onlineMode) return;
             setOnlineSetupStatus(`Salon ${roomCode} créé. Envoyez ce code au deuxième joueur.`, "success");
             showToast(`Salon ${roomCode} prêt : en attente du deuxième joueur.`);
           } else {
-            setOnlineSetupStatus(`Connexion au salon ${roomCode}…`);
+            if (!state?.onlineMode) setOnlineSetupStatus(`Connexion au salon ${roomCode}…`);
             connectGuestToHost();
           }
         });
 
-        onlinePeer.on("connection", connection => {
-          if (role !== "host") return;
+        peer.on("connection", connection => {
+          if (!courant() || role !== "host") return;
           // Un salon, deux joueurs : tant que l'invité est connecté, une
           // autre connexion (code de salon deviné ou partagé) est refusée au
           // lieu de lui prendre sa place. L'invité qui revient après une
-          // coupure retrouve la sienne dès que l'ancienne est fermée.
-          if (onlineConnection?.open && onlineConnection !== connection) {
+          // coupure la reprend : par son jeton, ou parce que l'ancienne
+          // connexion est fermée ou restée muette (pouls).
+          const jeton = connection?.metadata?.jeton;
+          const memeInvite = !!onlineJetonInvite && jeton === onlineJetonInvite;
+          if (onlineConnected && onlineConnection?.open && onlineConnection !== connection && !memeInvite) {
             try { connection.close(); } catch (error) { }
             return;
           }
           attachOnlineConnection(connection);
         });
 
-        onlinePeer.on("disconnected", () => {
-          onlineConnected = false;
-          updateOnlineBadge();
-          setTimeout(() => {
-            try { onlinePeer?.reconnect(); } catch (error) { }
-          }, 1200);
+        peer.on("disconnected", () => {
+          if (!courant()) return;
+          // Seul le lien au serveur de rendez-vous est coupé : la connexion
+          // avec l'autre joueur, elle, peut continuer. On le rétablit sans
+          // bloquer la partie ; le pouls juge la connexion elle-même.
+          planifierRetablissementPeer();
         });
 
-        onlinePeer.on("error", error => {
+        peer.on("error", error => {
+          if (!courant()) return;
           console.warn("PeerJS", error);
-          if (error?.type === "unavailable-id" && role === "host") {
-            setOnlineSetupStatus("Ce code est déjà utilisé. Choisissez un autre code ou rejoignez la partie.", "error");
-          } else if (role === "guest") {
-            setOnlineSetupStatus("Salon momentanément indisponible. Nouvelle tentative automatique…", "error");
-            scheduleGuestReconnect();
-          } else {
-            setOnlineSetupStatus("Connexion impossible pour le moment. Réessayez.", "error");
+          const type = error?.type;
+          if (role === "host") {
+            if (state?.onlineMode) {
+              // En partie (ou à la reprise après un rechargement), le serveur
+              // garde parfois quelques secondes l'ancien lien de ce salon
+              // (« unavailable-id ») : c'est le nôtre, on réessaie.
+              planifierRetablissementPeer();
+            } else if (type === "unavailable-id") {
+              setOnlineSetupStatus("Ce code est déjà utilisé. Choisissez un autre code ou rejoignez la partie.", "error");
+            } else {
+              setOnlineSetupStatus("Connexion impossible pour le moment. Réessayez.", "error");
+            }
+            return;
           }
+          if (!state?.onlineMode) setOnlineSetupStatus("Salon momentanément indisponible. Nouvelle tentative automatique…", "error");
+          scheduleGuestReconnect();
         });
       }
 
@@ -19757,6 +19642,9 @@
         // durée de tour, sinon les deux camps décompteraient différemment.
         pendingOnlineTurnDuration = role === "host" ? selectedTurnDurationSeconds() : 0;
         pendingOnlineStartingPreset = "open";
+        // Nouvelle partie : nouveau jeton de place (invité) et rien de confirmé.
+        onlineJetonInvite = "";
+        onlineRevisionConfirmee = 0;
         initializeOnlinePeer(role, roomCode);
         els.startBtn.disabled = true;
         els.altStartBtn.disabled = true;
@@ -19775,6 +19663,10 @@
           ? saved.localPlayerIndex
           : saved.role === "host" ? 0 : 1;
         networkRevision = saved.revision || saved.state?.networkRevision || 0;
+        // Le jeton garde la place de l'invité chez l'hôte. Rien n'est tenu
+        // pour confirmé : l'invité renverra son état, l'hôte départagera.
+        onlineJetonInvite = typeof saved.jeton === "string" ? saved.jeton : "";
+        onlineRevisionConfirmee = 0;
 
         if (saved.state) {
           applyOnlineState(saved.state, networkRevision);
@@ -20471,6 +20363,13 @@
           placement.anchor
         );
         if (!applique) return null;
+        /* Journal des coups : la pose choisie (en partie au hasard) est notée
+           telle quelle, sinon l'arbitre en ligne referait sa propre pose
+           automatique ailleurs et croirait à un plateau truqué. */
+        reglesNoter({
+          type: "POSE", shapeKey: placement.shapeKey, cells: placement.cells, owner: playerId,
+          relCells: placement.relCells, anchor: placement.anchor, spawn: applique.gardienCase || null
+        });
         const island = state.islands.find(is => is.id === applique.ileId);
         const spawn = applique.gardienCase;
         // Même matérialisation pour les poses de l'IA que pour celles du joueur.
@@ -20666,14 +20565,6 @@
         return activeArtifacts()
           .map(artifact => characterById(artifact.carrierId))
           .find(carrier => carrier && carrier.player !== state.currentPlayer) || null;
-      }
-
-      function aiMoveGoal(char) {
-        const targets = aiStrategicTargetsForCharacter(char);
-        return [...targets].sort((a, b) =>
-          (Math.abs(char.r - a[0]) + Math.abs(char.c - a[1])) -
-          (Math.abs(char.r - b[0]) + Math.abs(char.c - b[1]))
-        )[0] || [CENTER.r, CENTER.c];
       }
 
       function distanceToNearestOwnVillage(r, c) {
@@ -21329,31 +21220,6 @@
         return true;
       }
 
-      function aiCrownValidationOption() {
-        if (availableActionCount("MOVE") < 1) return null;
-        const char = aiOwnCharacters().find(candidate =>
-          characterCarriesCrown(candidate.id)
-          && isCrownValidationCell(currentPlayer(), candidate.r, candidate.c)
-        );
-        return char ? { char } : null;
-      }
-
-      async function aiPerformCrownValidation(option, token) {
-        if (!option || token !== aiRunToken || !state) return false;
-
-        state.phase = "ACTION_SELECT";
-        state.selectedActionType = null;
-        state.selectedCharId = option.char.id;
-        renderAll();
-        showToast(`${nomJoueurIA()} valide une couronne pour 1 déplacement.`);
-        await sleep(320);
-
-        if (token !== aiRunToken || !state) return false;
-        const validated = validateCrownPoint(option.char, { fromAI: true });
-        await sleep(520);
-        return validated;
-      }
-
       function aiOpponentScoreThreat() {
         const opponents = state.players.filter(player => player.id !== state.currentPlayer);
         let threat = 0;
@@ -21688,12 +21554,6 @@
           state.inputLocked = false;
           let acted = false;
           let consumedAction = false;
-
-          /*
-           * 1. Si un porteur est déjà sur l'une des 3 cases de son coin,
-           * l'IA dépense 1 déplacement pour valider immédiatement le point.
-           */
-          const crownValidation = null; // Validation désormais automatique au début du tour.
 
           /*
            * 2. Une couronne adjacente est toujours récupérée gratuitement.
@@ -24486,10 +24346,6 @@
           && (!state.quick || quickPoseAutorisee(cells));
       }
 
-      function recomputeValidAnchors() {
-        // V5 : aucune indication permanente. Seul l’aperçu sous la souris est coloré.
-      }
-
       function previewClassForCell(r, c) {
         if (state.phase !== "PLACE_ISLAND" || !state.hoverAnchor) return "";
         const [ar, ac] = state.hoverAnchor;
@@ -25020,31 +24876,6 @@
         });
 
         els.board.insertBefore(svg, els.board.firstChild);
-      }
-
-      function loadIslandRenderDemo() {
-        state.islands = [
-          { id: 1, owner: 0, anchor: { r: 2, c: 2 }, relCells: [[0, 0], [0, 1], [1, 0]], cells: [[2, 2], [2, 3], [3, 2]] },
-          { id: 2, owner: 1, anchor: { r: 2, c: 6 }, relCells: [[0, 0], [0, 1], [1, 0], [1, 1]], cells: [[2, 6], [2, 7], [3, 6], [3, 7]] },
-          { id: 3, owner: 0, anchor: { r: 5, c: 1 }, relCells: [[0, 0], [0, 1], [0, 2]], cells: [[5, 1], [5, 2], [5, 3]] },
-          { id: 4, owner: 1, anchor: { r: 6, c: 7 }, relCells: [[0, 0], [0, 1], [1, 0]], cells: [[6, 7], [6, 8], [7, 7]] },
-          { id: 5, owner: 0, anchor: { r: 8, c: 3 }, relCells: [[0, 1], [1, 0], [1, 1], [1, 2]], cells: [[8, 4], [9, 3], [9, 4], [9, 5]] }
-        ];
-        state.nextIslandId = 6;
-        if (state.characters[0]) { state.characters[0].r = 3; state.characters[0].c = 2; }
-        if (state.characters[1]) { state.characters[1].r = 6; state.characters[1].c = 7; }
-        state.artifact = { id: "crown-1", r: CENTER.r, c: CENTER.c, carrierId: null, active: true };
-        state.secondArtifact = { id: "crown-2", r: CENTER.r, c: CENTER.c, carrierId: null, active: false };
-        state.phase = "ACTION_SELECT";
-        state.islandPlacedThisTurn = false;
-        state.selectedIslandShape = null;
-        state.placementCells = null;
-        state.pendingSpawnIslandId = null;
-        state.hoverAnchor = null;
-        state.selectedCharId = null;
-        state.selectedIslandId = null;
-        state.reachable = new Set();
-        renderAll();
       }
 
       function onCellEnter(event) {
@@ -25844,7 +25675,7 @@
           return;
         }
 
-        state.islandPlacedThisTurn = true;
+        state.islandPlacedThisTurn = !puzzlePoseEncoreOuverte();
         reglesNoter({
           type: "POSE", shapeKey: island.shapeKey, cells: island.cells, owner: island.owner,
           relCells: island.relCells, anchor: island.anchor
@@ -25874,7 +25705,7 @@
 
         // Le contexte de tour affiche déjà "Invocation obligatoire · Placer le
         // gardien" : un toast ici ne ferait que répéter la même instruction.
-        if (!canCreateGuardian(state.currentPlayer)) {
+        if (!canCreateGuardian(state.currentPlayer) && !state.puzzle) {
           showToast(`Île posée. Limite atteinte : ${MAX_GUARDIANS_PER_PLAYER} gardiens maximum.`);
         }
       }
@@ -26085,10 +25916,6 @@
         state.reachable = new Set();
         state.phase = "ACTION_SELECT";
         return true;
-      }
-
-      function selectCard(card) {
-        selectActionBatch(card.action, 1);
       }
 
       function selectActionBatch(type, count) {
@@ -26567,7 +26394,8 @@
         const resultat = applyMoveCore(char.id, r, c, cost);
         if (resultat) reglesNoter({ type: "MOVE", charId: char.id, r, c, cost });
         if (resultat?.couronneRamassee) {
-          showToast(`${joueurDuGardien(char).name} récupère une couronne !`);
+          const nom = joueurDuGardien(char).name;
+          kaykitApresRamassage(char.id, () => showToast(`${nom} récupère une couronne !`));
         }
 
         const presentation = () => {
@@ -26683,27 +26511,14 @@
            chute démarre pendant la réaction HIT du gardien et se déroule sur
            toute l'éjection puis la descente. */
         if (fallDirection) {
-          playSfx("fall", { c: char.c, delay: .08 });
+          // Au contact du coup de poussée (kaykitPreparerImpact), pas au clic.
+          playSfx("fall", { c: char.c, delay: .08 + kaykitAvantContact() / 1000 });
           // fallDirection ne vaut que pour une vraie chute hors du plateau : un
           // gardien retiré après avoir validé une couronne n'en est pas une.
           compterStatistique(char.player, "chutes");
         }
         state.characters = state.characters.filter(ch => ch.id !== char.id);
         if (state.selectedCharId === char.id) state.selectedCharId = null;
-      }
-
-      function collectPushLine(startR, startC, dr, dc) {
-        const line = [];
-        let r = startR;
-        let c = startC;
-        while (true) {
-          const ch = characterAt(r, c);
-          if (!ch) break;
-          line.push(ch);
-          r += dr;
-          c += dc;
-        }
-        return line;
       }
 
       function getPushHoverPreview(context = null) {
@@ -26875,6 +26690,11 @@
         const force = forcePousseeCourante();
         if (reglesRefuserAuJoueur({ type: "PUSH", pusherId: pusher.id, r, c, force })) return;
         saveUndoSnapshot();
+        /* Instant du contact, AVANT de lancer les gestes : la réaction du
+           poussé, son glissement, sa chute, le son et la secousse l'attendent.
+           Une chute ou une poussée de force 3 marquent un arrêt bref. */
+        const chutePrevue = (resoudrePousseeBloc(r, c, dr, dc, force)?.chutes || 0) > 0;
+        const avantContact = kaykitPreparerImpact(pusher.id, force, { gros: chutePrevue || force >= 3 });
         queueKayKitActionAnimation(pusher.id, "attack", 900, { r, c, force });
         if (targetChar) queueKayKitActionAnimation(targetChar.id, "hurt", 850, { r: pusher.r, c: pusher.c, force });
         /* Toute la conséquence de règle — ligne poussée, chutes, couronnes
@@ -26929,12 +26749,8 @@
         /* Bandes noires et secousse, uniquement sur la chute. Les bandes se
            referment seules après le plan : une séquence interrompue ne doit
            jamais laisser le joueur derrière un cache. */
-        if (result.fell) {
-          kaykitBandesCinema(true, 1400);
-          kaykitChoc(3);
-        } else {
-          kaykitChoc(force >= 2 ? 2 : 1);
-        }
+        if (result.fell) kaykitBandesCinema(true, 1400);
+        kaykitAuContact(() => kaykitChoc(result.fell ? 3 : force >= 2 ? 2 : 1));
 
         // V78 (passe fluidité) : plus de animateToken() HTML en mode 3D — la
         // résolution logique (fx/sfx/carte consommée) est signalée par une
@@ -26953,7 +26769,7 @@
            la chute raconte déjà l'action à elle seule, et les deux sons
            empilés donnaient exactement la superposition que ce correctif
            cherche à supprimer. */
-        if (!result.fell) playSfx("push", { c: impactCell[1] });
+        if (!result.fell) playSfx("push", { c: impactCell[1], delay: avantContact / 1000 });
 
         // Ne reste ici que la mise en scène : la règle est déjà entièrement
         // appliquée par applyPushCore ci-dessus.
@@ -26967,7 +26783,7 @@
 
         if (isKayKitBoardActive()) {
           state.inputLocked = true;
-          queueKayKitActionAnimation(`__push-complete-${pusher.id}__`, "none", result.fell ? 520 : 360, null, null, () => {
+          queueKayKitActionAnimation(`__push-complete-${pusher.id}__`, "none", (result.fell ? 520 : 360) + avantContact, null, null, () => {
             state.inputLocked = false;
             presentationPoussee();
           });
@@ -27606,51 +27422,6 @@
         }
       }
 
-      function calculateIslandRotation(island, direction) {
-        const oldRel = island.relCells;
-        const newRel = rotateCells(oldRel, direction, false);
-        const absCells = newRel.map(([dr, dc]) => [island.anchor.r + dr, island.anchor.c + dc]);
-
-        if (absCells.some(([r, c]) => !inside(r, c))) {
-          return { valid: false, reason: "La rotation ferait sortir l'île du plateau." };
-        }
-
-        const otherCells = new Set();
-        for (const other of state.islands) {
-          if (other.id === island.id) continue;
-          for (const [r, c] of other.cells) otherCells.add(key(r, c));
-        }
-        if (absCells.some(([r, c]) => otherCells.has(key(r, c)) || villageAt(r, c) || isSanctuary(r, c))) {
-          return { valid: false, reason: "La rotation chevauche un autre terrain." };
-        }
-
-        const oldIndex = new Map(oldRel.map(([dr, dc], i) => [key(island.anchor.r + dr, island.anchor.c + dc), i]));
-        const charsOnIsland = state.characters.filter(ch => oldIndex.has(key(ch.r, ch.c)));
-        const movingIds = new Set(charsOnIsland.map(ch => ch.id));
-        const characterMoves = charsOnIsland.map(ch => {
-          const idx = oldIndex.get(key(ch.r, ch.c));
-          const [nr, nc] = absCells[idx];
-          return { char: ch, r: nr, c: nc };
-        });
-
-        for (const move of characterMoves) {
-          const blocker = characterAt(move.r, move.c);
-          if (blocker && !movingIds.has(blocker.id)) {
-            return { valid: false, reason: "Un gardien bloque la rotation." };
-          }
-        }
-
-        let artifactMove = null;
-        if (state.artifact.carrierId === null) {
-          const idx = oldIndex.get(key(state.artifact.r, state.artifact.c));
-          if (idx !== undefined) {
-            artifactMove = { r: absCells[idx][0], c: absCells[idx][1] };
-          }
-        }
-
-        return { valid: true, relCells: newRel, absCells, characterMoves, artifactMove };
-      }
-
       function cancelSelectedCard() {
         if (state.phase !== "ACTION") return;
         clearUnifiedPushOptions();
@@ -28084,15 +27855,12 @@
         if (!characterCarriesCrown(char.id)) {
           const looseArtifact = looseArtifactAt(char.r, char.c);
           if (looseArtifact && giveArtifactToCharacter(looseArtifact, char)) {
-            showToast(`${joueurDuGardien(char).name} récupère une couronne !`);
+            const nom = joueurDuGardien(char).name;
+            kaykitApresRamassage(char.id, () => showToast(`${nom} récupère une couronne !`));
           }
         }
 
         /* Le point sera vérifié et accordé au début du prochain tour du porteur. */
-      }
-
-      function resetArtifact() {
-        resetArtifactObject(state.artifact);
       }
 
       async function endTurn(force = false) {
@@ -28926,7 +28694,9 @@
           visualVariant: chooseIslandVisualVariant(cellules, identifiant, state.islands)
         };
         state.islands.push(ile);
-        state.islandPlacedThisTurn = true;
+        /* Une énigme peut ouvrir plusieurs poses dans le même tour
+           (placement.plusieursParTour, puzzle.js). */
+        state.islandPlacedThisTurn = !puzzlePoseEncoreOuverte();
 
         let gardien = null;
         let couronneRamassee = null;
@@ -30308,6 +30078,16 @@
            invoqué sur place peut la reprendre. Elle vaut la moitié d'une
            couronne à la même distance à vol d'oiseau, plus deux cases. */
         couronneIsoleeFacteur: 0.5,
+        /* Départage de fin de partie (voir l'évaluateur) : valeur d'une avance
+           de `departageEcartMax` cases au départage, selon les poses restantes
+           avant la fin, des deux camps (0, 1, 2…). 0 = ignoré.
+           Self-play 12/2026 (réglages du Worker des deux côtés, 160 parties) :
+           81 victoires, 70 défaites, 9 nuls (53 %) ; 4000 fait moins bien
+           (18-21-1 sur 40), 1000 ne se voit pas (20-18-2). Gain faible, gardé
+           parce que le CPU doit connaître la règle de départage. */
+        departageFin: 2000,
+        departageProximite: [1, 1, 0.85, 0.7, 0.55, 0.4, 0.28, 0.18, 0.1],
+        departageEcartMax: 3,
         // Voir « QUI JOUE ENSUITE » dans l'évaluateur (0 = ancien calcul).
         traitPerspective: 1,
         /* Force de poussée maximale prise en compte pour juger un gardien
@@ -30727,6 +30507,16 @@
       const plannerCachePortees = new Map();
 
       function plannerPorteesAdverses(playerId, budgetMove) {
+        const memo = plannerMemoActif();
+        if (memo) {
+          const cleMemo = "portees:" + playerId + ":" + budgetMove;
+          let v = memo.get(cleMemo);
+          if (v === undefined) { v = plannerPorteesAdversesCalcul(playerId, budgetMove); memo.set(cleMemo, v); }
+          return v;
+        }
+        return plannerPorteesAdversesCalcul(playerId, budgetMove);
+      }
+      function plannerPorteesAdversesCalcul(playerId, budgetMove) {
         const adverse = plannerAdversaire(playerId);
         if (!adverse) return [];
         const ennemis = plannerGardiensDe(adverse.id);
@@ -30917,6 +30707,16 @@
       const PLAN_TYPES_CARTES = ["MOVE", "PUSH", "MAGIC"];
       const plannerPiocheCache = new Map();
       function plannerPiocheProchaine(joueurId) {
+        const memo = plannerMemoActif();
+        if (memo) {
+          const cleMemo = "pioche:" + joueurId;
+          let v = memo.get(cleMemo);
+          if (v === undefined) { v = plannerPiocheProchaineCalcul(joueurId); memo.set(cleMemo, v); }
+          return v;
+        }
+        return plannerPiocheProchaineCalcul(joueurId);
+      }
+      function plannerPiocheProchaineCalcul(joueurId) {
         const joueur = state.players[joueurId] || {};
         /* Cartes du marché (mode Rotation, rotation-paquet.js) : Élan,
            Bélier, Arcane valent 2 actions de leur type, Bond 1 Déplacer.
@@ -31063,6 +30863,20 @@
       // Déplacements du pousseur pour la dernière expulsion trouvée.
       let plannerDernierTrajetExpulsion = 0;
       function plannerForceExpulsion(playerId, r, c, budget) {
+        const memo = plannerMemoActif();
+        // Budget fourni avec des portées : objet propre à l'appelant, pas de mémoire.
+        if (memo && !(budget && budget.portees)) {
+          const cleMemo = "force:" + playerId + ":" + r + ":" + c
+            + (budget ? ":" + budget.move + ":" + budget.push + ":" + budget.forceMax : "");
+          const v = memo.get(cleMemo);
+          if (v !== undefined) { plannerDernierTrajetExpulsion = v[1]; return v[0]; }
+          const force = plannerForceExpulsionCalcul(playerId, r, c, budget);
+          memo.set(cleMemo, [force, plannerDernierTrajetExpulsion]);
+          return force;
+        }
+        return plannerForceExpulsionCalcul(playerId, r, c, budget);
+      }
+      function plannerForceExpulsionCalcul(playerId, r, c, budget) {
         const adverse = plannerAdversaire(playerId);
         if (!adverse) return 0;
 
@@ -31164,6 +30978,7 @@
         }
         return plannerCalculerEmpreinteTerrain();
       }
+
 
       /* Le terrain au sens d'isLand, ce sont les îles MAIS AUSSI les villages
          et le sanctuaire, et leurs coordonnées n'ont de sens qu'avec la taille
@@ -31322,30 +31137,6 @@
          couronne reste excellente. Le malus forfaitaire d'avant ignorait cela.
          ===================================================================== */
 
-      /* Urgence : à deux points, le prochain termine la partie. Tout ce qui
-         empêche ou produit un point pèse alors bien plus lourd. */
-      function plannerUrgence(moi, adverse) {
-        const monScore = (moi && moi.score) || 0;
-        const sonScore = (adverse && adverse.score) || 0;
-        return {
-          attaque: monScore >= 2 ? 2 : 1,
-          defense: sonScore >= 2 ? 3 : (sonScore >= 1 ? 1.4 : 1)
-        };
-      }
-
-      /** Coût, pour un camp, d'aller agir sur une case — 0 si un gardien y est
-       *  déjà adjacent, ce qui vaut ramassage ou poussée GRATUITE. */
-      function plannerCoutInterventionEquipe(playerId, r, c) {
-        let meilleur = Infinity;
-        for (const g of plannerGardiensDe(playerId)) {
-          const d = Math.abs(g.r - r) + Math.abs(g.c - c);
-          if (d <= 1) return 0;
-          const cout = aiLandDistanceToTargets(g.r, g.c, [[r, c]]);
-          if (cout < meilleur) meilleur = cout;
-        }
-        return meilleur;
-      }
-
       /** Valeur d'une couronne selon sa distance au village. */
       function valeurCouronneADistance(d) {
         const table = PLAN_POIDS.couronneParDistance;
@@ -31386,7 +31177,28 @@
       }
 
       /* L'évaluation ne modifie rien : elle profite de la grille de terre. */
+      /* MÉMOIRE D'UNE ÉVALUATION. Pendant qu'une position est notée, elle ne
+         change pas : la main plausible adverse, ses portées et la force qu'il
+         faut pour éjecter chaque case sont redemandées des dizaines de fois
+         par les termes de l'évaluateur, et recalculées à chaque fois (clés de
+         cache refaites, paquets recomptés). Elles sont ici retenues le temps
+         d'UNE évaluation, pour l'état évalué seulement : la décision est
+         identique au coup près, seule la vitesse change. */
+      let plannerMemoEval = null;
+      function plannerMemoActif() {
+        const m = plannerMemoEval;
+        return m !== null && m.etat === state && PLAN_POIDS.memoEvaluation !== 0 ? m.valeurs : null;
+      }
       function evaluateStrategicState(playerId) {
+        const precedente = plannerMemoEval;
+        plannerMemoEval = { etat: state, valeurs: new Map() };
+        try {
+          return evaluateStrategicStateSansMemo(playerId);
+        } finally {
+          plannerMemoEval = precedente;
+        }
+      }
+      function evaluateStrategicStateSansMemo(playerId) {
         /* Minion neutre (rules-core.js) : la position s'évalue en fin de
            tour, et au tour suivant c'est l'adversaire qui le jouera. Il est
            donc compté comme un gardien ADVERSE : l'IA s'en sert pendant son
@@ -31516,6 +31328,28 @@
         return n;
       }
 
+      /** Poses d'île (des deux camps confondus) qui restent, à peu près,
+       *  avant la fin de la partie. Elle s'arrête quand le joueur qui prend la
+       *  main ne trouve plus de place pour une forme de son stock : en
+       *  self-play classique, quand il reste environ 28 cases vides sur 121
+       *  (morcelées), chaque pose en prenant 3,5 en moyenne. Le stock épuisé
+       *  (deux îles par forme) borne aussi l'estimation. */
+      function plannerPosesRestantes(joueurA, joueurB) {
+        let vides = 0;
+        for (let r = 0; r < GRID; r++) {
+          for (let c = 0; c < GRID; c++) if (!isLand(r, c)) vides++;
+        }
+        const finVides = (PLAN_POIDS.departageVidesFin || 0.23) * GRID * GRID;
+        let n = Math.max(0, Math.floor((vides - finVides) / 3.5));
+        const limite = shapeLimitPerOwner();
+        if (limite) {
+          const reste = joueurId => Object.keys(SHAPES).reduce((somme, forme) =>
+            somme + Math.max(0, limite - shapeUsageCountForOwner(joueurId, forme)), 0);
+          n = Math.min(n, 2 * Math.min(reste(joueurA), reste(joueurB)));
+        }
+        return n;
+      }
+
       /** Ce camp pourra-t-il encore porter une couronne un jour ? */
       function plannerPeutEncoreMarquer(playerId) {
         if (plannerGardiensDe(playerId).length) return true;
@@ -31603,6 +31437,31 @@
 
         ajouter("pointsMarques", (moi.score || 0) * PLAN_POIDS.pointValide, `score ${moi.score || 0}`);
         if (adverse) ajouter("pointsAdverses", -(adverse.score || 0) * PLAN_POIDS.pointValide, `score ${adverse.score || 0}`);
+
+        /* DÉPARTAGE DE FIN DE PARTIE (règle des 18-19/10). La partie s'arrête
+           quand le joueur qui prend la main ne peut plus poser d'île ; avec
+           deux îles par forme, c'est vers le 29e tour, et on le voit venir au
+           stock restant. À égalité de points, gagne celui dont une couronne
+           est au plus près de son village. L'horizon de la recherche (mon
+           tour, la riposte, mon tour suivant) ne voyait ce départage qu'au
+           tout dernier moment, trop tard pour y amener une couronne : près
+           d'une partie d'Expert sur deux se joue pourtant là. Le terme monte à
+           l'approche de la fin, selon l'écart de distance (plafonné). */
+        if (adverse && PLAN_POIDS.departageFin && state.players.length === 2
+          && (moi.score || 0) === (adverse.score || 0)) {
+          const restants = plannerPosesRestantes(playerId, adverse.id);
+          const table = PLAN_POIDS.departageProximite || [];
+          const proximite = restants < table.length ? table[restants] : 0;
+          if (proximite > 0) {
+            const dMoi = distanceCouronneAuVillage(playerId);
+            const dLui = distanceCouronneAuVillage(adverse.id);
+            const ecart = Number.isFinite(dMoi) && Number.isFinite(dLui) ? dLui - dMoi : 0;
+            const plafond = PLAN_POIDS.departageEcartMax || 3;
+            ajouter("departageFin",
+              PLAN_POIDS.departageFin * proximite * Math.max(-plafond, Math.min(plafond, ecart)) / plafond,
+              `poses restantes ${restants}, moi ${dMoi}, lui ${dLui}`);
+          }
+        }
 
         const terrain = plannerTerrain(playerId);
         /* Une case non reliée aux villages n'a pas d'entrée dans le champ. Lui
@@ -32191,21 +32050,23 @@
           file.push({ r, c, cout: 0 });
         }
 
-        while (file.length) {
-          let min = 0;
-          for (let i = 1; i < file.length; i++) {
-            if (file[i].cout < file[min].cout) min = i;
-          }
-          const actuel = file.splice(min, 1)[0];
-          if (actuel.cout > (champ.get(key(actuel.r, actuel.c)) ?? Infinity)) continue;
-
-          for (const arete of movementEdges(actuel.r, actuel.c)) {
-            if (!isLand(arete.r, arete.c)) continue;
-            const k = key(arete.r, arete.c);
-            const cout = actuel.cout + arete.cost;
-            if (cout >= (champ.get(k) ?? Infinity)) continue;
-            champ.set(k, cout);
-            file.push({ r: arete.r, c: arete.c, cout });
+        /* Coûts entiers (1 ou 2) : une file par coût remplace la recherche du
+           minimum dans une file unique (quadratique). Mêmes distances. */
+        const files = [file];
+        for (let niveau = 0; niveau < files.length; niveau++) {
+          const courante = files[niveau];
+          if (!courante) continue;
+          for (let i = 0; i < courante.length; i++) {
+            const actuel = courante[i];
+            if (actuel.cout > (champ.get(key(actuel.r, actuel.c)) ?? Infinity)) continue;
+            for (const arete of movementEdges(actuel.r, actuel.c)) {
+              if (!isLand(arete.r, arete.c)) continue;
+              const k = key(arete.r, arete.c);
+              const cout = actuel.cout + arete.cost;
+              if (cout >= (champ.get(k) ?? Infinity)) continue;
+              champ.set(k, cout);
+              (files[cout] ||= []).push({ r: arete.r, c: arete.c, cout });
+            }
           }
         }
         return champ;
@@ -41820,11 +41681,61 @@
         });
       }
 
+      /* Intention des loups (maquette O1 validée par Taekun le 05/12/2026) :
+         une fine flèche pleine posée au sol montre ce que chaque loup fera en
+         fin de tour — avancer d'une case (flèche claire) ou bondir sur le
+         gardien voisin (flèche rouge). Jamais de pointillés. Recalculée à
+         chaque synchronisation de la scène ; rien d'animé. */
+      function creaturesFleche(r, c, dr, dc, attaque) {
+        const geometrie = kaykitGeometry("loup-fleche-v1", () => {
+          const L = .7, w = .05, tw = .17, tl = .2;
+          const forme = new THREE.Shape();
+          forme.moveTo(0, -w / 2); forme.lineTo(L - tl, -w / 2); forme.lineTo(L - tl, -tw / 2); forme.lineTo(L, 0);
+          forme.lineTo(L - tl, tw / 2); forme.lineTo(L - tl, w / 2); forme.lineTo(0, w / 2); forme.closePath();
+          const g = new THREE.ShapeGeometry(forme);
+          g.rotateX(-Math.PI / 2);
+          return g;
+        });
+        const materiau = new THREE.MeshBasicMaterial({ color: attaque ? 0xff6a4d : 0xffe2b0, transparent: true, opacity: .92, depthWrite: false, side: THREE.DoubleSide });
+        const fleche = new THREE.Mesh(geometrie, materiau);
+        fleche.renderOrder = 22;
+        fleche.raycast = () => {};
+        const y = (isLand(r, c) ? kaykitCellSurfaceY(r, c) : KAYKIT_LEVELS.islandTop) + .05;
+        const p = kaykitCellPosition(r, c, y);
+        fleche.rotation.y = Math.atan2(-dr, dc);
+        fleche.position.set(p.x + dc * .22, y, p.z + dr * .22);
+        return fleche;
+      }
+      function creaturesSyncIntentions3D() {
+        if (!kaykit3D?.scene) return;
+        let groupe = kaykit3D.rotationIntentions;
+        if (groupe) [...groupe.children].forEach(o => { groupe.remove(o); o.material?.dispose?.(); });
+        const loups = (creaturesActives() && !creaturesPhaseEnCours && !ilyosSimulationActive && state?.winner === null) ? loupsVivants() : [];
+        if (!loups.length) { if (groupe) groupe.visible = false; return; }
+        if (!groupe) {
+          groupe = new THREE.Group();
+          groupe.name = "rotation-intentions";
+          kaykit3D.scene.add(groupe);
+          kaykit3D.rotationIntentions = groupe;
+        }
+        groupe.visible = true;
+        loups.forEach(loup => {
+          if (loupAdjacents(loup).length) {
+            const choix = loupChoixPoussee(loup);
+            if (choix) groupe.add(creaturesFleche(loup.r, loup.c, choix.dr, choix.dc, true));
+            return;
+          }
+          const vers = loupPas(loup);
+          if (vers) groupe.add(creaturesFleche(loup.r, loup.c, vers[0] - loup.r, vers[1] - loup.c, false));
+        });
+      }
+
       const creaturesSyncSceneBase = syncKayKitScene;
       syncKayKitScene = function syncKayKitSceneCreatures() {
         creaturesSyncSceneBase();
         try {
           creaturesSyncOeufs3D();
+          creaturesSyncIntentions3D();
           creaturesTeinter();
         } catch (erreur) {
           console.warn("[ILYOS] œufs 3D", erreur);
@@ -47352,7 +47263,10 @@
         const visual = kaykit3D?.characterVisuals?.get(String(charId));
         if (!visual?.wrapper || !kaykit3D?.fxGroup || typeof THREE === "undefined") return null;
         let clone = null;
-        try { clone = visual.wrapper.clone(true); } catch (_) { return null; }
+        /* SkeletonUtils.clone : la silhouette a son PROPRE squelette. Un
+           clone simple gardait celui du Gardien — le corps animé restait sur
+           lui au lieu de suivre la silhouette qui marche. */
+        try { clone = THREE.SkeletonUtils?.clone ? THREE.SkeletonUtils.clone(visual.wrapper) : visual.wrapper.clone(true); } catch (_) { return null; }
         clone.traverse(obj => {
           if (!obj.isMesh) return;
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -47487,7 +47401,7 @@
         eveilFantomeStop();
         if (!kaykit3D?.fxGroup || typeof THREE === "undefined") return;
         let couronne = null;
-        try { couronne = makeCrown(); } catch (_) { return; }
+        try { couronne = makeCrown(null, { fusion: false }); } catch (_) { return; }
         couronne.scale.setScalar(.6);
         couronne.traverse(obj => {
           if (!obj.isMesh) return;
@@ -49982,7 +49896,10 @@
         IV: "Acte IV · Les Cimes",
         V: "Acte V · Les Grands Archipels",
         VI: "Acte VI · Les Mécanismes",
-        VII: "Acte VII · Les Six Couleurs"
+        VII: "Acte VII · Les Six Couleurs",
+        VIII: "Acte VIII · Les Trônes dispersés",
+        IX: "Acte IX · Les Bâtisseurs",
+        X: "Acte X · Les Murs étoilés"
       };
 
       /* Les trois principes anciens ne sont JAMAIS présentés comme des
@@ -50101,6 +50018,13 @@
         if (!formes || !state) return null;
         return Object.keys(formes).reduce((total, forme) =>
           total + Math.max(0, (formes[forme] || 0) - shapeUsageCountForOwner(0, forme)), 0);
+      }
+
+      /* `placement.plusieursParTour` : l'énigme laisse poser toutes ses îles
+         dans le même tour (les six couleurs à deux îles). Le compte des formes
+         reste la seule limite. */
+      function puzzlePoseEncoreOuverte() {
+        return !!(PUZZLE.active && PUZZLE.def?.placement?.plusieursParTour && (puzzleIlesRestantes() || 0) > 0);
       }
 
       /* Dans une énigme, poser une île n'est JAMAIS une obligation : c'est un
@@ -50254,6 +50178,9 @@
           artifact: { id: "crown-1", r: CENTER.r, c: CENTER.c, carrierId: null, active: false },
           secondArtifact: { id: "crown-2", r: CENTER.r, c: CENTER.c, carrierId: null, active: false },
           extraArtifacts: [],
+          /* Murs étoilés (murs.js) : `def.murs` les pose au départ, chacun
+             nommé par sa `key` — c'est ce nom que les solutions emploient. */
+          murs: (def.murs || []).map((m, k) => ({ id: m.key || `MUR${k + 1}`, o: m.o, i: m.i, j: m.j, n: m.n })),
           phase: "ACTION_SELECT",
           /* disableSecondCrown : sans lui, activateSecondCrownIfNeeded()
              fait surgir une seconde couronne dès qu'un gardien ramasse la
@@ -52290,13 +52217,6 @@
          Réglable : ILYOS_CINE.pause(). */
       const PUZZLE_OUVERTURE_NOIR = 1000;
       const PUZZLE_OUVERTURE_FONDU = 8500;   // la dissolution, réglable : ILYOS_CINE.noir()
-      /* Le vide n'est plus « tenu » longtemps. L'ancienne pose de 3,4 s
-         s'ajoutait à une courbe très plate au départ : on obtenait neuf secondes
-         d'image parfaitement immobile après le noir. La chute commence donc
-         pendant que le noir finit de se lever, et c'est la brume qui occupe le
-         regard le temps que le mouvement se voie. */
-      const PUZZLE_OUVERTURE_VIDE = 900;
-      const PUZZLE_OUVERTURE_BRUME = 7000;   // la dissolution du voile laiteux
 
       /* Le recul d'arrivée n'est PAS une constante. Le preset de vue face
          calcule le sien à partir du plateau (voir ILYOS_frontCameraDistance) ;
@@ -52816,18 +52736,6 @@
         avance: 13,    // cases parcourues vers l'avant
         chute: 8.5     // unités dont l'ancien archipel s'enfonce
       };
-
-      /* Le terrain d'une définition : ses îles, plus les coins de village, qui
-         reçoivent une île d'office au montage (voir puzzleStart). */
-      function puzzleCellulesDe(def) {
-        const cellules = [];
-        (def.islands || []).forEach(entry => {
-          (Array.isArray(entry) ? entry : entry.cells || []).forEach(cell => cellules.push(cell));
-        });
-        Object.values(def.villages || {}).forEach(coins =>
-          (coins || []).forEach(cell => cellules.push(cell)));
-        return cellules;
-      }
 
       /* Rend false si l'aperçu n'a pas pu être bâti — bloc KayKit pas encore
          chargé. L'appelant retombe alors sur la voie au noir, qui, elle, ne
@@ -53522,9 +53430,21 @@
           return {
             action: {
               type: "MAGIC", islandId, pivot: step.pivot,
-              direction: step.direction ?? 1, turns: step.turns ?? 2
+              direction: step.direction ?? 1, turns: step.turns ?? 2,
+              /* « mur » : le mur seul ; « deux » : l'île et ses murs. */
+              ...(step.mode ? { mode: step.mode } : {})
             },
             cout: 1
+          };
+        }
+        /* Poussée d'un mur : `mur` est sa key, `force` le nombre de crans. */
+        if (step.a === "POUSSER_MUR") {
+          const budget = availableActionCount("PUSH");
+          if (step.force > budget) return { error: `force ${step.force} > ${budget} cartes PUSH` };
+          if (!murParId(step.mur)) return { error: `mur ${step.mur} introuvable` };
+          return {
+            action: { type: "POUSSER_MUR", murId: step.mur, pusherId: charId, force: step.force },
+            cout: step.force
           };
         }
         return { error: `action inconnue ${step.a}` };
@@ -53773,6 +53693,35 @@
                 }
               });
             });
+            /* Une île qui porte un mur : tourner le mur seul, ou l'île et
+               ses murs ensemble. Le mur seul ne dépend que de l'extrémité
+               choisie : un coup par position d'arrivée. */
+            if (mursActifs() && mursPortesParIle(ile).length) {
+              const vusMur = new Set();
+              ile.cells.forEach(([pr, pc]) => {
+                [1, 2, 3].forEach(steps => {
+                  ["mur", "deux"].forEach(mode => {
+                    const plan = planMagieMurs(ile, [pr, pc], steps, mode);
+                    if (!plan?.valid) return;
+                    if (mode === "mur") {
+                      const cle = JSON.stringify(plan.murs.map(x => x.apres));
+                      if (vusMur.has(cle)) return;
+                      vusMur.add(cle);
+                    }
+                    const { direction, turns } = murCrans(steps);
+                    actions.push({ a: "MAGIC", islandId: ile.id, pivot: [pr, pc], direction, turns, mode, cout: 1 });
+                  });
+                });
+              });
+            }
+          });
+        }
+
+        if (mursActifs() && availableActionCount("PUSH") > 0) {
+          (state.characters || []).filter(aMoi).forEach(char => {
+            optionsPousseeMur(char, availableActionCount("PUSH")).forEach(option => {
+              actions.push({ a: "POUSSER_MUR", charId: char.id, murId: option.murId, force: option.force, cout: option.force });
+            });
           });
         }
 
@@ -53841,7 +53790,13 @@
         if (action.a === "MAGIC") {
           return !!appliquerActionNoyau({
             type: "MAGIC", islandId: action.islandId, pivot: action.pivot,
-            direction: action.direction, turns: action.turns
+            direction: action.direction, turns: action.turns,
+            ...(action.mode ? { mode: action.mode } : {})
+          });
+        }
+        if (action.a === "POUSSER_MUR") {
+          return !!appliquerActionNoyau({
+            type: "POUSSER_MUR", murId: action.murId, pusherId: action.charId, force: action.force
           });
         }
         return false;
@@ -53873,10 +53828,36 @@
         return true;
       }
 
+      /* Le chemin trouvé, réécrit dans le vocabulaire des définitions
+         (`solution`), pour le coller tel quel dans une énigme. */
+      function puzzleSearchEtapes(def, chemin, serie = null) {
+        try {
+          puzzleSearchBuild(def, serie);
+          const cleGardien = id => Object.keys(PUZZLE.charsByKey).find(k => PUZZLE.charsByKey[k] === id) || id;
+          const cleIle = id => Object.keys(PUZZLE.islandsByKey).find(k => PUZZLE.islandsByKey[k] === id) || id;
+          const etapes = [];
+          for (const action of chemin) {
+            let etape = null;
+            if (action.a === "MOVE") etape = { a: "MOVE", who: cleGardien(action.charId), to: [action.r, action.c] };
+            else if (action.a === "PUSH") etape = { a: "PUSH", who: cleGardien(action.pusherId), on: [action.r, action.c], force: action.force };
+            else if (action.a === "MAGIC") etape = { a: "MAGIC", island: cleIle(action.islandId), pivot: action.pivot, turns: action.turns, direction: action.direction, ...(action.mode ? { mode: action.mode } : {}) };
+            else if (action.a === "POUSSER_MUR") etape = { a: "POUSSER_MUR", who: cleGardien(action.charId), mur: action.murId, force: action.force };
+            else if (action.a === "PICKUP") { const c = artifactById(action.crownId); etape = { a: "PICKUP", who: cleGardien(action.charId), on: [c.r, c.c] }; }
+            else if (action.a === "TRANSFER") etape = { a: "TRANSFER", who: cleGardien(action.fromId), to: cleGardien(action.toId) };
+            else if (action.a === "DROP") etape = { a: "DROP", who: cleGardien(action.charId), on: [action.r, action.c] };
+            else return null;
+            etapes.push(etape);
+            if (!puzzleSearchApply(action)) return null;
+          }
+          return etapes;
+        } catch (_) { return null; }
+      }
+
       function puzzleSearchLabel(action) {
         if (action.a === "MOVE") return `MOVE ${action.charId}->${action.r},${action.c} (${action.cout})`;
         if (action.a === "PUSH") return `PUSH ${action.pusherId} sur ${action.r},${action.c} f${action.force}`;
-        if (action.a === "MAGIC") return `MAGIC île${action.islandId} pivot ${action.pivot} t${action.turns}d${action.direction}`;
+        if (action.a === "MAGIC") return `MAGIC île${action.islandId} pivot ${action.pivot} t${action.turns}d${action.direction}${action.mode ? " " + action.mode : ""}`;
+        if (action.a === "POUSSER_MUR") return `POUSSER_MUR ${action.charId} mur ${action.murId} f${action.force}`;
         if (action.a === "PICKUP") return `PICKUP ${action.charId}`;
         if (action.a === "TRANSFER") return `TRANSFER ${action.fromId}->${action.toId}`;
         if (action.a === "DROP") return `DROP ${action.charId} en ${action.r},${action.c}`;
@@ -53970,7 +53951,8 @@
                 return {
                   id: def.id, cout, noeuds,
                   secondes: Math.round((Date.now() - depart) / 100) / 10,
-                  chemin: chemin.map(puzzleSearchLabel)
+                  chemin: chemin.map(puzzleSearchLabel),
+                  etapes: puzzleSearchEtapes(def, chemin, serie)
                 };
               }
 
@@ -54190,6 +54172,13 @@
            `par` sur preuve plutôt que sur la solution qu'on avait en tête. */
         solve: (index, plafond, secondesMax, noeudsMax) =>
           puzzleSolve(index, plafond, secondesMax, noeudsMax),
+        /* Banc de conception : cherche sur une définition qui n'est pas
+           (encore) dans la campagne, puis la retire. N'écrit rien d'autre. */
+        essai: (def, plafond, secondesMax, noeudsMax) => {
+          PUZZLES.push(def);
+          try { return puzzleSolve(PUZZLES.length - 1, plafond, secondesMax, noeudsMax); }
+          finally { PUZZLES.pop(); }
+        },
         /* Topologie d'une énigme : rotations légales, ce qu'elles transportent,
            et ce qu'un Gardien atteint à pied. */
         audit: puzzleAudit,
@@ -54247,7 +54236,7 @@
       /* =====================================================================
          PUZZLES — la collection
 
-         Trente et une énigmes, de la leçon de poussée aux Six Couleurs, au-delà
+         Quarante énigmes, de la leçon de poussée aux Murs étoilés, au-delà
          des Grands Archipels. Le moteur vit dans js/game/puzzle.js ; ce fragment ne
          contient que des données, et leur ORDRE est celui de la campagne :
          « Les Voies d'Ilyos » se joue de haut en bas de ce tableau, pas dans
@@ -56191,7 +56180,7 @@
            sa sortie. Les couronnes se passent gratuitement de main en main par le
            centre, à condition de laisser une case libre pour les poser.
 
-           Meilleure solution connue : 16 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+           Meilleure solution connue : 16 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
         {
           id: "p34-table-tournante",
           acte: "VII",
@@ -56290,7 +56279,7 @@
            est brisé en quatre endroits : il faut tourner le Coffre, lancer, passer
            et se relayer, chaque carte comptée.
 
-           Meilleure solution connue : 48 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+           Meilleure solution connue : 48 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
         {
           id: "p35-tresor-eparpille",
           acte: "VII",
@@ -56398,7 +56387,7 @@
            puis les couronnes doivent encore changer de mains pour que chaque couleur
            retrouve la sienne. L'Arène, au centre, tourne et roule pour raccourcir les trajets.
 
-           Meilleure solution connue : 56 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+           Meilleure solution connue : 56 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
         {
           id: "p36-usurpateurs",
           acte: "VII",
@@ -56531,6 +56520,827 @@
             {a: "MOVE", who: "RO", to: [6, 10]},
             {a: "MOVE", who: "VI", to: [6, 2]},
             {a: "MOVE", who: "OR", to: [10, 3]}
+          ]
+        },
+        /* =================================================================
+           ACTE VIII — LES TRÔNES DISPERSÉS
+
+           Les six couleurs sur un archipel troué qui couvre tout le plateau :
+           trônes et couronnes partout, et deux îles à poser dans le même tour
+           (placement.plusieursParTour). Les deux poses sont gratuites mais
+           comptées ; la main reste exactement celle de la meilleure solution
+           connue.
+           ================================================================= */
+
+        /* -----------------------------------------------------------------
+           LES COINS DU VIDE — Acte VIII, les trônes dispersés.
+           Un archipel troué couvre tout le plateau. Deux trônes, au nord-ouest et
+           au sud-est, sont séparés de la terre par le vide : le Virage et la
+           Passerelle, posés dans le même tour, sont les deux seuls ponts posables.
+           Huit magies, deux rivaux dont un porteur.
+
+           Meilleure solution connue : 47 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p37-coins-du-vide",
+          acte: "VIII",
+          principe: "MESURE",
+          verite: "Un pont posé au bon moment vaut dix pas.",
+          title: "Les coins du vide",
+          tagline: "Deux trônes flottent au bord du gouffre. Tu as deux îles : pas une de plus.",
+          brief: "Assieds chaque Gardien sur le trône de sa couleur, sa propre couronne en tête.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {},
+          placement: {formes: {line3: 1, l3: 1}, plusieursParTour: true},
+          islands: [
+            [[0, 0]],
+            [[2, 12]],
+            [[6, 6]],
+            [[9, 0]],
+            [[12, 4]],
+            [[12, 12]],
+            {key: "A", cells: [[0, 4], [0, 5], [0, 6], [1, 5]]},
+            {key: "B", cells: [[0, 8], [0, 9], [1, 8], [1, 9]]},
+            {key: "C", cells: [[0, 10], [0, 11], [0, 12]]},
+            {key: "D", cells: [[1, 4], [2, 4], [2, 5]]},
+            {key: "E", cells: [[1, 7], [2, 6], [2, 7], [3, 7]]},
+            {key: "F", cells: [[1, 11], [2, 10], [2, 11], [3, 11]]},
+            [[1, 12]],
+            {key: "H", cells: [[2, 9], [3, 9], [4, 9]]},
+            {key: "I", cells: [[3, 0], [3, 1], [4, 1]]},
+            {key: "J", cells: [[3, 2], [3, 3], [3, 4]]},
+            {key: "K", cells: [[3, 6], [4, 5], [4, 6]]},
+            {key: "L", cells: [[3, 8], [4, 8], [5, 8]]},
+            {key: "M", cells: [[3, 12], [4, 12], [5, 12]]},
+            {key: "N", cells: [[4, 0], [5, 0], [5, 1]]},
+            {key: "O", cells: [[4, 3], [5, 2], [5, 3]]},
+            [[4, 4]],
+            {key: "Q", cells: [[4, 10], [4, 11], [5, 10], [5, 11]]},
+            {key: "R", cells: [[5, 5], [6, 4], [6, 5], [7, 5]]},
+            {key: "S", cells: [[5, 6], [5, 7], [6, 7], [6, 8]]},
+            {key: "T", cells: [[6, 0], [7, 0], [7, 1]]},
+            {key: "U", cells: [[6, 2], [6, 3], [7, 2]]},
+            {key: "V", cells: [[6, 9], [7, 9], [8, 9]]},
+            {key: "W", cells: [[6, 10], [7, 10], [7, 11], [8, 10]]},
+            {key: "X", cells: [[6, 12], [7, 12], [8, 12]]},
+            {key: "Y", cells: [[7, 4], [8, 3], [8, 4], [8, 5], [9, 4]]},
+            {key: "Z", cells: [[7, 6], [7, 7], [8, 7]]},
+            {key: "A1", cells: [[8, 0], [8, 1], [8, 2], [9, 1]]},
+            {key: "B1", cells: [[8, 8], [9, 7], [9, 8], [9, 9]]},
+            [[8, 11]],
+            {key: "D1", cells: [[9, 3], [10, 2], [10, 3], [10, 4]]},
+            {key: "E1", cells: [[9, 6], [10, 5], [10, 6]]},
+            {key: "F1", cells: [[10, 0], [10, 1], [11, 0], [11, 1]]},
+            {key: "G1", cells: [[10, 7], [11, 6], [11, 7], [12, 7]]},
+            {key: "H1", cells: [[11, 3], [11, 4], [12, 3]]},
+            {key: "I1", cells: [[11, 5], [12, 5], [12, 6]]},
+            {key: "J1", cells: [[12, 0], [12, 1], [12, 2]]}
+          ],
+          guardians: [
+            {key: "BL", couleur: 1, r: 4, c: 6},
+            {key: "RO", couleur: 2, r: 5, c: 12},
+            {key: "JA", couleur: 3, r: 11, c: 3},
+            {key: "VI", couleur: 4, r: 9, c: 1},
+            {key: "VE", couleur: 5, r: 9, c: 8},
+            {key: "OR", couleur: 6, r: 12, c: 6},
+            {key: "U1", p: 1, r: 5, c: 8, crown: 5},
+            {key: "U2", p: 1, r: 11, c: 7, crown: 1},
+            {key: "U3", p: 1, r: 8, c: 7}
+          ],
+          crowns: [{r: 7, c: 10, slot: 2}, {r: 8, c: 4, slot: 3}, {r: 9, c: 3, slot: 4}, {r: 12, c: 7, slot: 6}],
+          hand: {MOVE: 37, PUSH: 2, MAGIC: 8},
+          par: 47,
+          goal: {type: "couleursAuTrone", trones: {1: [0, 0], 2: [2, 12], 3: [6, 6], 4: [9, 0], 5: [12, 4], 6: [12, 12]}},
+          winTitle: "Les six trônes sont occupés",
+          winLine: "Deux îles posées, et le vide n'avait plus de coins.",
+          failLine: "Il te manque une carte : un pont mal placé, ou un pas de trop.",
+          solution: [
+            {a: "POSE", forme: "line3", cells: [[0, 1], [1, 1], [2, 1]], ile: "POSEE1"},
+            {a: "POSE", forme: "l3", cells: [[10, 10], [10, 11], [11, 11]], ile: "POSEE2"},
+            {a: "MOVE", who: "OR", to: [11, 6]},
+            {a: "TRANSFER", who: "U2", to: "OR"},
+            {a: "MOVE", who: "JA", to: [11, 4]},
+            {a: "DROP", who: "OR", on: [11, 5]},
+            {a: "PICKUP", who: "JA", on: [11, 5]},
+            {a: "MOVE", who: "JA", to: [10, 4]},
+            {a: "MOVE", who: "JA", to: [9, 4]},
+            {a: "MAGIC", island: "Y", pivot: [8, 4], turns: 2, direction: 1},
+            {a: "DROP", who: "JA", on: [6, 4]},
+            {a: "PICKUP", who: "JA", on: [8, 4]},
+            {a: "MOVE", who: "BL", to: [4, 5]},
+            {a: "MOVE", who: "JA", to: [6, 5]},
+            {a: "DROP", who: "JA", on: [5, 5]},
+            {a: "PICKUP", who: "JA", on: [6, 4]},
+            {a: "PICKUP", who: "BL", on: [5, 5]},
+            {a: "DROP", who: "BL", on: [4, 6]},
+            {a: "DROP", who: "JA", on: [5, 5]},
+            {a: "PICKUP", who: "BL", on: [5, 5]},
+            {a: "MOVE", who: "BL", to: [3, 4]},
+            {a: "MAGIC", island: "J", pivot: [3, 2], turns: 1, direction: -1},
+            {a: "DROP", who: "BL", on: [1, 1]},
+            {a: "MAGIC", island: "G1", pivot: [11, 7], turns: 1, direction: 1},
+            {a: "MAGIC", island: "G1", pivot: [11, 8], turns: 2, direction: 1},
+            {a: "MAGIC", island: "X", pivot: [8, 12], turns: 2, direction: 1},
+            {a: "MAGIC", island: "W", pivot: [7, 11], turns: 1, direction: 1},
+            {a: "MOVE", who: "RO", to: [6, 12]},
+            {a: "PICKUP", who: "RO", on: [6, 11]},
+            {a: "MOVE", who: "RO", to: [5, 12]},
+            {a: "MAGIC", island: "M", pivot: [4, 12], turns: 2, direction: 1},
+            {a: "MOVE", who: "JA", to: [5, 6]},
+            {a: "PICKUP", who: "JA", on: [4, 6]},
+            {a: "MAGIC", island: "Z", pivot: [7, 7], turns: 1, direction: -1},
+            {a: "DROP", who: "JA", on: [6, 6]},
+            {a: "MOVE", who: "BL", to: [1, 1]},
+            {a: "MOVE", who: "BL", to: [0, 0]},
+            {a: "MOVE", who: "JA", to: [5, 7]},
+            {a: "TRANSFER", who: "U1", to: "JA"},
+            {a: "MOVE", who: "JA", to: [6, 7]},
+            {a: "MOVE", who: "JA", to: [7, 7]},
+            {a: "MOVE", who: "VE", to: [9, 7]},
+            {a: "DROP", who: "JA", on: [8, 7]},
+            {a: "MOVE", who: "VI", to: [9, 0]},
+            {a: "PICKUP", who: "VE", on: [8, 7]},
+            {a: "MOVE", who: "VE", to: [9, 6]},
+            {a: "MOVE", who: "VE", to: [10, 5]},
+            {a: "MOVE", who: "VE", to: [9, 4]},
+            {a: "PUSH", who: "VE", on: [9, 3], force: 2},
+            {a: "PICKUP", who: "VI", on: [9, 1]},
+            {a: "MOVE", who: "OR", to: [11, 10]},
+            {a: "DROP", who: "OR", on: [11, 11]},
+            {a: "MOVE", who: "RO", to: [2, 12]},
+            {a: "MOVE", who: "VE", to: [10, 4]},
+            {a: "MOVE", who: "VE", to: [11, 4]},
+            {a: "MOVE", who: "VE", to: [12, 4]},
+            {a: "MOVE", who: "OR", to: [11, 11]},
+            {a: "MOVE", who: "OR", to: [12, 12]},
+            {a: "MOVE", who: "JA", to: [6, 6]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE LAC AUX TRÔNES — Acte VIII, les trônes dispersés.
+           Un anneau de terre trouée entoure un lac. Deux trônes y flottent seuls :
+           le Virage et le Carrefour, posés dans le même tour, doivent les relier
+           à la rive ; les rotations rapprochent le reste. Trois rivaux, deux porteurs.
+
+           Meilleure solution connue : 40 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p38-lac-aux-trones",
+          acte: "VIII",
+          principe: "TRACE",
+          verite: "Au milieu du lac, on n'arrive qu'en apportant la rive.",
+          title: "Le lac aux trônes",
+          tagline: "Deux trônes au milieu de l'eau, quatre sur la rive, et les couronnes aux quatre coins.",
+          brief: "Assieds chaque Gardien sur le trône de sa couleur, sa propre couronne en tête.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {},
+          placement: {formes: {l3: 1, t4: 1}, plusieursParTour: true},
+          islands: [
+            [[2, 12]],
+            [[6, 1]],
+            [[5, 5]],
+            [[7, 8]],
+            [[10, 0]],
+            [[12, 11]],
+            {key: "A", cells: [[0, 0], [0, 1], [0, 2]]},
+            {key: "B", cells: [[0, 3], [1, 2], [1, 3], [2, 2]]},
+            {key: "C", cells: [[0, 4], [1, 4], [1, 5], [2, 5]]},
+            {key: "D", cells: [[0, 6], [1, 6], [2, 6]]},
+            {key: "E", cells: [[0, 7], [0, 8], [0, 9]]},
+            {key: "F", cells: [[0, 11], [0, 12], [1, 11], [1, 12]]},
+            {key: "G", cells: [[1, 0], [2, 0], [2, 1], [3, 1]]},
+            {key: "H", cells: [[1, 8], [2, 7], [2, 8]]},
+            {key: "I", cells: [[1, 9], [1, 10], [2, 10]]},
+            [[2, 4]],
+            [[2, 11]],
+            [[3, 0]],
+            {key: "M", cells: [[3, 2], [4, 2], [5, 2]]},
+            [[3, 3]],
+            {key: "O", cells: [[3, 9], [3, 10], [4, 10], [4, 11]]},
+            {key: "P", cells: [[3, 12], [4, 12], [5, 12]]},
+            {key: "Q", cells: [[4, 1], [5, 0], [5, 1], [6, 0]]},
+            {key: "R", cells: [[5, 10], [5, 11], [6, 11], [6, 12]]},
+            {key: "S", cells: [[6, 2], [7, 1], [7, 2]]},
+            {key: "T", cells: [[7, 0], [8, 0], [9, 0]]},
+            {key: "U", cells: [[7, 11], [7, 12], [8, 12]]},
+            {key: "V", cells: [[8, 1], [9, 1], [10, 1]]},
+            {key: "W", cells: [[8, 10], [9, 9], [9, 10], [10, 9]]},
+            {key: "X", cells: [[9, 2], [9, 3], [10, 3], [10, 4]]},
+            {key: "Y", cells: [[9, 11], [9, 12], [10, 12]]},
+            {key: "Z", cells: [[10, 5], [11, 5], [11, 6]]},
+            {key: "A1", cells: [[10, 7], [10, 8], [11, 8], [11, 9]]},
+            {key: "B1", cells: [[10, 11], [11, 11], [11, 12], [12, 12]]},
+            {key: "C1", cells: [[11, 0], [11, 1], [12, 0]]},
+            {key: "D1", cells: [[11, 2], [11, 3], [12, 2]]},
+            {key: "E1", cells: [[11, 7], [12, 6], [12, 7]]},
+            {key: "F1", cells: [[11, 10], [12, 9], [12, 10]]},
+            {key: "G1", cells: [[12, 3], [12, 4], [12, 5]]}
+          ],
+          guardians: [
+            {key: "BL", couleur: 1, r: 1, c: 8},
+            {key: "RO", couleur: 2, r: 11, c: 10},
+            {key: "JA", couleur: 3, r: 9, c: 0},
+            {key: "VI", couleur: 4, r: 10, c: 7},
+            {key: "VE", couleur: 5, r: 11, c: 1},
+            {key: "OR", couleur: 6, r: 11, c: 6},
+            {key: "U1", p: 1, r: 3, c: 1, crown: 2},
+            {key: "U2", p: 1, r: 0, c: 6, crown: 5},
+            {key: "U3", p: 1, r: 0, c: 3}
+          ],
+          crowns: [{r: 0, c: 11, slot: 1}, {r: 6, c: 2, slot: 3}, {r: 7, c: 11, slot: 4}, {r: 11, c: 5, slot: 6}],
+          hand: {MOVE: 30, PUSH: 2, MAGIC: 8},
+          par: 40,
+          goal: {type: "couleursAuTrone", trones: {1: [2, 12], 2: [6, 1], 3: [5, 5], 4: [7, 8], 5: [10, 0], 6: [12, 11]}},
+          winTitle: "Le lac est traversé",
+          winLine: "Deux îles posées, six couronnes assises.",
+          failLine: "Il te manque une carte : le lac a gardé un trône.",
+          solution: [
+            {a: "PICKUP", who: "OR", on: [11, 5]},
+            {a: "DROP", who: "OR", on: [11, 7]},
+            {a: "POSE", forme: "l3", cells: [[6, 6], [6, 7], [7, 6]], ile: "POSEE1"},
+            {a: "POSE", forme: "t4", cells: [[7, 4], [8, 4], [8, 5], [9, 4]], ile: "POSEE2"},
+            {a: "MAGIC", island: "D", pivot: [2, 6], turns: 2, direction: 1},
+            {a: "MOVE", who: "OR", to: [11, 7]},
+            {a: "MAGIC", island: "E1", pivot: [12, 7], turns: 1, direction: 1},
+            {a: "MOVE", who: "RO", to: [11, 9]},
+            {a: "DROP", who: "OR", on: [12, 9]},
+            {a: "MAGIC", island: "A1", pivot: [10, 7], turns: 2, direction: 1},
+            {a: "MOVE", who: "RO", to: [8, 5]},
+            {a: "MAGIC", island: "POSEE2", pivot: [7, 4], turns: 2, direction: 1},
+            {a: "PICKUP", who: "RO", on: [6, 2]},
+            {a: "MAGIC", island: "POSEE2", pivot: [5, 4], turns: 2, direction: 1},
+            {a: "DROP", who: "RO", on: [5, 5]},
+            {a: "TRANSFER", who: "U2", to: "RO"},
+            {a: "MAGIC", island: "POSEE2", pivot: [5, 4], turns: 2, direction: 1},
+            {a: "MOVE", who: "RO", to: [6, 2]},
+            {a: "MOVE", who: "RO", to: [6, 1]},
+            {a: "MOVE", who: "JA", to: [8, 1]},
+            {a: "DROP", who: "RO", on: [7, 1]},
+            {a: "PICKUP", who: "JA", on: [7, 1]},
+            {a: "MOVE", who: "VE", to: [10, 1]},
+            {a: "DROP", who: "JA", on: [9, 1]},
+            {a: "PICKUP", who: "VE", on: [9, 1]},
+            {a: "MOVE", who: "VE", to: [10, 0]},
+            {a: "MOVE", who: "BL", to: [1, 9]},
+            {a: "MOVE", who: "BL", to: [1, 10]},
+            {a: "MOVE", who: "BL", to: [1, 11]},
+            {a: "PICKUP", who: "BL", on: [0, 11]},
+            {a: "MOVE", who: "OR", to: [12, 9]},
+            {a: "MOVE", who: "OR", to: [12, 10]},
+            {a: "MOVE", who: "OR", to: [12, 11]},
+            {a: "MAGIC", island: "W", pivot: [9, 9], turns: 2, direction: 1},
+            {a: "MOVE", who: "BL", to: [2, 12]},
+            {a: "MOVE", who: "VI", to: [9, 8]},
+            {a: "MAGIC", island: "W", pivot: [8, 9], turns: 2, direction: 1},
+            {a: "PICKUP", who: "VI", on: [7, 11]},
+            {a: "MOVE", who: "VI", to: [7, 9]},
+            {a: "DROP", who: "VI", on: [7, 8]},
+            {a: "MOVE", who: "RO", to: [5, 1]},
+            {a: "MOVE", who: "RO", to: [4, 1]},
+            {a: "TRANSFER", who: "U1", to: "RO"},
+            {a: "MOVE", who: "RO", to: [5, 1]},
+            {a: "MOVE", who: "RO", to: [6, 1]},
+            {a: "MOVE", who: "VI", to: [7, 8]},
+            {a: "MOVE", who: "JA", to: [7, 1]},
+            {a: "MOVE", who: "JA", to: [6, 2]},
+            {a: "PUSH", who: "RO", on: [6, 2], force: 2},
+            {a: "MOVE", who: "JA", to: [5, 5]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE DAMIER TROUÉ — Acte VIII, les trônes dispersés.
+           Trous partout, îles de neuf formes (dominos et V en diagonale compris).
+           Deux trônes au fond de poches vides, au nord et à l'ouest. Le Serpent et
+           la Croix creuse se posent dans le même tour. Trois rivaux, deux porteurs.
+
+           Meilleure solution connue : 49 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p39-damier-troue",
+          acte: "VIII",
+          principe: "CADENCE",
+          verite: "Une île creuse se traverse en diagonale.",
+          title: "Le damier troué",
+          tagline: "Un plateau percé de partout. Le Serpent et la Croix creuse sont tes seuls raccourcis.",
+          brief: "Assieds chaque Gardien sur le trône de sa couleur, sa propre couronne en tête.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {},
+          placement: {formes: {s4: 1, crossHollow: 1}, plusieursParTour: true},
+          islands: [
+            [[0, 7]],
+            [[4, 12]],
+            [[6, 0]],
+            [[8, 1]],
+            [[11, 4]],
+            [[12, 12]],
+            {key: "A", cells: [[0, 0], [1, 0], [2, 0]]},
+            {key: "B", cells: [[0, 1], [1, 2]]},
+            {key: "C", cells: [[0, 3], [0, 4], [1, 3]]},
+            {key: "D", cells: [[0, 5], [1, 5], [2, 5]]},
+            {key: "E", cells: [[0, 9], [1, 9], [2, 9]]},
+            {key: "F", cells: [[0, 10], [0, 11], [1, 11]]},
+            [[0, 12]],
+            {key: "H", cells: [[1, 12], [2, 12], [3, 12]]},
+            {key: "I", cells: [[2, 1], [3, 1], [3, 2]]},
+            {key: "J", cells: [[2, 2], [3, 3]]},
+            {key: "K", cells: [[2, 4], [3, 4], [4, 4]]},
+            {key: "L", cells: [[2, 10], [3, 10], [4, 10]]},
+            {key: "M", cells: [[3, 6], [4, 5], [4, 6], [5, 6]]},
+            {key: "N", cells: [[3, 7], [3, 8], [3, 9]]},
+            {key: "O", cells: [[3, 11], [4, 11], [5, 11]]},
+            {key: "P", cells: [[4, 0], [4, 1], [5, 1]]},
+            {key: "Q", cells: [[4, 3], [5, 2], [5, 3], [6, 2]]},
+            {key: "R", cells: [[4, 8], [5, 7], [5, 9], [6, 8]]},
+            {key: "S", cells: [[5, 0], [6, 1]]},
+            {key: "T", cells: [[5, 5], [6, 4], [6, 5], [7, 4]]},
+            {key: "U", cells: [[5, 8], [6, 9]]},
+            {key: "V", cells: [[5, 12], [6, 11]]},
+            {key: "W", cells: [[6, 6], [7, 6], [7, 7]]},
+            {key: "X", cells: [[6, 10], [7, 10], [7, 11], [8, 10]]},
+            {key: "Y", cells: [[7, 3], [8, 3], [9, 3]]},
+            {key: "Z", cells: [[7, 8], [8, 9]]},
+            {key: "A1", cells: [[7, 12], [8, 12], [9, 12]]},
+            {key: "B1", cells: [[8, 4], [8, 5], [9, 5]]},
+            {key: "C1", cells: [[8, 6], [9, 6], [9, 7], [10, 7]]},
+            {key: "D1", cells: [[8, 8], [9, 8], [10, 8]]},
+            {key: "E1", cells: [[9, 10], [10, 10], [11, 10]]},
+            {key: "F1", cells: [[9, 11], [10, 12]]},
+            {key: "G1", cells: [[10, 0], [10, 1], [10, 2]]},
+            {key: "H1", cells: [[10, 3], [10, 4], [10, 5]]},
+            {key: "I1", cells: [[10, 9], [11, 9], [12, 9]]},
+            {key: "J1", cells: [[11, 0], [12, 0], [12, 1]]},
+            {key: "K1", cells: [[11, 2], [11, 3], [12, 2]]},
+            {key: "L1", cells: [[11, 5], [11, 6], [12, 5]]},
+            {key: "M1", cells: [[11, 7], [12, 6], [12, 7], [12, 8]]},
+            {key: "N1", cells: [[11, 11], [11, 12], [12, 11]]},
+            [[12, 4]]
+          ],
+          guardians: [
+            {key: "BL", couleur: 1, r: 3, c: 1},
+            {key: "RO", couleur: 2, r: 2, c: 12},
+            {key: "JA", couleur: 3, r: 5, c: 7},
+            {key: "VI", couleur: 4, r: 4, c: 0},
+            {key: "VE", couleur: 5, r: 10, c: 4},
+            {key: "OR", couleur: 6, r: 11, c: 7},
+            {key: "U1", p: 1, r: 12, c: 7, crown: 1},
+            {key: "U2", p: 1, r: 7, c: 10, crown: 6},
+            {key: "U3", p: 1, r: 5, c: 9}
+          ],
+          crowns: [{r: 4, c: 8, slot: 2}, {r: 6, c: 2, slot: 3}, {r: 2, c: 1, slot: 4}, {r: 8, c: 4, slot: 5}],
+          hand: {MOVE: 37, PUSH: 4, MAGIC: 8},
+          par: 49,
+          goal: {type: "couleursAuTrone", trones: {1: [0, 7], 2: [4, 12], 3: [6, 0], 4: [8, 1], 5: [11, 4], 6: [12, 12]}},
+          winTitle: "Le damier est rempli",
+          winLine: "Six couleurs, six trônes, pas une carte de reste.",
+          failLine: "Il te manque une carte : un trou de trop sur ton chemin.",
+          solution: [
+            {a: "TRANSFER", who: "U1", to: "OR"},
+            {a: "PICKUP", who: "BL", on: [2, 1]},
+            {a: "DROP", who: "BL", on: [4, 1]},
+            {a: "PICKUP", who: "VI", on: [4, 1]},
+            {a: "POSE", forme: "s4", cells: [[1, 7], [1, 8], [2, 6], [2, 7]], ile: "POSEE1"},
+            {a: "POSE", forme: "crossHollow", cells: [[7, 1], [8, 0], [8, 2], [9, 1]], ile: "POSEE2"},
+            {a: "MOVE", who: "VI", to: [5, 0]},
+            {a: "MAGIC", island: "S", pivot: [6, 1], turns: 2, direction: 1},
+            {a: "DROP", who: "VI", on: [7, 1]},
+            {a: "PICKUP", who: "VI", on: [6, 2]},
+            {a: "MOVE", who: "OR", to: [10, 7]},
+            {a: "DROP", who: "OR", on: [9, 7]},
+            {a: "MAGIC", island: "S", pivot: [6, 1], turns: 1, direction: 1},
+            {a: "MAGIC", island: "Z", pivot: [7, 8], turns: 1, direction: 1},
+            {a: "DROP", who: "VI", on: [6, 0]},
+            {a: "PUSH", who: "OR", on: [9, 7], force: 1},
+            {a: "MAGIC", island: "Z", pivot: [7, 8], turns: 1, direction: 1},
+            {a: "PICKUP", who: "JA", on: [6, 7]},
+            {a: "MAGIC", island: "K1", pivot: [11, 2], turns: 1, direction: 1},
+            {a: "MAGIC", island: "H1", pivot: [10, 3], turns: 1, direction: 1},
+            {a: "MAGIC", island: "B1", pivot: [9, 5], turns: 1, direction: -1},
+            {a: "PICKUP", who: "VI", on: [7, 1]},
+            {a: "MOVE", who: "VE", to: [11, 4]},
+            {a: "PICKUP", who: "VE", on: [10, 4]},
+            {a: "MOVE", who: "RO", to: [3, 12]},
+            {a: "MOVE", who: "VI", to: [8, 1]},
+            {a: "MAGIC", island: "M", pivot: [4, 6], turns: 1, direction: 1},
+            {a: "MOVE", who: "JA", to: [4, 7]},
+            {a: "PUSH", who: "JA", on: [4, 8], force: 3},
+            {a: "MOVE", who: "RO", to: [4, 12]},
+            {a: "PICKUP", who: "RO", on: [4, 11]},
+            {a: "MOVE", who: "BL", to: [3, 2]},
+            {a: "MOVE", who: "BL", to: [3, 3]},
+            {a: "MOVE", who: "BL", to: [3, 4]},
+            {a: "MOVE", who: "BL", to: [2, 5]},
+            {a: "MOVE", who: "BL", to: [2, 6]},
+            {a: "MOVE", who: "BL", to: [2, 7]},
+            {a: "DROP", who: "JA", on: [3, 7]},
+            {a: "PICKUP", who: "BL", on: [3, 7]},
+            {a: "MOVE", who: "BL", to: [1, 7]},
+            {a: "MOVE", who: "BL", to: [0, 7]},
+            {a: "MOVE", who: "OR", to: [10, 8]},
+            {a: "MOVE", who: "OR", to: [10, 9]},
+            {a: "MOVE", who: "OR", to: [9, 10]},
+            {a: "MOVE", who: "OR", to: [8, 10]},
+            {a: "TRANSFER", who: "U2", to: "OR"},
+            {a: "MOVE", who: "OR", to: [9, 10]},
+            {a: "MOVE", who: "OR", to: [10, 10]},
+            {a: "MOVE", who: "JA", to: [4, 6]},
+            {a: "MOVE", who: "JA", to: [4, 5]},
+            {a: "MOVE", who: "JA", to: [4, 4]},
+            {a: "MOVE", who: "JA", to: [4, 3]},
+            {a: "MOVE", who: "OR", to: [11, 11]},
+            {a: "MOVE", who: "JA", to: [5, 2]},
+            {a: "MOVE", who: "JA", to: [5, 1]},
+            {a: "MOVE", who: "OR", to: [12, 12]},
+            {a: "MOVE", who: "JA", to: [6, 0]}
+          ]
+        },
+        /* =================================================================
+           ACTE IX — LES BÂTISSEURS
+
+           La pose d'île au cœur de l'énigme : trois îles posées dans le même
+           tour, chacune invoque un Gardien. Une île posée se fait tourner,
+           porte un voleur contre un rival, ou devient la piste où retombe une
+           couronne lancée. Main exacte de la meilleure solution connue.
+           ================================================================= */
+
+        /* -----------------------------------------------------------------
+           LE RADEAU — Acte IX, les bâtisseurs.
+           Le porteur attend sur un rocher au sud-est, le village est au nord-ouest,
+           et rien ne les relie. Trois îles se posent dans le même tour ; chacune
+           invoque un Gardien, et une île posée tourne comme les autres : on voyage
+           DESSUS, la couronne passant de main en main.
+
+           Meilleure solution connue : 10 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p40-radeau",
+          acte: "IX",
+          principe: "TRACE",
+          verite: "Une île posée sous tes pieds est aussi un bateau.",
+          title: "Le radeau",
+          tagline: "Ton porteur est seul au bout du monde. Trois îles à poser, et elles savent tourner.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {0: [[0, 0]]},
+          placement: {formes: {line3: 1, l3: 1, t4: 1}, plusieursParTour: true},
+          islands: [
+            [[0, 0]],
+            [[0, 1]],
+            [[1, 0]],
+            [[12, 12]],
+            {key: "A", cells: [[1, 1], [1, 2], [2, 1]]},
+            {key: "B", cells: [[2, 6], [2, 7], [3, 6]]},
+            {key: "C", cells: [[4, 3], [4, 4], [5, 3]]},
+            {key: "D", cells: [[5, 8], [5, 9], [5, 10], [6, 10]]},
+            {key: "E", cells: [[7, 1], [7, 2], [8, 2]]},
+            {key: "F", cells: [[7, 5], [8, 5], [8, 6]]},
+            {key: "G", cells: [[8, 11], [9, 11]]},
+            {key: "H", cells: [[10, 8], [11, 8], [11, 9]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 12, c: 12, crown: 1},
+            {key: "R", p: 1, r: 5, c: 9}
+          ],
+          hand: {MOVE: 6, PUSH: 1, MAGIC: 3},
+          par: 10,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le radeau a touché terre",
+          winLine: "Trois îles posées, et l'océan a traversé pour toi.",
+          failLine: "Il te manque une carte : une île posée au mauvais endroit.",
+          solution: [
+            {a: "POSE", forme: "line3", cells: [[9, 12], [10, 12], [11, 12]], spawn: [11, 12], key: "N1", ile: "POSEE1"},
+            {a: "TRANSFER", who: "G", to: "N1"},
+            {a: "MAGIC", island: "POSEE1", pivot: [9, 12], turns: 2, direction: 1},
+            {a: "POSE", forme: "l3", cells: [[6, 11], [6, 12], [7, 11]], spawn: [6, 11], key: "N2", ile: "POSEE2"},
+            {a: "MOVE", who: "N1", to: [6, 12]},
+            {a: "TRANSFER", who: "N1", to: "N2"},
+            {a: "PUSH", who: "N1", on: [6, 11], force: 1},
+            {a: "MAGIC", island: "D", pivot: [5, 8], turns: 2, direction: 1},
+            {a: "POSE", forme: "t4", cells: [[2, 5], [3, 4], [3, 5], [4, 5]], spawn: [2, 5], key: "N3", ile: "POSEE3"},
+            {a: "MOVE", who: "N2", to: [4, 5]},
+            {a: "MAGIC", island: "POSEE3", pivot: [2, 5], turns: 1, direction: 1},
+            {a: "MOVE", who: "N2", to: [1, 2]},
+            {a: "MOVE", who: "N2", to: [0, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE LARCIN DES INVOQUÉS — Acte IX, les bâtisseurs.
+           Le rival garde la couronne sur un rocher du sud-est. Un Gardien invoqué
+           sur une île posée contre lui la prend gratuitement ; trois îles, trois
+           rotations et un lancer la ramènent au nord-ouest.
+
+           Meilleure solution connue : 13 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p41-larcin-des-invoques",
+          acte: "IX",
+          principe: "MESURE",
+          verite: "Celui qu'on invoque à côté d'un voleur devient le voleur.",
+          title: "Le larcin des invoqués",
+          tagline: "Un rival tient ta couronne au bout de l'archipel. Fais apparaître quelqu'un à côté de lui.",
+          brief: "Reprends la couronne et ramène-la jusqu'à ton village.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {0: [[0, 0]]},
+          placement: {formes: {line3: 1, l3: 1, square: 1}, plusieursParTour: true},
+          islands: [
+            [[0, 0]],
+            [[0, 1]],
+            [[1, 0]],
+            [[12, 12]],
+            {key: "A", cells: [[2, 2], [2, 3], [3, 2]]},
+            {key: "B", cells: [[3, 8], [4, 7], [4, 8], [4, 9], [5, 8]]},
+            {key: "C", cells: [[6, 0], [6, 1], [6, 2]]},
+            {key: "D", cells: [[7, 6], [8, 5], [8, 6]]},
+            {key: "E", cells: [[7, 11], [8, 10], [8, 11]]},
+            {key: "F", cells: [[10, 1], [11, 1], [11, 2]]},
+            {key: "G", cells: [[11, 10], [11, 11], [11, 12], [12, 11]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 4, c: 8},
+            {key: "R", p: 1, r: 12, c: 12, crown: 1}
+          ],
+          hand: {MOVE: 6, PUSH: 4, MAGIC: 3},
+          par: 13,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le rival n'a rien vu venir",
+          winLine: "Trois invoqués, une couronne reprise.",
+          failLine: "Il te manque une carte : le larcin est arrivé trop tard.",
+          solution: [
+            {a: "POSE", forme: "l3", cells: [[9, 11], [9, 12], [10, 11]], spawn: [10, 11], key: "N1", ile: "POSEE1"},
+            {a: "MOVE", who: "N1", to: [11, 12]},
+            {a: "TRANSFER", who: "R", to: "N1"},
+            {a: "MAGIC", island: "G", pivot: [11, 10], turns: 2, direction: 1},
+            {a: "POSE", forme: "line3", cells: [[8, 8], [9, 8], [10, 8]], spawn: [8, 8], key: "N2", ile: "POSEE2"},
+            {a: "MOVE", who: "N1", to: [10, 8]},
+            {a: "MAGIC", island: "POSEE2", pivot: [8, 8], turns: 2, direction: 1},
+            {a: "DROP", who: "N1", on: [5, 8]},
+            {a: "MAGIC", island: "B", pivot: [3, 8], turns: 1, direction: 1},
+            {a: "POSE", forme: "square", cells: [[2, 0], [2, 1], [3, 0], [3, 1]], spawn: [3, 1], key: "N3", ile: "POSEE3"},
+            {a: "PUSH", who: "G", on: [3, 6], force: 4},
+            {a: "PICKUP", who: "N3", on: [3, 2]},
+            {a: "MOVE", who: "N3", to: [2, 1]},
+            {a: "MOVE", who: "N3", to: [1, 0]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           L'ATTERRISSAGE — Acte IX, les bâtisseurs.
+           La couronne est au sud, deux rivaux gardent le centre. Les îles posées
+           tracent la route, puis la dernière, posée près du village, devient la
+           piste où la couronne lancée retombe dans les mains d'un invoqué.
+
+           Meilleure solution connue : 15 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p42-atterrissage",
+          acte: "IX",
+          principe: "CADENCE",
+          verite: "Une couronne lancée s'arrête où tu as bâti.",
+          title: "L'atterrissage",
+          tagline: "La couronne volera loin. À toi de décider où elle tombera.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {0: [[0, 0]]},
+          placement: {formes: {line3: 2, l3: 1}, plusieursParTour: true},
+          islands: [
+            [[0, 0]],
+            [[0, 1]],
+            [[1, 0]],
+            [[12, 12]],
+            {key: "A", cells: [[0, 12], [1, 10], [1, 11], [1, 12]]},
+            {key: "B", cells: [[2, 5], [3, 4], [3, 5], [3, 6]]},
+            {key: "C", cells: [[4, 11], [5, 10], [5, 11]]},
+            {key: "D", cells: [[5, 2], [6, 1], [6, 2]]},
+            {key: "E", cells: [[7, 6], [7, 7], [7, 8], [8, 7]]},
+            {key: "F", cells: [[9, 0], [9, 1], [10, 1]]},
+            {key: "G", cells: [[10, 8], [11, 7], [11, 8], [12, 8]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 5, c: 11},
+            {key: "R", p: 1, r: 7, c: 7},
+            {key: "S", p: 1, r: 3, c: 5}
+          ],
+          crowns: [{r: 12, c: 8}],
+          hand: {MOVE: 10, PUSH: 4, MAGIC: 1},
+          par: 15,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Atterrissage parfait",
+          winLine: "La couronne est tombée exactement où tu avais bâti.",
+          failLine: "Il te manque une carte : la couronne est tombée trop court.",
+          solution: [
+            {a: "MAGIC", island: "G", pivot: [10, 8], turns: 1, direction: 1},
+            {a: "POSE", forme: "l3", cells: [[8, 5], [8, 6], [9, 6]], spawn: [9, 6], key: "N1", ile: "POSEE1"},
+            {a: "MOVE", who: "N1", to: [10, 6]},
+            {a: "MOVE", who: "N1", to: [9, 6]},
+            {a: "MOVE", who: "N1", to: [8, 5]},
+            {a: "POSE", forme: "line3", cells: [[7, 3], [7, 4], [7, 5]], spawn: [7, 5], key: "N2", ile: "POSEE2"},
+            {a: "MOVE", who: "N1", to: [7, 4]},
+            {a: "MOVE", who: "N1", to: [7, 3]},
+            {a: "POSE", forme: "line3", cells: [[1, 1], [1, 2], [1, 3]], spawn: [1, 1], key: "N3", ile: "POSEE3"},
+            {a: "MOVE", who: "N1", to: [6, 2]},
+            {a: "DROP", who: "N1", on: [5, 2]},
+            {a: "PUSH", who: "N1", on: [5, 2], force: 4},
+            {a: "PICKUP", who: "N3", on: [1, 2]},
+            {a: "MOVE", who: "N3", to: [0, 1]}
+          ]
+        },
+        /* =================================================================
+           ACTE X — LES MURS ÉTOILÉS
+
+           Les murs de murs.js entrent dans les énigmes (`def.murs`) : ils
+           bloquent le pas, la poussée et la couronne lancée, se poussent
+           (POUSSER_MUR, une carte Pousser par cran) et tournent à la Magie,
+           seuls (`mode: "mur"`) ou avec leur île (`mode: "deux"`). Plateaux
+           assez petits pour que le chercheur DU JEU prouve chaque optimum.
+           ================================================================= */
+
+        /* -----------------------------------------------------------------
+           LE NID SCELLÉ — Acte X, les murs étoilés.
+           Deux murs ferment le village, à l'est et au sud ; même la diagonale est
+           coupée. Le porteur traverse l'archipel par deux rotations, puis fait
+           glisser le mur de l'est d'un cran pour entrer.
+
+           Optimum 8 PROUVÉ par le chercheur du jeu lui-même (ILYOS_PUZZLE.solve : recherche exhaustive par coût croissant, règles réelles des murs, 281 841 nœuds), puis rejoué ici par l'oracle. Sans les murs, 7 suffisent. */
+        {
+          id: "p43-nid-scelle",
+          acte: "X",
+          principe: "TRACE",
+          verite: "Un mur qui ferme une porte peut aussi glisser.",
+          title: "Le nid scellé",
+          tagline: "Ton village est muré à l'est et au sud. Les murs ne s'ouvrent pas : ils se poussent.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            {key: "NID", cells: [[0, 0], [0, 1], [1, 0], [1, 1]]},
+            {key: "B", cells: [[0, 2], [0, 3], [0, 4], [1, 2], [1, 3], [1, 4]]},
+            {key: "C", cells: [[2, 0], [3, 0], [4, 0], [2, 1], [3, 1], [4, 1]]},
+            {key: "D", cells: [[2, 2], [2, 3], [3, 2], [3, 3]]},
+            {key: "E", cells: [[2, 5], [3, 5], [4, 5], [4, 4], [4, 3]]},
+            {key: "F", cells: [[5, 1], [6, 1], [6, 2], [6, 3]]},
+            {key: "QUAI", cells: [[5, 6], [6, 6], [6, 5], [7, 6]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 6, c: 6, crown: 1},
+            {key: "R", p: 1, r: 3, c: 3}
+          ],
+          murs: [{key: "EST", o: "v", i: 0, j: 2, n: 2}, {key: "SUD", o: "h", i: 2, j: 0, n: 2}],
+          hand: {MOVE: 5, PUSH: 1, MAGIC: 2},
+          par: 8,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le nid est ouvert",
+          winLine: "Un mur poussé d'un cran, et le village respire.",
+          failLine: "Il te manque une carte : le mur est resté en place.",
+          solution: [
+            {a: "MAGIC", island: "QUAI", pivot: [5, 6], turns: 2, direction: 1},
+            {a: "MOVE", who: "G", to: [4, 5]},
+            {a: "MAGIC", island: "E", pivot: [2, 5], turns: 2, direction: 1},
+            {a: "MOVE", who: "G", to: [0, 2]},
+            {a: "POUSSER_MUR", who: "G", mur: "EST", force: 1},
+            {a: "MOVE", who: "G", to: [0, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LES GARDE-FOUS — Acte X, les murs étoilés.
+           Trois rivaux occupent les trois cases du village. Au nord et à l'ouest,
+           deux murs longent le bord du plateau : pousser un rival vers le dehors
+           ne fait plus rien, le mur le retient. Il faut faire tourner le village
+           lui-même, rivaux compris, sans les murs.
+
+           Optimum 7 PROUVÉ par le chercheur du jeu lui-même (recherche exhaustive par coût croissant, règles réelles des murs, 53 831 nœuds), puis rejoué ici par l'oracle. Sans les garde-fous, 4 suffisent : les murs coûtent trois cartes. */
+        {
+          id: "p44-garde-fous",
+          acte: "X",
+          principe: "CADENCE",
+          verite: "Un garde-fou protège aussi tes ennemis.",
+          title: "Les garde-fous",
+          tagline: "Trois rivaux tiennent ton village, et deux murs les empêchent de tomber.",
+          brief: "Chasse les rivaux du village et ramène-y la couronne.",
+          board: 11,
+          sanctuary: false,
+          focus: [1, 1],
+          villages: {0: [[0, 0]]},
+          islands: [
+            {key: "NID", cells: [[0, 0], [0, 1], [1, 0], [1, 1]]},
+            {key: "QUAI", cells: [[0, 2], [1, 2], [2, 2], [2, 3], [2, 4]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 2, c: 4, crown: 1},
+            {key: "R1", p: 1, r: 0, c: 1},
+            {key: "R2", p: 1, r: 1, c: 0},
+            {key: "R3", p: 1, r: 0, c: 0}
+          ],
+          murs: [{key: "OUEST", o: "v", i: 0, j: 0, n: 2}, {key: "NORD", o: "h", i: 0, j: 0, n: 2}, {key: "SEUIL", o: "h", i: 2, j: 0, n: 2}],
+          hand: {MOVE: 4, PUSH: 1, MAGIC: 2},
+          par: 7,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Les garde-fous n'ont servi à rien",
+          winLine: "Le village a tourné, les rivaux avec.",
+          failLine: "Il te manque une carte : un rival est resté contre son mur.",
+          solution: [
+            {a: "MAGIC", island: "QUAI", pivot: [2, 3], turns: 2, direction: 1},
+            {a: "MAGIC", island: "NID", pivot: [1, 1], turns: 1, direction: 1},
+            {a: "MOVE", who: "G", to: [0, 0]},
+            {a: "PUSH", who: "G", on: [0, 1], force: 1}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LA PORTE TOURNANTE — Acte X, les murs étoilés.
+           Le Couloir longe le village, fermé par la Barre. Une Magie sur le Couloir
+           peut tourner l'île seule, le mur seul, ou les deux : seule la rotation
+           des DEUX emporte le porteur au pied du village ET la Barre avec lui.
+
+           Optimum 7 PROUVÉ par le chercheur du jeu lui-même (recherche exhaustive par coût croissant, règles réelles des murs, 409 299 nœuds), puis rejoué ici par l'oracle. Le piège : tourner l'île SANS son mur laisse la Barre en travers. */
+        {
+          id: "p45-porte-tournante",
+          acte: "X",
+          principe: "MESURE",
+          verite: "Une porte tourne avec son gond.",
+          title: "La porte tournante",
+          tagline: "Le couloir mène au village, mais la Barre en ferme le bout. Fais tourner la porte entière.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            {key: "NID", cells: [[0, 0], [0, 1], [1, 0], [1, 1]]},
+            {key: "COULOIR", cells: [[2, 0], [2, 1], [2, 2], [2, 3], [2, 4], [2, 5], [2, 6]]},
+            {key: "PORTE", cells: [[3, 5], [4, 5], [4, 4]]},
+            {key: "TOUR", cells: [[0, 4], [0, 5], [1, 5]]},
+            {key: "AILE", cells: [[4, 7], [5, 7], [5, 6], [6, 6]]},
+            {key: "SOCLE", cells: [[7, 3], [7, 4], [8, 4]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 6, c: 6, crown: 1}
+          ],
+          murs: [{key: "BARRE", o: "h", i: 2, j: 0, n: 2}, {key: "BATTANT", o: "h", i: 4, j: 4, n: 2}],
+          hand: {MOVE: 5, PUSH: 0, MAGIC: 2},
+          par: 7,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "La porte a tourné",
+          winLine: "L'île et son mur ont tourné ensemble.",
+          failLine: "Il te manque une carte : la Barre est restée en travers.",
+          solution: [
+            {a: "MAGIC", island: "AILE", pivot: [5, 7], turns: 1, direction: 1},
+            {a: "MOVE", who: "G", to: [2, 5]},
+            {a: "MAGIC", island: "COULOIR", pivot: [2, 3], turns: 2, direction: 1, mode: "deux"},
+            {a: "MOVE", who: "G", to: [1, 0]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE BAC ET LA FRONDE — Acte XI, les leviers.
+           Le porteur lâche la couronne et la pousse sur le Bac, qui pivote deux
+           fois pour la livrer au second Gardien ; le Coude tourne, et le rival
+           de la porte finit chassé.
+
+           Optimum 8 PROUVÉ (109359 nœuds, recherche par coût croissant). */
+        {
+          id: "p46-bac-et-fronde",
+          acte: "XI",
+          principe: "TRACE",
+          verite: "Un rival bien placé est un mur sur lequel on s'appuie.",
+          title: "Le bac et la fronde",
+          tagline: "Le rival garde la porte. Il ne la gardera pas longtemps.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 1]],
+            [[1, 0]],
+            [[2, 4]],
+            [[5, 2]],
+            {key: "BAC", cells: [[6, 4], [6, 5], [6, 6]]},
+            {key: "COUDE", cells: [[2, 1], [3, 1], [3, 2]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 6, c: 6, crown: 1},
+            {key: "H", p: 0, r: 3, c: 2},
+            {key: "R", p: 1, r: 1, c: 0}
+          ],
+          hand: {MOVE: 3, PUSH: 2, MAGIC: 3},
+          par: 8,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "La fronde a lâché",
+          winLine: "Le bac a porté, le coude a lancé, la porte s'est ouverte.",
+          failLine: "Un levier n'a pas encore servi.",
+          solution: [
+            {a: "DROP", who: "G", on: [6, 5]},
+            {a: "PUSH", who: "G", on: [6, 5], force: 1},
+            {a: "MAGIC", island: "BAC", pivot: [6, 4], turns: 1, direction: -1},
+            {a: "MAGIC", island: "BAC", pivot: [4, 4], turns: 1, direction: 1},
+            {a: "PICKUP", who: "H", on: [4, 2]},
+            {a: "MAGIC", island: "COUDE", pivot: [2, 1], turns: 1, direction: -1},
+            {a: "MOVE", who: "H", to: [0, 0]},
+            {a: "PUSH", who: "H", on: [1, 0], force: 1}
           ]
         }
       );
@@ -59368,7 +60178,9 @@
          une nouvelle saison se publie comme une mise à jour du site. */
       const PROGRESSION_SAISONS = [
         {
-          id: "s1", numero: 1, nom: "L'Éveil des îles", debut: "2026-10-01", fin: "2026-11-26", xpParPalier: 500,
+          /* Prolongée jusqu'au 1er février 2027 inclus (décision de Taekun,
+             2026-12-06) : « fin » est le premier jour hors saison. */
+          id: "s1", numero: 1, nom: "L'Éveil des îles", debut: "2026-10-01", fin: "2027-02-02", xpParPalier: 500,
           paliers: [
             { cosmetique: "titre:eveille" }, { vent: 1 }, { cosmetique: "couleur:rose" }, { xp: 150 },
             { cosmetique: "ciel:crepuscule" }, { cosmetique: "roche:ardoise" }, { xp: 150 }, { cosmetique: "titre:brise" },
@@ -59524,18 +60336,30 @@
         } catch (_) { }
       }
 
+      /* Une adresse qui ne répond pas comme la fonction (404/405, page
+         d'erreur HTML, site Netlify en pause faute de crédits, 5xx, délai
+         dépassé) laisse sa chance à la suivante. Une vraie réponse de la
+         fonction, même un refus (jeton, mot de passe), est rendue telle quelle. */
       async function progressionCompteAppel(corps, keepalive = false) {
         /* text/plain : requête « simple », sans aller-retour CORS préalable. */
+        const texte = JSON.stringify(corps);
         const essayer = async url => {
-          const reponse = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "text/plain;charset=UTF-8" },
-            body: JSON.stringify(corps),
-            keepalive
-          });
-          if (reponse.status === 404 || reponse.status === 405) return null;
-          const donnees = await reponse.json().catch(() => null);
-          return donnees && typeof donnees === "object" ? donnees : { ok: false, erreur: "serveur" };
+          const arret = typeof AbortController === "function" ? new AbortController() : null;
+          const minuteur = arret ? setTimeout(() => arret.abort(), 10000) : null;
+          try {
+            const reponse = await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=UTF-8" },
+              body: texte,
+              keepalive: keepalive && texte.length < 60000,
+              signal: arret?.signal
+            });
+            const donnees = await reponse.json().catch(() => null);
+            if (!donnees || typeof donnees !== "object" || typeof donnees.ok !== "boolean") return null;
+            return donnees;
+          } finally {
+            clearTimeout(minuteur);
+          }
         };
         let erreur = "indisponible";
         for (let i = 0; i < PROGRESSION_COMPTE_URLS.length; i++) {
@@ -59559,10 +60383,35 @@
         try { profil = JSON.parse(texte); } catch (_) { return Promise.resolve(null); }
         return progressionCompteAppel({ action: "sauver", pseudo: compte.pseudo, jeton: compte.jeton, profil }, keepalive).then(r => {
           const actuel = progressionCompteLire();
-          if (r.ok && actuel && actuel.jeton === compte.jeton) progressionCompteEcrire({ ...actuel, envoye: texte });
-          else if (r.erreur === "jeton") progressionCompteEcrire(null);
+          if (r.ok && actuel && actuel.jeton === compte.jeton) {
+            progressionCompteEcrire({ ...actuel, envoye: texte });
+            progressionCompteEchecs = 0;
+          } else if (r.erreur === "jeton") progressionCompteEcrire(null);
+          else if (r.erreur === "reseau" || r.erreur === "indisponible") progressionCompteReessayer();
           return r;
         });
+      }
+
+      /* Serveur injoignable (hors ligne, Netlify en pause) : le profil reste
+         marqué « à envoyer » et repart plus tard, de plus en plus espacé
+         (30 s, 1 min, 2 min… jusqu'à 10 min), au retour du réseau ou quand
+         on revient sur l'onglet. */
+      let progressionCompteEchecs = 0;
+      let progressionReessaiMinuteur = null;
+      function progressionCompteReessayer() {
+        clearTimeout(progressionReessaiMinuteur);
+        const delai = Math.min(600000, 30000 * 2 ** Math.min(progressionCompteEchecs, 5));
+        progressionCompteEchecs++;
+        progressionReessaiMinuteur = setTimeout(() => {
+          progressionReessaiMinuteur = null;
+          progressionCompteEnvoyer();
+        }, delai);
+      }
+      function progressionCompteRattraper() {
+        clearTimeout(progressionReessaiMinuteur);
+        progressionReessaiMinuteur = null;
+        progressionCompteEchecs = 0;
+        progressionCompteProgrammerEnvoi();
       }
 
       function progressionCompteProgrammerEnvoi() {
@@ -59572,7 +60421,9 @@
       }
 
       try {
-        window.addEventListener("pagehide", () => { if (progressionEnvoiMinuteur) progressionCompteEnvoyer(true); });
+        window.addEventListener("pagehide", () => { if (progressionEnvoiMinuteur || progressionReessaiMinuteur) progressionCompteEnvoyer(true); });
+        window.addEventListener("online", progressionCompteRattraper);
+        document.addEventListener("visibilitychange", () => { if (!document.hidden && progressionReessaiMinuteur) progressionCompteRattraper(); });
       } catch (_) { }
 
       /* Garde le profil le plus avancé des deux, au nom du compte. */
@@ -59642,14 +60493,21 @@
 
       /* Au lancement : récupère le profil du compte s'il est plus avancé,
          sinon envoie celui de l'appareil. */
+      let progressionSynchroEssais = 0;
       async function progressionSynchroniser() {
         const compte = progressionCompteLire();
         if (!compte) return progressionRattacher();
         const r = await progressionCompteAppel({ action: "lire", pseudo: compte.pseudo, jeton: compte.jeton });
         if (!r.ok) {
           if (r.erreur === "jeton") progressionCompteEcrire(null);
+          // Serveur injoignable au lancement : nouvel essai plus tard (3 fois).
+          else if ((r.erreur === "reseau" || r.erreur === "indisponible") && progressionSynchroEssais < 3) {
+            progressionSynchroEssais++;
+            setTimeout(() => progressionSynchroniser(), 60000 * progressionSynchroEssais);
+          }
           return r;
         }
+        progressionSynchroEssais = 0;
         if (typeof r.protege === "boolean") progressionCompteEcrire({ ...progressionCompteLire(), protege: r.protege });
         const garde = progressionCompteFusionner(r.pseudo, r.profil);
         if (garde === "local") await progressionCompteEnvoyer();
@@ -60035,10 +60893,9 @@
         return franchis;
       }
 
-      function progressionVueSaison(profil) {
-        const saison = progressionSaisonCourante();
+      function progressionVueSaison(profil, jour = progressionJour()) {
+        const saison = progressionSaisonCourante(jour);
         if (!saison) return null;
-        const jour = progressionJour();
         const xp = profil.saisons[saison.id]?.xp || 0;
         const palier = Math.floor(xp / saison.xpParPalier);
         const [a, m, j] = saison.fin.split("-").map(Number);
@@ -60131,7 +60988,8 @@
         };
 
         let rythme = null;
-        const saison = progressionVueSaison(profil);
+        // La saison vue à la date du journal, pas à l'heure de la machine.
+        const saison = progressionVueSaison(profil, progressionJour(maintenant));
         if (saison && saison.active && saison.palier < saison.paliers.length) {
           const reste = (saison.paliers.length - saison.palier) * saison.xpParPalier - saison.xpDansPalier;
           if (bilan.xpParJour > 0) {

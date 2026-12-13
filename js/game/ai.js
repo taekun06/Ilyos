@@ -168,14 +168,6 @@
           .find(carrier => carrier && carrier.player !== state.currentPlayer) || null;
       }
 
-      function aiMoveGoal(char) {
-        const targets = aiStrategicTargetsForCharacter(char);
-        return [...targets].sort((a, b) =>
-          (Math.abs(char.r - a[0]) + Math.abs(char.c - a[1])) -
-          (Math.abs(char.r - b[0]) + Math.abs(char.c - b[1]))
-        )[0] || [CENTER.r, CENTER.c];
-      }
-
       function distanceToNearestOwnVillage(r, c) {
         return aiValidationDistanceForPlayer(currentPlayer(), r, c);
       }
@@ -829,31 +821,6 @@
         return true;
       }
 
-      function aiCrownValidationOption() {
-        if (availableActionCount("MOVE") < 1) return null;
-        const char = aiOwnCharacters().find(candidate =>
-          characterCarriesCrown(candidate.id)
-          && isCrownValidationCell(currentPlayer(), candidate.r, candidate.c)
-        );
-        return char ? { char } : null;
-      }
-
-      async function aiPerformCrownValidation(option, token) {
-        if (!option || token !== aiRunToken || !state) return false;
-
-        state.phase = "ACTION_SELECT";
-        state.selectedActionType = null;
-        state.selectedCharId = option.char.id;
-        renderAll();
-        showToast(`${nomJoueurIA()} valide une couronne pour 1 déplacement.`);
-        await sleep(320);
-
-        if (token !== aiRunToken || !state) return false;
-        const validated = validateCrownPoint(option.char, { fromAI: true });
-        await sleep(520);
-        return validated;
-      }
-
       function aiOpponentScoreThreat() {
         const opponents = state.players.filter(player => player.id !== state.currentPlayer);
         let threat = 0;
@@ -1188,12 +1155,6 @@
           state.inputLocked = false;
           let acted = false;
           let consumedAction = false;
-
-          /*
-           * 1. Si un porteur est déjà sur l'une des 3 cases de son coin,
-           * l'IA dépense 1 déplacement pour valider immédiatement le point.
-           */
-          const crownValidation = null; // Validation désormais automatique au début du tour.
 
           /*
            * 2. Une couronne adjacente est toujours récupérée gratuitement.

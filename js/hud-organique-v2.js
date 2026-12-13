@@ -290,6 +290,21 @@
        « À VOUS » et à partir de la même donnée — il ne peut donc pas se désynchroniser. */
     leftTag.closest('.ov2-side')?.classList.toggle('ov2-side-active', !!leftActive);
     rightTag.closest('.ov2-side')?.classList.toggle('ov2-side-active', !!rightActive);
+    /* EN LIGNE, connexion coupée (badge d'origine #onlineBadge.waiting, tenu
+       par core.js) : le portrait de l'autre joueur s'éteint et porte
+       « RECONNEXION… » ; plus de « À VOUS » tant que personne ne peut jouer.
+       Rien d'animé : c'est un état, pas un effet. */
+    const badge = legacy('onlineBadge');
+    const coupe = !!badge && !badge.classList.contains('hidden') && badge.classList.contains('waiting');
+    const absent = coupe ? badge.dataset.adversaire : null;
+    [[leftTag, '0'], [rightTag, '1']].forEach(([tag, indice]) => {
+      const estAbsent = absent === indice;
+      if (estAbsent) { tag.textContent = 'RECONNEXION…'; tag.classList.remove('ov2-off'); }
+      else if (coupe) tag.classList.add('ov2-off');
+      tag.classList.toggle('ov2-absent', estAbsent);
+      tag.closest('.ov2-side')?.classList.toggle('ov2-side-absent', estAbsent);
+      if (coupe) tag.closest('.ov2-side')?.classList.remove('ov2-side-active');
+    });
     syncPortrait('.ov2-left .ov2-avatar img', legacy('hudV2ActivePortrait')?.dataset.heros, './assets/hud/knight-portrait.png');
     syncPortrait('.ov2-right .ov2-avatar img', legacy('hudV2OpponentPortrait')?.dataset.heros, './assets/hud/mage-portrait.png');
     syncTitre('.ov2-left', legacy('hudV2ActiveName')?.dataset.titre);

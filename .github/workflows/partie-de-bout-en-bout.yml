@@ -24,6 +24,10 @@
 # Un échec permanent sur chaque PR ne signale plus rien : il apprend seulement
 # à ignorer le rouge. On le sort donc des PR plutôt que de le laisser mentir.
 # « Intégrité du build » reste, lui, sur chaque PR.
+#
+# 2026-12 : toujours rouge sur main pour la même raison (la partie finissait
+# en ~11,5 min en local, plus de 15 min ici). Le test réduit désormais les
+# temporisations cosmétiques de l'IA (ILYOS_BENCH.vitesse) et se donne 25 min.
 name: Partie de bout en bout
 
 on:
@@ -35,7 +39,7 @@ jobs:
   partie:
     name: une partie IA contre IA va jusqu'à la victoire
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
 

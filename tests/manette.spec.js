@@ -30,6 +30,22 @@ async function appuyer(page, index, duree = 120) {
   await page.waitForTimeout(220);
 }
 
+/* Balayage du curseur en spirale carrée autour de sa case de départ : droite,
+   bas, gauche ×2, haut ×2, droite ×3… Chaque inclinaison fait un pas, et aucun
+   pas ne défait le précédent. L'ancien balayage (droite, bas, gauche, bas)
+   annulait ses pas horizontaux et ne descendait qu'en ligne droite : quand le
+   CPU avait joué en premier et occupé cette colonne, les 24 essais ne
+   trouvaient aucune place pour l'île. */
+const SPIRALE = (() => {
+  const pas = [];
+  const directions = [[0, 1], [1, 1], [0, -1], [1, -1]];
+  for (let longueur = 1, d = 0; pas.length < 24; d++) {
+    for (let i = 0; i < longueur && pas.length < 24; i++) pas.push(directions[d % 4]);
+    if (d % 2 === 1) longueur++;
+  }
+  return pas;
+})();
+
 /* Le stick, et non la croix : c'est lui qui doit suffire à tout piloter. */
 async function incliner(page, axe, valeur, duree = 220) {
   await page.evaluate(([a, v]) => { window.__pad.axes[a] = v; }, [axe, valeur]);
@@ -455,16 +471,13 @@ test('l’île se pose à la manette même après un choix à la souris', async 
     return apercu;
   });
 
-  /* On balaie les quatre directions plutôt qu'une diagonale : selon la case de
-     départ, dix essais dans deux sens seulement pouvaient s'éloigner du plateau
-     sans jamais rencontrer une position acceptée. */
-  const balayage = [[0, 1], [1, 1], [0, -1], [1, -1]];
+  /* On balaie en spirale autour de la case de départ (voir SPIRALE). */
   let posee = false;
   for (let essai = 0; essai < 24 && !posee; essai++) {
     await appuyer(page, B.A);
     posee = !(await encoreEnApercu());
     if (!posee) {
-      const [axe, sens] = balayage[essai % balayage.length];
+      const [axe, sens] = SPIRALE[essai];
       await incliner(page, axe, sens, 140);
     }
   }
@@ -555,13 +568,12 @@ test('l’annulation remonte jusqu’au début du tour, jamais au-delà', async 
     return trouve;
   }, null, { timeout: 8000 });
 
-  const balayage = [[0, 1], [1, 1], [0, -1], [1, -1]];
   let posee = false;
   for (let essai = 0; essai < 24 && !posee; essai++) {
     await appuyer(page, B.A);
     posee = (await iles()) > ilesAvant;
     if (!posee) {
-      const [axe, sens] = balayage[essai % balayage.length];
+      const [axe, sens] = SPIRALE[essai];
       await incliner(page, axe, sens, 140);
     }
   }
@@ -574,15 +586,22 @@ test('l’annulation remonte jusqu’au début du tour, jamais au-delà', async 
   await appuyer(page, B.B, 150);
   expect(await iles(), 'un appui court ne doit pas défaire la pose').toBeGreaterThan(ilesAvant);
 
-  // B LONG : première annulation, explicitement demandée.
-  await appuyer(page, B.B, 800);
+  /* B LONG : première annulation, explicitement demandée. Le seuil (500 ms)
+     se mesure entre deux images du jeu ; sans carte graphique, une image
+     peut prendre 400 ms et un appui de 800 ms n'en voyait parfois que trois,
+     toutes avant le seuil. On maintient donc B comme un joueur : jusqu'à ce
+     que le jeu réagisse, 4 s au plus. */
+  await page.evaluate(i => { window.__pad.buttons[i].pressed = true; }, B.B);
+  await expect.poll(iles, { timeout: 4000, intervals: [100] }).toBe(ilesAvant).catch(() => {});
+  await page.evaluate(i => { window.__pad.buttons[i].pressed = false; }, B.B);
   await page.waitForTimeout(600);
   expect(await iles(), 'un appui long doit défaire la pose d’île').toBe(ilesAvant);
 
   /* FRONTIÈRE DU TOUR. L'historique est vidé à chaque changement de tour, donc
      remonter encore ne doit plus rien défaire — le tour précédent est hors
-     d'atteinte par construction. */
-  await appuyer(page, B.B, 800);
+     d'atteinte par construction. Appui de 2 s : long même à quelques images
+     par seconde. */
+  await appuyer(page, B.B, 2000);
   await page.waitForTimeout(400);
   await appuyer(page, B.B, 150);
   await page.waitForTimeout(400);
