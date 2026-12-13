@@ -1375,6 +1375,34 @@
          fonction que la vraie fin de tour — une première version recopiée ici
          divergeait aussitôt (cartes jouées jamais défaussées, partie de 121
          tours sans un point). */
+      /* Deckbuilding : l'achat de fin de tour du CPU, comme endTurnPaquet le
+         fait dans la partie réelle (qui ne passe pas par la simulation). */
+      function selfplayAchatMarche(playerId) {
+        if (typeof paquetActif !== "function" || !paquetActif() || state.winner !== null) return;
+        const achat = plannerChoisirAchat(playerId);
+        if (achat) paquetAcheter(achat.index, achat.exiler);
+      }
+
+      /* Deckbuilding : marché et choix de départ (3 cartes parmi 9), joués
+         avant la première pioche comme dans la partie réelle, chaque joueur
+         avec ses propres réglages. */
+      function selfplayChoixDepart(poids) {
+        if (typeof paquetActif !== "function" || !paquetActif()) return;
+        paquetInstaller();
+        choixInstaller();
+        let garde = 0;
+        while (choixEnCours() && garde++ < 40) {
+          const joueur = choixJoueurAuTrait();
+          const memoire = selfplayAppliquerPoids(poids[joueur.id]);
+          try {
+            const choix = plannerChoisirDepart(joueur.id);
+            if (!choix || !choixPrendre(choix.index)) break;
+          } finally {
+            selfplayAppliquerPoids(memoire);
+          }
+        }
+      }
+
       function selfplayTransitionTour() {
         const fin = applyEndTurnCore();
         return !!(fin && fin.continuer);
@@ -1689,6 +1717,7 @@
             const debut = performance.now();
             plannerDernierRapport = null;
             const actions = selfplayJouerTour(state.currentPlayer, budget);
+            selfplayAchatMarche(state.currentPlayer);
             const dureeMs = Math.round(performance.now() - debut);
             // Coupures par le temps : la décision dépend alors de la machine.
             const a = plannerDernierRapport && plannerDernierRapport.anticipation;
@@ -1901,6 +1930,7 @@
             state.currentPlayer = 0;
             state.turn = 1;
             state.round = 1;
+            selfplayChoixDepart(poids);
             const entrant = state.players[0];
             drawCards(entrant, cartesPiocheesParTour());
             state.islandPlacedThisTurn = islandLimitReachedForPlayer(0) || poseImpossiblePour(0);
