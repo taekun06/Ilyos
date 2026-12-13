@@ -33,6 +33,9 @@ on:
       poids_b:
         description: Réglages de la référence (JSON)
         default: ''
+      depart:
+        description: Mode de jeu (JSON, vide = classique ; voir scripts/selfplay-node.js)
+        default: ''
       ref_b:
         description: Branche, tag ou commit du build de référence (vide = même build)
         default: ''
@@ -72,6 +75,7 @@ jobs:
           ILYOS_BUDGET_B: ${{ inputs.budget_b }}
           ILYOS_POIDS_A: ${{ inputs.poids_a }}
           ILYOS_POIDS_B: ${{ inputs.poids_b }}
+          ILYOS_DEPART: ${{ inputs.depart }}
           # Les filets de temps du CPU dépendent de la vitesse de la machine :
           # écartés, la mesure ne juge que la recherche.
           ILYOS_SANS_COUPURE: '1'

@@ -151,6 +151,11 @@ const assert = require('node:assert/strict');
             marche: { visibles: ['BELIER', 'ELAN', 'MAGIC'], pile: ['PUSH'], achatTour: 0, exils: {}, affiner: {} } };
         };
         marche(['MOVE', 'MOVE', 'PUSH', 'MAGIC', 'MOVE']);
+        /* Réserve presque pleine de Déplacer : deux des Déplacer en main
+           seraient perdus en fin de tour, l'IA achète avec eux (elle ne paie
+           plus un achat avec des cartes que sa réserve aurait gardées). */
+        state.players[0].reserveCards = [0, 1, 2, 3].map(i => ({ id: 'R' + i, action: 'MOVE', used: false, fromStash: false, fromReserve: true }));
+        storedActionCount('MOVE', state.players[0]);
         const achat = plannerChoisirAchat(0);
         resultat['ACHAT au marché'] = { genere: !!achat,
           applique: !!achat && withSimulatedState(cloneStateForSimulation(), () => {
