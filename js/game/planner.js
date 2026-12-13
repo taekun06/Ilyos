@@ -662,7 +662,7 @@
            déjà cette menace (plannerVulnerabilitePotentielle), pas la partie.
            menacePoseAdverse : 0 = ignorée, 1 = gardiens non porteurs,
            2 = porteurs compris. */
-        if (actif(PLAN_POIDS.menacePoseAdverse || 0) && canCreateGuardian(adverse.id)
+        if (actif(PLAN_POIDS.menacePoseAdverse || 0) && poseCreeGardien(adverse.id)
           && !plannerPoseImpossibleEnCache(adverse.id)) {
           const marche = PLAN_POIDS.apparitionMarche ? plannerChampApparition() : null;
           const budgetMove = marche ? plannerBudgetAdverse(playerId).move : 0;
@@ -1236,7 +1236,7 @@
             poseSeule = true;
           }
         }
-        if (!poseSeule || !canCreateGuardian(adverse.id) || plannerPoseImpossibleEnCache(adverse.id)) return 0;
+        if (!poseSeule || !poseCreeGardien(adverse.id) || plannerPoseImpossibleEnCache(adverse.id)) return 0;
         return PLAN_POIDS.perilParPose;
       }
 
@@ -1389,7 +1389,7 @@
             if (portees.some(p => p.has(key(vr, vc)))) { resultat.blocage = 1; break; }
             if (orthogonalNeighbors(vr, vc).some(([nr, nc]) => !isLand(nr, nc))) parPose = true;
           }
-          if (!resultat.blocage && parPose && canCreateGuardian(adverse.id)
+          if (!resultat.blocage && parPose && poseCreeGardien(adverse.id)
             && !plannerPoseImpossibleEnCache(adverse.id)) resultat.blocage = PLAN_POIDS.perilParPose;
         }
         const ile = islandAt(r, c);
@@ -2597,7 +2597,7 @@
          pertinente, chacune avec ses propres places. */
       function plannerIntentionsPose(playerId) {
         const intentions = [];
-        if (!canCreateGuardian(playerId)) return intentions;
+        if (!poseCreeGardien(playerId)) return intentions;
         const moi = state.players[playerId];
         const adverse = plannerAdversaire(playerId);
         const ajouter = (but, cibles, contact) => {
@@ -2697,7 +2697,7 @@
       // Départager les apparitions équivalentes seulement sur les poses
       // présélectionnées, avec le terrain réellement créé et les règles actives.
       function plannerSpawnMoinsExpose(playerId, pose, intention, initial) {
-        if (!canCreateGuardian(playerId) || !plannerAdversaire(playerId)) return initial;
+        if (!poseCreeGardien(playerId) || !plannerAdversaire(playerId)) return initial;
         const ecart = cellule => Math.abs(Math.min(...intention.cibles.map(([r, c]) =>
           Math.abs(cellule[0] - r) + Math.abs(cellule[1] - c))) - intention.contact);
         const reference = ecart(initial);
@@ -3007,7 +3007,7 @@
             (Math.abs(b[0] - cible[0]) + Math.abs(b[1] - cible[1])));
           /* La meilleure case tactique d'abord, puis les plus proches de la
              cible historique pour garder de la diversité. */
-          const spawns = PLAN_POIDS.apparitionTactique && canCreateGuardian(playerId)
+          const spawns = PLAN_POIDS.apparitionTactique && poseCreeGardien(playerId)
             ? [plannerMeilleureApparition(playerId, pose, { cibles: [cible], contact: 1 }, contexteApparition()),
               ...libres].filter(Boolean)
             : libres;
@@ -3051,7 +3051,7 @@
         const moi = state.players[playerId];
         const elargi = !!PLAN_POIDS.lancerElargi;
         const peutPoser = !state.islandPlacedThisTurn && peutPayerIle(moi);
-        const peutCreer = canCreateGuardian(playerId);
+        const peutCreer = poseCreeGardien(playerId);
         if (!elargi && !(peutPoser && peutCreer)) return [];
         const forceMax = Math.min(availableActionCount("PUSH", moi), Math.max(1, PLAN_POIDS.pousseeLongue || 1));
         if (forceMax < 1) return [];
@@ -3592,7 +3592,8 @@
             ...chronometrer("move", () => plannerCandidatsMove(playerId)),
             ...chronometrer("push", () => plannerCandidatsPush(playerId)),
             ...chronometrer("magic", () => plannerCandidatsMagic(playerId)),
-            ...chronometrer("pose", () => plannerCandidatsPose(playerId))
+            ...chronometrer("pose", () => plannerCandidatsPose(playerId)),
+            ...plannerCandidatsInvocation(playerId)
           ];
         } finally {
           plannerCandidatsEcartes = ecartesMemoire;
@@ -3849,7 +3850,8 @@
                 ...plannerCandidatsMagic(playerId),
                 ...plannerCandidatsPose(playerId),
                 ...plannerCandidatsLancer(playerId),
-                ...plannerCandidatsDissolution(playerId)
+                ...plannerCandidatsDissolution(playerId),
+                ...plannerCandidatsInvocation(playerId)
               ];
               return [...gratuites, ...payantes];
             }));

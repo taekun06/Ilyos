@@ -1043,6 +1043,19 @@
             await sleep(320);
             return true;
           }
+          case "INVOCATION": {
+            // Portails (portails.js) : 2 cartes, un gardien de plus.
+            const applique = applyInvocationCore(action.r, action.c, action.paiement || null);
+            if (!applique) return false;
+            reglesNoter(action);
+            benchJournaliser({ type: "INVOCATION", r: action.r, c: action.c });
+            animateCellPulse(action.r, action.c, "spawn-arrival");
+            playSfx("spawn");
+            renderAll();
+            scheduleKayKitSync();
+            await sleep(620);
+            return true;
+          }
           case "DISSOLUTION": {
             const applique = applyDissolutionCore(action.islandId);
             if (!applique) return false;

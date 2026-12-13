@@ -1677,3 +1677,13 @@ body[data-visual-mode="alternative"] #ilyosHudOrganicV2 .ov2-right .ov2-active.o
 /* Le camp qui n'a pas la main s'efface (base.css, data-tour-actif) : l'absent
    garde son étiquette lisible, seul son portrait est éteint. */
 body[data-tour-actif] #ilyosHudOrganicV2 .ov2-side.ov2-side-absent{opacity:1!important;filter:none!important}
+
+/* Portails : pendant l'invocation, les actions qui paient portent un liseré
+   turquoise et le nombre de cartes payées (js/game/portails.js). */
+#ilyosHudOrganicV2 .ov2-action.ov2-paye:before,body[data-visual-mode] #ilyosHudOrganicV2 .ov2-action.ov2-paye::before{border-color:#53e6d1!important;box-shadow:0 0 0 1px rgba(83,230,209,.18),0 0 18px rgba(83,230,209,.28),0 9px 18px rgba(0,0,0,.22)!important}
+#ilyosHudOrganicV2 .ov2-action.ov2-paye strong,body[data-visual-mode] #ilyosHudOrganicV2 .ov2-action.ov2-paye strong{color:#bff7ee!important}
+#ilyosHudOrganicV2 .ov2-paye-pastille{position:absolute;top:2px;left:calc(50% - 34px);translate:-50% -50%;min-width:22px;height:18px;padding:0 5px;border-radius:9px;background:#0d2f33;border:1px solid #53e6d1;color:#bff7ee;font:700 11px/16px system-ui,sans-serif;font-style:normal;text-align:center;pointer-events:none;z-index:3}
+#ilyosHudOrganicV2 .ov2-paye-pastille[hidden]{display:none}
+/* Main en cartes (deckbuilding) : même repère sur la carte qui paie. */
+.rt-main-groupe.rt-main-paye{outline:2px solid #53e6d1;outline-offset:2px;border-radius:8px}
+.rt-main-groupe[data-paye]::before{content:"−" attr(data-paye);position:absolute;top:-8px;left:50%;translate:-50% 0;min-width:22px;height:18px;padding:0 5px;border-radius:9px;background:#0d2f33;border:1px solid #53e6d1;color:#bff7ee;font:700 11px/16px system-ui,sans-serif;text-align:center;pointer-events:none;z-index:3}

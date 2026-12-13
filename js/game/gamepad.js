@@ -59,7 +59,7 @@
         };
 
         // Ordre de parcours du dock, de gauche a droite comme a l'ecran.
-        const HUD_ORDER = ["ov2Island", "ov2Move", "ov2Push", "ov2Magic", "ov2End", "ov2Undo"];
+        const HUD_ORDER = ["ov2Island", "ov2Move", "ov2Push", "ov2Magic", "ov2Invoke", "ov2End", "ov2Undo"];
 
         const pad = {
           cursor: null,          // { r, c } de la case visee

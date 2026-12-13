@@ -179,7 +179,7 @@
       };
       return dockMemo;
     }
-    const rects = ['ov2Island','ov2Move','ov2Push','ov2Magic']
+    const rects = ['ov2Island','ov2Move','ov2Push','ov2Magic','ov2Invoke']
       .map(id => byId(id)?.getBoundingClientRect())
       .filter(rect => rect && (rect.width || rect.height));
 

@@ -264,7 +264,7 @@ document.title = "ILYOS — Les îles célestes";
 
   const styles = [
     // Les huit anciennes feuilles du HUD, bout à bout dans leur ordre d'origine.
-    './css/hud-organique.css?v=3',
+    './css/hud-organique.css?v=4-portails',
     // Chargée en dernier : voir l'en-tête du fichier pour la raison.
     './css/sound-lab.css?v=1',
     // Téléphone en portrait uniquement (media query interne) : après tout le HUD.
@@ -278,7 +278,7 @@ document.title = "ILYOS — Les îles célestes";
   });
 
   const scripts = [
-    './js/hud-organique-v2.js?v=14-reconnexion',
+    './js/hud-organique-v2.js?v=15-portails',
     './js/hud-organique-v2-final-v8.js?v=12.7',
     /* Les scripts depth-v9 et depth-v10 ont été retirés : ils ne réglaient que
        les lumières de scène, jamais le HUD malgré leur nom, et ces réglages
