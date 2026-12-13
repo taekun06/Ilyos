@@ -43206,7 +43206,19 @@
       }
 
       function campagneAvancerNuit() {
-        const cp = campagne();
+        let cp = campagne();
+        // Pierre de lune : une avancée de la nuit annulée (jamais dans les calculs du CPU).
+        if (cp.pierre > 0 && !ilyosSimulationActive) {
+          state.rules = { ...state.rules, campagne: { ...cp, pierre: cp.pierre - 1, manche: state.round } };
+          if (cp.roguelite) campagneRogueMaj(co => { co.reliques.pierre = Math.max(0, (co.reliques.pierre || 0) - 1); });
+          showToast("La Pierre de lune retient la nuit une manche.");
+          return;
+        }
+        // Nuit vorace : sa première avancée emporte deux rangées.
+        if (cp.vorace && cp.nuit === 0) {
+          state.rules = { ...state.rules, campagne: { ...cp, nuit: 1 } };
+          cp = campagne();
+        }
         // Copie à l'écriture : un clone du planner peut partager l'objet.
         state.rules = { ...state.rules, campagne: { ...cp, nuit: cp.nuit + 1, manche: state.round } };
         const tombees = state.islands.filter(ile => !ile.refuge && ile.cells.some(([r, c]) => campagneNoire(r, c)));
@@ -43718,32 +43730,72 @@
         return campagne() && !cfg.globalPlanning ? { ...cfg, globalPlanning: true } : cfg;
       };
 
+      /* Pioche par tour : avec 3 ou 4 joueurs, chacun pioche moins, pour
+         que l'équipe garde à peu près autant de cartes par manche (5 à
+         deux, 4 à trois, 3 à quatre). L'Ombre « Main légère » en retire une. */
+      const campagnePiocheBase = cartesPiocheesParTour;
+      cartesPiocheesParTour = function cartesPiocheesParTourCampagne(source = state) {
+        const cp = campagne(source);
+        if (!cp) return campagnePiocheBase(source);
+        const n = source?.players?.length || 2;
+        const base = n >= 4 ? 3 : n === 3 ? 4 : 5;
+        return Math.max(2, base - (cp.mainLegere || 0));
+      };
+
+      /* ---------- Variantes de plateau (roguelite) ----------------------------
+         « miroir » : plateau retourné de gauche à droite ; « quart » : tourné
+         d'un quart de tour. Tout suit : îles, gardiens, balises, nids,
+         couronnes, et le côté d'où vient la nuit. */
+      function campagneVariante(chapitre, variante) {
+        if (!variante) return chapitre;
+        const n = chapitre.carte.length - 1;
+        const f = variante === "miroir" ? ([r, c]) => [r, n - c] : ([r, c]) => [c, n - r];
+        const cases = (liste) => liste ? liste.map(p => f(p)) : liste;
+        const carte = chapitre.carte.map(l => [...l]);
+        const neuve = carte.map(l => l.map(() => "."));
+        carte.forEach((l, r) => l.forEach((x, c) => { const [nr, nc] = f([r, c]); neuve[nr][nc] = x; }));
+        const sens = { miroir: { gauche: "droite", droite: "gauche" }, quart: { bas: "gauche", gauche: "haut", haut: "droite", droite: "bas" } }[variante];
+        return {
+          ...chapitre, carte: neuve.map(l => l.join("")),
+          gardiens: cases(chapitre.gardiens), balises: cases(chapitre.balises), nids: cases(chapitre.nids), couronnes: cases(chapitre.couronnes),
+          sensVariante: sens
+        };
+      }
+
       /* ---------- Mise en place -------------------------------------------- */
       function campagneInstaller(demande) {
         const trouve = campagneChapitre(demande.chapitre);
         if (!trouve || !state) return;
-        const { chapitre, acte } = trouve;
+        const acte = trouve.acte;
+        const chapitre = campagneVariante(trouve.chapitre, demande.variante);
         // Expédition : les reliques gagnées s'appliquent au chapitre.
         const course = demande.roguelite ? campagneRogue() : null;
         const rel = demande.expedition ? campagneExpedition(acte.id)?.reliques || {} : course?.reliques || {};
         // Roguelite : tous les trois chapitres gagnés, la nuit presse d'une manche.
-        const dur = course ? Math.floor((course.score || 0) / 3) : 0;
+        const ombres = course?.ombres || {};
+        // Roguelite : Ombres choisies + chapitre d'élite (une manche de moins).
+        const dur = course ? (ombres.pressee || 0) + (demande.elite ? 1 : 0) : 0;
         state.rules = {
           ...(state.rules || {}), disableSecondCrown: true, gardiensPartages: true,
           campagne: {
             chapitre: chapitre.id, nuit: 0, manche: 0, total: chapitre.gardiens.length,
             // Le Siège n'a pas de nuit qui avance : la Lanterne y avance l'aube.
             repit: chapitre.aube ? 999 : Math.max(1, (chapitre.repit || 1) - dur) + (rel.lanterne || 0),
-            expedition: !!demande.expedition, roguelite: !!demande.roguelite, dur, plume: rel.plume || 0, talisman: !!rel.talisman,
-            but: chapitre.but || acte.but || "refuge", sens: chapitre.sens || acte.sens || "bas",
+            expedition: !!demande.expedition, roguelite: !!demande.roguelite, dur,
+            elite: !!demande.elite, variante: demande.variante || null,
+            bottes: !!rel.bottes, cristal: !!rel.cristal, pierre: rel.pierre || 0,
+            mainLegere: ombres.main || 0, vorace: !!ombres.vorace, plume: rel.plume || 0, talisman: !!rel.talisman,
+            but: chapitre.but || acte.but || "refuge",
+            sens: (s => chapitre.sensVariante?.[s] || s)(chapitre.sens || acte.sens || "bas"),
             balises: (chapitre.balises || []).map(b => [b[0], b[1]]),
             ...(chapitre.couronnes ? {
               couronnes: chapitre.couronnes.map(([r, c]) => ({ r, c, porteur: null, deposee: false, perdue: false }))
             } : {}),
             ...(chapitre.aube ? {
-              aube: chapitre.aube + dur - (rel.lanterne || 0), forcent: !!chapitre.forcent,
+              aube: chapitre.aube + dur - (rel.lanterne || 0), forcent: !!chapitre.forcent || !!ombres.colosses,
               nids: chapitre.nids.map(n => [n[0], n[1]]),
-              attente: chapitre.vagues.map(([manche, nid]) => ({ manche, nid })),
+              // Corne de garde : la dernière vague ne vient pas.
+              attente: chapitre.vagues.slice(0, rel.corne ? -1 : undefined).map(([manche, nid]) => ({ manche, nid })),
               tombes: 0, envahi: false, prochain: 0
             } : {})
           }
@@ -43794,14 +43846,25 @@
         const resultat = campagneBeginTurnBase(...args);
         // Talisman du vent : une Magie de plus au premier tour de chacun.
         const cpT = campagne();
-        if (cpT?.talisman && !ilyosSimulationActive && state.winner === null) {
+        if (cpT && !ilyosSimulationActive && state.winner === null) {
           const joueur = currentPlayer();
           const recus = state.campagneTalisman ||= {};
+          const donner = action => joueur.hand.push({ id: `CP-${action}-${joueur.id}-${Math.random().toString(36).slice(2, 8)}`, action, used: false });
+          let donne = false;
           if (joueur && !recus[joueur.id]) {
             recus[joueur.id] = true;
-            joueur.hand.push({ id: `CP-T${joueur.id}-${Date.now().toString(36)}`, action: "MAGIC", used: false });
-            renderAll();
+            // Talisman du vent : une Magie ; Cristal : un Pousser — au premier tour de chacun.
+            if (cpT.talisman) { donner("MAGIC"); donne = true; }
+            if (cpT.cristal) { donner("PUSH"); donne = true; }
           }
+          // Bottes de sept lieues : un Déplacer de plus à chaque tour des trois premières manches.
+          const cleBottes = `${joueur?.id}@${state.round}`;
+          if (joueur && cpT.bottes && state.round <= 3 && !recus[cleBottes]) {
+            recus[cleBottes] = true;
+            donner("MOVE");
+            donne = true;
+          }
+          if (donne) renderAll();
         }
         if (campagne() && state.campagneIntro && !ilyosSimulationActive) {
           state.campagneIntro = false;
@@ -44087,8 +44150,9 @@
           .cp-chap small{display:block;margin-top:3px;font-size:12.5px;color:#c9bfa9}
           .cp-etat{margin-left:auto;font-size:12px;color:#ffd879;white-space:nowrap}
           .cp-choix{display:flex;gap:8px;margin:0 0 18px;flex-wrap:wrap}
-          .cp-choix button{flex:1;min-width:140px;padding:10px 12px;border-radius:12px;cursor:pointer;font:600 13px system-ui;
+          .cp-choix button{flex:1;min-width:96px;padding:10px 12px;border-radius:12px;cursor:pointer;font:600 13px system-ui;
             background:rgba(255,255,255,.04);color:#e4dccb;border:1px solid rgba(255,216,121,.22)}
+          .cp-choix button small{display:block;margin-top:2px;font:500 11px system-ui;opacity:.75}
           .cp-choix button[aria-pressed="true"]{background:rgba(255,216,121,.16);color:#fff6df;border-color:#ffd879}
           .cp-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
           .cp-btn{padding:12px 20px;border-radius:999px;cursor:pointer;font:700 13px system-ui;letter-spacing:.08em;text-transform:uppercase;
@@ -44132,7 +44196,13 @@
       const CAMPAGNE_RELIQUES = {
         lanterne: { nom: "Lanterne", icone: "✺", texte: "Une manche de répit de plus avant la nuit (au Siège : l’aube vient une manche plus tôt), à chaque chapitre. Se cumule." },
         plume: { nom: "Plume", icone: "➶", texte: "La prochaine chute est rattrapée : le gardien est reposé sur la case sûre la plus proche." },
-        talisman: { nom: "Talisman du vent", icone: "✧", texte: "Au premier tour de chaque chapitre, chaque joueur reçoit une Magie de plus." }
+        talisman: { nom: "Talisman du vent", icone: "✧", texte: "Au premier tour de chaque chapitre, chaque joueur reçoit une Magie de plus." },
+        // Reliques du Roguelite seulement.
+        bottes: { nom: "Bottes de sept lieues", icone: "»", texte: "Un Déplacer de plus à chaque tour des trois premières manches.", rare: true },
+        cristal: { nom: "Cristal de force", icone: "◆", texte: "Au premier tour de chaque chapitre, chaque joueur reçoit un Pousser de plus." },
+        corne: { nom: "Corne de garde", icone: "♪", texte: "Au Siège, la dernière vague d'assaillants ne vient pas." },
+        pierre: { nom: "Pierre de lune", icone: "☽", texte: "Une fois, la nuit n'avance pas d'une manche. Se cumule.", rare: true, verrou: "pierre" },
+        etoile: { nom: "Étoile du berger", icone: "★", texte: "Chaque chapitre d'élite gagné rapporte un point de plus.", rare: true, verrou: "etoile" }
       };
 
       // Acte affiché dans l'écran de la campagne.
@@ -44313,8 +44383,8 @@
 
       const campagneChoixJoueursHtml = () => `
           <div class="cp-choix" role="group" aria-label="Joueurs">
-            <button type="button" data-mode="cpu" aria-pressed="${campagneModeJoueurs === "cpu"}">Seul · avec un CPU coéquipier</button>
-            <button type="button" data-mode="duo" aria-pressed="${campagneModeJoueurs === "duo"}">À deux sur cet écran</button>
+            <button type="button" data-mode="cpu" aria-pressed="${campagneModeJoueurs === "cpu"}">Seul<small>avec un CPU coéquipier</small></button>
+            ${["2", "3", "4"].map(n => `<button type="button" data-mode="${n}" aria-pressed="${campagneModeJoueurs === n || (n === "2" && campagneModeJoueurs === "duo")}">${n} joueurs<small>sur cet écran</small></button>`).join("")}
           </div>`;
       const campagneOngletsHtml = onglet => `
           <div class="cp-onglets" role="tablist">
@@ -44463,22 +44533,52 @@
 
 
       /* ---------- Roguelite : « La longue nuit » ------------------------------
-         Une course sans fin à travers les quatre actes : à chaque étape, deux
-         chapitres tirés au hasard parmi tous ceux de la campagne ; gagné, on
-         choisit une relique (gardée toute la course) et le score monte d'un.
-         Tous les trois chapitres gagnés, la nuit presse : une manche de
-         répit de moins (l'aube une manche plus tard au Siège). Un chapitre
-         perdu termine la course ; le meilleur score reste sur l'appareil. */
-      const CAMPAGNE_ROGUE = "ilyos-campagne-roguelite-v1";
-      const campagneRogueMeilleur = () => { try { return Number(localStorage.getItem(`${CAMPAGNE_ROGUE}-meilleur`)) || 0; } catch (_) { return 0; } };
+         Une course sans fin à travers les quatre actes.
+         — Carte à embranchements : à chaque étape, trois chemins : chapitre
+           (tiré dans toute la campagne), chapitre d'élite ★ (un chapitre de
+           fin, une manche de moins, meilleure relique, 2 points) ou événement
+           (Feu de camp, Marchand, Autel).
+         — Chapitre gagné : points et relique au choix (la Lanterne : 2 au plus).
+         — Tous les trois chapitres gagnés : une Ombre au choix parmi deux.
+         — Variantes : plateau en miroir ou tourné d'un quart (après déblocage).
+         — Un chapitre perdu termine la course. Les points deviennent des
+           éclats de lune, gardés sur l'appareil : ils débloquent reliques de
+           départ, reliques rares et variantes (méta-progression).
+         Tout est sauvegardé (localStorage) : on reprend où on s'était arrêté. */
+      const CAMPAGNE_ROGUE = "ilyos-campagne-roguelite-v2";
+      const CAMPAGNE_META = "ilyos-campagne-meta-v1";
+      const CAMPAGNE_OMBRES = {
+        pressee: { nom: "Nuit pressée", icone: "☾", texte: "Une manche de répit de moins à chaque chapitre (au Siège, l'aube une manche plus tard). Se cumule." },
+        main: { nom: "Main légère", icone: "✋", texte: "Chaque joueur pioche une carte de moins par tour.", max: 2 },
+        colosses: { nom: "Colosses", icone: "⚔", texte: "Au Siège, tous les assaillants forcent le passage et poussent les gardiens.", max: 1 },
+        vorace: { nom: "Nuit vorace", icone: "◐", texte: "La première avancée de la nuit emporte deux rangées d'un coup.", max: 1 }
+      };
+      const CAMPAGNE_EVENEMENTS = {
+        feu: { nom: "Feu de camp", icone: "♨", texte: "Un abri pour la nuit : on souffle un peu." },
+        marchand: { nom: "Marchand", icone: "⚖", texte: "Un colporteur échange ses reliques contre les vôtres." },
+        autel: { nom: "Autel ancien", icone: "✶", texte: "Une relique rare, mais l'autel réclame une Ombre en retour." }
+      };
+      // Méta-progression : ce que les éclats de lune débloquent.
+      const CAMPAGNE_DEBLOCAGES = [
+        { id: "depart-lanterne", nom: "Départ avec une Lanterne", cout: 6, icone: "✺" },
+        { id: "depart-plume", nom: "Départ avec une Plume", cout: 6, icone: "➶" },
+        { id: "pierre", nom: "Pierre de lune au tirage", cout: 8, icone: "☽" },
+        { id: "variantes", nom: "Plateaux en miroir et tournés", cout: 10, icone: "⇋" },
+        { id: "depart-talisman", nom: "Départ avec un Talisman", cout: 10, icone: "✧" },
+        { id: "etoile", nom: "Étoile du berger au tirage", cout: 12, icone: "★" }
+      ];
+
+      function campagneMeta() {
+        try { return { eclats: 0, debloque: {}, record: 0, ...(JSON.parse(localStorage.getItem(CAMPAGNE_META)) || {}) }; } catch (_) { return { eclats: 0, debloque: {}, record: 0 }; }
+      }
+      function campagneMetaEcrire(m) { try { localStorage.setItem(CAMPAGNE_META, JSON.stringify(m)); } catch (_) { } }
+      const campagneRogueMeilleur = () => campagneMeta().record || 0;
+
       function campagneRogue() {
         try { return JSON.parse(localStorage.getItem(CAMPAGNE_ROGUE)) || null; } catch (_) { return null; }
       }
       function campagneRogueEcrire(co) {
-        try {
-          localStorage.setItem(CAMPAGNE_ROGUE, JSON.stringify(co));
-          if ((co.score || 0) > campagneRogueMeilleur()) localStorage.setItem(`${CAMPAGNE_ROGUE}-meilleur`, String(co.score));
-        } catch (_) { }
+        try { localStorage.setItem(CAMPAGNE_ROGUE, JSON.stringify(co)); } catch (_) { }
       }
       function campagneRogueMaj(fn) {
         const co = campagneRogue();
@@ -44487,31 +44587,93 @@
         campagneRogueEcrire(co);
         return co;
       }
+      const campagneMelanger = liste => {
+        const l = liste.slice();
+        for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
+        return l;
+      };
+
+      // Trois chemins : un chapitre toujours, puis élite ou chapitre, événement ou chapitre.
       function campagneRogueTirer(co) {
-        const tous = CAMPAGNE_ACTES.flatMap(a => a.chapitres.map(ch => ch.id));
-        const recents = new Set(co.chemin.slice(-3));
-        let pool = tous.filter(id => !recents.has(id));
-        if (pool.length < 2) pool = tous.slice();
-        for (let i = pool.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [pool[i], pool[j]] = [pool[j], pool[i]];
-        }
-        co.offre = pool.slice(0, 2);
+        const meta = campagneMeta();
+        const recents = new Set(co.chemin.slice(-4).map(n => n.id));
+        const normaux = campagneMelanger(CAMPAGNE_ACTES.flatMap(a => a.chapitres.filter(ch => !ch.fin).map(ch => ch.id)).filter(id => !recents.has(id)));
+        const fins = campagneMelanger(CAMPAGNE_ACTES.map(a => a.chapitres.find(ch => ch.fin).id).filter(id => !recents.has(id)));
+        const variante = () => meta.debloque.variantes && Math.random() < .45 ? (Math.random() < .5 ? "miroir" : "quart") : null;
+        const dernierEvt = co.chemin.length && co.chemin[co.chemin.length - 1].type === "evenement";
+        const noeuds = [{ type: "chapitre", id: normaux.shift(), variante: variante() }];
+        noeuds.push(Math.random() < .6 && fins.length ? { type: "elite", id: fins.shift(), variante: variante() } : { type: "chapitre", id: normaux.shift(), variante: variante() });
+        noeuds.push(!dernierEvt && Math.random() < .7
+          ? { type: "evenement", id: campagneMelanger(Object.keys(CAMPAGNE_EVENEMENTS))[0] }
+          : { type: "chapitre", id: normaux.shift(), variante: variante() });
+        co.noeuds = campagneMelanger(noeuds.filter(n => n.id));
       }
-      function campagneRogueNouvelle() {
-        const co = { chemin: [], score: 0, reliques: { lanterne: 0, plume: 0, talisman: false }, etat: "carte", offre: [], reliquesOffre: null, depart: Date.now() };
+
+      function campagneReliquesDispo(co, rares = false) {
+        const meta = campagneMeta();
+        return Object.keys(CAMPAGNE_RELIQUES).filter(cle => {
+          const r = CAMPAGNE_RELIQUES[cle];
+          if (r.verrou && !meta.debloque[r.verrou]) return false;
+          if (cle === "lanterne") return (co.reliques.lanterne || 0) < 2;
+          if (["talisman", "bottes", "cristal", "corne", "etoile"].includes(cle)) return !co.reliques[cle];
+          return !rares || r.rare;
+        }).filter(cle => !rares || CAMPAGNE_RELIQUES[cle].rare);
+      }
+      function campagneOffreReliques(co, elite) {
+        const toutes = campagneMelanger(campagneReliquesDispo(co));
+        if (!elite) return toutes.slice(0, 3);
+        const rare = campagneMelanger(campagneReliquesDispo(co, true))[0];
+        return rare ? [rare, ...toutes.filter(c => c !== rare).slice(0, 2)] : toutes.slice(0, 3);
+      }
+      function campagneOffreOmbres(co) {
+        return campagneMelanger(Object.keys(CAMPAGNE_OMBRES).filter(cle => !CAMPAGNE_OMBRES[cle].max || (co.ombres[cle] || 0) < CAMPAGNE_OMBRES[cle].max)).slice(0, 2);
+      }
+      function campagneDonnerRelique(co, cle) {
+        if (["talisman", "bottes", "cristal", "corne", "etoile"].includes(cle)) co.reliques[cle] = true;
+        else co.reliques[cle] = (co.reliques[cle] || 0) + 1;
+      }
+
+      function campagneRogueNouvelle(depart = null) {
+        const co = {
+          version: 2, chemin: [], score: 0, victoires: 0, reliques: {}, ombres: {},
+          etat: "carte", noeuds: [], enCours: null, offre: null, evenement: null, depart: Date.now()
+        };
+        if (depart) campagneDonnerRelique(co, depart);
         campagneRogueTirer(co);
         campagneRogueEcrire(co);
         return co;
       }
+      // Fin de course : les points deviennent des éclats de lune.
+      function campagneRogueCloturer(co) {
+        if (co.cloturee) return;
+        co.cloturee = true;
+        const meta = campagneMeta();
+        meta.eclats = (meta.eclats || 0) + (co.score || 0);
+        meta.record = Math.max(meta.record || 0, co.score || 0);
+        campagneMetaEcrire(meta);
+      }
       function campagneRogueFinChapitre(id, victoire) {
         campagneRogueMaj(co => {
-          if (!victoire) { co.etat = "perdue"; co.perdu = id; return; }
-          co.chemin.push(id);
-          co.score = (co.score || 0) + 1;
-          co.reliquesOffre = ["lanterne", "plume", "talisman"].filter(r => r !== "talisman" || !co.reliques.talisman);
-          co.etat = "recompense";
+          const noeud = co.enCours || { type: "chapitre", id };
+          co.enCours = null;
+          if (!victoire) { co.etat = "perdue"; co.perdu = noeud; campagneRogueCloturer(co); return; }
+          co.chemin.push(noeud);
+          co.victoires = (co.victoires || 0) + 1;
+          co.score = (co.score || 0) + (noeud.type === "elite" ? 2 + (co.reliques.etoile ? 1 : 0) : 1);
+          co.offre = campagneOffreReliques(co, noeud.type === "elite");
+          co.etat = co.offre.length ? "recompense" : "carte";
+          if (!co.offre.length) campagneRogueApresRelique(co);
         });
+      }
+      function campagneRogueApresRelique(co) {
+        co.offre = null;
+        if (co.victoires % 3 === 0 && co.ombreVue !== co.victoires) {
+          co.ombreVue = co.victoires;
+          co.offre = campagneOffreOmbres(co);
+          if (co.offre.length) { co.etat = "ombre"; return; }
+        }
+        co.etat = "carte";
+        campagneRogueTirer(co);
       }
 
       function campagneRogueStyle() {
@@ -44519,68 +44681,240 @@
         const style = document.createElement("style");
         style.id = "campagneStyleRogue";
         style.textContent = `
-          .cp-score{display:flex;align-items:center;gap:18px;margin:0 0 14px;padding:14px 18px;border-radius:16px;
+          .cp-score{display:flex;align-items:center;gap:16px;margin:0 0 12px;padding:12px 16px;border-radius:16px;
             background:linear-gradient(90deg,rgba(255,216,121,.12),rgba(255,216,121,.02));border:1px solid rgba(255,216,121,.28)}
-          .cp-score b{font:700 38px/1 "Cinzel",Georgia,serif;color:#ffe29a}
-          .cp-score span{font-size:13px;line-height:1.35;color:#d8cfbb}
-          .cp-score em{margin-left:auto;font-style:normal;font-size:12.5px;color:#c9bfa9;text-align:right}
-          .cp-score em strong{display:block;font:700 18px "Cinzel",Georgia,serif;color:#fff1c4}
-          .cp-tirage{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:0 0 14px}
-          .cp-tirage button{display:grid;gap:6px;padding:16px 16px 14px;border-radius:16px;cursor:pointer;text-align:left;font:inherit;color:inherit;
-            background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015));border:1px solid rgba(255,216,121,.26)}
-          .cp-tirage button:hover,.cp-tirage button:focus-visible{border-color:#ffd879;background:linear-gradient(180deg,rgba(255,216,121,.14),rgba(255,216,121,.03));outline:none}
-          .cp-tirage small{font:700 10.5px system-ui;letter-spacing:.16em;text-transform:uppercase;color:#ffd879}
-          .cp-tirage b{font:700 19px/1.15 "Cinzel",Georgia,serif;color:#fff6df}
-          .cp-tirage span{font-size:12.5px;line-height:1.4;color:#c9bfa9}
-          .cp-tirage i{font-style:normal;font-size:12px;color:#ffb38a}
+          .cp-score b{font:700 34px/1 "Cinzel",Georgia,serif;color:#ffe29a}
+          .cp-score span{font-size:12.5px;line-height:1.35;color:#d8cfbb}
+          .cp-score em{font-style:normal;font-size:12px;color:#c9bfa9;text-align:right}
+          .cp-score em:first-of-type{margin-left:auto}
+          .cp-score em strong{display:block;font:700 17px "Cinzel",Georgia,serif;color:#fff1c4}
+          .cp-score em.lune strong{color:#b9c7ff}
+          .cp-ombres{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 12px}
+          .cp-ombre{display:inline-flex;align-items:center;gap:7px;padding:5px 11px 5px 6px;border-radius:999px;font:600 12px system-ui;color:#d9d6ff;
+            background:rgba(111,134,255,.12);border:1px solid rgba(111,134,255,.4)}
+          .cp-ombre i{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-style:normal;background:#2b3266;color:#c9d2ff;font-size:12px}
+          .cp-offre.is-ombre button{border-color:rgba(111,134,255,.45);background:linear-gradient(180deg,rgba(111,134,255,.14),rgba(255,255,255,.02))}
+          .cp-offre.is-ombre button:hover,.cp-offre.is-ombre button:focus-visible{border-color:#9fb0ff}
+          .cp-offre.is-ombre i{background:radial-gradient(circle at 35% 30%,#7d8cff,#262d63);color:#e8ebff}
+          .cp-offre small.cp-rare{color:#ffd879;font:700 10px system-ui;letter-spacing:.14em;text-transform:uppercase}
+          .cp-evt{display:grid;gap:10px;margin:0 0 14px}
+          .cp-evt button{display:flex;align-items:center;gap:14px;padding:13px 16px;border-radius:14px;cursor:pointer;text-align:left;font:inherit;color:inherit;
+            background:rgba(255,255,255,.04);border:1px solid rgba(255,216,121,.24)}
+          .cp-evt button:hover,.cp-evt button:focus-visible{border-color:#ffd879;background:rgba(255,216,121,.1);outline:none}
+          .cp-evt button:disabled{opacity:.4;cursor:default}
+          .cp-evt b{display:block;font-size:14.5px;color:#fff6df}
+          .cp-evt small{display:block;margin-top:2px;font-size:12.5px;color:#c9bfa9}
+          .cp-evt i{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:17px;background:#ffd879;color:#1b1530}
+          .cp-boutique{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin:0 0 14px}
+          .cp-boutique button{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;cursor:pointer;text-align:left;font:600 12.5px system-ui;color:#e4dccb;
+            background:rgba(255,255,255,.03);border:1px solid rgba(159,176,255,.3)}
+          .cp-boutique button:disabled{cursor:default;opacity:.45}
+          .cp-boutique button.is-acquis{opacity:1;border-color:rgba(255,216,121,.45);color:#fff1c4}
+          .cp-boutique i{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-style:normal;background:#2b3266;color:#c9d2ff}
+          .cp-boutique em{margin-left:auto;font-style:normal;color:#b9c7ff;white-space:nowrap}
+          .cp-soustitre{margin:2px 0 8px;font:700 11px system-ui;letter-spacing:.18em;text-transform:uppercase;color:#ffd879;opacity:.85}
         `;
         document.head.appendChild(style);
+      }
+
+      // Carte de course : les dernières étapes franchies, puis les trois chemins.
+      function campagneRogueCarteSvg(co) {
+        const W = 640, H = 300;
+        const passes = co.chemin.slice(-4);
+        const ouvert = co.etat === "carte";
+        const xs = [130, 320, 510];
+        const yHaut = 66, yBas = 258;
+        const depart = [320, yBas];
+        let traits = "", noeuds = "";
+        // Chemin parcouru : petites îles sur une ligne, de gauche à droite, sous la carte.
+        const pas = passes.map((n, i) => [320 - (passes.length - i) * 68, yBas]);
+        pas.forEach((p, i) => {
+          const suivant = pas[i + 1] || depart;
+          traits += `<line x1="${p[0]}" y1="${p[1]}" x2="${suivant[0]}" y2="${suivant[1]}" stroke="#ffd879" stroke-width="3" stroke-linecap="round"/>`;
+          const n = passes[i];
+          noeuds += `<g opacity=".8">${campagneIleSvg(p[0], p[1], 15, n.type === "elite" ? "url(#cpOr)" : n.type === "evenement" ? "#6a5a8a" : "url(#cpHerbe)")}
+            <circle cx="${p[0] + 15}" cy="${p[1] - 9}" r="7" fill="#ffd879"/><path d="M${p[0] + 11.5} ${p[1] - 9} l2.5 2.5 l4.5 -5" fill="none" stroke="#1b1530" stroke-width="1.8" stroke-linecap="round"/></g>`;
+        });
+        (ouvert ? co.noeuds : []).forEach((n, i) => {
+          const x = xs[i], y = yHaut + (i === 1 ? -14 : 10);
+          traits += `<path d="M${depart[0]} ${depart[1] - 18} C ${depart[0]} ${(depart[1] + y) / 2}, ${x} ${(depart[1] + y) / 2 + 40}, ${x} ${y + (n.type === "elite" ? 106 : 92)}" fill="none" stroke="rgba(255,230,170,.5)" stroke-width="2.2" stroke-dasharray="3 8" stroke-linecap="round"/>`;
+          let titre = "", sous = "", teinte = "url(#cpHerbe)", marque = "";
+          if (n.type === "evenement") {
+            const e = CAMPAGNE_EVENEMENTS[n.id];
+            titre = e.nom; sous = "Événement"; teinte = "#6a5a8a";
+            marque = `<circle cx="${x}" cy="${y - 20}" r="17" fill="#ffd879" stroke="#fff1c4" stroke-width="1.5"/><text x="${x}" y="${y - 14}" text-anchor="middle" font-size="18" fill="#1b1530" font-family="system-ui">${e.icone}</text>`;
+          } else {
+            const { acte, chapitre: ch } = campagneChapitre(n.id);
+            titre = ch.titre;
+            sous = `${acte.titre.split(" · ")[0]} · ${({ refuge: "Refuge", balises: "Feux", siege: "Siège", couronnes: "Couronnes" })[ch.but || acte.but || "refuge"]}${n.variante ? (n.variante === "miroir" ? " · miroir" : " · tourné") : ""}`;
+            if (n.type === "elite") {
+              teinte = "url(#cpOr)";
+              marque = `<path d="M${x} ${y - 40} l5.6 11.4 12.6 1.8 -9.1 8.9 2.2 12.5 -11.3 -5.9 -11.3 5.9 2.2 -12.5 -9.1 -8.9 12.6 -1.8 Z" fill="#ffd879" stroke="#fff1c4" stroke-width="1.2"/>`;
+            }
+          }
+          noeuds += `<g class="cp-noeud is-ouvert" data-rogue-noeud="${i}" role="button" tabindex="0" aria-label="${titre}">
+            <circle cx="${x}" cy="${y + 6}" r="46" fill="url(#cpHalo)"/>
+            ${campagneIleSvg(x, y, n.type === "elite" ? 32 : 28, teinte)}
+            ${marque}
+            <circle class="cp-anneau" cx="${x}" cy="${y + 6}" r="38" fill="none" stroke="#ffd879" stroke-width="2"/>
+            <text x="${x}" y="${y + 64}" text-anchor="middle" fill="#fff6df" font-family="'Cinzel Decorative',Cinzel,Georgia,serif" font-weight="700" font-size="14.5">${titre}</text>
+            <text x="${x}" y="${y + 81}" text-anchor="middle" fill="${n.type === "elite" ? "#ffd879" : "#bfb49c"}" font-family="system-ui,sans-serif" font-size="11">${n.type === "elite" ? "★ Élite · 2 points" : sous}</text>
+            ${n.type === "elite" ? `<text x="${x}" y="${y + 96}" text-anchor="middle" fill="#bfb49c" font-family="system-ui,sans-serif" font-size="11">${sous}</text>` : ""}
+          </g>`;
+        });
+        return `<svg class="cp-map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Carte de la course">
+          <defs>
+            <radialGradient id="cpCiel" cx="50%" cy="10%" r="90%"><stop offset="0" stop-color="#2a3170"/><stop offset=".55" stop-color="#141a3c"/><stop offset="1" stop-color="#090b1a"/></radialGradient>
+            <linearGradient id="cpNuit" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05060f" stop-opacity="0"/><stop offset="1" stop-color="#03040b" stop-opacity=".92"/></linearGradient>
+            <linearGradient id="cpHerbe" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fcf6a"/><stop offset="1" stop-color="#4c8f45"/></linearGradient>
+            <linearGradient id="cpOr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffeaa8"/><stop offset="1" stop-color="#d9a640"/></linearGradient>
+            <linearGradient id="cpRoche" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b4f74"/><stop offset="1" stop-color="#1c1830"/></linearGradient>
+            <radialGradient id="cpHalo"><stop offset="0" stop-color="#ffd879" stop-opacity=".3"/><stop offset="1" stop-color="#ffd879" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="${W}" height="${H}" fill="url(#cpCiel)"/>
+          ${Array.from({ length: 30 }, (_, i) => `<circle cx="${(i * 197) % W}" cy="${(i * 113) % (H - 60)}" r="${i % 5 === 0 ? 1.4 : .8}" fill="#fff" opacity="${.25 + (i % 4) * .12}"/>`).join("")}
+          <rect x="0" y="${H - 90}" width="${W}" height="90" fill="url(#cpNuit)"/>
+          ${traits}
+          ${campagneIleSvg(depart[0], depart[1], 20, "#5e7a52")}
+          <text x="${depart[0] + 30}" y="${depart[1] + 4}" fill="#e4dccb" font-family="system-ui,sans-serif" font-size="10.5" letter-spacing="2">${co.chemin.length ? `ÉTAPE ${co.chemin.length + 1}` : "DÉPART"}</text>
+          ${noeuds}
+        </svg>`;
+      }
+
+      function campagneRogueReliquesHtml(co) {
+        const liste = Object.entries(co.reliques || {}).filter(([, v]) => v);
+        const ombres = Object.entries(co.ombres || {}).filter(([, v]) => v);
+        return `<div class="cp-reliques">${liste.length
+          ? liste.map(([cle, n]) => `<span class="cp-relique" title="${CAMPAGNE_RELIQUES[cle].texte}"><i>${CAMPAGNE_RELIQUES[cle].icone}</i>${CAMPAGNE_RELIQUES[cle].nom}${n > 1 ? ` ×${n}` : ""}</span>`).join("")
+          : `<span class="cp-vide">Aucune relique : chaque chapitre gagné en offre une.</span>`}</div>
+          ${ombres.length ? `<div class="cp-ombres">${ombres.map(([cle, n]) => `<span class="cp-ombre" title="${CAMPAGNE_OMBRES[cle].texte}"><i>${CAMPAGNE_OMBRES[cle].icone}</i>${CAMPAGNE_OMBRES[cle].nom}${n > 1 ? ` ×${n}` : ""}</span>`).join("")}</div>` : ""}`;
+      }
+
+      // Un événement : ses choix, chacun { libelle, detail, icone, faire(co), desactive }.
+      function campagneEvenementChoix(co) {
+        const e = co.evenement;
+        const choix = [];
+        if (e.type === "feu") {
+          const ombres = Object.keys(co.ombres).filter(k => co.ombres[k]);
+          ombres.forEach(k => choix.push({
+            icone: CAMPAGNE_OMBRES[k].icone, libelle: `Chasser l'Ombre « ${CAMPAGNE_OMBRES[k].nom} »`, detail: "Elle quitte la course.",
+            faire: c => { c.ombres[k] = Math.max(0, (c.ombres[k] || 0) - 1); }
+          }));
+          choix.push({ icone: "➶", libelle: "Tailler une Plume", detail: CAMPAGNE_RELIQUES.plume.texte, faire: c => campagneDonnerRelique(c, "plume") });
+        } else if (e.type === "marchand") {
+          (e.trocs || []).forEach(([donne, recoit]) => choix.push({
+            icone: CAMPAGNE_RELIQUES[recoit].icone,
+            libelle: `${CAMPAGNE_RELIQUES[donne].nom} contre ${CAMPAGNE_RELIQUES[recoit].nom}`,
+            detail: CAMPAGNE_RELIQUES[recoit].texte,
+            desactive: !co.reliques[donne],
+            faire: c => {
+              if (typeof c.reliques[donne] === "number" && c.reliques[donne] > 1) c.reliques[donne]--;
+              else delete c.reliques[donne];
+              campagneDonnerRelique(c, recoit);
+            }
+          }));
+        } else if (e.type === "autel") {
+          (e.rares || []).forEach(cle => choix.push({
+            icone: CAMPAGNE_RELIQUES[cle].icone, libelle: `Prendre ${CAMPAGNE_RELIQUES[cle].nom}`,
+            detail: `${CAMPAGNE_RELIQUES[cle].texte} En échange : une Ombre au choix.`,
+            faire: c => { campagneDonnerRelique(c, cle); c.autelOmbre = true; }
+          }));
+        }
+        choix.push({ icone: "→", libelle: "Passer son chemin", detail: "On reprend la route.", faire: () => {} });
+        return choix;
+      }
+      function campagneRogueOuvrirEvenement(co, type) {
+        const e = { type };
+        if (type === "marchand") {
+          const miennes = Object.keys(co.reliques).filter(k => co.reliques[k]);
+          const dispo = campagneMelanger(campagneReliquesDispo(co).filter(k => !miennes.includes(k)));
+          e.trocs = campagneMelanger(miennes).slice(0, 2).map((m, i) => [m, dispo[i]]).filter(([, r]) => r);
+        } else if (type === "autel") {
+          e.rares = campagneMelanger(campagneReliquesDispo(co, true)).slice(0, 2);
+        }
+        co.evenement = e;
+        co.etat = "evenement";
       }
 
       function campagneRogueOuvrir() {
         campagneStyleCarte();
         campagneRogueStyle();
         campagneOnglet = "roguelite";
-        let co = campagneRogue();
-        if (!co) co = campagneRogueNouvelle();
-        const meilleur = campagneRogueMeilleur();
-        const dur = Math.floor((co.score || 0) / 3);
-        const butNom = { refuge: "Refuge", balises: "Feux", siege: "Siège", couronnes: "Couronnes" };
-        let corps = "";
-        if (co.etat === "recompense") {
-          const dernier = campagneChapitre(co.chemin[co.chemin.length - 1])?.chapitre;
-          corps = `<p class="cp-texte">« ${dernier ? dernier.titre : ""} » est franchi. Une relique pour la suite de la course :</p>
-            <div class="cp-offre">${co.reliquesOffre.map(cle => {
+        const co = campagneRogue();
+        const meta = campagneMeta();
+        let corps = "", actions = "";
+        if (!co || co.etat === "perdue") {
+          // La Veillée : éclats de lune, déblocages, relique de départ.
+          const perdu = co?.perdu && co.perdu.id && campagneChapitre(co.perdu.id)?.chapitre;
+          const departs = [["lanterne", "depart-lanterne"], ["plume", "depart-plume"], ["talisman", "depart-talisman"]].filter(([, d]) => meta.debloque[d]);
+          corps = `${co && co.etat === "perdue" ? `<p class="cp-texte">La nuit a gagné sur « ${perdu ? perdu.titre : "?"} ». ${co.score} point${co.score > 1 ? "s" : ""} : autant d'éclats de lune pour la Veillée.${co.score && co.score >= meta.record ? " C'est votre record !" : ""}</p>` : `<p class="cp-texte">Une course sans fin à travers l'archipel : trois chemins à chaque étape, des reliques, des Ombres. Chaque point gagné devient un éclat de lune, à dépenser ici entre deux courses.</p>`}
+            <div class="cp-soustitre">La Veillée · déblocages</div>
+            <div class="cp-boutique">${CAMPAGNE_DEBLOCAGES.map(d => {
+              const acquis = !!meta.debloque[d.id];
+              return `<button type="button" data-debloque="${d.id}" class="${acquis ? "is-acquis" : ""}" ${acquis || meta.eclats < d.cout ? "disabled" : ""}><i>${d.icone}</i>${d.nom}<em>${acquis ? "✓" : `☽ ${d.cout}`}</em></button>`;
+            }).join("")}</div>
+            ${departs.length ? `<div class="cp-soustitre">Relique de départ</div><div class="cp-choix" role="group" aria-label="Relique de départ">
+              <button type="button" data-depart="" aria-pressed="${!campagneRogueDepart}">Aucune</button>
+              ${departs.map(([cle]) => `<button type="button" data-depart="${cle}" aria-pressed="${campagneRogueDepart === cle}">${CAMPAGNE_RELIQUES[cle].icone} ${CAMPAGNE_RELIQUES[cle].nom}</button>`).join("")}
+            </div>` : ""}
+            ${campagneChoixJoueursHtml()}`;
+          actions = `<button type="button" class="cp-btn" data-action="fermer">Retour</button><button type="button" class="cp-btn is-or" data-action="nouvelle">Partir</button>`;
+        } else if (co.etat === "recompense") {
+          const dernier = co.chemin[co.chemin.length - 1];
+          const titre = dernier && campagneChapitre(dernier.id)?.chapitre.titre;
+          corps = `<p class="cp-texte">« ${titre || ""} » est franchi${dernier?.type === "elite" ? " : chapitre d'élite, une relique rare est offerte" : ""}. Une relique pour la suite de la course :</p>
+            <div class="cp-offre">${co.offre.map(cle => {
               const r = CAMPAGNE_RELIQUES[cle];
-              return `<button type="button" data-relique="${cle}"><i>${r.icone}</i><b>${r.nom}</b><small>${r.texte}</small></button>`;
-            }).join("")}</div>`;
-        } else if (co.etat === "perdue") {
-          const perdu = campagneChapitre(co.perdu)?.chapitre;
-          corps = `<p class="cp-texte">La nuit a gagné sur « ${perdu ? perdu.titre : "?"} ». ${co.score >= meilleur && co.score > 0 ? "C'est votre meilleure course !" : `Votre record reste ${meilleur}.`}</p>`;
+              return `<button type="button" data-relique="${cle}"><i>${r.icone}</i>${r.rare ? `<small class="cp-rare">Rare</small>` : ""}<b>${r.nom}</b><small>${r.texte}</small></button>`;
+            }).join("")}</div>${campagneRogueReliquesHtml(co)}`;
+          actions = `<button type="button" class="cp-btn" data-action="fermer">Retour</button>`;
+        } else if (co.etat === "ombre") {
+          corps = `<p class="cp-texte">${co.autelOmbreEnCours ? "L'autel réclame son dû." : `${co.victoires} chapitres franchis : la nuit s'épaissit.`} Choisissez l'Ombre qui pèsera sur la suite de la course :</p>
+            <div class="cp-offre is-ombre">${co.offre.map(cle => {
+              const o = CAMPAGNE_OMBRES[cle];
+              return `<button type="button" data-ombre="${cle}"><i>${o.icone}</i><b>${o.nom}</b><small>${o.texte}</small></button>`;
+            }).join("")}</div>${campagneRogueReliquesHtml(co)}`;
+          actions = `<button type="button" class="cp-btn" data-action="fermer">Retour</button>`;
+        } else if (co.etat === "evenement") {
+          const e = CAMPAGNE_EVENEMENTS[co.evenement.type];
+          corps = `<p class="cp-texte"><b style="color:#ffd879">${e.icone} ${e.nom}.</b> ${e.texte}</p>
+            <div class="cp-evt">${campagneEvenementChoix(co).map((ch, i) => `<button type="button" data-choix="${i}" ${ch.desactive ? "disabled" : ""}><i>${ch.icone}</i><span><b>${ch.libelle}</b><small>${ch.detail}</small></span></button>`).join("")}</div>
+            ${campagneRogueReliquesHtml(co)}`;
+          actions = `<button type="button" class="cp-btn" data-action="fermer">Retour</button>`;
         } else {
-          corps = `<p class="cp-texte">Deux îles au choix, tirées dans toute la campagne. Gagnez pour avancer ; un chapitre perdu, et la course s'arrête.${dur ? ` La nuit presse : ${dur} manche${dur > 1 ? "s" : ""} de répit en moins.` : ""}</p>
-            <div class="cp-tirage">${co.offre.map(id => {
-              const { acte, chapitre: ch } = campagneChapitre(id);
-              const but = butNom[ch.but || acte.but || "refuge"];
-              const lan = co.reliques.lanterne || 0;
-              const detail = ch.aube ? `${ch.vagues.length} assaillants · aube manche ${ch.aube + dur - lan}` : `répit ${Math.max(1, ch.repit - dur) + lan}`;
-              return `<button type="button" data-rogue="${id}"><small>${acte.titre.split(" · ")[0]} · ${but}</small><b>${ch.titre}</b>
-                <span>${ch.gardiens.length} gardiens · ${detail}</span>${ch.fin ? `<i>★ Chapitre de fin : plus dur</i>` : ""}</button>`;
-            }).join("")}</div>${campagneChoixJoueursHtml()}`;
+          corps = `<p class="cp-texte">Choisissez votre chemin. Un chapitre perdu, et la course s'arrête.</p>
+            ${campagneRogueCarteSvg(co)}${campagneRogueReliquesHtml(co)}${campagneChoixJoueursHtml()}`;
+          actions = `<button type="button" class="cp-btn" data-action="abandon">Abandonner</button><button type="button" class="cp-btn" data-action="fermer">Retour</button>`;
         }
+        const enCourse = co && co.etat !== "perdue";
         const carte = campagneVoile(`
           <div class="cp-kicker">Campagne coop · Roguelite</div>
           <h2 class="cp-titre">La longue nuit</h2>
           ${campagneOngletsHtml("roguelite")}
-          <div class="cp-score"><b>${co.score || 0}</b><span>chapitre${(co.score || 0) > 1 ? "s" : ""} gagné${(co.score || 0) > 1 ? "s" : ""}<br>dans cette course</span><em>Record<strong>${Math.max(meilleur, co.score || 0)}</strong></em></div>
+          <div class="cp-score">
+            ${enCourse ? `<b>${co.score || 0}</b><span>point${(co.score || 0) > 1 ? "s" : ""} dans cette course<br>${co.victoires || 0} chapitre${(co.victoires || 0) > 1 ? "s" : ""} franchi${(co.victoires || 0) > 1 ? "s" : ""}</span>` : `<b>☽</b><span>La Veillée<br>entre deux courses</span>`}
+            <em>Record<strong>${Math.max(meta.record || 0, co?.score || 0)}</strong></em>
+            <em class="lune">Éclats de lune<strong>☽ ${meta.eclats || 0}</strong></em>
+          </div>
           ${corps}
-          ${campagneReliquesHtml(co)}
-          <div class="cp-actions">
-            ${co.etat === "carte" && co.score > 0 ? `<button type="button" class="cp-btn" data-action="abandon">Abandonner</button>` : ""}
-            <button type="button" class="cp-btn" data-action="fermer">Retour</button>
-            ${co.etat === "perdue" ? `<button type="button" class="cp-btn is-or" data-action="nouvelle">Nouvelle course</button>` : ""}
-          </div>`);
+          <div class="cp-actions">${actions}</div>`);
         carte.classList.add("is-large");
+        const choisirNoeud = i => {
+          const c = campagneRogue();
+          const n = c?.noeuds?.[i];
+          if (!n) return;
+          if (n.type === "evenement") {
+            campagneRogueMaj(x => campagneRogueOuvrirEvenement(x, n.id));
+            campagneRogueOuvrir();
+            return;
+          }
+          campagneRogueMaj(x => { x.enCours = n; });
+          campagneLancer(n.id, { roguelite: true, elite: n.type === "elite", variante: n.variante });
+        };
+        carte.addEventListener("keydown", ev => {
+          const noeud = ev.target.closest?.("[data-rogue-noeud]");
+          if (noeud && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); choisirNoeud(Number(noeud.dataset.rogueNoeud)); }
+        });
         carte.addEventListener("click", ev => {
           const tab = ev.target.closest("[data-onglet]");
           if (tab) { campagneOuvrir(tab.dataset.onglet); return; }
@@ -44590,14 +44924,54 @@
             carte.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", String(b === mode)));
             return;
           }
-          const choix = ev.target.closest("[data-rogue]");
-          if (choix) { campagneLancer(choix.dataset.rogue, { roguelite: true }); return; }
+          const dep = ev.target.closest("[data-depart]");
+          if (dep) {
+            campagneRogueDepart = dep.dataset.depart || null;
+            carte.querySelectorAll("[data-depart]").forEach(b => b.setAttribute("aria-pressed", String(b === dep)));
+            return;
+          }
+          const deb = ev.target.closest("[data-debloque]");
+          if (deb && !deb.disabled) {
+            const d = CAMPAGNE_DEBLOCAGES.find(x => x.id === deb.dataset.debloque);
+            const m = campagneMeta();
+            if (d && !m.debloque[d.id] && m.eclats >= d.cout) {
+              m.eclats -= d.cout; m.debloque[d.id] = true; campagneMetaEcrire(m);
+              playSfx("crownTake");
+            }
+            campagneRogueOuvrir();
+            return;
+          }
+          const noeud = ev.target.closest("[data-rogue-noeud]");
+          if (noeud) { choisirNoeud(Number(noeud.dataset.rogueNoeud)); return; }
           const relique = ev.target.closest("[data-relique]")?.dataset.relique;
           if (relique) {
+            campagneRogueMaj(c => { campagneDonnerRelique(c, relique); campagneRogueApresRelique(c); });
+            campagneRogueOuvrir();
+            return;
+          }
+          const ombre = ev.target.closest("[data-ombre]")?.dataset.ombre;
+          if (ombre) {
             campagneRogueMaj(c => {
-              if (relique === "talisman") c.reliques.talisman = true;
-              else c.reliques[relique] = (c.reliques[relique] || 0) + 1;
-              c.reliquesOffre = null;
+              c.ombres[ombre] = (c.ombres[ombre] || 0) + 1;
+              c.offre = null; c.autelOmbreEnCours = false;
+              c.etat = "carte";
+              campagneRogueTirer(c);
+            });
+            campagneRogueOuvrir();
+            return;
+          }
+          const choix = ev.target.closest("[data-choix]");
+          if (choix && !choix.disabled) {
+            campagneRogueMaj(c => {
+              const options = campagneEvenementChoix(c);
+              options[Number(choix.dataset.choix)]?.faire(c);
+              c.chemin.push({ type: "evenement", id: c.evenement.type });
+              c.evenement = null;
+              if (c.autelOmbre) {
+                c.autelOmbre = false; c.autelOmbreEnCours = true;
+                c.offre = campagneOffreOmbres(c);
+                if (c.offre.length) { c.etat = "ombre"; return; }
+              }
               c.etat = "carte";
               campagneRogueTirer(c);
             });
@@ -44605,10 +44979,14 @@
             return;
           }
           const action = ev.target.closest("[data-action]")?.dataset.action;
-          if (action === "nouvelle" || action === "abandon") { campagneRogueNouvelle(); campagneRogueOuvrir(); }
-          else if (action === "fermer") campagneFermer();
+          if (action === "nouvelle") { campagneRogueNouvelle(campagneRogueDepart); campagneRogueOuvrir(); }
+          else if (action === "abandon") {
+            campagneRogueMaj(c => { c.etat = "perdue"; c.perdu = { id: c.chemin[c.chemin.length - 1]?.id }; campagneRogueCloturer(c); });
+            campagneRogueOuvrir();
+          } else if (action === "fermer") campagneFermer();
         });
       }
+      let campagneRogueDepart = null;
 
       function campagneLancer(id, options = {}) {
         campagneActeId = campagneChapitre(id)?.acte.id || campagneActeId;
@@ -44617,14 +44995,14 @@
           if (!el) return;
           el.value = valeur;
         };
-        els.playerCount.value = campagneModeJoueurs === "duo" ? "2" : "1";
+        els.playerCount.value = campagneModeJoueurs === "cpu" ? "1" : campagneModeJoueurs === "duo" ? "2" : String(campagneModeJoueurs);
         renderSetupFields();
         champ("boardSizeSelect", "11");
         champ("startingBoardSelect", "classic");
         champ("turnTimerSelect", "0");
         champ("aiDifficultySelect", "normal");
         campagneFermer();
-        campagneDemande = { chapitre: id, expedition: !!options.expedition, roguelite: !!options.roguelite };
+        campagneDemande = { chapitre: id, expedition: !!options.expedition, roguelite: !!options.roguelite, elite: !!options.elite, variante: options.variante || null };
         (document.getElementById("altStartBtn") || els.startBtn).click();
       }
 
@@ -44692,6 +45070,7 @@
         terminer: victoire => { if (campagne()) campagneTerminer(!!victoire); },
         nouvelleExpedition: () => campagneExpeditionNouvelle(),
         roguelite: () => campagneRogue(),
+        joueurs: () => state?.players?.length || 0,
         lancer: (id, mode = "cpu", options = {}) => { campagneModeJoueurs = mode; campagneLancer(id, options); },
         etat: () => {
           const cp = campagne();
