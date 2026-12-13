@@ -52,7 +52,7 @@ function ilyosLoadScriptOnce(marker, src) {
 }
 
 (function loadIlyosHudPolishTargetedV1() {
-  const VERSION = '20261121-elan-belier';
+  const VERSION = '20261213-portails';
 
   function install() {
     // Les onze anciennes feuilles des cartes et des piles, bout à bout dans leur ordre d'origine.
