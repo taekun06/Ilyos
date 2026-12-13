@@ -18965,6 +18965,7 @@
         if (pioche !== PIOCHE_CLASSIQUE) regles.cartesPiochees = pioche;
         if (els.customPaidIslandsCheckbox?.checked) regles.ilesPayantes = true;
         if (document.getElementById("customPortalsCheckbox")?.checked) regles.portails = true;
+        if (document.getElementById("customArmyCheckbox")?.checked) regles.armeeTerrain = true;
         if (els.customScorerLeavesCheckbox?.checked) regles.gardienRetireAuPoint = true;
         if (document.getElementById("customImmediateScoreCheckbox")?.checked) regles.validationImmediate = true;
         if (document.getElementById("customWallsCheckbox")?.checked) regles.murs = true;
@@ -25725,7 +25726,8 @@
           showToast(`Île posée : ${paiement.map(type => ACTIONS[type].name).join(" et ")} payés.`);
         }
 
-        if (canCreateGuardian(state.currentPlayer)) {
+        // Armée du terrain (portails.js) : la pose ne fait naître personne.
+        if (canCreateGuardian(state.currentPlayer) && poseFaitNaitreGardien(state.currentPlayer)) {
           state.phase = "PLACE_SPAWN";
           state.pendingSpawnIslandId = island.id;
         } else {
@@ -25746,7 +25748,7 @@
 
         // Le contexte de tour affiche déjà "Invocation obligatoire · Placer le
         // gardien" : un toast ici ne ferait que répéter la même instruction.
-        if (!canCreateGuardian(state.currentPlayer) && !state.puzzle) {
+        if (!canCreateGuardian(state.currentPlayer) && !state.puzzle && poseFaitNaitreGardien(state.currentPlayer)) {
           showToast(`Île posée. Limite atteinte : ${MAX_GUARDIANS_PER_PLAYER} gardiens maximum.`);
         }
       }
@@ -28743,7 +28745,7 @@
 
         let gardien = null;
         let couronneRamassee = null;
-        if (canCreateGuardian(ownerId)) {
+        if (canCreateGuardian(ownerId) && poseFaitNaitreGardien(ownerId)) {
           const libres = ile.cells.filter(([r, c]) => !characterAt(r, c));
           let choisie = Array.isArray(spawnCell)
             ? libres.find(([r, c]) => r === spawnCell[0] && c === spawnCell[1]) || null
@@ -30084,9 +30086,28 @@
         try { return new URLSearchParams(location.search).get("portails") === "1"; } catch (erreur) { return false; }
       })();
 
+      /* ARMÉE DU TERRAIN (option rules.armeeTerrain, Taekun 12/12) : la pose
+         d'île ne fait plus naître de gardien, sauf pour un camp qui n'en a
+         plus aucun (île de secours). Les portails sont le seul recrutement ;
+         les îles de mise en place (setup, draft) du joueur servent aussi de
+         portail. */
+      function armeeTerrain(source = state) {
+        return !!source?.rules?.armeeTerrain;
+      }
+
+      /** La pose de ce joueur fait-elle naître son gardien ? */
+      function poseFaitNaitreGardien(ownerId) {
+        return !armeeTerrain() || guardianCount(ownerId) === 0;
+      }
+
+      /** Une pose de ce joueur ajouterait-elle un gardien ? (planner) */
+      function poseCreeGardien(playerId) {
+        return canCreateGuardian(playerId) && poseFaitNaitreGardien(playerId);
+      }
+
       function portailsActifs(source = state) {
         if (!source) return false;
-        if (source.rules?.portails || source.rotation?.couches?.portails) return true;
+        if (source.rules?.portails || armeeTerrain(source) || source.rotation?.couches?.portails) return true;
         return PORTAILS_PAR_ADRESSE && !source.puzzle && !source.tutorial && !source.quick && !source.boucles;
       }
 
@@ -30107,7 +30128,7 @@
       function portailsDuJoueur(playerId) {
         if (!portailsActifs() || !state) return [];
         return (state.islands || []).filter(ile =>
-          ile.owner === playerId && !ile.fromSetup && majoriteSurIle(ile, playerId).majoritaire);
+          ile.owner === playerId && (!ile.fromSetup || armeeTerrain()) && majoriteSurIle(ile, playerId).majoritaire);
       }
 
       /** Cases où le joueur peut invoquer maintenant, sans compter le coût. */
@@ -30963,7 +30984,7 @@
            déjà cette menace (plannerVulnerabilitePotentielle), pas la partie.
            menacePoseAdverse : 0 = ignorée, 1 = gardiens non porteurs,
            2 = porteurs compris. */
-        if (actif(PLAN_POIDS.menacePoseAdverse || 0) && canCreateGuardian(adverse.id)
+        if (actif(PLAN_POIDS.menacePoseAdverse || 0) && poseCreeGardien(adverse.id)
           && !plannerPoseImpossibleEnCache(adverse.id)) {
           const marche = PLAN_POIDS.apparitionMarche ? plannerChampApparition() : null;
           const budgetMove = marche ? plannerBudgetAdverse(playerId).move : 0;
@@ -31537,7 +31558,7 @@
             poseSeule = true;
           }
         }
-        if (!poseSeule || !canCreateGuardian(adverse.id) || plannerPoseImpossibleEnCache(adverse.id)) return 0;
+        if (!poseSeule || !poseCreeGardien(adverse.id) || plannerPoseImpossibleEnCache(adverse.id)) return 0;
         return PLAN_POIDS.perilParPose;
       }
 
@@ -31690,7 +31711,7 @@
             if (portees.some(p => p.has(key(vr, vc)))) { resultat.blocage = 1; break; }
             if (orthogonalNeighbors(vr, vc).some(([nr, nc]) => !isLand(nr, nc))) parPose = true;
           }
-          if (!resultat.blocage && parPose && canCreateGuardian(adverse.id)
+          if (!resultat.blocage && parPose && poseCreeGardien(adverse.id)
             && !plannerPoseImpossibleEnCache(adverse.id)) resultat.blocage = PLAN_POIDS.perilParPose;
         }
         const ile = islandAt(r, c);
@@ -32898,7 +32919,7 @@
          pertinente, chacune avec ses propres places. */
       function plannerIntentionsPose(playerId) {
         const intentions = [];
-        if (!canCreateGuardian(playerId)) return intentions;
+        if (!poseCreeGardien(playerId)) return intentions;
         const moi = state.players[playerId];
         const adverse = plannerAdversaire(playerId);
         const ajouter = (but, cibles, contact) => {
@@ -32998,7 +33019,7 @@
       // Départager les apparitions équivalentes seulement sur les poses
       // présélectionnées, avec le terrain réellement créé et les règles actives.
       function plannerSpawnMoinsExpose(playerId, pose, intention, initial) {
-        if (!canCreateGuardian(playerId) || !plannerAdversaire(playerId)) return initial;
+        if (!poseCreeGardien(playerId) || !plannerAdversaire(playerId)) return initial;
         const ecart = cellule => Math.abs(Math.min(...intention.cibles.map(([r, c]) =>
           Math.abs(cellule[0] - r) + Math.abs(cellule[1] - c))) - intention.contact);
         const reference = ecart(initial);
@@ -33308,7 +33329,7 @@
             (Math.abs(b[0] - cible[0]) + Math.abs(b[1] - cible[1])));
           /* La meilleure case tactique d'abord, puis les plus proches de la
              cible historique pour garder de la diversité. */
-          const spawns = PLAN_POIDS.apparitionTactique && canCreateGuardian(playerId)
+          const spawns = PLAN_POIDS.apparitionTactique && poseCreeGardien(playerId)
             ? [plannerMeilleureApparition(playerId, pose, { cibles: [cible], contact: 1 }, contexteApparition()),
               ...libres].filter(Boolean)
             : libres;
@@ -33352,7 +33373,7 @@
         const moi = state.players[playerId];
         const elargi = !!PLAN_POIDS.lancerElargi;
         const peutPoser = !state.islandPlacedThisTurn && peutPayerIle(moi);
-        const peutCreer = canCreateGuardian(playerId);
+        const peutCreer = poseCreeGardien(playerId);
         if (!elargi && !(peutPoser && peutCreer)) return [];
         const forceMax = Math.min(availableActionCount("PUSH", moi), Math.max(1, PLAN_POIDS.pousseeLongue || 1));
         if (forceMax < 1) return [];
@@ -62862,7 +62883,7 @@
         const carte = menuDuelCarte();
         carte?.querySelectorAll("select[data-pas], select[data-seg], select[data-compteur]").forEach(lierListeMenu);
         [els.customPaidIslandsCheckbox, els.customScorerLeavesCheckbox, document.getElementById("customImmediateScoreCheckbox"),
-          document.getElementById("customWallsCheckbox"), document.getElementById("customPortalsCheckbox"),
+          document.getElementById("customWallsCheckbox"), document.getElementById("customPortalsCheckbox"), document.getElementById("customArmyCheckbox"),
           els.symmetricAllowDissolveCheckbox]
           .forEach(caseACocher => caseACocher?.addEventListener("change", majMenuPerso));
 
@@ -64706,7 +64727,7 @@
         });
       }
 
-      function selfplayDepartMelange(graine, premier = 0) {
+      function selfplayDepartMelange(graine, premier = 0, { regles = null, setup = null } = {}) {
         const depart = canonicalDepart();
         setTestRandomSeed(graine);
         try {
@@ -64729,7 +64750,11 @@
             state.centerCrownTakenThisTurn = false;
             state.aiDifficulty = "expert";
             state.currentPlayer = premier;
-            drawCards(state.players[premier], 5);
+            /* Bancs de règles : options de partie (ex. { armeeTerrain: true,
+               cartesPiochees: 7 }) et disposition du duel symétrique. */
+            if (regles) state.rules = { ...(state.rules || {}), ...regles };
+            if (setup) applyStartingBoardMode("symmetric", setup);
+            drawCards(state.players[premier], regles ? cartesPiocheesParTour() : 5);
             return snapshotState();
           });
         } finally {
@@ -64823,7 +64848,7 @@
          `expert` choisit la logique Expert ou historique, `poids` les réglages
          de PLAN_POIDS prêtés pendant ses choix (ex. { draftExpert: 0 }). */
       function selfplayDepartPerso(graine, { iles = 4, gardiens = 2, poids = [null, null],
-                                            expert = [true, true], libre = false, rotation = null } = {}) {
+                                            expert = [true, true], libre = false, rotation = null, regles = null } = {}) {
         const depart = canonicalDepart();
         setTestRandomSeed(graine);
         try {
@@ -64831,7 +64856,9 @@
             state.rules = { allowDissolve: false, islandLimitPerPlayer: 0,
               shapeLimitPerOwner: SHAPE_LIMIT_PER_OWNER_DEFAULT,
               // Placement libre des gardiens (option du Personnalisé).
-              ...(libre ? { placementGardiensLibre: true } : {}) };
+              ...(libre ? { placementGardiensLibre: true } : {}),
+              // Options de partie à tester (ex. { armeeTerrain: true }).
+              ...(regles || {}) };
             // But de la Rotation (ex. { but: "balises" }) : posé avant la mise
             // en place, comme dans le Personnalisé.
             if (rotation) {

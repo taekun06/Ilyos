@@ -1730,7 +1730,7 @@
         });
       }
 
-      function selfplayDepartMelange(graine, premier = 0) {
+      function selfplayDepartMelange(graine, premier = 0, { regles = null, setup = null } = {}) {
         const depart = canonicalDepart();
         setTestRandomSeed(graine);
         try {
@@ -1753,7 +1753,11 @@
             state.centerCrownTakenThisTurn = false;
             state.aiDifficulty = "expert";
             state.currentPlayer = premier;
-            drawCards(state.players[premier], 5);
+            /* Bancs de règles : options de partie (ex. { armeeTerrain: true,
+               cartesPiochees: 7 }) et disposition du duel symétrique. */
+            if (regles) state.rules = { ...(state.rules || {}), ...regles };
+            if (setup) applyStartingBoardMode("symmetric", setup);
+            drawCards(state.players[premier], regles ? cartesPiocheesParTour() : 5);
             return snapshotState();
           });
         } finally {
@@ -1847,7 +1851,7 @@
          `expert` choisit la logique Expert ou historique, `poids` les réglages
          de PLAN_POIDS prêtés pendant ses choix (ex. { draftExpert: 0 }). */
       function selfplayDepartPerso(graine, { iles = 4, gardiens = 2, poids = [null, null],
-                                            expert = [true, true], libre = false, rotation = null } = {}) {
+                                            expert = [true, true], libre = false, rotation = null, regles = null } = {}) {
         const depart = canonicalDepart();
         setTestRandomSeed(graine);
         try {
@@ -1855,7 +1859,9 @@
             state.rules = { allowDissolve: false, islandLimitPerPlayer: 0,
               shapeLimitPerOwner: SHAPE_LIMIT_PER_OWNER_DEFAULT,
               // Placement libre des gardiens (option du Personnalisé).
-              ...(libre ? { placementGardiensLibre: true } : {}) };
+              ...(libre ? { placementGardiensLibre: true } : {}),
+              // Options de partie à tester (ex. { armeeTerrain: true }).
+              ...(regles || {}) };
             // But de la Rotation (ex. { but: "balises" }) : posé avant la mise
             // en place, comme dans le Personnalisé.
             if (rotation) {

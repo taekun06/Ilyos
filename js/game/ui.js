@@ -2257,7 +2257,8 @@
           showToast(`Île posée : ${paiement.map(type => ACTIONS[type].name).join(" et ")} payés.`);
         }
 
-        if (canCreateGuardian(state.currentPlayer)) {
+        // Armée du terrain (portails.js) : la pose ne fait naître personne.
+        if (canCreateGuardian(state.currentPlayer) && poseFaitNaitreGardien(state.currentPlayer)) {
           state.phase = "PLACE_SPAWN";
           state.pendingSpawnIslandId = island.id;
         } else {
@@ -2278,7 +2279,7 @@
 
         // Le contexte de tour affiche déjà "Invocation obligatoire · Placer le
         // gardien" : un toast ici ne ferait que répéter la même instruction.
-        if (!canCreateGuardian(state.currentPlayer) && !state.puzzle) {
+        if (!canCreateGuardian(state.currentPlayer) && !state.puzzle && poseFaitNaitreGardien(state.currentPlayer)) {
           showToast(`Île posée. Limite atteinte : ${MAX_GUARDIANS_PER_PLAYER} gardiens maximum.`);
         }
       }

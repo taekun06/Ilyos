@@ -267,6 +267,26 @@ const assert = require('node:assert/strict');
             return paye && bouge && encore === 0;
           }) };
         state.rules = { ...state.rules, portails: false };
+        /* ARMÉE DU TERRAIN (portails.js, 13/12) : la pose ne fait naître un
+           gardien qu'au camp qui n'en a plus aucun. */
+        const poseEtGardiens = (avecGardien) => {
+          benchPoserPosition({ seed: 8, aiPlayer: 0, islands: [{ owner: 1, cells: [[8,8]] }],
+            characters: [...(avecGardien ? [{ id: 'A', player: 0, r: 8, c: 8 }] : []), { id: 'E', player: 1, r: 2, c: 8 }],
+            crowns: [null, null], hands: [['MOVE', 'PUSH'], []] });
+          state.currentPlayer = 0;
+          state.rules = { ...(state.rules || {}), armeeTerrain: true };
+          const pose = avecGrilleTerre(() => plannerCandidatsPose(0))[0] || null;
+          const ok = !!pose && withSimulatedState(cloneStateForSimulation(), () => {
+            const avant = state.characters.filter(g => g.player === 0).length;
+            if (!plannerAppliquerAction(pose)) return null;
+            return state.characters.filter(g => g.player === 0).length - avant;
+          });
+          state.rules = { ...state.rules, armeeTerrain: false };
+          return { pose, nes: ok };
+        };
+        const avec = poseEtGardiens(true);
+        const sans = poseEtGardiens(false);
+        resultat['POSE armée du terrain'] = { genere: !!avec.pose && !!sans.pose, applique: avec.nes === 0 && sans.nes === 1 };
         // Les gratuites selon le moteur.
         resultat.gratuites = ['RAMASSAGE', 'DEPOT', 'TRANSMISSION', 'VOL']
           .filter(t => !plannerActionGratuite({ type: t }));

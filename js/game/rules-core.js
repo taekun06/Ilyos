@@ -210,7 +210,7 @@
 
         let gardien = null;
         let couronneRamassee = null;
-        if (canCreateGuardian(ownerId)) {
+        if (canCreateGuardian(ownerId) && poseFaitNaitreGardien(ownerId)) {
           const libres = ile.cells.filter(([r, c]) => !characterAt(r, c));
           let choisie = Array.isArray(spawnCell)
             ? libres.find(([r, c]) => r === spawnCell[0] && c === spawnCell[1]) || null

@@ -27,9 +27,28 @@
         try { return new URLSearchParams(location.search).get("portails") === "1"; } catch (erreur) { return false; }
       })();
 
+      /* ARMÉE DU TERRAIN (option rules.armeeTerrain, Taekun 12/12) : la pose
+         d'île ne fait plus naître de gardien, sauf pour un camp qui n'en a
+         plus aucun (île de secours). Les portails sont le seul recrutement ;
+         les îles de mise en place (setup, draft) du joueur servent aussi de
+         portail. */
+      function armeeTerrain(source = state) {
+        return !!source?.rules?.armeeTerrain;
+      }
+
+      /** La pose de ce joueur fait-elle naître son gardien ? */
+      function poseFaitNaitreGardien(ownerId) {
+        return !armeeTerrain() || guardianCount(ownerId) === 0;
+      }
+
+      /** Une pose de ce joueur ajouterait-elle un gardien ? (planner) */
+      function poseCreeGardien(playerId) {
+        return canCreateGuardian(playerId) && poseFaitNaitreGardien(playerId);
+      }
+
       function portailsActifs(source = state) {
         if (!source) return false;
-        if (source.rules?.portails || source.rotation?.couches?.portails) return true;
+        if (source.rules?.portails || armeeTerrain(source) || source.rotation?.couches?.portails) return true;
         return PORTAILS_PAR_ADRESSE && !source.puzzle && !source.tutorial && !source.quick && !source.boucles;
       }
 
@@ -50,7 +69,7 @@
       function portailsDuJoueur(playerId) {
         if (!portailsActifs() || !state) return [];
         return (state.islands || []).filter(ile =>
-          ile.owner === playerId && !ile.fromSetup && majoriteSurIle(ile, playerId).majoritaire);
+          ile.owner === playerId && (!ile.fromSetup || armeeTerrain()) && majoriteSurIle(ile, playerId).majoritaire);
       }
 
       /** Cases où le joueur peut invoquer maintenant, sans compter le coût. */
