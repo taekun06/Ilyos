@@ -285,6 +285,27 @@
     plateau.appendChild(plateauGrille);
     page('graphismes').appendChild(plateau);
 
+    // COULEURS DES ÎLES : une teinte d'herbe par île
+    // (js/game/kaykit3d.js, ILYOS_COULEURS_ILES). Désactivé par défaut.
+    const couleursIles = section('Couleurs des îles', 'Donner à chaque île sa propre teinte pour les distinguer d’un coup d’œil.');
+    const couleursGrille = document.createElement('div');
+    couleursGrille.className = 'mj-grille-chocs';
+    couleursGrille.innerHTML = [['0', 'Herbe unie', 'Par défaut'], ['1', 'Une teinte par île', 'Îles plus faciles à repérer']]
+      .map(([n, titre, sous]) => `<button type="button" class="mj-choix" data-mj-couleurs-iles="${n}"><b>${titre}</b><small>${sous}</small></button>`).join('');
+    const majCouleursIles = () => {
+      const actif = window.ILYOS_COULEURS_ILES?.actif?.() ? '1' : '0';
+      couleursGrille.querySelectorAll('[data-mj-couleurs-iles]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mjCouleursIles === actif)));
+    };
+    couleursGrille.addEventListener('click', e => {
+      const bouton = e.target.closest('[data-mj-couleurs-iles]');
+      if (!bouton || !window.ILYOS_COULEURS_ILES) return;
+      window.ILYOS_COULEURS_ILES.regler(bouton.dataset.mjCouleursIles === '1');
+      majCouleursIles();
+    });
+    majCouleursIles();
+    couleursIles.appendChild(couleursGrille);
+    page('graphismes').appendChild(couleursIles);
+
     // MODE BALISES : trônes (par défaut) ou balises carrées d'origine
     // (js/game/rotation.js, ILYOS_BALISES_STYLE).
     const balises = section('Mode Balises', 'L’apparence des balises à tenir.');

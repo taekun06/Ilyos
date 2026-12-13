@@ -669,7 +669,10 @@
         const visual = kaykit3D?.characterVisuals?.get(String(charId));
         if (!visual?.wrapper || !kaykit3D?.fxGroup || typeof THREE === "undefined") return null;
         let clone = null;
-        try { clone = visual.wrapper.clone(true); } catch (_) { return null; }
+        /* SkeletonUtils.clone : la silhouette a son PROPRE squelette. Un
+           clone simple gardait celui du Gardien — le corps animé restait sur
+           lui au lieu de suivre la silhouette qui marche. */
+        try { clone = THREE.SkeletonUtils?.clone ? THREE.SkeletonUtils.clone(visual.wrapper) : visual.wrapper.clone(true); } catch (_) { return null; }
         clone.traverse(obj => {
           if (!obj.isMesh) return;
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -804,7 +807,7 @@
         eveilFantomeStop();
         if (!kaykit3D?.fxGroup || typeof THREE === "undefined") return;
         let couronne = null;
-        try { couronne = makeCrown(); } catch (_) { return; }
+        try { couronne = makeCrown(null, { fusion: false }); } catch (_) { return; }
         couronne.scale.setScalar(.6);
         couronne.traverse(obj => {
           if (!obj.isMesh) return;

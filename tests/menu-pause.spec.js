@@ -1,5 +1,6 @@
 /* Le menu de jeu met la partie en pause : le minuteur du tour est gelé, et
-   l'IA attend la fermeture du menu pour jouer. Échap ne l'ouvre pas. */
+   l'IA attend la fermeture du menu pour jouer. Échap l'ouvre et le referme
+   (choix de Taekun, confirmé le 2026-12-06). */
 const { test, expect } = require('@playwright/test');
 
 async function partieSolo(page) {
@@ -20,7 +21,7 @@ async function partieSolo(page) {
 const courant = page => page.evaluate(() => window.ILYOS_TEST.joueurCourant());
 const menuOuvert = page => page.evaluate(() => document.body.classList.contains('mj-menu-ouvert'));
 
-test('le menu met la partie en pause, Échap ne l’ouvre pas', async ({ page }) => {
+test('le menu met la partie en pause, Échap l’ouvre et le referme', async ({ page }) => {
   const erreurs = [];
   page.on('pageerror', e => erreurs.push(e.message));
   await partieSolo(page);
@@ -29,10 +30,11 @@ test('le menu met la partie en pause, Échap ne l’ouvre pas', async ({ page })
   await expect.poll(async () => !(await courant(page)).ia, { timeout: 60000 }).toBe(true);
   await page.waitForTimeout(1500);
 
-  // Échap n'ouvre pas le menu.
+  // Échap ouvre le menu, puis le referme.
   await page.keyboard.press('Escape');
-  await page.waitForTimeout(400);
-  expect(await menuOuvert(page)).toBe(false);
+  await expect.poll(() => menuOuvert(page)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => menuOuvert(page)).toBe(false);
 
   // Minuteur gelé tant que le menu est ouvert.
   await page.locator('#ov2Gear').click({ force: true });

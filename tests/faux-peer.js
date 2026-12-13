@@ -13,7 +13,14 @@ function fauxPeer() {
     on(e, f) { (this.h[e] = this.h[e] || []).push(f); return this; }
     emit(e, ...a) { (this.h[e] || []).forEach(f => f(...a)); }
   }
-  const canal = new BroadcastChannel('ilyos-faux-peer');
+  const canal0 = new BroadcastChannel('ilyos-faux-peer');
+  /* window.__fauxPeerCoupe = true simule une coupure muette (veille du
+     téléphone, Wi-Fi perdu) : plus rien ne part ni n'arrive dans cet onglet,
+     et aucune connexion n'est prévenue (reseau-reconnexion.spec.js). */
+  const canal = {
+    postMessage: m => { if (!window.__fauxPeerCoupe) canal0.postMessage(m); },
+    addEventListener: (t, f) => canal0.addEventListener(t, e => { if (!window.__fauxPeerCoupe) f(e); })
+  };
   class Connexion extends Emetteur {
     constructor(moi, autre) {
       super(); this.moi = moi; this.autre = autre; this.open = false;

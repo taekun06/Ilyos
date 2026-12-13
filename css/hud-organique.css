@@ -1658,3 +1658,22 @@ body[data-visual-mode="alternative"] #gameScreen #ilyosHudOrganicV2 .ov2-instruc
     padding:7px 8px!important;
   }
 }
+
+/* EN LIGNE, connexion coupée (js/hud-organique-v2.js) : portrait de l'autre
+   joueur éteint, étiquette ambre fixe sous son nom. Sans animation. */
+html body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-side.ov2-side-absent .ov2-avatar,
+#ilyosHudOrganicV2 .ov2-side-absent .ov2-avatar{
+  filter:grayscale(.85) brightness(.6)!important;
+  opacity:.75!important;
+}
+#ilyosHudOrganicV2 .ov2-active.ov2-absent,
+body[data-visual-mode="alternative"] #ilyosHudOrganicV2 .ov2-active.ov2-absent,
+body[data-visual-mode="alternative"] #ilyosHudOrganicV2 .ov2-right .ov2-active.ov2-absent{
+  color:#f3c66b!important;
+}
+#ilyosHudOrganicV2 .ov2-active.ov2-absent:before{
+  box-shadow:0 0 6px currentColor;
+}
+/* Le camp qui n'a pas la main s'efface (base.css, data-tour-actif) : l'absent
+   garde son étiquette lisible, seul son portrait est éteint. */
+body[data-tour-actif] #ilyosHudOrganicV2 .ov2-side.ov2-side-absent{opacity:1!important;filter:none!important}
