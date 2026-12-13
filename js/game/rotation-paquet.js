@@ -471,6 +471,11 @@
       /* L'IA achète en fin de tour, avec les cartes de sa main que son plan
          n'a pas jouées. Choix simple et lisible : la carte la plus forte,
          en préférant le type dont son paquet manque le plus. */
+      /* Mesuré en self-play (40 parties chaque fois, 2026-12-13) : l'achat
+         payé avec n'importe quelles cartes faisait PERDRE le CPU (15-25 contre
+         « jamais d'achat », couronnes 29-56) ; payé seulement avec les cartes
+         qui seraient perdues (stratégie 3), il gagne 25-11-4 (couronnes 57-29). */
+      PLAN_POIDS.marcheStrategie = 3;
       const PAQUET_PRIORITE = { BELIER: 6, ELAN: 5, ARCANE: 5, BOND: 4, MAGIC: 3, PUSH: 2, MOVE: 0 };
       function plannerChoisirAchat(playerId) {
         const player = state?.players?.[playerId];
