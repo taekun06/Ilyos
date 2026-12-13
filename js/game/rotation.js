@@ -123,7 +123,7 @@
         rotationDemande = rotationDerniereDemande;
       }
 
-      const ROTATION_COUCHES = ["deckbuilding", "creatures"];
+      const ROTATION_COUCHES = ["deckbuilding", "creatures", "portails"];
       /* Une demande valide : un but connu, des couches connues. Couronnes
          sans couche, c'est la partie classique : pas de Rotation. */
       function rotationNormaliser(demande) {

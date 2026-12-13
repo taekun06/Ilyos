@@ -27,7 +27,7 @@
   <link rel="stylesheet" href="./css/plateau-tactique.css?v=20261026-nuit-etoilee">
   <link rel="stylesheet" href="./css/turn-flow-ux.css?v=20260815-gameplay-fixes2">
 
-  <script src="./js/bootstrap-cache.js?v=20261129-glisser"></script>
+  <script src="./js/bootstrap-cache.js?v=20261130-essai"></script>
 
   <style id="ilyos-v54-safe-layout-fix">
     /* V54 : correctif stable, sans repositionnement absolu des panneaux du jeu. */
@@ -103,8 +103,9 @@
       position: relative
     }
   </style>
-  <script src="./js/version-bootstrap.js?v=20261129-glisser"></script>
-  <script src="./js/retours.js?v=2"></script>
+  <script src="./js/version-bootstrap.js?v=20261213-fusion"></script>
+  <script src="./js/retours.js?v=3"></script>
+  <script src="./js/developpement.js?v=1"></script>
 
   <style id="ilyos-v58-autoplay">
     .ilyos-autoplay-panel {
@@ -1116,6 +1117,8 @@
             <button id="hudV2MoveCount" type="button" class="hud-v2-pill" disabled>DÉPLACER ×0</button>
             <button id="hudV2PushCount" type="button" class="hud-v2-pill" disabled>POUSSER ×0</button>
             <button id="hudV2MagicCount" type="button" class="hud-v2-pill" disabled>MAGIE ×0</button>
+            <!-- Portails à la majorité (js/game/portails.js) : visible seulement avec l'option. -->
+            <button id="hudV2InvokeBtn" type="button" class="hud-v2-pill hidden" disabled>INVOQUER</button>
           </div>
         </div>
         <div class="hud-v2-action-zone hud-v2-action-zone-right">
@@ -1338,6 +1341,14 @@
               <label class="perso-bascule" for="customWallsCheckbox">
                 <input type="checkbox" id="customWallsCheckbox">
                 <span><b>Murs étoilés</b><small>Deux murs neutres entre les cases : ils bloquent passages et poussées, se poussent et tournent avec la Magie.</small></span>
+              </label>
+              <label class="perso-bascule" for="customPortalsCheckbox">
+                <input type="checkbox" id="customPortalsCheckbox">
+                <span><b>Portails</b><small>Pour 2 cartes au choix, un gardien apparaît sur une de tes îles où tu as plus de gardiens que l’adversaire.</small></span>
+              </label>
+              <label class="perso-bascule" for="customArmyCheckbox">
+                <input type="checkbox" id="customArmyCheckbox">
+                <span><b>Armée du terrain</b><small>Avec les Portails : poser une île ne fait plus naître de gardien. Seul un camp sans gardien en retrouve un avec sa prochaine île.</small></span>
               </label>
               <div id="duelOptionsPerso" class="duel-options-slot"></div>
             </section>
@@ -1699,11 +1710,6 @@
   <!-- Plateau tactique 2D : lit l'état, dessine, et relaie les clics aux vraies
        cases. Chargé APRÈS game.js, dont il utilise le plateau et l'état. -->
   <script src="./js/plateau-tactique.js?v=20261114-murs"></script>
-  <!-- HUD V2 (correction post-Passe 3) : ui-layout.js ne fait que créer les
-       flèches ‹›  qui replient/déplient .left-panel/.right-panel — panneaux
-       désormais toujours masqués (.hud-v1-legacy). Script devenu sans objet,
-       désactivé plutôt que supprimé (fichier conservé sur disque). -->
-  <!-- <script src="./js/ui-layout.js"></script> -->
 
   <style>
     .kaykit-cursor-label[data-kind="neutral"] {
@@ -5263,8 +5269,6 @@
       }
     }
   </style>
-  <script id="v74-stable-turn-transition-timing" src="./js/turn-transition-timing.js?v=20260815-gameplay-fixes2"></script>
-  <script id="v74-contrast-version-marker" src="./js/contrast-version-marker.js?v=20261108-titre"></script>
 
 
   <style id="v74-3d-contrast-css">
@@ -5290,14 +5294,13 @@
   <link rel="stylesheet" href="./css/hover-feedback.css?v=20260815-gameplay-fixes2">
   <link rel="stylesheet" href="./css/sanctuary-celeste.css?v=20261114-styles">
   <link rel="stylesheet" href="./css/fluidity.css?v=20261130-plongee">
-  <link rel="stylesheet" href="./css/hud-v2.css?v=20261116-effondrement">
+  <link rel="stylesheet" href="./css/hud-v2.css?v=20261213-territoire">
   <link rel="stylesheet" href="./css/rotation.css?v=16-tel">
   <link rel="stylesheet" href="./css/bilan-fin-de-partie.css?v=20260826-bilan1">
   <link rel="stylesheet" href="./css/defaites-expert.css?v=20260927-visionneuse2">
   <link rel="stylesheet" href="./css/progression.css?v=20261013-dvh">
   <link rel="stylesheet" href="./css/fin-partie.css?v=7">
-  <link rel="stylesheet" href="./css/retours.css?v=1">
-  <script id="v75-1-version-authority" src="./js/version-authority.js?v=20261108-titre"></script>
+  <link rel="stylesheet" href="./css/retours.css?v=2-developpement">
 </body>
 
 </html>

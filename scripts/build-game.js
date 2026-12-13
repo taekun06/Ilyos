@@ -21,6 +21,9 @@ const fragmentNames = [
   // Murs étoilés : règles (passage, poussée, magie) appelées par core.js,
   // rules-core.js, ui.js et le planner.
   'murs.js',
+  // Portails à la majorité (option rules.portails) : invocation pour 2
+  // cartes choisies. Lu par rules-core.js, regles.js, le planner et ui.js.
+  'portails.js',
   // Cerveau Expert V2 : s'appuie sur les noyaux de rules-core.js et sur
   // withSimulatedState, donc placé juste après.
   'planner.js',
@@ -59,6 +62,12 @@ const fragmentNames = [
   // But Traversée : enveloppe les noyaux de coups, le passage de tour, le HUD,
   // l'évaluation et la sync 3D.
   'rotation-traversee.js',
+  // 2 contre 2, tour d'équipe simultané (essai) : enveloppe beginTurn,
+  // endTurn, le passage de tour et renderControls après tous les modes.
+  'equipe-simul.js',
+  // Campagne coop « L'Archipel qui s'éteint » (maquette, acte I) : enveloppe
+  // les modes ci-dessus (effondrement, rotation, tour d'équipe).
+  'campagne.js',
   // Moteur/scénario historique « La Première Ascension ».
   'tutorial.js',
   // Nouvelle première découverte. Réutilise le moteur ci-dessus et conserve

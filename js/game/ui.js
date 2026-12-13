@@ -64,6 +64,7 @@
           case "PLACE_ISLAND":
             return { label: "Poser l’île", instruction: "Prochain clic : une zone verte du plateau." };
           case "PLACE_SPAWN":
+            if (state.portailInvocation) return { label: "Invocation", instruction: `Prochain clic : une case allumée (${COUT_PORTAIL} cartes).` };
             return { label: "Invocation obligatoire", instruction: "Prochain clic : une case libre de la nouvelle île." };
           case "DROP_TREASURE":
             return { label: "Transmettre ou poser", instruction: "Prochain clic : un allié ou une case libre adjacente." };
@@ -171,6 +172,7 @@
           return { kind: "build", kicker: "ÎLE À POSER", title: `Rotation : ${degrees}°`, next: consignePoseIle() };
         }
         if (state.phase === "PLACE_SPAWN") {
+          if (state.portailInvocation) return { kind: "build", kicker: `INVOCATION · ${COUT_PORTAIL} CARTES`, title: "Choisir une case", next: "Cliquez une case allumée. Changez les cartes payées avec Déplacer, Pousser ou Magie." };
           return { kind: "build", kicker: "INVOCATION", title: "Choisir une case", next: "Cliquez une case en surbrillance." };
         }
         if (state.phase === "DROP_TREASURE") {
@@ -402,6 +404,7 @@
         MOVE: "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 3v18M3 12h18M12 3l-2.6 2.6M12 3l2.6 2.6M12 21l-2.6-2.6M12 21l2.6-2.6M3 12l2.6-2.6M3 12l2.6 2.6M21 12l-2.6-2.6M21 12l-2.6 2.6\"/></svg>",
         PUSH: "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"2.1\"/><path d=\"M12 7.2V2.4M12 7.2l-1.8 1.8M12 7.2l1.8 1.8\"/><path d=\"M12 16.8v4.8M12 16.8l-1.8-1.8M12 16.8l1.8-1.8\"/><path d=\"M16.8 12h4.8M16.8 12l-1.8-1.8M16.8 12l-1.8 1.8\"/><path d=\"M7.2 12H2.4M7.2 12l1.8-1.8M7.2 12l1.8 1.8\"/></svg>",
         MAGIC: "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M20.5 12A8.5 8.5 0 1 1 17 5.6\"/><path d=\"M20.5 5.6v4.2h-4.2\"/><path d=\"M11 2.8l1.35 4.05L16.4 8.2l-3.65 2.15L11 14.4l-1.75-4.05L5.6 8.2l3.65-1.35L11 2.8z\"/></svg>",
+        PORTAL: "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><ellipse cx=\"12\" cy=\"17.5\" rx=\"8\" ry=\"3\"/><path d=\"M7.5 16.6V9.5a4.5 4.5 0 0 1 9 0v7.1\"/><path d=\"M12 8.2v5.2M9.4 10.8h5.2\"/></svg>",
         CROWN: "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 18.5h16l1.1-9.6-5.3 3.3L12 5.8 8.2 12.2 2.9 8.9 4 18.5z\"/></svg>"
       };
 
@@ -531,13 +534,17 @@
         const pillLabels = { MOVE: "DÉPLACER", PUSH: "POUSSER", MAGIC: "MAGIE" };
         const pillIcons = { MOVE: HUD_V2_ICONS.MOVE, PUSH: HUD_V2_ICONS.PUSH, MAGIC: HUD_V2_ICONS.MAGIC };
         const smartSelected = state.phase === "SMART_CHAR" && !!state.selectedCharId;
+        /* Portails : pendant l'invocation, ces boutons choisissent les 2 cartes
+           payées ; chacune porte le nombre de cartes qu'elle paie. */
+        const invocationEnCours = invocationPortailEnCours();
+        const payeParType = paiementPortailParType();
         [["MOVE", "hudV2MoveCount"], ["PUSH", "hudV2PushCount"], ["MAGIC", "hudV2MagicCount"]].forEach(([type, id]) => {
           const btn = document.getElementById(id);
           if (!btn) return;
           const action = ACTIONS[type];
           const remaining = availableActionCount(type, joueurDuDock() || active);
           const reason = actionUnavailableReason(type);
-          const disabled = remaining <= 0 || !!reason;
+          const disabled = invocationEnCours ? remaining <= 0 : (remaining <= 0 || !!reason);
           const isActive = (state.phase === "ACTION" && state.selectedActionType === type)
             || (smartSelected && (type === "MOVE" || type === "PUSH"));
           const label = `${pillLabels[type]} ×${remaining}`;
@@ -549,8 +556,25 @@
           btn.setAttribute("aria-label", label);
           btn.disabled = disabled;
           btn.classList.toggle("hud-v2-pill-active", isActive);
-          btn.title = disabled ? reason : action.name;
+          btn.title = invocationEnCours ? `Payer l’invocation avec ${action.name}` : (disabled ? reason : action.name);
+          const paye = payeParType[type] || 0;
+          btn.classList.toggle("hud-v2-pill-paye", paye > 0);
+          if (paye > 0) btn.dataset.paye = String(paye); else delete btn.dataset.paye;
         });
+
+        // --- INVOQUER (portails.js) : seulement avec l'option Portails ---
+        const invokeBtn = document.getElementById("hudV2InvokeBtn");
+        if (invokeBtn) {
+          const actifs = portailsActifs() && !state.draft;
+          invokeBtn.classList.toggle("hidden", !actifs);
+          const refus = actifs ? refusInvocation(state.currentPlayer) : "pas de portails";
+          const enCours = invocationPortailEnCours();
+          invokeBtn.disabled = !actifs || (!!refus && !enCours) || !canLocalPlayerAct();
+          invokeBtn.classList.toggle("hud-v2-pill-active", enCours);
+          invokeBtn.dataset.sousTitre = `${COUT_PORTAIL} CARTES`;
+          invokeBtn.innerHTML = `<span class="hud-v2-pill-icon" aria-hidden="true">${HUD_V2_ICONS.PORTAL}</span><span class="hud-v2-pill-word">INVOQUER</span>`;
+          invokeBtn.title = refus && !enCours ? `Invocation impossible : ${refus}.` : `Invoquer un gardien : ${COUT_PORTAIL} cartes.`;
+        }
 
         // --- Rangée contextuelle Magie (rotation en cours) ---
         const magicRow = document.getElementById("hudV2MagicRow");
@@ -888,10 +912,6 @@
           && (!state.quick || quickPoseAutorisee(cells));
       }
 
-      function recomputeValidAnchors() {
-        // V5 : aucune indication permanente. Seul l’aperçu sous la souris est coloré.
-      }
-
       function previewClassForCell(r, c) {
         if (state.phase !== "PLACE_ISLAND" || !state.hoverAnchor) return "";
         const [ar, ac] = state.hoverAnchor;
@@ -1088,7 +1108,9 @@
 
             // En mise en place personnalisée le gardien n'est pas lié à une île
             // fraîchement posée : toutes les cases libres du joueur sont ouvertes.
-            const spawnAllowed = state.draft
+            const spawnAllowed = invocationPortailEnCours()
+              ? caseDePortail(state.currentPlayer, r, c)
+              : state.draft
               ? state.phase === "PLACE_SPAWN" && draftGuardianCellAllowed(state.currentPlayer, r, c)
               : spawnIsland && spawnIsland.cells.some(([ir, ic]) => ir === r && ic === c) && !char;
             if (spawnAllowed) classes.push("spawn-choice");
@@ -1422,31 +1444,6 @@
         });
 
         els.board.insertBefore(svg, els.board.firstChild);
-      }
-
-      function loadIslandRenderDemo() {
-        state.islands = [
-          { id: 1, owner: 0, anchor: { r: 2, c: 2 }, relCells: [[0, 0], [0, 1], [1, 0]], cells: [[2, 2], [2, 3], [3, 2]] },
-          { id: 2, owner: 1, anchor: { r: 2, c: 6 }, relCells: [[0, 0], [0, 1], [1, 0], [1, 1]], cells: [[2, 6], [2, 7], [3, 6], [3, 7]] },
-          { id: 3, owner: 0, anchor: { r: 5, c: 1 }, relCells: [[0, 0], [0, 1], [0, 2]], cells: [[5, 1], [5, 2], [5, 3]] },
-          { id: 4, owner: 1, anchor: { r: 6, c: 7 }, relCells: [[0, 0], [0, 1], [1, 0]], cells: [[6, 7], [6, 8], [7, 7]] },
-          { id: 5, owner: 0, anchor: { r: 8, c: 3 }, relCells: [[0, 1], [1, 0], [1, 1], [1, 2]], cells: [[8, 4], [9, 3], [9, 4], [9, 5]] }
-        ];
-        state.nextIslandId = 6;
-        if (state.characters[0]) { state.characters[0].r = 3; state.characters[0].c = 2; }
-        if (state.characters[1]) { state.characters[1].r = 6; state.characters[1].c = 7; }
-        state.artifact = { id: "crown-1", r: CENTER.r, c: CENTER.c, carrierId: null, active: true };
-        state.secondArtifact = { id: "crown-2", r: CENTER.r, c: CENTER.c, carrierId: null, active: false };
-        state.phase = "ACTION_SELECT";
-        state.islandPlacedThisTurn = false;
-        state.selectedIslandShape = null;
-        state.placementCells = null;
-        state.pendingSpawnIslandId = null;
-        state.hoverAnchor = null;
-        state.selectedCharId = null;
-        state.selectedIslandId = null;
-        state.reachable = new Set();
-        renderAll();
       }
 
       function onCellEnter(event) {
@@ -1792,6 +1789,11 @@
             updatePlacementPreview(r, c);
             refuserAction("Cette forme ne tient pas ici.");
           }
+          return;
+        }
+
+        if (invocationPortailEnCours()) {
+          invoquerSurCase(r, c);
           return;
         }
 
@@ -2246,7 +2248,7 @@
           return;
         }
 
-        state.islandPlacedThisTurn = true;
+        state.islandPlacedThisTurn = !puzzlePoseEncoreOuverte();
         reglesNoter({
           type: "POSE", shapeKey: island.shapeKey, cells: island.cells, owner: island.owner,
           relCells: island.relCells, anchor: island.anchor
@@ -2255,7 +2257,8 @@
           showToast(`Île posée : ${paiement.map(type => ACTIONS[type].name).join(" et ")} payés.`);
         }
 
-        if (canCreateGuardian(state.currentPlayer)) {
+        // Armée du terrain (portails.js) : la pose ne fait naître personne.
+        if (canCreateGuardian(state.currentPlayer) && poseFaitNaitreGardien(state.currentPlayer)) {
           state.phase = "PLACE_SPAWN";
           state.pendingSpawnIslandId = island.id;
         } else {
@@ -2276,7 +2279,7 @@
 
         // Le contexte de tour affiche déjà "Invocation obligatoire · Placer le
         // gardien" : un toast ici ne ferait que répéter la même instruction.
-        if (!canCreateGuardian(state.currentPlayer)) {
+        if (!canCreateGuardian(state.currentPlayer) && !state.puzzle && poseFaitNaitreGardien(state.currentPlayer)) {
           showToast(`Île posée. Limite atteinte : ${MAX_GUARDIANS_PER_PLAYER} gardiens maximum.`);
         }
       }
@@ -2450,6 +2453,8 @@
          * Toutes les autres sélections temporaires peuvent être abandonnées
          * instantanément en cliquant sur une nouvelle action.
          */
+        // Portails : le choix d'une case d'invocation s'abandonne librement.
+        if (invocationPortailEnCours()) quitterInvocationPortail({ rendre: false });
         if (state.phase === "PLACE_SPAWN") {
           showToast("Placez d’abord le nouveau gardien sur son île.");
           return false;
@@ -2487,10 +2492,6 @@
         state.reachable = new Set();
         state.phase = "ACTION_SELECT";
         return true;
-      }
-
-      function selectCard(card) {
-        selectActionBatch(card.action, 1);
       }
 
       function selectActionBatch(type, count) {
@@ -2969,7 +2970,8 @@
         const resultat = applyMoveCore(char.id, r, c, cost);
         if (resultat) reglesNoter({ type: "MOVE", charId: char.id, r, c, cost });
         if (resultat?.couronneRamassee) {
-          showToast(`${joueurDuGardien(char).name} récupère une couronne !`);
+          const nom = joueurDuGardien(char).name;
+          kaykitApresRamassage(char.id, () => showToast(`${nom} récupère une couronne !`));
         }
 
         const presentation = () => {
@@ -3085,27 +3087,14 @@
            chute démarre pendant la réaction HIT du gardien et se déroule sur
            toute l'éjection puis la descente. */
         if (fallDirection) {
-          playSfx("fall", { c: char.c, delay: .08 });
+          // Au contact du coup de poussée (kaykitPreparerImpact), pas au clic.
+          playSfx("fall", { c: char.c, delay: .08 + kaykitAvantContact() / 1000 });
           // fallDirection ne vaut que pour une vraie chute hors du plateau : un
           // gardien retiré après avoir validé une couronne n'en est pas une.
           compterStatistique(char.player, "chutes");
         }
         state.characters = state.characters.filter(ch => ch.id !== char.id);
         if (state.selectedCharId === char.id) state.selectedCharId = null;
-      }
-
-      function collectPushLine(startR, startC, dr, dc) {
-        const line = [];
-        let r = startR;
-        let c = startC;
-        while (true) {
-          const ch = characterAt(r, c);
-          if (!ch) break;
-          line.push(ch);
-          r += dr;
-          c += dc;
-        }
-        return line;
       }
 
       function getPushHoverPreview(context = null) {
@@ -3277,6 +3266,11 @@
         const force = forcePousseeCourante();
         if (reglesRefuserAuJoueur({ type: "PUSH", pusherId: pusher.id, r, c, force })) return;
         saveUndoSnapshot();
+        /* Instant du contact, AVANT de lancer les gestes : la réaction du
+           poussé, son glissement, sa chute, le son et la secousse l'attendent.
+           Une chute ou une poussée de force 3 marquent un arrêt bref. */
+        const chutePrevue = (resoudrePousseeBloc(r, c, dr, dc, force)?.chutes || 0) > 0;
+        const avantContact = kaykitPreparerImpact(pusher.id, force, { gros: chutePrevue || force >= 3 });
         queueKayKitActionAnimation(pusher.id, "attack", 900, { r, c, force });
         if (targetChar) queueKayKitActionAnimation(targetChar.id, "hurt", 850, { r: pusher.r, c: pusher.c, force });
         /* Toute la conséquence de règle — ligne poussée, chutes, couronnes
@@ -3331,12 +3325,8 @@
         /* Bandes noires et secousse, uniquement sur la chute. Les bandes se
            referment seules après le plan : une séquence interrompue ne doit
            jamais laisser le joueur derrière un cache. */
-        if (result.fell) {
-          kaykitBandesCinema(true, 1400);
-          kaykitChoc(3);
-        } else {
-          kaykitChoc(force >= 2 ? 2 : 1);
-        }
+        if (result.fell) kaykitBandesCinema(true, 1400);
+        kaykitAuContact(() => kaykitChoc(result.fell ? 3 : force >= 2 ? 2 : 1));
 
         // V78 (passe fluidité) : plus de animateToken() HTML en mode 3D — la
         // résolution logique (fx/sfx/carte consommée) est signalée par une
@@ -3355,7 +3345,7 @@
            la chute raconte déjà l'action à elle seule, et les deux sons
            empilés donnaient exactement la superposition que ce correctif
            cherche à supprimer. */
-        if (!result.fell) playSfx("push", { c: impactCell[1] });
+        if (!result.fell) playSfx("push", { c: impactCell[1], delay: avantContact / 1000 });
 
         // Ne reste ici que la mise en scène : la règle est déjà entièrement
         // appliquée par applyPushCore ci-dessus.
@@ -3369,7 +3359,7 @@
 
         if (isKayKitBoardActive()) {
           state.inputLocked = true;
-          queueKayKitActionAnimation(`__push-complete-${pusher.id}__`, "none", result.fell ? 520 : 360, null, null, () => {
+          queueKayKitActionAnimation(`__push-complete-${pusher.id}__`, "none", (result.fell ? 520 : 360) + avantContact, null, null, () => {
             state.inputLocked = false;
             presentationPoussee();
           });
@@ -4008,51 +3998,6 @@
         }
       }
 
-      function calculateIslandRotation(island, direction) {
-        const oldRel = island.relCells;
-        const newRel = rotateCells(oldRel, direction, false);
-        const absCells = newRel.map(([dr, dc]) => [island.anchor.r + dr, island.anchor.c + dc]);
-
-        if (absCells.some(([r, c]) => !inside(r, c))) {
-          return { valid: false, reason: "La rotation ferait sortir l'île du plateau." };
-        }
-
-        const otherCells = new Set();
-        for (const other of state.islands) {
-          if (other.id === island.id) continue;
-          for (const [r, c] of other.cells) otherCells.add(key(r, c));
-        }
-        if (absCells.some(([r, c]) => otherCells.has(key(r, c)) || villageAt(r, c) || isSanctuary(r, c))) {
-          return { valid: false, reason: "La rotation chevauche un autre terrain." };
-        }
-
-        const oldIndex = new Map(oldRel.map(([dr, dc], i) => [key(island.anchor.r + dr, island.anchor.c + dc), i]));
-        const charsOnIsland = state.characters.filter(ch => oldIndex.has(key(ch.r, ch.c)));
-        const movingIds = new Set(charsOnIsland.map(ch => ch.id));
-        const characterMoves = charsOnIsland.map(ch => {
-          const idx = oldIndex.get(key(ch.r, ch.c));
-          const [nr, nc] = absCells[idx];
-          return { char: ch, r: nr, c: nc };
-        });
-
-        for (const move of characterMoves) {
-          const blocker = characterAt(move.r, move.c);
-          if (blocker && !movingIds.has(blocker.id)) {
-            return { valid: false, reason: "Un gardien bloque la rotation." };
-          }
-        }
-
-        let artifactMove = null;
-        if (state.artifact.carrierId === null) {
-          const idx = oldIndex.get(key(state.artifact.r, state.artifact.c));
-          if (idx !== undefined) {
-            artifactMove = { r: absCells[idx][0], c: absCells[idx][1] };
-          }
-        }
-
-        return { valid: true, relCells: newRel, absCells, characterMoves, artifactMove };
-      }
-
       function cancelSelectedCard() {
         if (state.phase !== "ACTION") return;
         clearUnifiedPushOptions();
@@ -4486,15 +4431,12 @@
         if (!characterCarriesCrown(char.id)) {
           const looseArtifact = looseArtifactAt(char.r, char.c);
           if (looseArtifact && giveArtifactToCharacter(looseArtifact, char)) {
-            showToast(`${joueurDuGardien(char).name} récupère une couronne !`);
+            const nom = joueurDuGardien(char).name;
+            kaykitApresRamassage(char.id, () => showToast(`${nom} récupère une couronne !`));
           }
         }
 
         /* Le point sera vérifié et accordé au début du prochain tour du porteur. */
-      }
-
-      function resetArtifact() {
-        resetArtifactObject(state.artifact);
       }
 
       async function endTurn(force = false) {

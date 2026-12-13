@@ -204,11 +204,13 @@
           visualVariant: chooseIslandVisualVariant(cellules, identifiant, state.islands)
         };
         state.islands.push(ile);
-        state.islandPlacedThisTurn = true;
+        /* Une énigme peut ouvrir plusieurs poses dans le même tour
+           (placement.plusieursParTour, puzzle.js). */
+        state.islandPlacedThisTurn = !puzzlePoseEncoreOuverte();
 
         let gardien = null;
         let couronneRamassee = null;
-        if (canCreateGuardian(ownerId)) {
+        if (canCreateGuardian(ownerId) && poseFaitNaitreGardien(ownerId)) {
           const libres = ile.cells.filter(([r, c]) => !characterAt(r, c));
           let choisie = Array.isArray(spawnCell)
             ? libres.find(([r, c]) => r === spawnCell[0] && c === spawnCell[1]) || null
@@ -466,6 +468,7 @@
       function appliquerActionNoyau(action) {
         if (!action) return null;
         switch (action.type) {
+          case "INVOCATION": return applyInvocationCore(action.r, action.c, action.paiement);
           case "MOVE": return applyMoveCore(action.charId, action.r, action.c, action.cost);
           case "PUSH": return applyPushCore(action.pusherId, action.r, action.c, action.force);
           case "MAGIC": {

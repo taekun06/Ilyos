@@ -86,7 +86,6 @@
 
          Toujours faux en jeu normal. */
       let ilyosSimulationActive = false;
-      function enSimulation() { return ilyosSimulationActive; }
 
       /* Taille du plateau. Variable, pas constante : le joueur peut choisir
          11×11 ou 13×13 au menu. GRID, CENTER et CORNERS sont recalculés
@@ -519,23 +518,6 @@
         medievalTextures: "https://cdn.jsdelivr.net/gh/KayKit-Game-Assets/KayKit-Medieval-Hexagon-Pack-1.0@main/addons/kaykit_medieval_hexagon_pack/Textures/"
       };
 
-      /* Tous les dépôts gratuits officiels publiés par KayKit sur GitHub.
-         Le catalogue complet est découvert en ligne puis mis en cache.
-         Les modèles sont chargés paresseusement : tous les packs sont disponibles,
-         mais le navigateur ne télécharge pas des centaines de modèles inutiles. */
-      const KAYKIT_OFFICIAL_PACKS = [
-        { id: "adventurers", label: "Aventuriers", repo: "KayKit-Character-Pack-Adventures-1.0", keywords: ["Knight.glb", "Mage.glb", "Rogue.glb", "Barbarian.glb"] },
-        { id: "skeletons", label: "Squelettes", repo: "KayKit-Character-Pack-Skeletons-1.0", keywords: ["Skeleton_Warrior.glb", "Skeleton_Mage.glb", "Skeleton_Rogue.glb", "Skeleton_Minion.glb"] },
-        { id: "medieval", label: "Hexagones médiévaux", repo: "KayKit-Medieval-Hexagon-Pack-1.0", keywords: ["building_castle", "mountain", "tree_single", "hex_grass"] },
-        { id: "dungeon", label: "Donjon", repo: "KayKit-Dungeon-Remastered-1.0", keywords: ["chest", "barrel", "pillar", "banner", "torch", "crate"] },
-        { id: "halloween", label: "Halloween", repo: "KayKit-Halloween-Bits-1.0", keywords: ["mausoleum", "gravestone", "grave", "pumpkin", "dead_tree", "lantern"] },
-        { id: "restaurant", label: "Restaurant", repo: "KayKit-Restaurant-Bits-1.0", keywords: ["counter", "oven", "stove", "table", "food", "burger", "pizza"] },
-        { id: "space", label: "Base spatiale", repo: "KayKit-Space-Base-Bits-1.0", keywords: ["module", "satellite", "antenna", "solar", "airlock", "crate"] },
-        { id: "furniture", label: "Mobilier", repo: "KayKit-Furniture-Bits-1.0", keywords: ["bookshelf", "sofa", "armchair", "table", "chair", "bed"] },
-        { id: "city", label: "Ville", repo: "KayKit-City-Builder-Bits-1.0", keywords: ["building", "house", "car", "lamp", "road", "tree"] },
-        { id: "prototype", label: "Prototype", repo: "KayKit-Prototype-Bits-1.0", keywords: ["gem", "star", "flag", "coin", "chest", "sphere", "cube"] },
-        { id: "blockBits", label: "Block Bits", repo: "KayKit_BlockBits_1.0_FREE", keywords: ["dirt_with_grass", "dirt", "grass", "stone"] }
-      ];
       /* Héros chargés seulement quand une partie en a besoin.
          resolveHeroAssetKey() n'utilise que hero0 et hero1 à deux joueurs ; les
          trois autres ne servent qu'aux parties à trois ou quatre. Ils pèsent
@@ -547,10 +529,6 @@
          ignore. Toute demande ultérieure passe par ensureKayKitAsset(), qui
          mémoïse via kaykit3D.assetPromises. */
       const KAYKIT_DEFERRED_ASSETS = new Set(["hero2", "hero2Hooded", "hero3", "heroSkeletonWarrior", "heroSkeletonRogue", "heroSkeletonMage", "heroSkeletonMinion"]);
-
-      const KAYKIT_CATALOG_CACHE_VERSION = "v45-local-2026-08";
-      const KAYKIT_ASSET_MODE = "local-verified";
-      const KAYKIT_USE_LOCAL = true;
 
       const KAYKIT_LOCAL_ROOT = "./assets/kaykit/";
       function kaykitAssetSpec(group, relativePath, textureUrl = null) {
@@ -723,8 +701,16 @@
       let kaykitIlesDuProfil = null;
       let kaykitRocheDuProfil = null;
       let kaykitStyleIlesCle = null;
+      /* Réglages › Graphismes › « Rendus d'essai » (js/menu-jeu.js) range les
+         mêmes options que l'URL dans localStorage "ilyos-rendus-essai"
+         ("&rendu=…&iles=…&fondu=0") ; l'URL passe d'abord, car lue en premier. */
+      const KAYKIT_ESSAI_RECHERCHE = (() => {
+        let stocke = "";
+        try { stocke = localStorage.getItem("ilyos-rendus-essai") || ""; } catch (_) { }
+        try { return location.search + "&" + stocke; } catch (_) { return "&" + stocke; }
+      })();
       const KAYKIT_RENDU_FORCE = (() => {
-        try { return (/[?&]rendu=(ancien|archipel)(&|$)/.exec(location.search) || [])[1] || null; } catch (_) { return null; }
+        try { return (/[?&]rendu=(ancien|archipel)(&|$)/.exec(KAYKIT_ESSAI_RECHERCHE) || [])[1] || null; } catch (_) { return null; }
       })();
       /* ÎLES FLOTTANTES (rendu par défaut depuis le 2026-11-02) : plaque d'herbe
          fine (KayKit Mini-Game, legacy) posée sur des pointes rocheuses KayKit
@@ -742,7 +728,7 @@
          Le style est relu à chaque sync de scène : équiper des îles ou une roche
          dans la collection change le plateau sans recharger la page. */
       const KAYKIT_ILES_URL = (() => {
-        try { return (/[?&]iles=(prairie|roc|pierre|dalle|gazon|kaykit)(&|$)/.exec(location.search) || [])[1] || null; } catch (_) { return null; }
+        try { return (/[?&]iles=(prairie|roc|pierre|dalle|gazon|kaykit)(&|$)/.exec(KAYKIT_ESSAI_RECHERCHE) || [])[1] || null; } catch (_) { return null; }
       })();
       let ILYOS_ILES_ESSAI = null;
       // Styles où l'île n'a plus de coque : la roche pend directement sous les cases.
@@ -1136,111 +1122,6 @@
         };
       }
 
-
-      function kaykitPackCacheKey(pack) {
-        return `ilyos:${KAYKIT_CATALOG_CACHE_VERSION}:${pack.repo}`;
-      }
-
-      function kaykitIsModelPath(path) {
-        return /\.(gltf|glb)$/i.test(path) && !/(demo|preview|collider|collision|lod|source|example)/i.test(path);
-      }
-
-      async function fetchKayKitPackCatalog(pack) {
-        if (!kaykit3D) return [];
-        if (kaykit3D.packCatalog.has(pack.id)) return kaykit3D.packCatalog.get(pack.id);
-        const cacheKey = kaykitPackCacheKey(pack);
-        try {
-          const cached = JSON.parse(localStorage.getItem(cacheKey) || "null");
-          if (cached && Date.now() - cached.savedAt < 7 * 24 * 3600 * 1000 && Array.isArray(cached.files)) {
-            kaykit3D.packCatalog.set(pack.id, cached.files);
-            return cached.files;
-          }
-        } catch (_) { /* cache facultatif */ }
-
-        let paths = [];
-        const githubUrl = `https://api.github.com/repos/KayKit-Game-Assets/${pack.repo}/git/trees/main?recursive=1`;
-        try {
-          const response = await fetch(githubUrl, { headers: { Accept: "application/vnd.github+json" } });
-          if (response.ok) {
-            const data = await response.json();
-            paths = (data.tree || []).filter(item => item.type === "blob" && kaykitIsModelPath(item.path)).map(item => item.path);
-          }
-        } catch (error) {
-          console.warn(`Catalogue GitHub indisponible pour ${pack.label}`, error);
-        }
-
-        if (!paths.length) {
-          const jsdelivrUrl = `https://data.jsdelivr.com/v1/package/gh/KayKit-Game-Assets/${pack.repo}@main/flat`;
-          try {
-            const response = await fetch(jsdelivrUrl);
-            if (response.ok) {
-              const data = await response.json();
-              paths = (data.files || []).map(item => String(item.name || "").replace(/^\//, ""))
-                .filter(kaykitIsModelPath);
-            }
-          } catch (error) {
-            console.warn(`Catalogue jsDelivr indisponible pour ${pack.label}`, error);
-          }
-        }
-
-        paths = [...new Set(paths)].sort();
-        kaykit3D.packCatalog.set(pack.id, paths);
-        try { localStorage.setItem(cacheKey, JSON.stringify({ savedAt: Date.now(), files: paths })); } catch (_) { /* quota */ }
-        return paths;
-      }
-
-      function kaykitPackFileScore(pack, path) {
-        const lower = path.toLowerCase();
-        let score = 0;
-        if (lower.includes("/gltf/")) score += 30;
-        if (lower.endsWith(".gltf")) score += 8;
-        if (lower.endsWith(".glb")) score += 6;
-        pack.keywords.forEach((keyword, index) => {
-          if (lower.includes(keyword.toLowerCase())) score += 120 - index * 8;
-        });
-        if (/(building|tree|chest|crate|table|module|house|grave|gem|character)/i.test(lower)) score += 12;
-        if (/(floor|wall|roof|corner|straight|half|quarter|small)/i.test(lower)) score -= 8;
-        return score;
-      }
-
-      function chooseKayKitPackRepresentative(pack, files) {
-        if (!files.length) return null;
-        const ranked = files.map(path => ({ path, score: kaykitPackFileScore(pack, path) }))
-          .sort((a, b) => b.score - a.score || a.path.localeCompare(b.path));
-        const top = ranked.slice(0, Math.min(8, ranked.length));
-        const index = Math.floor(kaykitHash(pack.id, kaykit3D?.universeSeed || 1) * top.length);
-        return top[index]?.path || ranked[0]?.path || null;
-      }
-
-      function kaykitRepoCdnUrl(pack, path) {
-        return `https://cdn.jsdelivr.net/gh/KayKit-Game-Assets/${pack.repo}@main/${path}`;
-      }
-
-      async function registerKayKitPackRepresentative(pack) {
-        if (!kaykit3D) return;
-        const files = await fetchKayKitPackCatalog(pack);
-        if (!files.length) {
-          kaykit3D.packErrors.add(pack.id);
-          updateKayKitLoadStatus();
-          return;
-        }
-        const path = chooseKayKitPackRepresentative(pack, files);
-        if (!path) return;
-        const assetKey = `officialPack_${pack.id}`;
-        if (!kaykit3D.assetPromises.has(assetKey)) kaykit3D.totalAssets++;
-        const loaded = await loadKayKitAsset(assetKey, {
-          group: `official:${pack.id}`,
-          relativePath: path,
-          urls: [kaykitRepoCdnUrl(pack, path)],
-          textures: []
-        });
-        if (loaded) {
-          kaykit3D.packRepresentatives.set(pack.id, assetKey);
-          kaykit3D.packReady.add(pack.id);
-          scheduleKayKitSync();
-        } else kaykit3D.packErrors.add(pack.id);
-        updateKayKitLoadStatus();
-      }
 
       async function initKayKitOfficialUniverse() {
         if (!kaykit3D) return;
@@ -1830,6 +1711,263 @@
         kaykit3D.uiNodes.forEach(node => node.style.display = "none");
       }
 
+      /* MOINS DE DESSINS, MÊME IMAGE. Chaque maillage coûte un « dessin » par
+         image (et un de plus dans la carte d'ombre) : préparer l'appel, régler
+         le matériau, transmettre les matrices. Sur une machine modeste, c'est
+         ce coût par dessin — pas les triangles — qui occupe le processeur.
+         Mesuré le 06/12 sur un plateau de départ : ~250 dessins par image, dont
+         24 pour une seule couronne (9 pièces d'or, 9 perles…) et 10 par gardien.
+         Les pièces qui partagent EXACTEMENT le même matériau et ne bougent pas
+         les unes par rapport aux autres sont réunies en un seul maillage : les
+         triangles, les couleurs et les ombres restent identiques au pixel près,
+         seule la façon de les envoyer à la carte graphique change. */
+      /* Pièces d'origine de chaque maillage réuni : seulement pour le banc qui
+         vérifie que l'image est identique (tests/fusion-dessins.spec.js). */
+      const kaykitPiecesFusionnees = new WeakMap();
+      window.ILYOS_FUSION = { pieces: maillage => kaykitPiecesFusionnees.get(maillage) || null };
+      function kaykitFusionnerGeometries(geometries) {
+        if (geometries.length < 2) return null;
+        const noms = Object.keys(geometries[0].attributes).sort();
+        const compatibles = geometries.every(g => {
+          const n = Object.keys(g.attributes).sort();
+          return n.length === noms.length && n.every((nom, i) => nom === noms[i]
+            && g.attributes[nom].itemSize === geometries[0].attributes[nom].itemSize
+            && !g.attributes[nom].isInterleavedBufferAttribute
+            && g.attributes[nom].array.constructor === geometries[0].attributes[nom].array.constructor
+            && g.attributes[nom].normalized === geometries[0].attributes[nom].normalized)
+            && !g.morphAttributes?.position?.length && !(g.groups?.length > 1);
+        });
+        if (!compatibles) return null;
+        // Indexées et non indexées ne se mélangent pas : on déplie alors tout.
+        const toutesIndexees = geometries.every(g => g.index);
+        const sources = toutesIndexees ? geometries : geometries.map(g => g.index ? g.toNonIndexed() : g);
+        const fusion = new THREE.BufferGeometry();
+        noms.forEach(nom => {
+          const a0 = sources[0].attributes[nom];
+          const total = sources.reduce((s, g) => s + g.attributes[nom].array.length, 0);
+          const tableau = new a0.array.constructor(total);
+          let decalage = 0;
+          sources.forEach(g => { tableau.set(g.attributes[nom].array, decalage); decalage += g.attributes[nom].array.length; });
+          fusion.setAttribute(nom, new THREE.BufferAttribute(tableau, a0.itemSize, a0.normalized));
+        });
+        if (toutesIndexees) {
+          const sommets = sources.reduce((s, g) => s + g.attributes.position.count, 0);
+          const total = sources.reduce((s, g) => s + g.index.count, 0);
+          const indices = sommets > 65535 ? new Uint32Array(total) : new Uint16Array(total);
+          let decalage = 0, base = 0;
+          sources.forEach(g => {
+            for (let i = 0; i < g.index.count; i++) indices[decalage + i] = g.index.getX(i) + base;
+            decalage += g.index.count;
+            base += g.attributes.position.count;
+          });
+          fusion.setIndex(new THREE.BufferAttribute(indices, 1));
+        }
+        fusion.computeBoundingBox();
+        fusion.computeBoundingSphere();
+        return fusion;
+      }
+
+      /* Pièces rigides d'un objet construit dans le code (couronne) : enfants
+         directs, sans nom ni enfant, opaques et visibles, regroupés par
+         matériau (même instance) et réglages d'ombre et d'ordre. La géométrie
+         réunie est mise en cache : toutes les couronnes la partagent. */
+      function kaykitFusionnerPieces(groupe, prefixe) {
+        const lots = new Map();
+        groupe.children.forEach(enfant => {
+          const m = enfant.material;
+          if (!enfant.isMesh || enfant.isSkinnedMesh || enfant.isInstancedMesh || enfant.name || enfant.children.length
+            || !m || Array.isArray(m) || m.visible === false || m.transparent || !enfant.visible) return;
+          const cle = [m.uuid, enfant.castShadow, enfant.receiveShadow, enfant.renderOrder, enfant.frustumCulled].join("|");
+          if (!lots.has(cle)) lots.set(cle, []);
+          lots.get(cle).push(enfant);
+        });
+        let indexLot = 0;
+        lots.forEach(pieces => {
+          indexLot++;
+          if (pieces.length < 2) return;
+          pieces.forEach(p => p.updateMatrix());
+          const cleGeo = prefixe + ":" + pieces.map(p => p.geometry.uuid + "@" + p.matrix.elements.map(v => Math.round(v * 1e5)).join(",")).join(";");
+          const geometrie = kaykitGeometry(cleGeo, () => kaykitFusionnerGeometries(pieces.map(p => p.geometry.clone().applyMatrix4(p.matrix))));
+          if (!geometrie) return;
+          const modele = pieces[0];
+          const fusion = new THREE.Mesh(geometrie, modele.material);
+          fusion.castShadow = modele.castShadow;
+          fusion.receiveShadow = modele.receiveShadow;
+          fusion.renderOrder = modele.renderOrder;
+          fusion.frustumCulled = modele.frustumCulled;
+          fusion.userData = { ...modele.userData, ilyosFusion: pieces.length };
+          groupe.children.splice(groupe.children.indexOf(modele), 0, fusion);
+          fusion.parent = groupe;
+          kaykitPiecesFusionnees.set(fusion, pieces.map(p => ({ objet: p, parent: groupe })));
+          pieces.forEach(p => groupe.remove(p));
+        });
+        return groupe;
+      }
+
+      /* Signature d'un matériau de personnage : deux maillages ne sont réunis
+         que si TOUT ce qui se voit est identique (même texture, mêmes
+         couleurs, même éclat, même programme de rendu). */
+      function kaykitSignatureMateriau(m) {
+        if (!m || Array.isArray(m)) return null;
+        const couleur = c => c ? c.getHexString() : "";
+        return [m.type, m.map?.uuid || "", couleur(m.color), couleur(m.emissive), m.emissiveIntensity, m.roughness, m.metalness,
+          m.transparent, m.opacity, m.side, m.alphaTest, m.depthWrite, m.depthTest, m.vertexColors, m.flatShading, m.visible,
+          m.normalMap?.uuid || "", m.emissiveMap?.uuid || "", m.roughnessMap?.uuid || "", m.metalnessMap?.uuid || "",
+          m.aoMap?.uuid || "", m.envMap?.uuid || "", m.toneMapped, m.fog, m.blending,
+          m.onBeforeCompile === THREE.Material.prototype.onBeforeCompile ? "" : String(m.onBeforeCompile),
+          m.customProgramCacheKey ? m.customProgramCacheKey() : ""].join("|");
+      }
+
+      /* Corps d'un personnage KayKit : bras, jambes, buste (et tête quand
+         son matériau est le même) sont des maillages animés par le MÊME
+         squelette, avec la même matrice de liaison. Réunis, ils se déforment
+         exactement comme avant (chaque sommet garde ses os et ses poids).
+         Les pièces portées (casque, cape, armes) suivent chacune un os : quand
+         leur matériau est le même, elles rejoignent le corps, chaque sommet
+         entièrement lié à cet os — la même position, à chaque image, que si
+         la pièce était accrochée à l'os. Appelée APRÈS character-materials-v1
+         (enregistrement du visuel) : on compare les matériaux définitifs. */
+      const kaykitMatriceCle = m => m.elements.map(v => Math.round(v * 1e5)).join(",");
+      function kaykitPiecePortee(o, skinnes) {
+        // Pièce rigide accrochée (directement ou par un nœud fixe) à un os
+        // d'un squelette du personnage, en mode de liaison « attached ».
+        let os = o.parent;
+        while (os && !os.isBone) {
+          if (os.isSkinnedMesh) return null;
+          os = os.parent;
+        }
+        if (!os) return null;
+        for (const ref of skinnes) {
+          const i = ref.skeleton.bones.indexOf(os);
+          if (i >= 0 && ref.bindMode === "attached") return { os, indexOs: i, ref };
+        }
+        return null;
+      }
+      function kaykitGeometriePieceLiee(piece, os, indexOs, ref) {
+        const geometrie = piece.geometry.clone();
+        // Repère de l'os → repère de liaison du maillage de référence :
+        // inverse(bindMatrix) × inverse(boneInverse) × (os → pièce).
+        piece.updateWorldMatrix(true, false);
+        const osVersPiece = new THREE.Matrix4().copy(os.matrixWorld).invert().multiply(piece.matrixWorld);
+        const versLiaison = new THREE.Matrix4().copy(ref.bindMatrix).invert()
+          .multiply(new THREE.Matrix4().copy(ref.skeleton.boneInverses[indexOs]).invert())
+          .multiply(osVersPiece);
+        geometrie.applyMatrix4(versLiaison);
+        const n = geometrie.attributes.position.count;
+        const modeleIndex = ref.geometry.attributes.skinIndex;
+        const modelePoids = ref.geometry.attributes.skinWeight;
+        if (!modeleIndex || !modelePoids) return null;
+        const indices = new modeleIndex.array.constructor(n * 4);
+        const poids = new modelePoids.array.constructor(n * 4);
+        const un = !modelePoids.normalized ? 1 : modelePoids.array instanceof Uint8Array ? 255 : modelePoids.array instanceof Uint16Array ? 65535 : 1;
+        for (let i = 0; i < n; i++) { indices[i * 4] = indexOs; poids[i * 4] = un; }
+        geometrie.setAttribute("skinIndex", new THREE.BufferAttribute(indices, 4, modeleIndex.normalized));
+        geometrie.setAttribute("skinWeight", new THREE.BufferAttribute(poids, 4, modelePoids.normalized));
+        return geometrie;
+      }
+      function kaykitFusionnerCorps(visual) {
+        if (!visual?.wrapper || visual.usesFallback || window.ILYOS_SANS_FUSION) return 0;
+        const skinnes = [], rigides = [];
+        visual.wrapper.traverse(o => {
+          if (!o.isMesh || o.children.length || !o.material || Array.isArray(o.material)) return;
+          for (let p = o; p; p = p.parent) if (!p.visible) return;
+          if (o.isSkinnedMesh) { if (o.skeleton && o.bindMode === "attached") skinnes.push(o); }
+          else if (!o.isInstancedMesh) rigides.push(o);
+        });
+        if (!skinnes.length) return 0;
+        const reglages = (o, sig) => [o.castShadow, o.receiveShadow, o.renderOrder, o.frustumCulled, sig].join("#");
+        const lots = new Map();
+        skinnes.forEach(o => {
+          const sig = kaykitSignatureMateriau(o.material);
+          if (!sig) return;
+          o.updateMatrix();
+          const cle = [o.skeleton.uuid, reglages(o, sig)].join("#");
+          if (!lots.has(cle)) lots.set(cle, { parties: [], liees: [] });
+          lots.get(cle).parties.push(o);
+        });
+        rigides.forEach(o => {
+          const sig = kaykitSignatureMateriau(o.material);
+          const portee = sig && kaykitPiecePortee(o, skinnes);
+          if (!portee) return;
+          const cle = [portee.ref.skeleton.uuid, reglages(o, sig)].join("#");
+          if (!lots.has(cle)) lots.set(cle, { parties: [], liees: [] });
+          lots.get(cle).liees.push({ piece: o, ...portee });
+        });
+        let retires = 0;
+        lots.forEach(({ parties, liees }) => {
+          if (parties.length + liees.length < 2) return;
+          // Toutes les parties animées doivent partager parent, matrice locale
+          // et matrice de liaison ; sinon on garde la première et on laisse
+          // les autres telles quelles.
+          const ref = parties[0] || skinnes.find(o => o.parent && o.skeleton === liees[0].ref.skeleton);
+          if (!ref) return;
+          const memeRepere = o => o.parent === ref.parent && kaykitMatriceCle(o.matrix) === kaykitMatriceCle(ref.matrix)
+            && kaykitMatriceCle(o.bindMatrix) === kaykitMatriceCle(ref.bindMatrix);
+          const animees = parties.filter(memeRepere);
+          const portees = liees.filter(l => l.ref.skeleton === ref.skeleton);
+          if (animees.length + portees.length < 2) return;
+          /* Même ordre de dessin qu'avant : chaque pièce avait son propre
+             clone de matériau, et Three.js dessinait les pièces opaques dans
+             l'ordre de création de ces clones. Là où deux pièces se touchent
+             à profondeur égale (casque sur la tête, cape sur le dos), c'est la
+             dernière dessinée qui l'emporte : on garde donc cet ordre. */
+          const membres = [...animees.map(p => ({ objet: p })), ...portees.map(l => ({ objet: l.piece, liee: l }))]
+            .sort((a, b) => a.objet.material.id - b.objet.material.id);
+          const cleGeo = "corps-fusion-v2:" + ref.geometry.uuid + ":" + membres.map(({ objet, liee }) => objet.geometry.uuid
+            + (liee ? "@" + liee.indexOs + "@" + kaykitMatriceCle(new THREE.Matrix4().copy(liee.os.matrixWorld).invert().multiply(objet.matrixWorld)) : "")).join(";");
+          const geometrie = kaykitGeometry(cleGeo, () => {
+            const sources = [];
+            for (const { objet, liee } of membres) {
+              const g = liee ? kaykitGeometriePieceLiee(objet, liee.os, liee.indexOs, ref) : objet.geometry;
+              if (!g) return null;
+              sources.push(g);
+            }
+            return kaykitFusionnerGeometries(sources);
+          });
+          if (!geometrie) return;
+          const modele = membres[0].objet;
+          const parent = ref.parent;
+          /* Three r128 : un maillage animé exige un matériau « skinning ».
+             Celui d'une partie animée convient tel quel ; sinon (lot fait
+             seulement de pièces portées, chapeau et cape du mage) on passe en
+             animé le clone propre à la première pièce — le garder, plutôt
+             qu'en refaire un, conserve aussi sa place dans l'ordre de dessin. */
+          const animee = membres.find(m => m.objet.isSkinnedMesh && m.objet.material.skinning);
+          const materiau = animee ? animee.objet.material : modele.material;
+          if (!materiau.skinning) { materiau.skinning = true; materiau.needsUpdate = true; }
+          const fusion = new THREE.SkinnedMesh(geometrie, materiau);
+          fusion.name = membres.map(m => m.objet.name).join("+");
+          fusion.position.copy(ref.position);
+          fusion.quaternion.copy(ref.quaternion);
+          fusion.scale.copy(ref.scale);
+          fusion.castShadow = modele.castShadow;
+          fusion.receiveShadow = modele.receiveShadow;
+          fusion.renderOrder = modele.renderOrder;
+          fusion.frustumCulled = modele.frustumCulled;
+          fusion.userData = { ...modele.userData, ilyosFusion: animees.length + portees.length };
+          fusion.bindMode = ref.bindMode;
+          const place = animees[0] ? parent.children.indexOf(animees[0]) : parent.children.length;
+          parent.children.splice(place, 0, fusion);
+          fusion.parent = parent;
+          fusion.bind(ref.skeleton, ref.bindMatrix);
+          const retirees = membres.map(m => m.objet);
+          kaykitPiecesFusionnees.set(fusion, retirees.map(p => ({ objet: p, parent: p.parent })));
+          retirees.forEach(p => p.parent.remove(p));
+          skinnes.push(fusion);
+          retires += retirees.length - 1;
+        });
+        if (retires) {
+          // Les matériaux retirés ne doivent plus recevoir les fondus (chute).
+          const encore = new Set();
+          visual.wrapper.traverse(o => {
+            if (!o.isMesh || !o.material) return;
+            (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => encore.add(m));
+          });
+          visual.glowMaterials = visual.glowMaterials.filter(m => encore.has(m));
+        }
+        return retires;
+      }
+
       function kaykitGeometry(name, factory) {
         if (!kaykit3D) return factory();
         if (!kaykit3D.geometries.has(name)) kaykit3D.geometries.set(name, factory());
@@ -1944,39 +2082,6 @@
             return kaykitTexturesPartagees.get(cle);
           }
         };
-      }
-
-      function loadKayKitTextureCandidates(urls) {
-        if (!kaykit3D?.textureLoader || !urls?.length) return Promise.resolve(null);
-        const cacheKey = urls.join("|");
-        if (kaykit3D.textureCache.has(cacheKey)) return kaykit3D.textureCache.get(cacheKey);
-        const promise = new Promise(resolve => {
-          const tryAt = index => {
-            const url = urls[index];
-            if (!url) return resolve(null);
-            kaykit3D.textureLoader.load(url, texture => resolve(configureKayKitTexture(texture)), undefined, () => tryAt(index + 1));
-          };
-          tryAt(0);
-        });
-        kaykit3D.textureCache.set(cacheKey, promise);
-        return promise;
-      }
-
-      function makeKayKitMissingTexture() {
-        if (kaykit3D?.missingTexture) return kaykit3D.missingTexture;
-        const canvas = document.createElement('canvas');
-        canvas.width = 64; canvas.height = 64;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#291a32'; ctx.fillRect(0, 0, 64, 64);
-        ctx.fillStyle = '#ff2fb3';
-        ctx.fillRect(0, 0, 32, 32); ctx.fillRect(32, 32, 32, 32);
-        const texture = new THREE.CanvasTexture(canvas);
-        texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
-        texture.repeat.set(2, 2);
-        texture.encoding = THREE.sRGBEncoding;
-        texture.needsUpdate = true;
-        if (kaykit3D) kaykit3D.missingTexture = texture;
-        return texture;
       }
 
       function normalizeKayKitMaterial(material) {
@@ -2632,7 +2737,6 @@
         // quel que soit l'azimut de caméra sans avoir à tourner.
         const bandStart = holeEnd;
         const bandWidth = size2D * .17;
-        const maxBandWorld = bandStart + bandWidth;
         // Peu de secteurs, grands amas : un premier essai avec beaucoup de petits
         // amas ne perçait pas assez près du plateau pour se distinguer. Le nombre de
         // secteurs et la taille de chaque amas sont maintenant dérivés de la
@@ -2709,231 +2813,6 @@
         texture.anisotropy = Math.min(16, kaykit3D?.renderer?.capabilities?.getMaxAnisotropy?.() || 1);
         if (kaykit3D?.materials) kaykit3D.materials.set(key, texture);
         return texture;
-      }
-
-      // Silhouette d'îlot lointain : bloc évasé + éventuelle tour claire. Volumes
-      // très simples, matériau non éclairé et légèrement bleuté — ces éléments ne
-      // doivent jamais attirer le clic ni concurrencer les bâtiments joueurs.
-      // Perspective atmosphérique : plus un objet est loin, plus il se rapproche de la
-      // couleur de la brume et perd son contraste propre. C'est ce qui crée la profondeur
-      // — et accessoirement ce qui neutralise les couleurs d'équipe des bâtiments, qui
-      // reçoivent volontairement une dose plus forte que le terrain.
-      // Perspective atmosphérique : plus un objet est loin, plus il tire vers la couleur
-      // de la brume et perd son contraste propre.
-      //
-      // Le matériau est en même temps APLATI en MeshBasicMaterial, et ce n'est pas un
-      // détail. Premier essai : je me contentais de tirer `color` vers la brume sur le
-      // MeshStandardMaterial d'origine — mesuré à #62758c, donc correctement assombri —
-      // et les îles ressortaient malgré tout en vert vif à l'écran. La DirectionalLight
-      // principale est à 2,05 : elle rallumait exactement ce que la brume venait
-      // d'éteindre. Un décor lointain ne doit pas être éclairé, sinon sa valeur ne se
-      // pilote plus. C'est aussi ce que faisaient les anciens îlots procéduraux.
-      // Perspective atmosphérique : plus un objet est loin, plus il tire vers la couleur
-      // de la brume et perd son contraste propre.
-      //
-      // CHOIX DU MATÉRIAU — c'est ici que se joue l'équilibre coût / rendu.
-      //   · MeshStandardMaterial (l'original des modèles) : éclairage PBR par pixel. Sous
-      //     la DirectionalLight à 2,05 il rallumait exactement ce que la brume venait
-      //     d'éteindre, et c'est le plus cher des trois.
-      //   · MeshBasicMaterial : aucun éclairage. La valeur redevenait pilotable, mais les
-      //     bâtiments se détachaient comme des découpages plats, sans volume ni ombre.
-      //   · MeshLambertMaterial : éclairage diffus calculé PAR SOMMET, pas par pixel. Il
-      //     rend le volume et intègre les bâtiments à la lumière de la scène, pour un
-      //     surcoût négligeable sur des modèles KayKit de quelques centaines de sommets.
-      //
-      // La dose de brume est appliquée un peu plus fort qu'en non-éclairé, puisque la
-      // lumière va en récupérer une partie.
-      function kaykitHazeObject(object, amount) {
-        const haze = new THREE.Color(KAYKIT_SKY_COLORS.fogColor);
-        const dose = THREE.MathUtils.clamp(amount, 0, 1);
-        // Compensation de la relance par l'éclairage : sans elle, le vert des prairies
-        // et les couleurs d'équipe des bâtiments remontaient au premier plan visuel.
-        const doseEclairee = Math.min(1, dose * 1.18);
-        object.traverse(child => {
-          if (!child.isMesh || !child.material) return;
-          const list = Array.isArray(child.material) ? child.material : [child.material];
-          const rendus = list.map(material => {
-            // Déjà converti (double passage sur le bâti) : on ne fait qu'enfoncer la teinte.
-            if (material.isMeshLambertMaterial) {
-              material.color.lerp(haze, dose);
-              return material;
-            }
-            const color = material.color ? material.color.clone() : new THREE.Color(0xffffff);
-            const lambert = new THREE.MeshLambertMaterial({
-              map: material.map || null,
-              color: color.lerp(haze, doseEclairee),
-              transparent: material.transparent,
-              opacity: material.opacity,
-              side: material.side,
-              alphaTest: material.alphaTest,
-              fog: true
-            });
-            material.dispose();
-            return lambert;
-          });
-          child.material = Array.isArray(child.material) ? rendus : rendus[0];
-        });
-      }
-
-      // ÎLE FLOTTANTE LOINTAINE, assemblée à partir des VRAIES pièces KayKit — les mêmes
-      // que le plateau lui-même, d'où la cohérence. Remplace un empilement de cônes et de
-      // cylindres procéduraux qui ne ressemblait à rien.
-      //
-      //   socle    hex_grass_bottom  (le dessous rocheux d'un hexagone : y de -1 à 0)
-      //   dessus   hex_grass
-      //   relief   montagne (avec herbe et arbres) ou colline, parfois un rocher
-      //   bâti     une tour, un moulin ou une église sur une île sur trois environ
-      //
-      // `haze` (0..1) applique la perspective atmosphérique en fonction de l'éloignement.
-      // ÎLE FLOTTANTE LOINTAINE — une montagne RETOURNÉE, pointe vers le bas.
-      //
-      // Première tentative : un socle `hex_grass_bottom` surmonté d'un pont `hex_grass`.
-      // Résultat, de gros blocs cubiques : un hexagone reste un hexagone, et vu d'une
-      // caméra plongeante on n'en voyait que le dessus plat. Aucune silhouette d'île.
-      //
-      // Une montagne nue inversée résout tout d'un coup : sa pente donne la pointe
-      // rocheuse caractéristique de l'île suspendue, et sa base — large et plate —
-      // devient naturellement le plateau du dessus, sans qu'on ait à poser quoi que ce
-      // soit pour le fabriquer. La rotation de π autour de X envoie y → -y : le modèle,
-      // construit de 0 à h, occupe alors -h à 0, pile sous l'origine de l'île.
-      //
-      // Dessus : une colline herbue (le vert), et sur une île sur trois une tour, un
-      // moulin ou une église (le monde habité).
-      function makeKayKitFloatingIsle(seed, width, haze) {
-        const rnd = salt => {
-          const x = Math.sin((seed + 1) * 17.31 + salt * 41.77) * 43758.5453;
-          return x - Math.floor(x);
-        };
-        const isle = new THREE.Group();
-
-        const roche = cloneKayKitAsset(
-          ["bareMountainA", "bareMountainB", "bareMountainC"][Math.floor(rnd(1) * 3) % 3],
-          { maxWidth: width, maxHeight: width * (.72 + rnd(2) * .45), targetFloor: 0 }
-        );
-        if (!roche) return null;
-        roche.rotation.x = Math.PI;   // pointe en bas
-        isle.add(roche);
-
-        // LA FACE SUPÉRIEURE EST EXACTEMENT À y = 0, et ce n'est pas une estimation :
-        // cloneKayKitAsset pose le modèle sur targetFloor = 0, il occupe donc 0..h ; la
-        // rotation de π envoie y → -y, soit -h..0. Comme la base d'une montagne est
-        // plate, l'île offre un disque plat pile à l'origine.
-        //
-        // C'est là que tout se pose. Un premier essai plaçait le bâti à width × 0,22,
-        // hauteur devinée pour « le sommet de la colline » : les bâtiments flottaient en
-        // l'air, d'autant plus qu'ils étaient décalés latéralement au hasard.
-        //
-        // Les collines `hill_single` ont été retirées : à cette échelle elles se lisaient
-        // comme un bloc vert facetté posé sur le rocher. De l'herbe véritable — semée en
-        // touffes — donne le vert sans la masse. `forestGrass` et `forestBush` sont déjà
-        // chargés par le jeu, aucun asset supplémentaire n'est nécessaire.
-        const rayonUtile = width * .34;
-
-        // BOSQUETS, pas touffes d'herbe. Ce qui donnait le bon rendu sur les îles était
-        // la végétation en volume, pas un tapis vert. Les `trees_*` KayKit contiennent
-        // DÉJÀ plusieurs arbres par modèle : deux à quatre bosquets suffisent à habiller
-        // une île, pour deux à quatre draw calls — là où semer de l'herbe brin par brin
-        // en coûtait un par touffe.
-        //
-        // Réservés aux îles les moins voilées : au-delà, la brume les réduit de toute
-        // façon à des silhouettes, et le coût ne serait pas payé en retour.
-        if (haze < .72) {
-          const bosquets = 2 + Math.floor(rnd(20) * 3);
-          for (let g = 0; g < bosquets; g++) {
-            const bosquet = cloneKayKitAsset(
-              ["treesASmall", "treesAMedium", "treesBSmall", "treesBMedium"][Math.floor(rnd(30 + g) * 4) % 4],
-              {
-                maxWidth: width * (.20 + rnd(40 + g) * .14),
-                maxHeight: width * (.26 + rnd(50 + g) * .16),
-                targetFloor: 0
-              }
-            );
-            if (!bosquet) continue;
-            const angle = rnd(60 + g) * Math.PI * 2;
-            // Racine carrée : uniforme en AIRE, sinon tout s'entasse au centre.
-            const rayon = Math.sqrt(rnd(70 + g)) * rayonUtile;
-            bosquet.position.x += Math.cos(angle) * rayon;
-            bosquet.position.z += Math.sin(angle) * rayon;
-            bosquet.rotation.y = rnd(80 + g) * Math.PI * 2;
-            isle.add(bosquet);
-          }
-        }
-
-        // Une île sur trois habitée : assez pour raconter un monde, assez rare pour
-        // rester un détail qu'on remarque. Posé sur la face réelle (y = 0) et maintenu
-        // bien à l'intérieur du disque, donc jamais en surplomb.
-        if (rnd(10) > .66) {
-          const bati = cloneKayKitAsset(
-            ["distantTower", "distantWindmill", "distantChurch"][Math.floor(rnd(11) * 3) % 3],
-            { maxWidth: width * .28, maxHeight: width * .5, targetFloor: 0 }
-          );
-          if (bati) {
-            const angle = rnd(12) * Math.PI * 2;
-            const rayon = Math.sqrt(rnd(15)) * width * .17;
-            bati.position.x += Math.cos(angle) * rayon;
-            bati.position.z += Math.sin(angle) * rayon;
-            bati.rotation.y = rnd(13) * Math.PI * 2;
-            // Dose renforcée : sans elle le jaune, le vert et le rouge d'équipe des
-            // bâtiments se lisent au loin et brouillent les repères des joueurs.
-            kaykitHazeObject(bati, Math.min(1, haze + .28));
-            isle.add(bati);
-          }
-        }
-
-        isle.rotation.y = rnd(14) * Math.PI * 2;
-        isle.traverse(child => {
-          if (child.isMesh) { child.castShadow = false; child.receiveShadow = false; }
-        });
-        kaykitHazeObject(isle, haze);
-        return isle;
-      }
-
-      function makeKayKitDistantIslet(scale, withTower, seed) {
-        const group = new THREE.Group();
-        const tint = new THREE.Color(KAYKIT_SKY_COLORS.distant);
-        // Roche nettement plus sombre que le dessus : c'est ce contraste interne qui
-        // fait lire une île suspendue plutôt qu'un cône blanc posé dans le ciel. Les
-        // deux tons restent désaturés et plus faibles que ceux du plateau (hiérarchie
-        // §10 : le décor lointain doit toujours passer derrière le jeu).
-        const rockMaterial = new THREE.MeshBasicMaterial({ color: tint.clone().multiplyScalar(.68), fog: true, toneMapped: false });
-        const topMaterial = new THREE.MeshBasicMaterial({ color: tint.clone().lerp(new THREE.Color(0xffffff), .16), fog: true, toneMapped: false });
-        // Enregistrés pour que ILYOS_SKY.ilots() puisse réaccorder la teinte sans
-        // reconstruire la scène — le rapport roche/dessus est conservé.
-        if (kaykit3D) {
-          kaykit3D.skyIsletMaterials = kaykit3D.skyIsletMaterials || [];
-          kaykit3D.skyIsletMaterials.push({ material: rockMaterial, facteur: .68, versBlanc: 0 });
-          kaykit3D.skyIsletMaterials.push({ material: topMaterial, facteur: 1, versBlanc: .16 });
-        }
-        const rock = new THREE.Mesh(
-          kaykitGeometry("distant-islet-rock-v2", () => new THREE.ConeGeometry(.58, .92, 6)),
-          rockMaterial
-        );
-        rock.rotation.x = Math.PI;
-        rock.position.y = -.44;
-        group.add(rock);
-        const top = new THREE.Mesh(
-          kaykitGeometry("distant-islet-top-v2", () => new THREE.CylinderGeometry(.66, .6, .18, 6)),
-          topMaterial
-        );
-        group.add(top);
-        if (withTower) {
-          const tower = new THREE.Mesh(
-            kaykitGeometry("distant-islet-tower-v2", () => new THREE.CylinderGeometry(.1, .13, .7, 6)),
-            topMaterial
-          );
-          tower.position.set(.14, .44, -.08);
-          group.add(tower);
-          const roof = new THREE.Mesh(
-            kaykitGeometry("distant-islet-roof-v2", () => new THREE.ConeGeometry(.17, .24, 6)),
-            rockMaterial
-          );
-          roof.position.set(.14, .91, -.08);
-          group.add(roof);
-        }
-        group.rotation.y = seed * Math.PI * 2;
-        group.scale.setScalar(scale);
-        group.traverse(child => { if (child.isMesh) { child.castShadow = false; child.receiveShadow = false; } });
-        return group;
       }
 
       // Effet de courbure : la nappe de nuages n'est plus un plan strictement rigide
@@ -3675,82 +3554,6 @@
 
       const kaykitBacklitCloudCache = new Map();
 
-      function kaykitBacklitCloudMaterial(source) {
-        if (!source) return source;
-        const cached = kaykitBacklitCloudCache.get(source.uuid);
-        if (cached) return cached;
-
-        // Clone : le matériau vient du GLTF et est partagé par toutes les instances,
-        // le muter en place contaminerait tout autre usage de l'asset.
-        const mat = source.clone();
-        mat.color = new THREE.Color(KAYKIT_CLOUD_BACKLIT.body);
-
-        const sunDir = kaykitSunWorldDirection();
-        mat.onBeforeCompile = shader => {
-          shader.uniforms.uSunDir = { value: sunDir };
-          shader.uniforms.uRimColor = { value: new THREE.Color(KAYKIT_CLOUD_BACKLIT.rim).convertSRGBToLinear() };
-          shader.uniforms.uRimPower = { value: KAYKIT_CLOUD_BACKLIT.rimPower };
-          shader.uniforms.uRimStrength = { value: KAYKIT_CLOUD_BACKLIT.rimStrength };
-          // Conservé pour que le panneau de réglage puisse pousser de nouvelles
-          // valeurs sans recompiler le programme.
-          mat.userData.shader = shader;
-
-          shader.vertexShader = shader.vertexShader
-            .replace("#include <common>",
-              "#include <common>\nvarying vec3 vBacklitN;\nvarying vec3 vBacklitW;")
-            .replace("#include <worldpos_vertex>",
-              "#include <worldpos_vertex>\n" +
-              "  vBacklitN = normalize(mat3(modelMatrix) * objectNormal);\n" +
-              "  vBacklitW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-
-          shader.fragmentShader = shader.fragmentShader
-            .replace("#include <common>",
-              "#include <common>\nvarying vec3 vBacklitN;\nvarying vec3 vBacklitW;\n" +
-              "uniform vec3 uSunDir;\nuniform vec3 uRimColor;\n" +
-              "uniform float uRimPower;\nuniform float uRimStrength;")
-            // ANCRAGE CRITIQUE : avant <tonemapping_fragment>, PAS avant
-            // <dithering_fragment>. À ce dernier point gl_FragColor a déjà subi le
-            // tone mapping ACES ET l'encodage sRGB : y ajouter 1.5 sature tout à blanc
-            // pur, ce qui laissait les nuages exactement aussi cotonneux qu'avant.
-            // Injecté ici, le lisere est une VRAIE lumière : il traverse ACES, se
-            // comporte comme le reste de l'éclairage, et le Bloom pourra le cueillir.
-            .replace("#include <tonemapping_fragment>",
-              "  vec3 bN = vBacklitN * inversesqrt(max(dot(vBacklitN, vBacklitN), 1e-8));\n" +
-              "  vec3 bV = normalize(cameraPosition - vBacklitW);\n" +
-              // 1 - |N·V| : maximal sur la silhouette, nul de face. abs() pour que les
-              // faces arrière (nuages non fermés du pack) s'allument aussi.
-              // Sur un volume OPAQUE, la face qui regarde le soleil est celle qu'on ne voit
-              // PAS : tester dot(N, soleil) n'allume donc jamais rien de visible
-              // (vérifié — nuages passés en noir, aucun bord ne s'allumait). Ce qui
-              // s'embrase à contre-jour, c'est la SILHOUETTE du côté du soleil : on
-              // projette donc normale et direction du soleil sur le plan perpendi-
-              // culaire à la vue, et on compare ces deux directions-là.
-              //
-              // GARDE-FOUS iPhone (2026-10-13) : sur les puces Apple, pow() d'un
-              // nombre négatif et normalize() d'un vecteur nul donnent NaN, là où
-              // les PC rendent 0. Or 1 − |N·V| passe un rien sous zéro dès que les
-              // vecteurs, arrondis, dépassent la longueur 1 : chaque pixel touché
-              // devenait un point de couleur au hasard (élargi ensuite par le
-              // Bloom), semé sur toutes les faces de nuage tournées vers la caméra.
-              "  vec3 nPerp = bN - bV * dot(bN, bV);\n" +
-              "  nPerp *= inversesqrt(max(dot(nPerp, nPerp), 1e-8));\n" +
-              "  vec3 sPerp = uSunDir - bV * dot(uSunDir, bV);\n" +
-              "  sPerp *= inversesqrt(max(dot(sPerp, sPerp), 1e-8));\n" +
-              "  float bRim = pow(clamp(1.0 - abs(dot(bN, bV)), 0.0, 1.0), uRimPower);\n" +
-              // Ne s'allume que du côté qui regarde le soleil : sans ce facteur on
-              // obtient un contour uniforme (effet néon) au lieu d'un contre-jour.
-              "  float bBack = smoothstep(-0.10, 0.90, dot(nPerp, sPerp));\n" +
-              "  gl_FragColor.rgb += uRimColor * clamp(bRim * bBack * uRimStrength, 0.0, 8.0);\n" +
-              "#include <tonemapping_fragment>");
-        };
-        // Trois matériaux identiques compileraient trois programmes sans cette clé.
-        mat.customProgramCacheKey = () => "ilyos-backlit-cloud-v2";
-        mat.needsUpdate = true;
-
-        kaykitBacklitCloudCache.set(source.uuid, mat);
-        return mat;
-      }
-
       // Poussière dorée en suspension. Points additifs : une seule géométrie, un seul
       // draw call, aucune animation propre — le calque est confié au même mécanisme de
       // dérive que les nappes (kaykit3D.skyLayers), donc il respire avec le reste.
@@ -4436,38 +4239,6 @@
         // de sécurité : rien de décoratif n'est ajouté autour du plateau ici.
       }
 
-      function makeFallbackTile(ownerColor = null, isSanctuaryTile = false) {
-        const group = new THREE.Group();
-        const cliff = new THREE.Mesh(
-          kaykitGeometry("tile-cliff", () => new THREE.CylinderGeometry(.49, .38, .42, 8, 1, false, Math.PI / 8)),
-          kaykitMaterial(isSanctuaryTile ? 0xc3b3d9 : 0x8f7a59, { roughness: .98 })
-        );
-        cliff.position.y = -.09; cliff.castShadow = true; cliff.receiveShadow = true; group.add(cliff);
-        const top = new THREE.Mesh(
-          kaykitGeometry("tile-top", () => new THREE.CylinderGeometry(.5, .5, .16, 8, 1, false, Math.PI / 8)),
-          kaykitMaterial(isSanctuaryTile ? 0x9b83ca : 0x73b94f, { roughness: .92 })
-        );
-        top.position.y = .18; top.castShadow = true; top.receiveShadow = true; group.add(top);
-        if (ownerColor) {
-          const trim = new THREE.Mesh(
-            kaykitGeometry("tile-trim", () => new THREE.TorusGeometry(.38, .035, 6, 8)),
-            kaykitMaterial(ownerColor, { roughness: .6, emissive: ownerColor, emissiveIntensity: .06 })
-          );
-          trim.rotation.x = Math.PI / 2; trim.position.y = .285; group.add(trim);
-        }
-        return group;
-      }
-
-      function makeFallbackTree(seed = 0) {
-        const group = new THREE.Group();
-        const trunk = new THREE.Mesh(kaykitGeometry("tree-trunk", () => new THREE.CylinderGeometry(.075, .11, .44, 6)), kaykitMaterial(0x8c613e, { roughness: 1 }));
-        trunk.position.y = .22; trunk.castShadow = true; group.add(trunk);
-        const foliageColor = seed > .5 ? 0x4d9a43 : 0x63ad49;
-        const crown = new THREE.Mesh(kaykitGeometry("tree-crown", () => new THREE.IcosahedronGeometry(.34, 1)), kaykitMaterial(foliageColor, { roughness: 1 }));
-        crown.scale.set(1, .9, 1); crown.position.y = .59; crown.castShadow = true; group.add(crown);
-        return group;
-      }
-
       function makeFallbackCastle(color) {
         const group = new THREE.Group();
         const accent = new THREE.Color(color || 0xffffff);
@@ -4647,69 +4418,6 @@
         return object;
       }
 
-      function addVillageVisibilityBoost(object, color) {
-        if (!object) return object;
-        // FUITE (corrigee) : appelee une fois par village a chaque sync (jusqu'a
-        // 4 fois), les 4 geometries ci-dessous ne dependent jamais de `color`
-        // (seuls les MATERIAUX en dependent) — elles etaient pourtant recreees
-        // a chaque appel au lieu d'etre mises en cache comme le reste du fichier.
-        const accentColor = new THREE.Color(color || 0xffffff);
-        const accent = accentColor.getHex();
-        const basePlate = new THREE.Mesh(
-          kaykitGeometry("village-base-plate-v1", () => new THREE.CylinderGeometry(.62, .66, .075, 8)),
-          new THREE.MeshStandardMaterial({
-            color: accent,
-            roughness: .42,
-            metalness: .06,
-            emissive: accent,
-            emissiveIntensity: .38
-          })
-        );
-        basePlate.position.y = .04;
-        basePlate.castShadow = false;
-        basePlate.receiveShadow = true;
-        object.add(basePlate);
-
-        const ring = new THREE.Mesh(
-          kaykitGeometry("village-ring-v1", () => new THREE.TorusGeometry(.57, .065, 12, 32)),
-          new THREE.MeshStandardMaterial({
-            color: accent,
-            roughness: .26,
-            metalness: .16,
-            emissive: accent,
-            emissiveIntensity: .82,
-            transparent: true,
-            opacity: 1
-          })
-        );
-        ring.rotation.x = Math.PI / 2;
-        ring.position.y = .085;
-        ring.castShadow = false;
-        ring.receiveShadow = false;
-        object.add(ring);
-
-        const flagPole = new THREE.Mesh(
-          kaykitGeometry("village-flagpole-v1", () => new THREE.CylinderGeometry(.018, .018, .52, 8)),
-          new THREE.MeshStandardMaterial({ color: 0xf7f0e1, roughness: .52, metalness: .08 })
-        );
-        flagPole.position.set(.18, .96, 0);
-        object.add(flagPole);
-
-        const flag = new THREE.Mesh(
-          kaykitGeometry("village-flag-v1", () => new THREE.BoxGeometry(.20, .11, .02)),
-          new THREE.MeshStandardMaterial({
-            color: accentColor.clone().offsetHSL(0, .18, .10).getHex(),
-            roughness: .34,
-            metalness: .02,
-            emissive: accent,
-            emissiveIntensity: .34
-          })
-        );
-        flag.position.set(.29, 1.04, 0);
-        object.add(flag);
-        return object;
-      }
-
       function makeFallbackHero(playerId = 0) {
         const color = new THREE.Color(PLAYER_COLORS[playerId] || "#67b8df").getHex();
         const group = new THREE.Group();
@@ -4737,7 +4445,9 @@
         return group;
       }
 
-      function makeCrown(teinte = null) {
+      /* fusion : false pour les couronnes translucides (fantômes) — réunir
+         leurs pièces changerait l'ordre de mélange de la transparence. */
+      function makeCrown(teinte = null, { fusion = true } = {}) {
         const group = new THREE.Group();
         /* Couronne DE COULEUR (énigmes des six couleurs) : l'or reste, le
            velours, le joyau et le halo prennent la couleur de son Gardien. */
@@ -4820,6 +4530,8 @@
         hitProxy.name = "ilyos-couronne-cible";
         group.add(hitProxy);
         group.userData.isCrown = true;
+        // 24 pièces opaques → 6 dessins (or, filets et perles, velours, joyaux).
+        if (fusion && !window.ILYOS_SANS_FUSION) kaykitFusionnerPieces(group, "couronne-fusion-v1");
         return group;
       }
 
@@ -4900,7 +4612,6 @@
       function updateKayKitLoadStatus() {
         if (!kaykit3D) return;
         const done = kaykit3D.loadedCount + kaykit3D.failedAssets.size;
-        const packCount = kaykit3D.packReady.size;
         const clipCount = kaykit3D.animationClipNames.size;
         const failedTextureCount = kaykit3D.failedTextureAssets?.size || 0;
         const textureState = failedTextureCount
@@ -5124,7 +4835,8 @@
             case "hurt":
               // Léger décalage : quand plusieurs gardiens sont poussés d'un coup,
               // leurs réactions se propagent au lieu de partir à l'unisson.
-              playCharacterHit(visual, target, kaykit3D._hitStagger || 0);
+              // Le poussé réagit quand le coup TOUCHE, pas quand le geste part.
+              playCharacterHit(visual, target, (kaykit3D._hitStagger || 0) + kaykitAvantContact());
               kaykit3D._hitStagger = ((kaykit3D._hitStagger || 0) + 70) % 280;
               break;
             case "magic":
@@ -5177,12 +4889,6 @@
         const visual = kaykit3D?.characterVisuals.get(String(characterId));
         if (!visual) return;
         playCharacterFall(visual, direction);
-      }
-
-      /** Le lanceur de sort le plus pertinent pour une rotation d'île. */
-      function kaykitMagicCaster() {
-        const selected = state?.selectedCharId ? characterById(state.selectedCharId) : null;
-        return selected || state?.characters?.find(character => character.player === state.currentPlayer) || null;
       }
 
 
@@ -7242,6 +6948,79 @@
         kaykit3D.choc = { debut: maintenant, fin: maintenant + choc.duree, amplitude: choc.amplitude };
       }
 
+      /* IMPACT DE POUSSÉE (game feel, 2026-12).
+
+         Le coup ne touche qu'à ~45 % du geste du pousseur (voir
+         playCharacterPush). Auparavant, le son, la secousse, la réaction du
+         poussé et son glissement partaient tous AU CLIC : on voyait la cible
+         encaisser avant d'être frappée. kaykitPreparerImpact() calcule l'instant
+         où le poing arrive ; tout ce qui raconte la conséquence l'attend.
+
+         `gros` (chute, force 3 et plus) ajoute un arrêt bref : les gardiens se
+         figent ~70 ms au contact, puis la cible part. Aucun objet ni effet en
+         plus : seul le temps de l'animation est suspendu. */
+      const KAYKIT_ARRET_IMPACT = 70;
+
+      function kaykitDureesPoussee(visual, force = 1, duration = 900) {
+        const animator = visual?.animator;
+        if (!animator) return null;
+        const states = ANIM_STATES();
+        const f = Math.max(1, Math.round(Number(force) || 1));
+        const geste = f >= 3 && animator.hasState("PUSH_TRES_FORT") ? "PUSH_TRES_FORT"
+          : f === 2 && animator.hasState("PUSH_FORT") ? "PUSH_FORT"
+            : states.PUSH;
+        const clipDuration = animator.durationOf(geste);
+        const targetSeconds = Math.max(.34, (duration / 1000) * .82);
+        const timeScale = clipDuration > 0
+          ? THREE.MathUtils.clamp(clipDuration / targetSeconds, 1, 2.6)
+          : 1;
+        const scaledMs = clipDuration > 0 ? (clipDuration / timeScale) * 1000 : duration;
+        return { geste, timeScale, scaledMs, impactDelay: Math.max(70, scaledMs * .45) };
+      }
+
+      /** Renvoie le délai (ms) avant que le coup ne touche ; 0 sans 3D. */
+      function kaykitPreparerImpact(pusherId, force = 1, { gros = false } = {}) {
+        if (ilyosSimulationActive || !kaykit3D) return 0;
+        const visual = kaykit3D.characterVisuals.get(String(pusherId));
+        const durees = kaykitReducedMotion() ? null : kaykitDureesPoussee(visual, force);
+        if (!durees) { kaykit3D.impact = null; return 0; }
+        const at = performance.now() + durees.impactDelay;
+        kaykit3D.impact = { at, fin: at + (gros ? KAYKIT_ARRET_IMPACT : 0) };
+        return durees.impactDelay;
+      }
+
+      /** Arrêt bref immédiat (couronne arrachée), hors poussée. */
+      function kaykitArretBref(duree = KAYKIT_ARRET_IMPACT) {
+        if (ilyosSimulationActive || !kaykit3D || kaykitReducedMotion()) return;
+        const at = performance.now();
+        kaykit3D.impact = { at, fin: at + duree };
+      }
+
+      /** Temps (ms) avant le contact, puis avant la fin de l'arrêt. */
+      function kaykitAvantContact() {
+        const i = kaykit3D?.impact;
+        return i ? Math.max(0, i.at - performance.now()) : 0;
+      }
+      function kaykitAvantDepart() {
+        const i = kaykit3D?.impact;
+        return i ? Math.max(0, i.fin - performance.now()) : 0;
+      }
+
+      /** Exécute `fn` au contact (tout de suite s'il n'y a pas de coup en cours). */
+      function kaykitAuContact(fn) {
+        const attente = kaykitAvantContact();
+        if (attente > 0) kaykit3D.visualSequences.push({ at: kaykit3D.impact.at, run: fn });
+        else fn();
+      }
+
+      /* Facteur appliqué au temps des gardiens : 0,04 pendant l'arrêt bref. */
+      function kaykitFacteurArret(maintenant) {
+        const i = kaykit3D?.impact;
+        if (!i) return 1;
+        if (maintenant >= i.fin) { if (maintenant > i.fin + 2000) kaykit3D.impact = null; return 1; }
+        return maintenant >= i.at && i.fin > i.at ? .04 : 1;
+      }
+
       /* Décale la caméra pour l'image en cours ; renvoie de quoi la remettre
          en place juste après le rendu, pour que ni l'orbite ni les recadrages
          ne voient jamais le tremblement. */
@@ -7393,6 +7172,24 @@
       }
 
       window.ILYOS_VOILE_PLATEAU = { niveau: () => kaykitVoileNiveau, regler: kaykitVoileRegler };
+
+      /* COULEURS DES ÎLES (Menu > Graphismes, désactivé par défaut) : chaque île
+         prend sa propre teinte d'herbe pour distinguer les îles d'un coup d'œil
+         (piste I2, variante A validée). Le changement rebâtit le calque des îles. */
+      const KAYKIT_COULEURS_ILES_CLE = "ilyosCouleursIles";
+      let kaykitCouleursIles = (() => { try { return localStorage.getItem(KAYKIT_COULEURS_ILES_CLE) === "1"; } catch (_) { return false; } })();
+      function kaykitCouleursIlesRegler(actif) {
+        kaykitCouleursIles = !!actif;
+        try { localStorage.setItem(KAYKIT_COULEURS_ILES_CLE, kaykitCouleursIles ? "1" : "0"); } catch (_) { }
+        if (kaykit3D?.islandObjectRegistry) {
+          kaykit3D.islandObjectRegistry.forEach(entry => disposeKayKitObjects(entry.objects));
+          kaykit3D.islandObjectRegistry.clear();
+          kaykit3D.islandsSignature = null;
+          scheduleKayKitSync();
+        }
+        return kaykitCouleursIles;
+      }
+      window.ILYOS_COULEURS_ILES = { actif: () => kaykitCouleursIles, regler: kaykitCouleursIlesRegler };
 
       /* Cadence minimale entre deux recadrages. Une poussée qui déclenche une
          chute, qui déclenche une seconde chute, produit trois demandes en
@@ -7855,10 +7652,6 @@
           kaykit3D.orbit.object.position.copy(kaykit3D.orbit.target).add(offset);
           kaykit3D.orbit.update();
         } else updateKayKitCamera(false);
-      }
-
-      function toggleKayKitCamera() {
-        snapKayKitView("front");
       }
 
       // V78 (passe fluidité) : point d'entrée léger pour les AUTRES scripts
@@ -8354,17 +8147,37 @@
 
         // Quai : deux dalles de pierre, un cran sous les cases pour ne jamais
         // se lire comme une case jouable.
-        const pierre = kaykitMaterial(0x6f6355, { roughness: .92 });
-        const dessous = kaykitMaterial(0x4a3d31, { roughness: .95 });
+        /* Village sur roche (maquette V1 validée le 05/12/2026) : le quai,
+           qui se lisait comme un socle blanc posé sur le ciel, devient de
+           l'herbe sur un bloc de roche sombre, avec des pointes rocheuses
+           dessous, comme les îles et les plateformes de château. */
+        const roche = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x34303d).convertSRGBToLinear(), roughness: .95 });
+        const herbe = new THREE.MeshStandardMaterial({ color: 0x70bd72, map: kaykitCanvasTexture('pedestal', '#79c77b', '#4f9e61'), roughness: .82 });
         const quai = (px0, px1, py0, py1, cle) => {
           const [ax, az] = W(px0, py0), [bx, bz] = W(px1, py1);
           const sx = Math.abs(bx - ax), sz = Math.abs(bz - az);
-          const dalle = new THREE.Mesh(kaykitGeometry(`hameau-quai-${cle}-v1`, () => new THREE.BoxGeometry(sx, .07, sz)), pierre);
+          const dalle = new THREE.Mesh(kaykitGeometry(`hameau-quai-${cle}-v1`, () => new THREE.BoxGeometry(sx, .07, sz)), [roche, roche, herbe, roche, roche, roche]);
           dalle.position.set((ax + bx) / 2, Y - .035, (az + bz) / 2);
           dalle.receiveShadow = true;
-          const socle = new THREE.Mesh(kaykitGeometry(`hameau-socle-${cle}-v1`, () => new THREE.BoxGeometry(sx * .94, .16, sz * .9)), dessous);
+          const socle = new THREE.Mesh(kaykitGeometry(`hameau-socle-${cle}-v1`, () => new THREE.BoxGeometry(sx * .94, .16, sz * .9)), roche);
           socle.position.set((ax + bx) / 2, Y - .15, (az + bz) / 2);
           groupe.add(dalle, socle);
+          // Pointes rocheuses sous le quai : montagnes KayKit retournées, la
+          // même pièce que sous les îles. Tirage fixe par case et par côté.
+          const n = Math.max(2, Math.round(Math.max(sx, sz) / .55));
+          for (let i = 0; i < n; i++) {
+            const f = (i + .5) / n;
+            const variante = ["bareMountainA", "bareMountainB", "bareMountainC"][(r + c + i) % 3];
+            const hauteur = .55 + ((i * 37 + r * 7 + c * 3) % 5) * .09 + (i % 2) * .2;
+            const pointe = cloneKayKitAsset(variante, { maxWidth: .52, maxHeight: hauteur, targetFloor: 0 });
+            if (!pointe) continue;
+            pointe.rotation.x = Math.PI;
+            pointe.rotation.y = i * 1.3 + r;
+            pointe.position.set(sx >= sz ? ax + (bx - ax) * f : (ax + bx) / 2, Y - .2, sx >= sz ? (az + bz) / 2 : az + (bz - az) * f);
+            pointe.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+            kaykitTeinterRocheIle(pointe);
+            groupe.add(pointe);
+          }
         };
         quai(-1.5, bord + prof, bord, bord + prof, "rangee");
         quai(bord, bord + prof, -1.5, bord, "colonne");
@@ -8548,11 +8361,6 @@
           kaykit3D.crownCrossGroup = null;
           kaykit3D.crownCrossGroundBuilt = false;
         }
-      }
-
-      function cellClassSet(r, c) {
-        const cell = els.board.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
-        return cell ? cell.classList : null;
       }
 
       /**
@@ -8809,6 +8617,58 @@
         texture.encoding = THREE.sRGBEncoding;
         if (kaykit3D?.materials) kaykit3D.materials.set(key, texture);
         return texture;
+      }
+
+      /* Disques posés au sol (Taekun, 05/12/2026, maquettes G2 et G3 validées) :
+         l'ombre de contact sous chaque gardien et sous la couronne au sol, et
+         la lueur dorée sous le porteur de couronne. Un plan, la texture radiale
+         partagée, rien d'animé : coût de rendu négligeable, même en Économie. */
+      function kaykitDisqueAuSol(nom, taille, couleur, opacite, additif = false) {
+        const geometrie = kaykitGeometry(`disque-sol-${taille}`, () => {
+          const g = new THREE.PlaneGeometry(taille, taille);
+          g.rotateX(-Math.PI / 2);
+          return g;
+        });
+        const materiau = new THREE.MeshBasicMaterial({
+          map: kaykitGlowTexture(), color: couleur, transparent: true, opacity: opacite,
+          depthWrite: false, blending: additif ? THREE.AdditiveBlending : THREE.NormalBlending
+        });
+        materiau.userData = { ilyosTransient: true };
+        const disque = new THREE.Mesh(geometrie, materiau);
+        disque.name = nom;
+        disque.renderOrder = 3;
+        disque.raycast = () => {};
+        return disque;
+      }
+      function kaykitOmbreContact(taille = .62) {
+        return kaykitDisqueAuSol("ilyos-ombre-contact", taille, 0x000000, .46);
+      }
+
+      /* Magie : axe doré planté sur la case pivot (maquette M1 validée le
+         05/12/2026), à la place du simple disque. On voit autour de quoi l'île
+         va tourner, y compris de loin et de biais. Statique. */
+      function kaykitAxePivot(r, c, opacite = 1) {
+        if (!kaykit3D?.dynamicGroup) return null;
+        const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c));
+        const or = new THREE.MeshStandardMaterial({
+          color: 0xffcf5a, metalness: .6, roughness: .32, emissive: 0x6a4808, emissiveIntensity: .8,
+          transparent: opacite < 1, opacity: opacite, depthWrite: opacite >= 1
+        });
+        or.userData = { ilyosTransient: true };
+        const axe = new THREE.Group();
+        axe.name = "ilyos-axe-pivot";
+        const tige = new THREE.Mesh(kaykitGeometry("magic-pivot-tige-v1", () => new THREE.CylinderGeometry(.03, .03, .9, 12)), or);
+        tige.position.y = .45;
+        const tete = new THREE.Mesh(kaykitGeometry("magic-pivot-tete-v1", () => new THREE.SphereGeometry(.075, 16, 12)), or);
+        tete.position.y = .93;
+        const anneau = new THREE.Mesh(kaykitGeometry("magic-pivot-anneau-v1", () => new THREE.TorusGeometry(.2, .026, 8, 40)), or);
+        anneau.rotation.x = Math.PI / 2;
+        anneau.position.y = .055;
+        axe.add(tige, tete, anneau);
+        axe.traverse(o => { o.renderOrder = 45; o.raycast = () => {}; });
+        axe.position.set(p.x, p.y, p.z);
+        kaykit3D.dynamicGroup.add(axe);
+        return axe;
       }
 
       // Fondu vertical simple (bas opaque → haut transparent), appliqué au flanc
@@ -9892,22 +9752,6 @@
         group.add(hero);
       }
 
-      /* Fantôme d'une pièce à sa destination de poussée.
-
-         Marquer les cases d'arrivée en couleur ne disait pas QUI atterrit où :
-         sur un bloc de trois pièces, il fallait deviner. Un fantôme par pièce
-         lève l'ambiguïté d'un coup d'œil — on lit le bloc entier, sa nouvelle
-         disposition, et qui bascule dans le vide.
-
-         Réutilise l'idiome de addKayKitSpawnGuardianGhost : même clonage, même
-         matériau translucide, même groupe transitoire. */
-      function addKayKitPushGhost(r, c, { playerId = null, crown = false } = {}) {
-        const group = kaykit3D?.actionPreviewGroup;
-        if (!group) return;
-        const piece = makeKayKitPieceGhost(r, c, { playerId, crown });
-        if (piece) group.add(piece);
-      }
-
       /* Le fantôme lui-même, sans groupe : la poussée le pose dans
          actionPreviewGroup, la rotation magique dans les enfants transitoires
          de dynamicGroup. `surfaceY` force la hauteur du sol — une île qui
@@ -9988,7 +9832,7 @@
              l'intérieur de la couronne à travers. Elle remplace celle du
              porteur, masquée juste après — le nombre de lumières de la scène
              ne change pas. */
-          const fantome = makeCrown();
+          const fantome = makeCrown(null, { fusion: false });
           if (fantome) {
             const pos = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c) + .02);
             fantome.position.set(pos.x, pos.y, pos.z);
@@ -10022,7 +9866,7 @@
         if (crown) {
           // La couronne n'est pas un asset KayKit mais une géométrie construite
           // par makeCrown() — même modèle que celui posé sur le plateau.
-          piece = makeCrown();
+          piece = makeCrown(null, { fusion: false });
           if (!piece) return null;
         } else {
           const assetKey = KAYKIT_SPAWN_GHOST_HERO[playerId] || "hero0";
@@ -10167,10 +10011,6 @@
         return kaykitMovePathMateriaux;
       }
 
-      /* Texture des pointillés du trajet : un tiret blanc, puis un vide. Une
-         seule texture pour toute la session ; chaque tronçon en garde une
-         copie légère (clone) pour régler sa propre répétition. */
-      let kaykitTexturePointilles = null;
       function kaykitPastilleTrajet(n, derniere) {
         const toile = document.createElement("canvas");
         toile.width = toile.height = 64;
@@ -10552,7 +10392,16 @@
         kaykit3D.interactiveMeshes = (kaykit3D.interactiveMeshes || []).filter(object => !!object?.parent);
         kaykit3D.animatedObjects = kaykit3D.animatedObjects.filter(object => object?.parent);
 
-        if (state.phase === "PLACE_SPAWN" && (state.pendingSpawnIslandId || state.draft)) {
+        if (invocationPortailEnCours()) {
+          /* Portails (portails.js) : toutes les cases où l'on peut invoquer. */
+          const hoverKey = state.hoverAnchor ? key(state.hoverAnchor[0], state.hoverAnchor[1]) : null;
+          const cases = casesDePortail(state.currentPlayer);
+          cases.forEach(([r, c]) => { if (key(r, c) !== hoverKey) addKayKitSpawnAffordance(r, c); });
+          if (hoverKey && cases.some(([r, c]) => key(r, c) === hoverKey)) {
+            addKayKitSpawnGuardianGhost(state.hoverAnchor[0], state.hoverAnchor[1], state.currentPlayer);
+          }
+          return;
+        } else if (state.phase === "PLACE_SPAWN" && (state.pendingSpawnIslandId || state.draft)) {
           /* Mise en place personnalisée : le gardien n'est pas rattaché à une
              île fraîchement posée, les cases ouvertes sont toutes celles du
              joueur (voir draftGuardianCellAllowed). */
@@ -10709,30 +10558,6 @@
         kaykit3D.moveZoneRef = null;
       }
 
-
-      function makeKayKitGhost(object, opacity = .5, tintColor = null) {
-        if (!object) return object;
-        object.traverse?.(child => {
-          if (child.isMesh && child.material) {
-            const materials = Array.isArray(child.material) ? child.material : [child.material];
-            const clones = materials.map(material => {
-              const clone = material.clone();
-              clone.transparent = true;
-              clone.opacity = opacity;
-              clone.depthWrite = false;
-              if (tintColor !== null && clone.color) clone.color.lerp(new THREE.Color(tintColor), .18);
-              if (tintColor !== null && "emissive" in clone) {
-                clone.emissive = new THREE.Color(tintColor);
-                clone.emissiveIntensity = .12;
-              }
-              clone.needsUpdate = true;
-              return clone;
-            });
-            child.material = Array.isArray(child.material) ? clones : clones[0];
-          }
-        });
-        return object;
-      }
 
       function kaykitIslandComponents(cells) {
         const remaining = new Map((cells || []).map(([r, c]) => [`${r},${c}`, [r, c]]));
@@ -11327,7 +11152,7 @@
           : 0x17161b;
       }
       // Comparatif : &fondu=0 garde les pointes entières, sans fondu dans le ciel.
-      const ILYOS_ESSAI_FONDU = (() => { try { return !/[?&]fondu=0(&|$)/.test(location.search); } catch (_) { return true; } })();
+      const ILYOS_ESSAI_FONDU = (() => { try { return (/[?&]fondu=(\d)/.exec(KAYKIT_ESSAI_RECHERCHE) || [])[1] !== "0"; } catch (_) { return true; } })();
       function kaykitEssaiTerreDegrade(material, hautY, profondeur = 2.8) {
         const pal = KAYKIT_ESSAI_PALETTE;
         material.onBeforeCompile = shader => {
@@ -11368,84 +11193,6 @@
         material.transparent = ILYOS_ESSAI_FONDU;
         material.depthWrite = true;
         material.customProgramCacheKey = () => "essai-terre-" + (ILYOS_ESSAI_ROCHE || "base") + (ILYOS_ESSAI_FONDU ? "" : "-net");
-      }
-      // Option gazon : UNE roche sculptée par île. Le premier anneau suit
-      // exactement le contour de l'herbe (en léger retrait pour que l'herbe
-      // déborde), puis les anneaux se resserrent vers un centre décalé, avec un
-      // relief irrégulier, jusqu'à une pointe unique. Facettes plates, comme
-      // les modèles KayKit ; aucune pièce par case, donc aucune couture.
-      let kaykitEssaiRocheMateriau = null;
-      function kaykitEssaiRocheGeometrie(contour, graine, profondeur, anneaux) {
-        // Contour subdivisé : assez de sommets pour un relief irrégulier.
-        const points = [];
-        contour.forEach((a, i) => {
-          const b = contour[(i + 1) % contour.length];
-          const pas = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / .23));
-          for (let k = 0; k < pas; k++) points.push([a[0] + (b[0] - a[0]) * k / pas, a[1] + (b[1] - a[1]) * k / pas]);
-        });
-        const n = points.length;
-        let cx = 0, cz = 0;
-        points.forEach(([x, z]) => { cx += x; cz += z; });
-        cx /= n; cz /= n;
-        const h = (...k) => kaykitHash("essai-roche", graine, ...k);
-        const tipX = cx + (h("tx") - .5) * .3, tipZ = cz + (h("tz") - .5) * .3;
-        // [profondeur relative, échelle vers le centre, amplitude du relief]
-
-        // Bosses de grande taille (deux ondes de phase aléatoire autour de l'île)
-        // pour une silhouette de rocher, pas d'entonnoir régulier.
-        const phase1 = h("p1") * 6.283, phase2 = h("p2") * 6.283;
-        const bosse = (x, z, a) => {
-          const ang = Math.atan2(z - cz, x - cx);
-          return Math.sin(ang * 3 + phase1 + a * .7) * .5 + Math.sin(ang * 5 + phase2 - a * .4) * .35;
-        };
-        const positions = [];
-        anneaux.forEach(([t, echelle, relief], a) => {
-          // Le centre descend vers la pointe décalée.
-          const ox = cx + (tipX - cx) * t, oz = cz + (tipZ - cz) * t;
-          points.forEach(([x, z], i) => {
-            const e = echelle * (1 + ((h(a, i) - .5) * 1.2 + bosse(x, z, a)) * relief);
-            const y = -t * profondeur + (a ? (h("y", a, i) - .5) * .3 * profondeur * relief : 0);
-            positions.push(ox + (x - cx) * e, y, oz + (z - cz) * e);
-          });
-        });
-        positions.push(anneaux.length > 2 ? tipX : cx, -profondeur, anneaux.length > 2 ? tipZ : cz);
-        const pointe = anneaux.length * n;
-        const index = [];
-        for (let a = 0; a < anneaux.length - 1; a++) {
-          for (let i = 0; i < n; i++) {
-            const j = (i + 1) % n, h0 = a * n, h1 = (a + 1) * n;
-            index.push(h0 + i, h1 + i, h0 + j, h0 + j, h1 + i, h1 + j);
-          }
-        }
-        const dernier = (anneaux.length - 1) * n;
-        for (let i = 0; i < n; i++) index.push(dernier + i, pointe, dernier + (i + 1) % n);
-        const g = new THREE.BufferGeometry();
-        g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-        g.setIndex(index);
-        const plate = g.toNonIndexed();
-        plate.computeVertexNormals();
-        return plate;
-      }
-      function addKayKitEssaiRocheUnique(group, component, contour) {
-        if (contour.length < 3) return;
-        const hautY = KAYKIT_LEVELS.board + ILYOS_ESSAI_BAS_CASE + .02;
-        let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
-        contour.forEach(([x, z]) => { minX = Math.min(minX, x); maxX = Math.max(maxX, x); minZ = Math.min(minZ, z); maxZ = Math.max(maxZ, z); });
-        const graine = component.map(([r, c]) => `${r}.${c}`).sort().join("|");
-        // Bandeau de roche qui part EXACTEMENT du contour de l'herbe, puis les
-        // pointes KayKit prennent le relais en dessous (addKayKitEssaiPointesSousCases).
-        const profondeur = .42;
-        const geometrie = kaykitGeometry(`essai-bandeau-v1:${graine}`, () => kaykitEssaiRocheGeometrie(contour, graine, profondeur, [[0, .975, 0], [.55, .955, .03], [1, .9, .05]]));
-        if (!kaykitEssaiRocheMateriau) {
-          kaykitEssaiRocheMateriau = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x4a4b4f).convertSRGBToLinear(), roughness: .95, metalness: 0, side: THREE.DoubleSide });
-          kaykitEssaiTerreDegrade(kaykitEssaiRocheMateriau, hautY);
-        }
-        const roche = new THREE.Mesh(geometrie, kaykitEssaiRocheMateriau);
-        roche.position.y = hautY;
-        roche.castShadow = false;
-        roche.receiveShadow = true;
-        roche.raycast = () => {};
-        group.add(roche);
       }
       function addKayKitEssaiPointesSousCases(group, component) {
         const gazon = ILYOS_ILES_ESSAI === "gazon";
@@ -11508,14 +11255,6 @@
         group.add(coeur);
       }
 
-      function kaykitIslandAccentColor(island, { preview = false, previewColor = 0x20f39a } = {}) {
-        if (preview) return new THREE.Color(previewColor);
-        const owner = Number.isInteger(island?.owner) ? island.owner : null;
-        if (owner !== null && state?.players?.[owner]?.color) return new THREE.Color(state.players[owner].color);
-        const hue = (kaykitHash("island-accent", island?.id ?? "preview") + .08) % 1;
-        return new THREE.Color().setHSL(hue, .58, .56);
-      }
-
       // PALETTE RESSERRÉE — même arbitrage que kaykitHullColorAt (voir plus haut) :
       // une famille de teintes doit se lire comme UN archipel avec des nuances, pas
       // comme six pastilles de couleur choisies indépendamment. L'ancienne palette
@@ -11544,32 +11283,6 @@
       // Options d'îles : une seule famille de verts francs, assez proches pour que
       // le plateau se lise comme une prairie, assez distincts pour séparer deux îles.
       const ILYOS_ESSAI_TINTS = [0x5fa83e, 0x4e9a3a, 0x68ad4a, 0x57a244, 0x63aa3f, 0x4f9f42];
-
-      function buildIlyosIslandColorMap(islands) {
-        const list = Array.isArray(islands) ? islands : [];
-        const cellOwner = new Map();
-        list.forEach(island => (island.cells || []).forEach(([r, c]) => cellOwner.set(`${r},${c}`, island.id)));
-        const neighbors = new Map(list.map(island => [String(island.id), new Set()]));
-        list.forEach(island => {
-          const id = String(island.id);
-          (island.cells || []).forEach(([r, c]) => {
-            [[r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]].forEach(([nr, nc]) => {
-              const other = cellOwner.get(`${nr},${nc}`);
-              if (other !== undefined && String(other) !== id) neighbors.get(id)?.add(String(other));
-            });
-          });
-        });
-        const result = new Map();
-        [...list].sort((a, b) => (neighbors.get(String(b.id))?.size || 0) - (neighbors.get(String(a.id))?.size || 0)).forEach(island => {
-          const id = String(island.id);
-          const forbidden = new Set([...(neighbors.get(id) || [])].map(other => result.get(other)).filter(Number.isInteger));
-          let colorIndex = 0;
-          while (forbidden.has(colorIndex) && colorIndex < ILYOS_ISLAND_TINTS.length - 1) colorIndex++;
-          if (forbidden.has(colorIndex)) colorIndex = Math.abs(Math.floor(kaykitHash('island-color-fallback', id) * ILYOS_ISLAND_TINTS.length)) % ILYOS_ISLAND_TINTS.length;
-          result.set(id, colorIndex);
-        });
-        return result;
-      }
 
       function ilyosIslandTint(island) {
         const index = Number.isInteger(island?.visualVariant)
@@ -11643,6 +11356,26 @@
         texture.name = `${sourceTexture.name || "block-bits"}-island-${variantIndex}`;
         kaykit3D?.islandTintTextures?.set(cacheKey, texture);
         return texture;
+      }
+
+      // Herbe d'une île quand « Couleurs des îles » est actif : texture de
+      // l'herbe des villages, une teinte par île parmi 8 bien distinctes.
+      const KAYKIT_COULEURS_ILES_TEINTES = [0x86c95a, 0x2f9a78, 0xd0b048, 0x3f9fb0, 0xb4cc58, 0x217a52, 0xd8904c, 0x77b0d8];
+      function kaykitHerbeCouleurIle(island) {
+        const id = Math.abs(Number(island?.id) || 0);
+        const index = (id * 5) % KAYKIT_COULEURS_ILES_TEINTES.length;
+        const cle = `herbe-couleur-ile-${index}`;
+        const cache = kaykit3D?.islandTintMaterials?.get(cle);
+        if (cache) return cache;
+        const materiau = new THREE.MeshStandardMaterial({
+          color: new THREE.Color(KAYKIT_COULEURS_ILES_TEINTES[index]).convertSRGBToLinear().multiplyScalar(1.15),
+          map: kaykitCanvasTexture('pedestal', '#79c77b', '#4f9e61'),
+          roughness: .82
+        });
+        materiau.name = cle;
+        materiau.userData.ilyosSharedIslandTint = true;
+        kaykit3D?.islandTintMaterials?.set(cle, materiau);
+        return materiau;
       }
 
       function kaykitIslandTintMaterial(baseMaterial, variant) {
@@ -12038,6 +11771,13 @@
             m.roughness = .9;
           });
         });
+        // « Couleurs des îles » (Menu > Graphismes) : herbe à la teinte de l'île.
+        if (kaykitCouleursIles) plaque.traverse(child => {
+          if (!child.isMesh) return;
+          const mats = Array.isArray(child.material) ? child.material : [child.material];
+          const neufs = mats.map(m => /green/i.test(m.name || "") ? kaykitHerbeCouleurIle(island) : m);
+          child.material = Array.isArray(child.material) ? neufs : neufs[0];
+        });
         groupe.add(plaque);
         return groupe;
       }
@@ -12153,6 +11893,7 @@
               const source = Array.isArray(child.material) ? child.material : [child.material];
               const styled = source.map(material => {
                 if (preview) return material;
+                if (kaykitCouleursIles && !fantome && /green|grass|herbe/i.test(material.name || "")) return kaykitHerbeCouleurIle(island);
                 return kaykitIslandTintMaterial(material, island.visualVariant);
               });
               child.material = Array.isArray(child.material) ? styled : styled[0];
@@ -12672,17 +12413,10 @@
 
         renderKayKitMagicRotationGhosts(originalIsland);
 
-        // Pivot doré clairement visible pendant la rotation.
+        // Pivot : axe doré planté sur la case autour de laquelle l'île tourne.
         if (Array.isArray(state.selectedMagicPivot)) {
           const [r, c] = state.selectedMagicPivot;
-          const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c) + .08);
-          const pivot = new THREE.Mesh(
-            kaykitGeometry("magic-pivot-marker-v1", () => new THREE.CylinderGeometry(.17, .17, .055, 24)),
-            new THREE.MeshBasicMaterial({ color: 0xffd34f, transparent: true, opacity: .96, depthWrite: false })
-          );
-          pivot.position.set(p.x, p.y, p.z);
-          pivot.renderOrder = 45;
-          kaykit3D.dynamicGroup.add(pivot);
+          kaykitAxePivot(r, c, 1);
         }
       }
 
@@ -13058,140 +12792,10 @@
 
         if (Array.isArray(state.magicHoverPivot)) {
           const [r, c] = state.magicHoverPivot;
-          const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c) + .08);
-          const pivot = new THREE.Mesh(
-            kaykitGeometry("magic-pivot-marker-v1", () => new THREE.CylinderGeometry(.17, .17, .055, 24)),
-            new THREE.MeshBasicMaterial({ color: 0xffd34f, transparent: true, opacity: .55, depthWrite: false })
-          );
-          pivot.position.set(p.x, p.y, p.z);
-          pivot.renderOrder = 45;
-          kaykit3D.dynamicGroup.add(pivot);
+          kaykitAxePivot(r, c, .6);
         }
       }
 
-      function addKayKitDecorAsset(group, assetKey, x, y, z, maxWidth, maxHeight, rotation = 0, scale = 1) {
-        let object = cloneKayKitAsset(assetKey, { maxWidth, maxHeight, targetFloor: 0 });
-        if (!object) return null;
-        object.position.set(x, y, z);
-        object.rotation.y = rotation;
-        object.scale.multiplyScalar(scale);
-        group.add(object);
-        return object;
-      }
-
-      function renderKayKitEnvironmentDecor(group) {
-        if (!kaykit3D) return;
-        const decorations = [
-          ["mountainA", -7.8, -.42, -6.9, 2.2, 2.0, .35, .92],
-          ["mountainB", 7.7, -.42, -6.8, 2.1, 1.9, -.4, .9],
-          ["mountainC", -7.7, -.42, 6.9, 2.0, 1.85, 2.4, .88],
-          ["hillA", 7.6, -.42, 6.8, 1.8, 1.1, -2.1, .92],
-          ["hillC", 0, -.46, 7.15, 1.65, 1.0, Math.PI, .88],
-          ["tileSlopeHigh", -5.85, -.38, 6.15, 1.05, .58, .55, .92],
-          ["waterTile", 0, -.53, -6.20, 1.10, .35, 0, 1.0],
-          ["stageA", -4.8, -.28, -6.05, .82, .62, .15, .9],
-          ["stageB", 4.8, -.28, -6.05, .82, .72, -.15, .9],
-          ["treesAMedium", -6.7, -.18, -2.8, 1.1, 1.45, .8, .9],
-          ["treesBMedium", 6.8, -.18, -2.4, 1.1, 1.45, -.7, .9],
-          ["treesASmall", -6.8, -.18, 2.5, .9, 1.2, 2.1, .9],
-          ["treesBSmall", 6.8, -.18, 2.8, .9, 1.2, -2.2, .9],
-          ["rockA", -6.35, -.15, -5.0, .65, .55, .3, 1],
-          ["rockB", 6.25, -.15, -5.1, .65, .55, -.8, 1],
-          ["rockC", -6.3, -.15, 5.0, .62, .52, 1.2, 1],
-          ["rockD", 6.3, -.15, 5.0, .62, .52, -1.1, 1],
-          ["bridgeA", 0, -.34, -6.15, 1.6, .72, 0, .92],
-          ["fenceWood", -3.1, -.18, 6.0, 1.25, .48, .04, 1],
-          ["fenceStone", 3.1, -.18, 6.0, 1.25, .48, -.04, 1],
-          ["grain", -5.95, -.18, .1, .72, .82, Math.PI / 2, .9],
-          ["scaffolding", 5.95, -.18, .1, .72, .90, -Math.PI / 2, .9]
-        ];
-        decorations.forEach(args => addKayKitDecorAsset(group, ...args));
-      }
-
-
-      function renderKayKitOfficialPackDecor(group) {
-        if (!kaykit3D?.packRepresentatives?.size) return;
-        const slots = [
-          [-8.1, -5.3], [-5.5, -7.8], [-1.9, -8.2], [1.9, -8.2], [5.5, -7.8],
-          [8.1, -5.3], [8.25, 0], [8.0, 5.3], [4.4, 8.0], [-4.4, 8.0]
-        ];
-        KAYKIT_OFFICIAL_PACKS.forEach((pack, index) => {
-          const assetKey = kaykit3D.packRepresentatives.get(pack.id);
-          if (!assetKey) return;
-          const [x, z] = slots[index] || [0, 8];
-          let object = cloneKayKitAsset(assetKey, { maxWidth: 1.28, maxHeight: 1.48, targetFloor: 0 });
-          if (!object) return;
-          object.position.set(x, -.25, z);
-          object.rotation.y = Math.atan2(-x, -z);
-          object.scale.multiplyScalar(pack.id === "adventurers" || pack.id === "skeletons" ? .88 : 1);
-          group.add(object);
-
-          const hue = kaykitHash("pack-color", pack.id);
-          const color = new THREE.Color().setHSL(hue, .62, .52).getHex();
-          const pedestal = new THREE.Mesh(
-            kaykitGeometry(`pack-pedestal-${index}`, () => new THREE.CylinderGeometry(.68, .76, .16, 12)),
-            kaykitMaterial(color, { roughness: .68, emissive: color, emissiveIntensity: .06 })
-          );
-          pedestal.position.set(x, -.28, z);
-          pedestal.receiveShadow = true;
-          group.add(pedestal);
-        });
-      }
-
-      function renderKayKitOfficialPackDecorOnIslands(group) {
-        const reserved = new Set();
-        if (!kaykit3D?.packRepresentatives?.size || !state?.islands?.length) return reserved;
-        const occupied = new Set();
-        state.characters.forEach(character => occupied.add(key(character.r, character.c)));
-        artifactSlots().filter(Boolean).forEach(artifact => {
-          if (artifact.active && !artifact.carrierId && Number.isFinite(artifact.r) && Number.isFinite(artifact.c)) occupied.add(key(artifact.r, artifact.c));
-        });
-        const candidates = [];
-        state.islands.forEach(island => {
-          island.cells.forEach(([r, c]) => {
-            const cellKey = key(r, c);
-            if (occupied.has(cellKey) || villageAt(r, c) || isSanctuary(r, c)) return;
-            candidates.push({ r, c, islandId: island.id, score: kaykitHash('official-island-slot', island.id, r, c) });
-          });
-        });
-        candidates.sort((a, b) => b.score - a.score);
-        const usedIslands = new Map();
-        KAYKIT_OFFICIAL_PACKS.forEach(pack => {
-          const assetKey = kaykit3D.packRepresentatives.get(pack.id);
-          if (!assetKey) return;
-          let candidate = candidates.find(item => !reserved.has(key(item.r, item.c)) && (usedIslands.get(item.islandId) || 0) < 2);
-          if (!candidate) candidate = candidates.find(item => !reserved.has(key(item.r, item.c)));
-          if (!candidate) return;
-          const cellKey = key(candidate.r, candidate.c);
-          reserved.add(cellKey);
-          usedIslands.set(candidate.islandId, (usedIslands.get(candidate.islandId) || 0) + 1);
-          const p = kaykitCellPosition(candidate.r, candidate.c, 0);
-          const object = cloneKayKitAsset(assetKey, { maxWidth: .44, maxHeight: .62, targetFloor: 0 });
-          if (!object) return;
-          object.position.set(p.x, .30, p.z);
-          object.rotation.y = kaykitHash('official-rotation', pack.id, candidate.r, candidate.c) * Math.PI * 2;
-          object.scale.multiplyScalar(pack.id === 'adventurers' || pack.id === 'skeletons' ? .74 : .88);
-          group.add(object);
-        });
-        return reserved;
-      }
-
-      function renderKayKitHeroAccessories(group, character, playerId, p) {
-        const accessorySets = [
-          [["sword", .23, .48, .04, .24, .58, -.55], ["shield", -.25, .45, .02, .30, .48, .25]],
-          [["staff", .25, .46, .03, .22, .72, -.18], ["spellbook", -.23, .44, .08, .30, .23, .25]],
-          [["dagger", .23, .43, .04, .18, .46, -.72], ["smokebomb", -.23, .39, .07, .18, .18, .25]],
-          [["axe", .24, .45, .03, .25, .62, -.55], ["barbarianShield", -.25, .44, .02, .30, .48, .18]]
-        ];
-        const set = accessorySets[playerId] || accessorySets[0];
-        set.forEach(([key, dx, dy, dz, w, h, rot]) => {
-          const item = cloneKayKitAsset(key, { maxWidth: w, maxHeight: h, targetFloor: 0 });
-          if (!item) return;
-          item.position.set(p.x + dx, p.y + dy, p.z + dz);
-          item.rotation.set(0, (character.id?.length || 0) * .08 + rot, playerId === 1 ? .08 : -.16);
-          group.add(item);
-        });
-      }
 
       /* ================================================================
        * GARDIENS — registre visuel persistant
@@ -13208,22 +12812,6 @@
        */
       const ANIM = () => window.ILYOS_ANIM || null;
       const ANIM_STATES = () => window.ILYOS_ANIM?.STATES || {};
-
-      // Intentions gameplay (déjà utilisées par le moteur) -> états d'animation.
-      const KAYKIT_INTENT_TO_STATE = {
-        move: "MOVE",
-        attack: "PUSH",
-        push: "PUSH",
-        hurt: "HIT",
-        magic: "MAGIC_CAST",
-        victory: "VICTORY",
-        score: "SCORE",
-        pickup: "CROWN_PICKUP",
-        throw: "CROWN_DROP",
-        spawn: "SPAWN",
-        fall: "FALL",
-        neutral: "IDLE"
-      };
 
       function kaykitReducedMotion() {
         return !!window.ILYOS_ANIM?.prefersReducedMotion?.();
@@ -13349,6 +12937,12 @@
         wrapper.rotation.y = facing;
 
         kaykit3D.characterGroup.add(wrapper);
+        // Ajoutée APRÈS le clonage des matériaux du modèle : elle n'entre pas
+        // dans glowMaterials, et character-materials-v1.js, qui apparie les
+        // maillages par rang, s'arrête aux maillages du modèle.
+        const ombreContact = kaykitOmbreContact();
+        ombreContact.position.y = .04; // au-dessus du dessus réel de la dalle (~.51)
+        wrapper.add(ombreContact);
 
         const visual = {
           id: String(character.id),
@@ -13386,6 +12980,8 @@
           lastUpdate: 0
         };
         kaykit3D.characterVisuals.set(visual.id, visual);
+        // Après la passe de matériaux (déclenchée par set) : corps réuni.
+        kaykitFusionnerCorps(visual);
 
         // Apparition : un gardien qui vient d'être posé mérite une vraie
         // animation, pas un simple affichage. Les gardiens déjà présents au
@@ -13534,9 +13130,21 @@
         kaykit3D.characterGroup.add(crown);
         visual.crown = crown;
         visual.carrying = true;
+        // Lueur dorée fixe sous le porteur : on repère qui tient une couronne
+        // sans chercher au-dessus des têtes.
+        if (!visual.lueurPorteur) {
+          visual.lueurPorteur = kaykitDisqueAuSol("ilyos-lueur-porteur", .95, 0xffcd5a, .7, true);
+          visual.lueurPorteur.position.y = .045;
+          visual.wrapper.add(visual.lueurPorteur);
+        }
       }
 
       function detachVisualCrown(visual) {
+        if (visual?.lueurPorteur) {
+          visual.lueurPorteur.parent?.remove(visual.lueurPorteur);
+          visual.lueurPorteur.material.dispose();
+          visual.lueurPorteur = null;
+        }
         if (!visual?.crown) return;
         visual.crown.parent?.remove(visual.crown);
         visual.crown = null;
@@ -13544,7 +13152,6 @@
       }
 
       /** Position monde visée par la couronne portée. */
-      const KAYKIT_TMP_VEC = new THREE.Vector3();
       function crownAnchorPosition(visual, out) {
         if (visual.headBone) {
           visual.headBone.getWorldPosition(out);
@@ -13668,7 +13275,8 @@
             // sur un simple recalage de surface.
             if (movedLogically && delta > .05 && !kaykitReducedMotion()) {
               visual.shove = {
-                startedAt: performance.now(),
+                // Glisse au contact (après l'arrêt bref s'il y en a un).
+                startedAt: performance.now() + kaykitAvantDepart(),
                 duration: 240,
                 from: visual.wrapper.position.clone(),
                 to: new THREE.Vector3(p.x, p.y, p.z)
@@ -13687,7 +13295,8 @@
 
           setCharacterSelected(visual, character.id === state.selectedCharId);
 
-          const carries = artifactByCarrier.has(character.id);
+          // Couronne pas encore ramassée à l'écran : elle reste au sol.
+          const carries = artifactByCarrier.has(character.id) && !kaykit3D.ramassages?.has(String(character.id));
           const teinteCouronne = carries ? (artifactByCarrier.get(character.id)?.teinte ?? null) : null;
           // Une couronne d'une AUTRE couleur passée de main en main : on refait le modèle.
           if (carries && visual.crown && (visual.crownTeinte ?? null) !== teinteCouronne) detachVisualCrown(visual);
@@ -13791,7 +13400,9 @@
           // d'un pas mieux vu la deuxième fois.
           // Fade ramené à .08s : le fondu est désormais TOUJOURS terminé avant le
           // premier vrai pas, avec 40 ms de marge même dans le cas le plus serré.
-          visual.animator.play(locomotion, { fade: 0.08, timeScale });
+          // `force` : un geste encore en cours (ramassage de couronne joué à
+          // l'arrivée du trajet précédent) ne doit pas figer la marche suivante.
+          visual.animator.play(locomotion, { fade: 0.08, timeScale, force: true });
         }
         emitVisualEvent("characterMoved", { id: visual.id, from: route[0], to: route[route.length - 1], cells });
       }
@@ -13829,16 +13440,7 @@
         // l'action, borné pour ne jamais devenir saccadé ni ridicule.
         /* Le geste dit la force, sans chiffre : poing (1), pied (2), grand
            coup à deux mains (3 et plus). Clips déjà chargés : coût nul. */
-        const force = Math.max(1, Math.round(Number(target?.force) || 1));
-        const geste = force >= 3 && animator.hasState("PUSH_TRES_FORT") ? "PUSH_TRES_FORT"
-          : force === 2 && animator.hasState("PUSH_FORT") ? "PUSH_FORT"
-            : states.PUSH;
-        const clipDuration = animator.durationOf(geste);
-        const targetSeconds = Math.max(.34, (duration / 1000) * .82);
-        const timeScale = clipDuration > 0
-          ? THREE.MathUtils.clamp(clipDuration / targetSeconds, 1, 2.6)
-          : 1;
-        const scaledMs = clipDuration > 0 ? (clipDuration / timeScale) * 1000 : duration;
+        const { geste, timeScale, scaledMs } = kaykitDureesPoussee(visual, target?.force, duration);
 
         // Recul d'armement calé sur la durée réellement jouée.
         visual.recoilPhase = { startedAt: performance.now(), duration: scaledMs };
@@ -13852,8 +13454,9 @@
         // L'impact tombe à ~45 % du clip REJOUÉ (et non de sa durée d'origine) :
         // c'est là que le poing arrive vraiment.
         const impactDelay = Math.max(70, scaledMs * .45);
+        const contactPrevu = kaykit3D.impact && kaykit3D.impact.at > performance.now() ? kaykit3D.impact.at : 0;
         kaykit3D.visualSequences.push({
-          at: performance.now() + impactDelay,
+          at: contactPrevu || performance.now() + impactDelay,
           run: () => {
             if (!target || !Number.isFinite(target.r)) return;
             const surfaceY = kaykitCellSurfaceY(target.r, target.c);
@@ -13959,8 +13562,11 @@
         }
 
         const reduced = kaykitReducedMotion();
+        // Poussée : la chute commence quand le coup a touché.
+        const contact = kaykitAvantContact();
+        const depart = kaykitAvantDepart();
         visual.fall = {
-          startedAt: performance.now(),
+          startedAt: performance.now() + depart,
           // `ejectRatio` : part du temps total consacrée au trajet horizontal
           // au-dessus du plateau, avant que la gravité ne prenne le dessus.
           ejectRatio: to ? .26 : 0,
@@ -13972,9 +13578,14 @@
         };
         // Le gardien réagit d'abord au coup, puis part : jouer directement la
         // chute donnait une bascule molle, sans lien avec la poussée reçue.
-        visual.animator?.play(states.HIT, { fade: 0.06, force: true });
+        if (contact > 0) {
+          kaykit3D.visualSequences.push({
+            at: performance.now() + contact,
+            run: () => { if (visual.fall) visual.animator?.play(states.HIT, { fade: 0.06, force: true }); }
+          });
+        } else visual.animator?.play(states.HIT, { fade: 0.06, force: true });
         kaykit3D.visualSequences.push({
-          at: performance.now() + 130,
+          at: performance.now() + depart + 130,
           run: () => { if (visual.fall) visual.animator?.play(states.FALL, { fade: 0.1, force: true }); }
         });
         emitVisualEvent("characterFell", { id: visual.id, r: visual.r, c: visual.c });
@@ -14144,6 +13755,72 @@
           spawnGroundBurst(new THREE.Vector3(p.x, p.y + .02, p.z), new THREE.Color(0xffcf52), { radius: .3, duration: 420 });
         }
         emitVisualEvent("crownPicked", { id: String(characterId), from: [fromR, fromC] });
+      }
+
+      /* RAMASSAGE À L'ARRIVÉE (game feel, 2026-12).
+
+         La règle donne la couronne dès le clic (applyMoveCore) : le gardien
+         la portait donc sur la tête pendant tout le trajet, figé dans le geste
+         de ramassage. Désormais, tant que son visuel n'a pas atteint la case,
+         la couronne reste dessinée au sol ; à l'arrivée seulement, il la
+         ramasse (geste, éclat, son) et ce qui attendait (notification) suit.
+         Pur affichage : l'état de jeu ne change pas. */
+      function kaykitDiffererRamassage(charId, artifact, fromR, fromC) {
+        if (ilyosSimulationActive || !kaykit3D || !artifact) return false;
+        const visual = kaykit3D.characterVisuals.get(String(charId));
+        if (!visual || visual.fall) return false;
+        const ailleurs = visual.r !== fromR || visual.c !== fromC
+          || (visual.move && visual.move.route?.length > 1);
+        if (!ailleurs) return false;
+        if (!kaykit3D.ramassages) kaykit3D.ramassages = new Map();
+        kaykit3D.ramassages.set(String(charId), {
+          artifactId: artifact.id, r: fromR, c: fromC,
+          depuis: performance.now(), suites: []
+        });
+        return true;
+      }
+
+      /** Exécute `fn` quand le gardien a réellement ramassé sa couronne. */
+      function kaykitApresRamassage(charId, fn) {
+        const attente = kaykit3D?.ramassages?.get(String(charId));
+        if (attente) attente.suites.push(fn);
+        else fn();
+      }
+
+      function kaykitCouronneEnAttente(artifact) {
+        if (!kaykit3D?.ramassages || !artifact) return null;
+        for (const [charId, attente] of kaykit3D.ramassages) {
+          if (attente.artifactId === artifact.id && artifact.carrierId != null && String(artifact.carrierId) === charId) return attente;
+        }
+        return null;
+      }
+
+      function kaykitLibererRamassage(charId, { animer = true } = {}) {
+        const attente = kaykit3D?.ramassages?.get(String(charId));
+        if (!attente) return;
+        kaykit3D.ramassages.delete(String(charId));
+        if (animer) {
+          playCrownPickup(charId, attente.r, attente.c);
+          try { playSfx("crownTake", { c: attente.c }); } catch (_) { }
+        }
+        attente.suites.forEach(fn => { try { fn(); } catch (e) { console.error(e); } });
+        scheduleKayKitSync();
+      }
+
+      /* Appelé à chaque image : libère dès que le gardien est arrivé, et
+         oublie une attente devenue sans objet (annulation, chute, passe). */
+      function kaykitVerifierRamassages(now) {
+        if (!kaykit3D?.ramassages?.size) return;
+        for (const [charId, attente] of [...kaykit3D.ramassages]) {
+          const visual = kaykit3D.characterVisuals.get(charId);
+          const artifact = artifactSlots().filter(Boolean).find(a => a.id === attente.artifactId);
+          if (!visual || visual.fall || !artifact || String(artifact.carrierId) !== charId) {
+            kaykitLibererRamassage(charId, { animer: false });
+            continue;
+          }
+          if (now - attente.depuis > 200 && !visual.move && !visual.shove) kaykitLibererRamassage(charId);
+          else if (now - attente.depuis > 6000) kaykitLibererRamassage(charId);
+        }
       }
 
       /**
@@ -15297,21 +14974,28 @@
           // position ou leur disponibilité a changé depuis la sync précédente.
           artifactSlots().filter(Boolean).forEach((artifact, idx) => {
             const slot = artifact.id != null ? String(artifact.id) : (idx === 0 ? "primary" : "secondary");
-            const active = !!(artifact.active && !artifact.carrierId && Number.isFinite(artifact.r) && Number.isFinite(artifact.c));
+            const enAttente = kaykitCouronneEnAttente(artifact);
+            const posee = enAttente ? { r: enAttente.r, c: enAttente.c } : artifact;
+            const active = !!(enAttente || (artifact.active && !artifact.carrierId && Number.isFinite(posee.r) && Number.isFinite(posee.c)));
             /* Le NIVEAU DU SOL fait partie de la signature. Sans lui, une
                couronne restée sur sa case gardait la hauteur calculée à sa
                pose : qu'une rotation amène une île sous elle et elle se
                retrouvait incrustée dedans ; que l'île s'en aille et elle
                flottait. La case ne changeait pas, donc rien n'était reconstruit. */
             const signature = active
-              ? `${artifact.r},${artifact.c},${kaykitCellSurfaceY(artifact.r, artifact.c).toFixed(3)},${artifact.teinte ?? ""}`
+              ? `${posee.r},${posee.c},${kaykitCellSurfaceY(posee.r, posee.c).toFixed(3)},${artifact.teinte ?? ""}`
               : "";
             const existing = kaykit3D.looseCrownRegistry.get(slot);
+            /* Couronne poussée : elle reste à sa place jusqu'au contact. */
+            if (existing && existing.signature !== signature && kaykitAvantDepart() > 0) {
+              kaykit3D.visualSequences.push({ at: kaykit3D.impact.fin, run: () => scheduleKayKitSync() });
+              return;
+            }
             if (existing && existing.signature === signature) {
               if (active && existing.crown) {
                 existing.crown.userData.ilyosContour = "couronne";
-                registerKayKitCellVisual(artifact.r, artifact.c, existing.crown);
-                registerKayKitInteractive(existing.crown, "crown-loose", artifact.r, artifact.c);
+                registerKayKitCellVisual(posee.r, posee.c, existing.crown);
+                registerKayKitInteractive(existing.crown, "crown-loose", posee.r, posee.c);
               }
               return;
             }
@@ -15320,19 +15004,22 @@
               kaykit3D.looseCrownRegistry.delete(slot);
             }
             if (!active) return;
-            const p = kaykitCellPosition(artifact.r, artifact.c, 0);
-            const surfaceY = kaykitCellSurfaceY(artifact.r, artifact.c);
+            const p = kaykitCellPosition(posee.r, posee.c, 0);
+            const surfaceY = kaykitCellSurfaceY(posee.r, posee.c);
             const crown = makeCrown(artifact.teinte ?? null);
             crown.scale.setScalar(.96);
             crown.position.set(p.x, surfaceY + .012, p.z);
             dynamic.add(crown);
             crown.userData.ilyosContour = "couronne";
-            registerKayKitCellVisual(artifact.r, artifact.c, crown);
-            registerKayKitInteractive(crown, "crown-loose", artifact.r, artifact.c);
+            registerKayKitCellVisual(posee.r, posee.c, crown);
+            registerKayKitInteractive(crown, "crown-loose", posee.r, posee.c);
             const light = new THREE.PointLight(Number.isFinite(artifact.teinte) ? artifact.teinte : 0xffcf52, .44, 1.8);
             light.position.set(p.x, surfaceY + .34, p.z);
             dynamic.add(light);
-            kaykit3D.looseCrownRegistry.set(slot, { signature, crown, objects: [crown, light] });
+            const ombre = kaykitOmbreContact(.7);
+            ombre.position.set(p.x, surfaceY + .04, p.z);
+            dynamic.add(ombre);
+            kaykit3D.looseCrownRegistry.set(slot, { signature, crown, objects: [crown, light, ombre] });
           });
           // Les créneaux de couronne qui n'existent plus dans state (couronne
           // désactivée en fin de partie) doivent tout de même être nettoyés.
@@ -15665,6 +15352,7 @@
       function kaykitSceneAgitee(maintenant) {
         const k = kaykit3D;
         if (kaykitCinematique || k.cameraTween || k.choc || k.userInteracting
+          || (k.impact && maintenant < k.impact.fin)
           || (k.ralentiJusqua && maintenant < k.ralentiJusqua)
           || k.visualSequences?.length || k.fxTweens?.length || k.crownFlights?.length
           || k.islandDrops?.length || k.soulevees?.length) return true;
@@ -15757,7 +15445,8 @@
         // Ralenti du coup gagnant (kaykitMomentVictoire) : seuls les gardiens
         // ralentissent, le temps d'un battement.
         const ralenti = kaykit3D.ralentiJusqua && frameNow < kaykit3D.ralentiJusqua ? .4 : 1;
-        updateKayKitCharacters(delta * ralenti, elapsed, frameNow);
+        updateKayKitCharacters(delta * ralenti * kaykitFacteurArret(frameNow), elapsed, frameNow);
+        kaykitVerifierRamassages(frameNow);
         updateKayKitSequences(frameNow);
         animerSurvolsKayKit(frameNow, elapsed);
         kaykit3D.animatedObjects.forEach(object => {
@@ -15857,10 +15546,6 @@
       let toastTimer = null;
       let lastWheelAt = 0;
       let lastKeyRotateAt = 0;
-      // Conservé pour la sérialisation/compatibilité : la durée réelle d'un tour
-      // vient désormais de state.turnDurationSeconds (0 = aucune limite, défaut),
-      // choisi dans le menu de configuration. Voir turnTimerControlsHTML().
-      const TURN_DURATION_SECONDS = 180;
       const STATE_SCHEMA_VERSION = 22;
       const LOCAL_STORAGE_KEY = "ilyos-local-session-v22";
       const ONLINE_STORAGE_KEY = "ilyos-online-session-v1";
@@ -15942,6 +15627,14 @@
       let onlineReconnectTimer = null;
       let onlineConnectTimeoutTimer = null;
       let onlineSyncTimer = null;
+      /* Reconnexion (voir « Pouls et reprise » plus bas). */
+      let onlineDernierSigne = 0;
+      let onlinePoulsTimer = null;
+      let onlinePeerTimer = null;
+      let onlineReprises = 0;
+      let onlineRevisionConfirmee = 0;
+      // Invité : son jeton de place. Hôte : celui de son invité.
+      let onlineJetonInvite = "";
       let networkApplyingState = false;
       let networkRevision = 0;
       let localSaveTimer = null;
@@ -16794,6 +16487,7 @@
             <select id="teamVillagesSelect">
               <option value="solo" selected>Un village par joueur</option>
               <option value="team">Diagonale partagée par l’équipe</option>
+              <option value="teamSimul">Diagonale partagée · tour d’équipe simultané (essai)</option>
             </select>
           </label>
         `;
@@ -16805,10 +16499,6 @@
 
       function aiConfig() {
         return AI_LEVELS[state?.aiDifficulty || "normal"] || AI_LEVELS.normal;
-      }
-
-      function isOnlineMode() {
-        return !!state?.onlineMode;
       }
 
       function canLocalPlayerAct() {
@@ -17351,7 +17041,6 @@
         if (!char) return undefined;
         return char.creature ? CAMP_CREATURE : state.players[char.player];
       }
-      function selectedCard() { return state.selectedActionType ? { action: state.selectedActionType } : null; }
       function unusedCardsOfType(type, player = currentPlayer()) {
         return (player?.hand || []).filter(card => !card.used && card.action === type);
       }
@@ -17473,15 +17162,31 @@
         return artifactSlots().find(artifact => artifact.id === id) || null;
       }
 
+      /* Ces deux lectures sont appelées des centaines de milliers de fois par
+         tour de l'IA : même parcours qu'activeArtifacts(), dans le même
+         ordre, mais sans fabriquer de tableau à chaque appel. */
+      function premiereCouronneActive(test) {
+        ensureArtifactState();
+        const a = state.artifact, b = state.secondArtifact;
+        if (a.active !== false && test(a)) return a;
+        if (b.active !== false && test(b)) return b;
+        const extra = state.extraArtifacts;
+        if (Array.isArray(extra)) {
+          for (let i = 0; i < extra.length; i++) {
+            if (extra[i].active !== false && test(extra[i])) return extra[i];
+          }
+        }
+        return null;
+      }
+
       function looseArtifactAt(r, c) {
-        return activeArtifacts().find(artifact =>
-          artifact.carrierId === null && artifact.r === r && artifact.c === c
-        ) || null;
+        return premiereCouronneActive(artifact =>
+          artifact.carrierId === null && artifact.r === r && artifact.c === c);
       }
 
       function artifactCarriedBy(characterId) {
         if (!characterId) return null;
-        return activeArtifacts().find(artifact => artifact.carrierId === characterId) || null;
+        return premiereCouronneActive(artifact => artifact.carrierId === characterId);
       }
 
       function characterCarriesCrown(characterId) {
@@ -17618,9 +17323,18 @@
             playCrownFlight(previous.r, previous.c, char.r, char.c, { arc: .55, duration: 340 });
           }
           // Une passe entre alliés reste douce ; une couronne arrachée à l'adversaire frappe.
-          if (previous && previous.player !== char.player && typeof kaykitChoc === "function") kaykitChoc(2);
+          if (previous && previous.player !== char.player && typeof kaykitChoc === "function") {
+            kaykitChoc(2);
+            kaykitArretBref();
+          }
         }
-        playCrownPickup(char.id, Number.isFinite(fromR) ? fromR : char.r, Number.isFinite(fromC) ? fromC : char.c);
+        const deR = Number.isFinite(fromR) ? fromR : char.r;
+        const deC = Number.isFinite(fromC) ? fromC : char.c;
+        /* Couronne au sol : ramassée à l'écran quand le gardien arrive dessus
+           (kaykitDiffererRamassage), pas au moment du clic. */
+        if (!(previousCarrierId === null && kaykitDiffererRamassage(char.id, artifact, deR, deC))) {
+          playCrownPickup(char.id, deR, deC);
+        }
         return true;
       }
 
@@ -17662,15 +17376,6 @@
       function playerShortName(player) {
         return player.name && player.name.trim() ? player.name.trim().charAt(0).toUpperCase() : "J";
       }
-      function avatarHTML(player, cls = "portrait-avatar") {
-        return `
-        <span class="${cls}" style="--avatarColor:${player.color}">
-          <span class="avatar-crest"></span>
-          <span class="avatar-helm"></span>
-          <span class="avatar-face"></span>
-        </span>
-      `;
-      }
       function clearMagicPreview() {
         state.selectedMagicPivot = null;
         state.magicPreviewDirection = 0;
@@ -17687,7 +17392,27 @@
       }
 
 
+      /* Arêtes de déplacement d'une case : ne dépendent que de la taille du
+         plateau. La recherche de l'IA les demande des centaines de milliers de
+         fois par tour ; elles sont donc construites une fois par case et
+         partagées (lecture seule : aucun appelant ne les modifie). */
+      let aretesCache = null;
+      let aretesCacheTaille = 0;
       function movementEdges(r, c) {
+        let edges;
+        if (inside(r, c)) {
+          if (aretesCacheTaille !== GRID) { aretesCache = new Array(GRID * GRID); aretesCacheTaille = GRID; }
+          const i = r * GRID + c;
+          edges = aretesCache[i] || (aretesCache[i] = construireAretes(r, c));
+        } else {
+          edges = construireAretes(r, c);
+        }
+        // Murs étoilés (murs.js) : un mur coupe le passage. Filtré ici pour
+        // que tous les parcours (jeu, IA, aperçus) le respectent.
+        if (mursActifs()) return edges.filter(e => !passageBloque(r, c, e.r, e.c));
+        return edges;
+      }
+      function construireAretes(r, c) {
         const edges = orthogonalNeighbors(r, c).map(([nr, nc]) => ({
           r: nr,
           c: nc,
@@ -17709,10 +17434,6 @@
             });
           }
         }
-
-        // Murs étoilés (murs.js) : un mur coupe le passage. Filtré ici pour
-        // que tous les parcours (jeu, IA, aperçus) le respectent.
-        if (mursActifs()) return edges.filter(e => !passageBloque(r, c, e.r, e.c));
         return edges;
       }
 
@@ -17801,19 +17522,6 @@
         // survolée (voir getPushHoverPreview) : n'a plus de sens dès que le
         // survol change de case, donc réinitialisée avec le reste du hover.
         state.smartPushForce = null;
-      }
-
-      // Cases adjacentes que `char` pourrait pousser dès maintenant (adversaire
-      // ou couronne libre), pour l'affichage discret au repos une fois le
-      // gardien sélectionné. Ne simule aucune poussée : getPushHoverPreview()
-      // reste la seule source de vérité pour le calcul réel.
-      function pushableTargetsForCharacter(char) {
-        if (!char || availableActionCount("PUSH") <= 0) return new Set();
-        return new Set(
-          orthogonalNeighbors(char.r, char.c)
-            .filter(([nr, nc]) => occupantPoussable(nr, nc))
-            .map(([nr, nc]) => key(nr, nc))
-        );
       }
 
       function beginSmartCharacterAction(char) {
@@ -18017,11 +17725,7 @@
       function reconnectOnlineNow() {
         if (!state?.onlineMode || onlineConnected) return;
         showToast("Tentative de reconnexion…");
-        if (onlineRole === "guest") {
-          connectGuestToHost();
-        } else {
-          try { onlinePeer?.reconnect(); } catch (error) { }
-        }
+        verifierEnLigneAuRetour();
       }
 
       function updateOnlineBadge() {
@@ -18034,6 +17738,9 @@
         els.onlineTools?.classList.remove("hidden");
         if (els.onlineRoomCodeLabel) els.onlineRoomCodeLabel.textContent = onlineRoomCode || "—";
         if (els.reconnectOnlineBtn) els.reconnectOnlineBtn.disabled = onlineConnected;
+        // L'autre joueur, pour le HUD (js/hud-organique-v2.js) : son portrait
+        // s'éteint pendant une coupure.
+        els.onlineBadge.dataset.adversaire = String(localPlayerIndex === 1 ? 0 : 1);
         els.onlineBadge.classList.remove("hidden");
         els.onlineBadge.classList.toggle("connected", onlineConnected);
         els.onlineBadge.classList.toggle("waiting", !onlineConnected);
@@ -18071,6 +17778,7 @@
             roomCode: onlineRoomCode,
             localName: onlineLocalName,
             localPlayerIndex,
+            jeton: onlineJetonInvite,
             revision: networkRevision,
             savedAt: Date.now(),
             state: serializeOnlineState()
@@ -18101,6 +17809,10 @@
           clearTimeout(onlineSyncTimer);
           onlineSyncTimer = null;
         }
+        clearTimeout(onlinePeerTimer);
+        onlinePeerTimer = null;
+        arreterPouls();
+        onlineReprises = 0;
         try { onlineConnection?.close(); } catch (error) { }
         try { onlinePeer?.destroy(); } catch (error) { }
         onlineConnection = null;
@@ -18313,26 +18025,135 @@
         return true;
       }
 
+      /* POULS ET REPRISE.
+         Une connexion WebRTC peut mourir sans prévenir : téléphone mis en
+         veille, Wi-Fi qui bascule en 4G, onglet gelé. Le canal se croit
+         encore ouvert et les coups envoyés se perdent. Chaque côté envoie
+         donc un « pouls » toutes les quelques secondes et répond tout de
+         suite à celui de l'autre (un onglet en arrière-plan, dont les
+         minuteries sont ralenties, répond quand même) ; après un long
+         silence, la connexion est tenue pour perdue et l'invité se
+         reconnecte, de plus en plus espacé, jusqu'à ce que l'hôte réponde.
+         Un pair qui ne connaît pas le pouls (ancienne version du jeu) n'est
+         jamais coupé pour silence.
+         À la reprise, celui qui a joué des coups que l'autre n'a peut-être
+         pas reçus les renvoie : l'hôte renvoie toujours son état, l'invité
+         renvoie le sien s'il est plus récent que le dernier confirmé. Les
+         règles de révision de recevoirEtatEnLigne départagent le reste. */
+      const ONLINE_POULS_MS = 4000;
+      const ONLINE_SILENCE_MS = 15000;
+      let onlinePairPouls = false;
+
+      function nouveauJetonInvite() {
+        try {
+          const octets = crypto.getRandomValues(new Uint8Array(12));
+          return [...octets].map(o => o.toString(16).padStart(2, "0")).join("");
+        } catch (_) {
+          return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+        }
+      }
+
+      function arreterPouls() {
+        clearInterval(onlinePoulsTimer);
+        onlinePoulsTimer = null;
+      }
+
+      function demarrerPouls() {
+        arreterPouls();
+        onlinePoulsTimer = setInterval(() => {
+          if (!onlineConnected) return;
+          if (onlinePairPouls && Date.now() - onlineDernierSigne > ONLINE_SILENCE_MS) {
+            const connexion = onlineConnection;
+            perteConnexion(connexion);
+            try { connexion?.close(); } catch (error) { }
+            return;
+          }
+          sendOnlineMessage({ type: "pouls" });
+        }, ONLINE_POULS_MS);
+      }
+
+      /* La connexion courante est perdue (fermée ou silencieuse). Une
+         ancienne connexion, déjà remplacée, ne compte plus. */
+      function perteConnexion(connection) {
+        if (connection && connection !== onlineConnection) return;
+        arreterPouls();
+        const etaitConnecte = onlineConnected;
+        onlineConnected = false;
+        updateOnlineBadge();
+        if (state?.onlineMode && etaitConnecte) {
+          renderAll();
+          showToast("Connexion interrompue : la partie est conservée, reconnexion automatique…");
+          saveOnlineSession();
+        }
+        if (onlineRole === "guest") scheduleGuestReconnect();
+      }
+
+      /* Retour sur l'onglet, réseau revenu ou bouton Reconnecter : on
+         vérifie tout de suite au lieu d'attendre la prochaine tentative. */
+      function verifierEnLigneAuRetour() {
+        if (!onlineRole || !onlineRoomCode) return;
+        if (onlineConnected) {
+          // Laisse au pair le temps de répondre avant de juger le silence.
+          onlineDernierSigne = Math.max(onlineDernierSigne, Date.now() - ONLINE_SILENCE_MS + 5000);
+          sendOnlineMessage({ type: "pouls" });
+          if (onlinePeer?.disconnected && !onlinePeer.destroyed) planifierRetablissementPeer(0);
+          return;
+        }
+        onlineReprises = 0;
+        if (onlineRole === "guest") {
+          clearTimeout(onlineReconnectTimer);
+          onlineReconnectTimer = null;
+          repriseEnLigne();
+        } else if (!onlinePeer || onlinePeer.destroyed || onlinePeer.disconnected) {
+          planifierRetablissementPeer(0);
+        }
+      }
+
+      try {
+        window.addEventListener("online", () => { if (state?.onlineMode) verifierEnLigneAuRetour(); });
+        document.addEventListener("visibilitychange", () => {
+          if (!document.hidden && state?.onlineMode) verifierEnLigneAuRetour();
+        });
+      } catch (_) { }
+
       function attachOnlineConnection(connection) {
         if (onlineConnection && onlineConnection !== connection) {
-          try { onlineConnection.close(); } catch (error) { }
+          const ancienne = onlineConnection;
+          onlineConnection = connection;
+          try { ancienne.close(); } catch (error) { }
         }
         onlineConnection = connection;
 
         connection.on("open", () => {
+          if (connection !== onlineConnection) return;
           clearTimeout(onlineConnectTimeoutTimer);
           onlineConnectTimeoutTimer = null;
+          clearTimeout(onlineReconnectTimer);
+          onlineReconnectTimer = null;
+          const reprise = !!state?.onlineMode;
           onlineConnected = true;
+          onlineReprises = 0;
+          onlinePairPouls = false;
+          onlineDernierSigne = Date.now();
+          demarrerPouls();
           updateOnlineBadge();
 
           if (onlineRole === "guest") {
             sendOnlineMessage({
               type: "hello",
               name: onlineLocalName,
+              jeton: onlineJetonInvite,
               revision: networkRevision,
               apparence: progressionApparenceLocale()
             });
-            sendOnlineMessage({ type: "request-state" });
+            // Des coups partis pendant la coupure ont pu se perdre : l'état
+            // local plus récent que le dernier confirmé est renvoyé tel quel
+            // (même révision). Sinon, on demande celui de l'hôte.
+            if (state?.onlineMode && networkRevision > onlineRevisionConfirmee) {
+              sendOnlineMessage({ type: "state", revision: networkRevision, state: serializeOnlineState() });
+            } else {
+              sendOnlineMessage({ type: "request-state" });
+            }
           } else if (state?.onlineMode) {
             sendOnlineMessage({
               type: "state",
@@ -18343,15 +18164,31 @@
           saveOnlineSession();
           // L'invité n'a pas encore d'état : il arrive avec la réponse de l'hôte.
           if (state) renderAll();
-          showToast("Connexion en ligne établie.");
+          showToast(reprise ? "Reconnecté : la partie continue." : "Connexion en ligne établie.");
         });
 
         connection.on("data", message => {
           // Une connexion remplacée ne parle plus au nom du pair.
           if (connection !== onlineConnection) return;
           if (!message || typeof message !== "object") return;
+          onlineDernierSigne = Date.now();
+
+          if (message.type === "pouls") {
+            onlinePairPouls = true;
+            sendOnlineMessage({ type: "pouls-retour" });
+            return;
+          }
+          if (message.type === "pouls-retour") {
+            onlinePairPouls = true;
+            return;
+          }
 
           if (message.type === "hello" && onlineRole === "host") {
+            // Le jeton de l'invité lui garde sa place : à son retour après
+            // une coupure, il reprend la connexion même si l'ancienne paraît
+            // encore ouverte. Seul le premier invité de la partie le fixe.
+            const jeton = typeof message.jeton === "string" && /^[0-9a-z]{8,40}$/.test(message.jeton) ? message.jeton : "";
+            if (jeton && (!state?.onlineMode || !onlineJetonInvite)) onlineJetonInvite = jeton;
             if (!state?.onlineMode) {
               createOnlineGame(
                 onlineLocalName || "JOUEUR 1",
@@ -18364,6 +18201,7 @@
                 revision: state.networkRevision || networkRevision,
                 state: serializeOnlineState()
               });
+              saveOnlineSession();
             }
             return;
           }
@@ -18379,6 +18217,7 @@
 
           if (message.type === "state") {
             const adopte = recevoirEtatEnLigne(message);
+            if (adopte) onlineRevisionConfirmee = Math.max(onlineRevisionConfirmee, message.revision);
             // Accusé de réception de l'hôte : l'état adopté, à la même
             // révision. La relever ici ferait refuser à l'hôte l'envoi
             // suivant de l'invité, parti avant d'avoir reçu cet accusé.
@@ -18396,16 +18235,7 @@
           }
         });
 
-        connection.on("close", () => {
-          onlineConnected = false;
-          updateOnlineBadge();
-          if (state?.onlineMode) {
-            renderAll();
-            showToast("Connexion interrompue : la partie est conservée et la reconnexion est automatique.");
-            saveOnlineSession();
-          }
-          if (onlineRole === "guest") scheduleGuestReconnect();
-        });
+        connection.on("close", () => perteConnexion(connection));
 
         connection.on("error", error => {
           console.warn("Connexion PeerJS", error);
@@ -18414,22 +18244,66 @@
 
       function scheduleGuestReconnect() {
         if (onlineReconnectTimer || onlineRole !== "guest") return;
+        // 1 s, 2 s, 4 s, 8 s puis toutes les 10 s.
+        const delai = Math.min(10000, 1000 * 2 ** Math.min(onlineReprises, 4));
+        onlineReprises++;
         onlineReconnectTimer = setTimeout(() => {
           onlineReconnectTimer = null;
-          connectGuestToHost();
-        }, 2800);
+          repriseEnLigne();
+        }, delai);
+      }
+
+      /* Invité : rétablit d'abord le lien au serveur de rendez-vous si besoin
+         (son « open » relance alors la connexion), sinon rappelle l'hôte. */
+      function repriseEnLigne() {
+        if (onlineRole !== "guest" || !onlineRoomCode) return;
+        if (onlineConnected && onlineConnection?.open) return;
+        if (!onlinePeer || onlinePeer.destroyed) {
+          creerPeerEnLigne(onlineRole, onlineRoomCode);
+          scheduleGuestReconnect();
+          return;
+        }
+        if (onlinePeer.disconnected) {
+          try { onlinePeer.reconnect(); } catch (error) { }
+          scheduleGuestReconnect();
+          return;
+        }
+        connectGuestToHost();
+      }
+
+      /* Hôte (et invité) : le lien au serveur de rendez-vous est perdu. Sans
+         lui, l'invité ne peut pas revenir : on le rétablit, avec le même
+         code de salon, en espaçant les essais. */
+      function planifierRetablissementPeer(delaiImpose = null) {
+        if (!onlineRole || !onlineRoomCode) return;
+        clearTimeout(onlinePeerTimer);
+        const delai = delaiImpose ?? Math.min(15000, 1500 * 2 ** Math.min(onlineReprises, 4));
+        onlineReprises++;
+        onlinePeerTimer = setTimeout(() => {
+          onlinePeerTimer = null;
+          if (!onlineRole || !onlineRoomCode) return;
+          if (!onlinePeer || onlinePeer.destroyed) {
+            creerPeerEnLigne(onlineRole, onlineRoomCode);
+          } else if (onlinePeer.disconnected) {
+            try { onlinePeer.reconnect(); } catch (error) { creerPeerEnLigne(onlineRole, onlineRoomCode); }
+          }
+        }, delai);
       }
 
       function connectGuestToHost() {
         if (!onlinePeer || onlineRole !== "guest" || !onlineRoomCode) return;
-        if (onlineConnection?.open) return;
+        if (onlineConnection?.open && onlineConnected) return;
 
         const hostId = `ilyos-${onlineRoomCode.toLowerCase()}-host`;
         const connection = onlinePeer.connect(hostId, {
           reliable: true,
           serialization: "json",
-          metadata: { roomCode: onlineRoomCode, role: "guest", name: onlineLocalName }
+          metadata: { roomCode: onlineRoomCode, role: "guest", name: onlineLocalName, jeton: onlineJetonInvite }
         });
+        if (!connection) {
+          scheduleGuestReconnect();
+          return;
+        }
         attachOnlineConnection(connection);
 
         // Le SDK ne signale ni erreur ni "close" quand l'offre WebRTC ne reçoit
@@ -18442,7 +18316,7 @@
           onlineConnectTimeoutTimer = null;
           if (onlineConnection !== connection || connection.open) return;
           try { connection.close(); } catch (error) { }
-          setOnlineSetupStatus("Connexion impossible : l’hôte est injoignable. Nouvelle tentative…", "error");
+          if (!state?.onlineMode) setOnlineSetupStatus("Connexion impossible : l’hôte est injoignable. Nouvelle tentative…", "error");
           scheduleGuestReconnect();
         }, 12000);
       }
@@ -18457,6 +18331,17 @@
         onlineRole = role;
         onlineRoomCode = roomCode;
         localPlayerIndex = role === "host" ? 0 : 1;
+        if (role === "guest" && !onlineJetonInvite) onlineJetonInvite = nouveauJetonInvite();
+        creerPeerEnLigne(role, roomCode);
+      }
+
+      /* Crée le lien au serveur de rendez-vous, sans toucher à la partie :
+         sert au premier lancement comme à chaque rétablissement. */
+      function creerPeerEnLigne(role, roomCode) {
+        if (typeof Peer === "undefined") return;
+        const ancien = onlinePeer;
+        onlinePeer = null;
+        try { ancien?.destroy(); } catch (error) { }
         const peerId = role === "host" ? `ilyos-${roomCode.toLowerCase()}-host` : undefined;
 
         // PeerJS ne fournit qu'un unique serveur STUN par défaut. Sur certains
@@ -18465,7 +18350,7 @@
         // déclencher d'erreur. Plusieurs STUN redondants + un relais TURN
         // public (OpenRelay, gratuit et sans clé) donnent une vraie chance de
         // réussir même quand le pair-à-pair direct est impossible.
-        onlinePeer = new Peer(peerId, {
+        const peer = new Peer(peerId, {
           debug: 1,
           config: {
             iceServers: [
@@ -18478,48 +18363,66 @@
             ]
           }
         });
+        onlinePeer = peer;
+        // Un lien remplacé ne parle plus au nom du salon.
+        const courant = () => peer === onlinePeer;
 
-        onlinePeer.on("open", () => {
+        peer.on("open", () => {
+          if (!courant()) return;
           if (role === "host") {
+            onlineReprises = 0;
+            if (state?.onlineMode) return;
             setOnlineSetupStatus(`Salon ${roomCode} créé. Envoyez ce code au deuxième joueur.`, "success");
             showToast(`Salon ${roomCode} prêt : en attente du deuxième joueur.`);
           } else {
-            setOnlineSetupStatus(`Connexion au salon ${roomCode}…`);
+            if (!state?.onlineMode) setOnlineSetupStatus(`Connexion au salon ${roomCode}…`);
             connectGuestToHost();
           }
         });
 
-        onlinePeer.on("connection", connection => {
-          if (role !== "host") return;
+        peer.on("connection", connection => {
+          if (!courant() || role !== "host") return;
           // Un salon, deux joueurs : tant que l'invité est connecté, une
           // autre connexion (code de salon deviné ou partagé) est refusée au
           // lieu de lui prendre sa place. L'invité qui revient après une
-          // coupure retrouve la sienne dès que l'ancienne est fermée.
-          if (onlineConnection?.open && onlineConnection !== connection) {
+          // coupure la reprend : par son jeton, ou parce que l'ancienne
+          // connexion est fermée ou restée muette (pouls).
+          const jeton = connection?.metadata?.jeton;
+          const memeInvite = !!onlineJetonInvite && jeton === onlineJetonInvite;
+          if (onlineConnected && onlineConnection?.open && onlineConnection !== connection && !memeInvite) {
             try { connection.close(); } catch (error) { }
             return;
           }
           attachOnlineConnection(connection);
         });
 
-        onlinePeer.on("disconnected", () => {
-          onlineConnected = false;
-          updateOnlineBadge();
-          setTimeout(() => {
-            try { onlinePeer?.reconnect(); } catch (error) { }
-          }, 1200);
+        peer.on("disconnected", () => {
+          if (!courant()) return;
+          // Seul le lien au serveur de rendez-vous est coupé : la connexion
+          // avec l'autre joueur, elle, peut continuer. On le rétablit sans
+          // bloquer la partie ; le pouls juge la connexion elle-même.
+          planifierRetablissementPeer();
         });
 
-        onlinePeer.on("error", error => {
+        peer.on("error", error => {
+          if (!courant()) return;
           console.warn("PeerJS", error);
-          if (error?.type === "unavailable-id" && role === "host") {
-            setOnlineSetupStatus("Ce code est déjà utilisé. Choisissez un autre code ou rejoignez la partie.", "error");
-          } else if (role === "guest") {
-            setOnlineSetupStatus("Salon momentanément indisponible. Nouvelle tentative automatique…", "error");
-            scheduleGuestReconnect();
-          } else {
-            setOnlineSetupStatus("Connexion impossible pour le moment. Réessayez.", "error");
+          const type = error?.type;
+          if (role === "host") {
+            if (state?.onlineMode) {
+              // En partie (ou à la reprise après un rechargement), le serveur
+              // garde parfois quelques secondes l'ancien lien de ce salon
+              // (« unavailable-id ») : c'est le nôtre, on réessaie.
+              planifierRetablissementPeer();
+            } else if (type === "unavailable-id") {
+              setOnlineSetupStatus("Ce code est déjà utilisé. Choisissez un autre code ou rejoignez la partie.", "error");
+            } else {
+              setOnlineSetupStatus("Connexion impossible pour le moment. Réessayez.", "error");
+            }
+            return;
           }
+          if (!state?.onlineMode) setOnlineSetupStatus("Salon momentanément indisponible. Nouvelle tentative automatique…", "error");
+          scheduleGuestReconnect();
         });
       }
 
@@ -19070,6 +18973,8 @@
         const pioche = Number(els.customDrawCountSelect?.value ?? PIOCHE_CLASSIQUE);
         if (pioche !== PIOCHE_CLASSIQUE) regles.cartesPiochees = pioche;
         if (els.customPaidIslandsCheckbox?.checked) regles.ilesPayantes = true;
+        if (document.getElementById("customPortalsCheckbox")?.checked) regles.portails = true;
+        if (document.getElementById("customArmyCheckbox")?.checked) regles.armeeTerrain = true;
         if (els.customScorerLeavesCheckbox?.checked) regles.gardienRetireAuPoint = true;
         if (document.getElementById("customImmediateScoreCheckbox")?.checked) regles.validationImmediate = true;
         if (document.getElementById("customWallsCheckbox")?.checked) regles.murs = true;
@@ -19748,6 +19653,9 @@
         // durée de tour, sinon les deux camps décompteraient différemment.
         pendingOnlineTurnDuration = role === "host" ? selectedTurnDurationSeconds() : 0;
         pendingOnlineStartingPreset = "open";
+        // Nouvelle partie : nouveau jeton de place (invité) et rien de confirmé.
+        onlineJetonInvite = "";
+        onlineRevisionConfirmee = 0;
         initializeOnlinePeer(role, roomCode);
         els.startBtn.disabled = true;
         els.altStartBtn.disabled = true;
@@ -19766,6 +19674,10 @@
           ? saved.localPlayerIndex
           : saved.role === "host" ? 0 : 1;
         networkRevision = saved.revision || saved.state?.networkRevision || 0;
+        // Le jeton garde la place de l'invité chez l'hôte. Rien n'est tenu
+        // pour confirmé : l'invité renverra son état, l'hôte départagera.
+        onlineJetonInvite = typeof saved.jeton === "string" ? saved.jeton : "";
+        onlineRevisionConfirmee = 0;
 
         if (saved.state) {
           applyOnlineState(saved.state, networkRevision);
@@ -19804,7 +19716,10 @@
           : ({ ai24: [1, 3], ai234: [1, 2, 3] })[document.getElementById("teamSeatsSelect")?.value] || [];
         const estIA = i => (soloMode && i === 1) || siegesIA.includes(i);
         siegesIA.forEach(i => { if (names[i] === `JOUEUR ${i + 1}`) names[i] = `CPU ${i + 1}`; });
-        const villagesEquipe = teamMode && document.getElementById("teamVillagesSelect")?.value === "team";
+        const choixVillages = document.getElementById("teamVillagesSelect")?.value || "solo";
+        const villagesEquipe = teamMode && (choixVillages === "team" || choixVillages === "teamSimul");
+        // Essai : les deux coéquipiers jouent leur tour ensemble (equipe-simul.js).
+        const tourEquipe = villagesEquipe && choixVillages === "teamSimul";
         const villageAssignments = villagesEquipe
           ? [0, 1, 2, 3].map(i => i < 2 ? getVillageAssignments(2)[i] : [...getVillageAssignments(2)[i - 2]].reverse())
           : getVillageAssignments(count);
@@ -19872,6 +19787,7 @@
           // Règles optionnelles : jamais activées en classique. Le duel
           // symétrique peut les personnaliser via confirmSymmetricSetup().
           rules: { allowDissolve: false, islandLimitPerPlayer: 0, gardiensPartages: villagesEquipe },
+          tourEquipe,
           islandPlacedThisTurn: false,
           centerCrownTakenThisTurn: false,
           couronnesEnAttente: [],
@@ -20458,6 +20374,13 @@
           placement.anchor
         );
         if (!applique) return null;
+        /* Journal des coups : la pose choisie (en partie au hasard) est notée
+           telle quelle, sinon l'arbitre en ligne referait sa propre pose
+           automatique ailleurs et croirait à un plateau truqué. */
+        reglesNoter({
+          type: "POSE", shapeKey: placement.shapeKey, cells: placement.cells, owner: playerId,
+          relCells: placement.relCells, anchor: placement.anchor, spawn: applique.gardienCase || null
+        });
         const island = state.islands.find(is => is.id === applique.ileId);
         const spawn = applique.gardienCase;
         // Même matérialisation pour les poses de l'IA que pour celles du joueur.
@@ -20653,14 +20576,6 @@
         return activeArtifacts()
           .map(artifact => characterById(artifact.carrierId))
           .find(carrier => carrier && carrier.player !== state.currentPlayer) || null;
-      }
-
-      function aiMoveGoal(char) {
-        const targets = aiStrategicTargetsForCharacter(char);
-        return [...targets].sort((a, b) =>
-          (Math.abs(char.r - a[0]) + Math.abs(char.c - a[1])) -
-          (Math.abs(char.r - b[0]) + Math.abs(char.c - b[1]))
-        )[0] || [CENTER.r, CENTER.c];
       }
 
       function distanceToNearestOwnVillage(r, c) {
@@ -21316,31 +21231,6 @@
         return true;
       }
 
-      function aiCrownValidationOption() {
-        if (availableActionCount("MOVE") < 1) return null;
-        const char = aiOwnCharacters().find(candidate =>
-          characterCarriesCrown(candidate.id)
-          && isCrownValidationCell(currentPlayer(), candidate.r, candidate.c)
-        );
-        return char ? { char } : null;
-      }
-
-      async function aiPerformCrownValidation(option, token) {
-        if (!option || token !== aiRunToken || !state) return false;
-
-        state.phase = "ACTION_SELECT";
-        state.selectedActionType = null;
-        state.selectedCharId = option.char.id;
-        renderAll();
-        showToast(`${nomJoueurIA()} valide une couronne pour 1 déplacement.`);
-        await sleep(320);
-
-        if (token !== aiRunToken || !state) return false;
-        const validated = validateCrownPoint(option.char, { fromAI: true });
-        await sleep(520);
-        return validated;
-      }
-
       function aiOpponentScoreThreat() {
         const opponents = state.players.filter(player => player.id !== state.currentPlayer);
         let threat = 0;
@@ -21563,6 +21453,19 @@
             await sleep(320);
             return true;
           }
+          case "INVOCATION": {
+            // Portails (portails.js) : 2 cartes, un gardien de plus.
+            const applique = applyInvocationCore(action.r, action.c, action.paiement || null);
+            if (!applique) return false;
+            reglesNoter(action);
+            benchJournaliser({ type: "INVOCATION", r: action.r, c: action.c });
+            animateCellPulse(action.r, action.c, "spawn-arrival");
+            playSfx("spawn");
+            renderAll();
+            scheduleKayKitSync();
+            await sleep(620);
+            return true;
+          }
           case "DISSOLUTION": {
             const applique = applyDissolutionCore(action.islandId);
             if (!applique) return false;
@@ -21675,12 +21578,6 @@
           state.inputLocked = false;
           let acted = false;
           let consumedAction = false;
-
-          /*
-           * 1. Si un porteur est déjà sur l'une des 3 cases de son coin,
-           * l'IA dépense 1 déplacement pour valider immédiatement le point.
-           */
-          const crownValidation = null; // Validation désormais automatique au début du tour.
 
           /*
            * 2. Une couronne adjacente est toujours récupérée gratuitement.
@@ -23649,6 +23546,7 @@
           case "PLACE_ISLAND":
             return { label: "Poser l’île", instruction: "Prochain clic : une zone verte du plateau." };
           case "PLACE_SPAWN":
+            if (state.portailInvocation) return { label: "Invocation", instruction: `Prochain clic : une case allumée (${COUT_PORTAIL} cartes).` };
             return { label: "Invocation obligatoire", instruction: "Prochain clic : une case libre de la nouvelle île." };
           case "DROP_TREASURE":
             return { label: "Transmettre ou poser", instruction: "Prochain clic : un allié ou une case libre adjacente." };
@@ -23756,6 +23654,7 @@
           return { kind: "build", kicker: "ÎLE À POSER", title: `Rotation : ${degrees}°`, next: consignePoseIle() };
         }
         if (state.phase === "PLACE_SPAWN") {
+          if (state.portailInvocation) return { kind: "build", kicker: `INVOCATION · ${COUT_PORTAIL} CARTES`, title: "Choisir une case", next: "Cliquez une case allumée. Changez les cartes payées avec Déplacer, Pousser ou Magie." };
           return { kind: "build", kicker: "INVOCATION", title: "Choisir une case", next: "Cliquez une case en surbrillance." };
         }
         if (state.phase === "DROP_TREASURE") {
@@ -23987,6 +23886,7 @@
         MOVE: "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M12 3v18M3 12h18M12 3l-2.6 2.6M12 3l2.6 2.6M12 21l-2.6-2.6M12 21l2.6-2.6M3 12l2.6-2.6M3 12l2.6 2.6M21 12l-2.6-2.6M21 12l-2.6 2.6\"/></svg>",
         PUSH: "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"2.1\"/><path d=\"M12 7.2V2.4M12 7.2l-1.8 1.8M12 7.2l1.8 1.8\"/><path d=\"M12 16.8v4.8M12 16.8l-1.8-1.8M12 16.8l1.8-1.8\"/><path d=\"M16.8 12h4.8M16.8 12l-1.8-1.8M16.8 12l-1.8 1.8\"/><path d=\"M7.2 12H2.4M7.2 12l1.8-1.8M7.2 12l1.8 1.8\"/></svg>",
         MAGIC: "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M20.5 12A8.5 8.5 0 1 1 17 5.6\"/><path d=\"M20.5 5.6v4.2h-4.2\"/><path d=\"M11 2.8l1.35 4.05L16.4 8.2l-3.65 2.15L11 14.4l-1.75-4.05L5.6 8.2l3.65-1.35L11 2.8z\"/></svg>",
+        PORTAL: "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><ellipse cx=\"12\" cy=\"17.5\" rx=\"8\" ry=\"3\"/><path d=\"M7.5 16.6V9.5a4.5 4.5 0 0 1 9 0v7.1\"/><path d=\"M12 8.2v5.2M9.4 10.8h5.2\"/></svg>",
         CROWN: "<svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 18.5h16l1.1-9.6-5.3 3.3L12 5.8 8.2 12.2 2.9 8.9 4 18.5z\"/></svg>"
       };
 
@@ -24116,13 +24016,17 @@
         const pillLabels = { MOVE: "DÉPLACER", PUSH: "POUSSER", MAGIC: "MAGIE" };
         const pillIcons = { MOVE: HUD_V2_ICONS.MOVE, PUSH: HUD_V2_ICONS.PUSH, MAGIC: HUD_V2_ICONS.MAGIC };
         const smartSelected = state.phase === "SMART_CHAR" && !!state.selectedCharId;
+        /* Portails : pendant l'invocation, ces boutons choisissent les 2 cartes
+           payées ; chacune porte le nombre de cartes qu'elle paie. */
+        const invocationEnCours = invocationPortailEnCours();
+        const payeParType = paiementPortailParType();
         [["MOVE", "hudV2MoveCount"], ["PUSH", "hudV2PushCount"], ["MAGIC", "hudV2MagicCount"]].forEach(([type, id]) => {
           const btn = document.getElementById(id);
           if (!btn) return;
           const action = ACTIONS[type];
           const remaining = availableActionCount(type, joueurDuDock() || active);
           const reason = actionUnavailableReason(type);
-          const disabled = remaining <= 0 || !!reason;
+          const disabled = invocationEnCours ? remaining <= 0 : (remaining <= 0 || !!reason);
           const isActive = (state.phase === "ACTION" && state.selectedActionType === type)
             || (smartSelected && (type === "MOVE" || type === "PUSH"));
           const label = `${pillLabels[type]} ×${remaining}`;
@@ -24134,8 +24038,25 @@
           btn.setAttribute("aria-label", label);
           btn.disabled = disabled;
           btn.classList.toggle("hud-v2-pill-active", isActive);
-          btn.title = disabled ? reason : action.name;
+          btn.title = invocationEnCours ? `Payer l’invocation avec ${action.name}` : (disabled ? reason : action.name);
+          const paye = payeParType[type] || 0;
+          btn.classList.toggle("hud-v2-pill-paye", paye > 0);
+          if (paye > 0) btn.dataset.paye = String(paye); else delete btn.dataset.paye;
         });
+
+        // --- INVOQUER (portails.js) : seulement avec l'option Portails ---
+        const invokeBtn = document.getElementById("hudV2InvokeBtn");
+        if (invokeBtn) {
+          const actifs = portailsActifs() && !state.draft;
+          invokeBtn.classList.toggle("hidden", !actifs);
+          const refus = actifs ? refusInvocation(state.currentPlayer) : "pas de portails";
+          const enCours = invocationPortailEnCours();
+          invokeBtn.disabled = !actifs || (!!refus && !enCours) || !canLocalPlayerAct();
+          invokeBtn.classList.toggle("hud-v2-pill-active", enCours);
+          invokeBtn.dataset.sousTitre = `${COUT_PORTAIL} CARTES`;
+          invokeBtn.innerHTML = `<span class="hud-v2-pill-icon" aria-hidden="true">${HUD_V2_ICONS.PORTAL}</span><span class="hud-v2-pill-word">INVOQUER</span>`;
+          invokeBtn.title = refus && !enCours ? `Invocation impossible : ${refus}.` : `Invoquer un gardien : ${COUT_PORTAIL} cartes.`;
+        }
 
         // --- Rangée contextuelle Magie (rotation en cours) ---
         const magicRow = document.getElementById("hudV2MagicRow");
@@ -24473,10 +24394,6 @@
           && (!state.quick || quickPoseAutorisee(cells));
       }
 
-      function recomputeValidAnchors() {
-        // V5 : aucune indication permanente. Seul l’aperçu sous la souris est coloré.
-      }
-
       function previewClassForCell(r, c) {
         if (state.phase !== "PLACE_ISLAND" || !state.hoverAnchor) return "";
         const [ar, ac] = state.hoverAnchor;
@@ -24673,7 +24590,9 @@
 
             // En mise en place personnalisée le gardien n'est pas lié à une île
             // fraîchement posée : toutes les cases libres du joueur sont ouvertes.
-            const spawnAllowed = state.draft
+            const spawnAllowed = invocationPortailEnCours()
+              ? caseDePortail(state.currentPlayer, r, c)
+              : state.draft
               ? state.phase === "PLACE_SPAWN" && draftGuardianCellAllowed(state.currentPlayer, r, c)
               : spawnIsland && spawnIsland.cells.some(([ir, ic]) => ir === r && ic === c) && !char;
             if (spawnAllowed) classes.push("spawn-choice");
@@ -25007,31 +24926,6 @@
         });
 
         els.board.insertBefore(svg, els.board.firstChild);
-      }
-
-      function loadIslandRenderDemo() {
-        state.islands = [
-          { id: 1, owner: 0, anchor: { r: 2, c: 2 }, relCells: [[0, 0], [0, 1], [1, 0]], cells: [[2, 2], [2, 3], [3, 2]] },
-          { id: 2, owner: 1, anchor: { r: 2, c: 6 }, relCells: [[0, 0], [0, 1], [1, 0], [1, 1]], cells: [[2, 6], [2, 7], [3, 6], [3, 7]] },
-          { id: 3, owner: 0, anchor: { r: 5, c: 1 }, relCells: [[0, 0], [0, 1], [0, 2]], cells: [[5, 1], [5, 2], [5, 3]] },
-          { id: 4, owner: 1, anchor: { r: 6, c: 7 }, relCells: [[0, 0], [0, 1], [1, 0]], cells: [[6, 7], [6, 8], [7, 7]] },
-          { id: 5, owner: 0, anchor: { r: 8, c: 3 }, relCells: [[0, 1], [1, 0], [1, 1], [1, 2]], cells: [[8, 4], [9, 3], [9, 4], [9, 5]] }
-        ];
-        state.nextIslandId = 6;
-        if (state.characters[0]) { state.characters[0].r = 3; state.characters[0].c = 2; }
-        if (state.characters[1]) { state.characters[1].r = 6; state.characters[1].c = 7; }
-        state.artifact = { id: "crown-1", r: CENTER.r, c: CENTER.c, carrierId: null, active: true };
-        state.secondArtifact = { id: "crown-2", r: CENTER.r, c: CENTER.c, carrierId: null, active: false };
-        state.phase = "ACTION_SELECT";
-        state.islandPlacedThisTurn = false;
-        state.selectedIslandShape = null;
-        state.placementCells = null;
-        state.pendingSpawnIslandId = null;
-        state.hoverAnchor = null;
-        state.selectedCharId = null;
-        state.selectedIslandId = null;
-        state.reachable = new Set();
-        renderAll();
       }
 
       function onCellEnter(event) {
@@ -25377,6 +25271,11 @@
             updatePlacementPreview(r, c);
             refuserAction("Cette forme ne tient pas ici.");
           }
+          return;
+        }
+
+        if (invocationPortailEnCours()) {
+          invoquerSurCase(r, c);
           return;
         }
 
@@ -25831,7 +25730,7 @@
           return;
         }
 
-        state.islandPlacedThisTurn = true;
+        state.islandPlacedThisTurn = !puzzlePoseEncoreOuverte();
         reglesNoter({
           type: "POSE", shapeKey: island.shapeKey, cells: island.cells, owner: island.owner,
           relCells: island.relCells, anchor: island.anchor
@@ -25840,7 +25739,8 @@
           showToast(`Île posée : ${paiement.map(type => ACTIONS[type].name).join(" et ")} payés.`);
         }
 
-        if (canCreateGuardian(state.currentPlayer)) {
+        // Armée du terrain (portails.js) : la pose ne fait naître personne.
+        if (canCreateGuardian(state.currentPlayer) && poseFaitNaitreGardien(state.currentPlayer)) {
           state.phase = "PLACE_SPAWN";
           state.pendingSpawnIslandId = island.id;
         } else {
@@ -25861,7 +25761,7 @@
 
         // Le contexte de tour affiche déjà "Invocation obligatoire · Placer le
         // gardien" : un toast ici ne ferait que répéter la même instruction.
-        if (!canCreateGuardian(state.currentPlayer)) {
+        if (!canCreateGuardian(state.currentPlayer) && !state.puzzle && poseFaitNaitreGardien(state.currentPlayer)) {
           showToast(`Île posée. Limite atteinte : ${MAX_GUARDIANS_PER_PLAYER} gardiens maximum.`);
         }
       }
@@ -26035,6 +25935,8 @@
          * Toutes les autres sélections temporaires peuvent être abandonnées
          * instantanément en cliquant sur une nouvelle action.
          */
+        // Portails : le choix d'une case d'invocation s'abandonne librement.
+        if (invocationPortailEnCours()) quitterInvocationPortail({ rendre: false });
         if (state.phase === "PLACE_SPAWN") {
           showToast("Placez d’abord le nouveau gardien sur son île.");
           return false;
@@ -26072,10 +25974,6 @@
         state.reachable = new Set();
         state.phase = "ACTION_SELECT";
         return true;
-      }
-
-      function selectCard(card) {
-        selectActionBatch(card.action, 1);
       }
 
       function selectActionBatch(type, count) {
@@ -26554,7 +26452,8 @@
         const resultat = applyMoveCore(char.id, r, c, cost);
         if (resultat) reglesNoter({ type: "MOVE", charId: char.id, r, c, cost });
         if (resultat?.couronneRamassee) {
-          showToast(`${joueurDuGardien(char).name} récupère une couronne !`);
+          const nom = joueurDuGardien(char).name;
+          kaykitApresRamassage(char.id, () => showToast(`${nom} récupère une couronne !`));
         }
 
         const presentation = () => {
@@ -26670,27 +26569,14 @@
            chute démarre pendant la réaction HIT du gardien et se déroule sur
            toute l'éjection puis la descente. */
         if (fallDirection) {
-          playSfx("fall", { c: char.c, delay: .08 });
+          // Au contact du coup de poussée (kaykitPreparerImpact), pas au clic.
+          playSfx("fall", { c: char.c, delay: .08 + kaykitAvantContact() / 1000 });
           // fallDirection ne vaut que pour une vraie chute hors du plateau : un
           // gardien retiré après avoir validé une couronne n'en est pas une.
           compterStatistique(char.player, "chutes");
         }
         state.characters = state.characters.filter(ch => ch.id !== char.id);
         if (state.selectedCharId === char.id) state.selectedCharId = null;
-      }
-
-      function collectPushLine(startR, startC, dr, dc) {
-        const line = [];
-        let r = startR;
-        let c = startC;
-        while (true) {
-          const ch = characterAt(r, c);
-          if (!ch) break;
-          line.push(ch);
-          r += dr;
-          c += dc;
-        }
-        return line;
       }
 
       function getPushHoverPreview(context = null) {
@@ -26862,6 +26748,11 @@
         const force = forcePousseeCourante();
         if (reglesRefuserAuJoueur({ type: "PUSH", pusherId: pusher.id, r, c, force })) return;
         saveUndoSnapshot();
+        /* Instant du contact, AVANT de lancer les gestes : la réaction du
+           poussé, son glissement, sa chute, le son et la secousse l'attendent.
+           Une chute ou une poussée de force 3 marquent un arrêt bref. */
+        const chutePrevue = (resoudrePousseeBloc(r, c, dr, dc, force)?.chutes || 0) > 0;
+        const avantContact = kaykitPreparerImpact(pusher.id, force, { gros: chutePrevue || force >= 3 });
         queueKayKitActionAnimation(pusher.id, "attack", 900, { r, c, force });
         if (targetChar) queueKayKitActionAnimation(targetChar.id, "hurt", 850, { r: pusher.r, c: pusher.c, force });
         /* Toute la conséquence de règle — ligne poussée, chutes, couronnes
@@ -26916,12 +26807,8 @@
         /* Bandes noires et secousse, uniquement sur la chute. Les bandes se
            referment seules après le plan : une séquence interrompue ne doit
            jamais laisser le joueur derrière un cache. */
-        if (result.fell) {
-          kaykitBandesCinema(true, 1400);
-          kaykitChoc(3);
-        } else {
-          kaykitChoc(force >= 2 ? 2 : 1);
-        }
+        if (result.fell) kaykitBandesCinema(true, 1400);
+        kaykitAuContact(() => kaykitChoc(result.fell ? 3 : force >= 2 ? 2 : 1));
 
         // V78 (passe fluidité) : plus de animateToken() HTML en mode 3D — la
         // résolution logique (fx/sfx/carte consommée) est signalée par une
@@ -26940,7 +26827,7 @@
            la chute raconte déjà l'action à elle seule, et les deux sons
            empilés donnaient exactement la superposition que ce correctif
            cherche à supprimer. */
-        if (!result.fell) playSfx("push", { c: impactCell[1] });
+        if (!result.fell) playSfx("push", { c: impactCell[1], delay: avantContact / 1000 });
 
         // Ne reste ici que la mise en scène : la règle est déjà entièrement
         // appliquée par applyPushCore ci-dessus.
@@ -26954,7 +26841,7 @@
 
         if (isKayKitBoardActive()) {
           state.inputLocked = true;
-          queueKayKitActionAnimation(`__push-complete-${pusher.id}__`, "none", result.fell ? 520 : 360, null, null, () => {
+          queueKayKitActionAnimation(`__push-complete-${pusher.id}__`, "none", (result.fell ? 520 : 360) + avantContact, null, null, () => {
             state.inputLocked = false;
             presentationPoussee();
           });
@@ -27593,51 +27480,6 @@
         }
       }
 
-      function calculateIslandRotation(island, direction) {
-        const oldRel = island.relCells;
-        const newRel = rotateCells(oldRel, direction, false);
-        const absCells = newRel.map(([dr, dc]) => [island.anchor.r + dr, island.anchor.c + dc]);
-
-        if (absCells.some(([r, c]) => !inside(r, c))) {
-          return { valid: false, reason: "La rotation ferait sortir l'île du plateau." };
-        }
-
-        const otherCells = new Set();
-        for (const other of state.islands) {
-          if (other.id === island.id) continue;
-          for (const [r, c] of other.cells) otherCells.add(key(r, c));
-        }
-        if (absCells.some(([r, c]) => otherCells.has(key(r, c)) || villageAt(r, c) || isSanctuary(r, c))) {
-          return { valid: false, reason: "La rotation chevauche un autre terrain." };
-        }
-
-        const oldIndex = new Map(oldRel.map(([dr, dc], i) => [key(island.anchor.r + dr, island.anchor.c + dc), i]));
-        const charsOnIsland = state.characters.filter(ch => oldIndex.has(key(ch.r, ch.c)));
-        const movingIds = new Set(charsOnIsland.map(ch => ch.id));
-        const characterMoves = charsOnIsland.map(ch => {
-          const idx = oldIndex.get(key(ch.r, ch.c));
-          const [nr, nc] = absCells[idx];
-          return { char: ch, r: nr, c: nc };
-        });
-
-        for (const move of characterMoves) {
-          const blocker = characterAt(move.r, move.c);
-          if (blocker && !movingIds.has(blocker.id)) {
-            return { valid: false, reason: "Un gardien bloque la rotation." };
-          }
-        }
-
-        let artifactMove = null;
-        if (state.artifact.carrierId === null) {
-          const idx = oldIndex.get(key(state.artifact.r, state.artifact.c));
-          if (idx !== undefined) {
-            artifactMove = { r: absCells[idx][0], c: absCells[idx][1] };
-          }
-        }
-
-        return { valid: true, relCells: newRel, absCells, characterMoves, artifactMove };
-      }
-
       function cancelSelectedCard() {
         if (state.phase !== "ACTION") return;
         clearUnifiedPushOptions();
@@ -28071,15 +27913,12 @@
         if (!characterCarriesCrown(char.id)) {
           const looseArtifact = looseArtifactAt(char.r, char.c);
           if (looseArtifact && giveArtifactToCharacter(looseArtifact, char)) {
-            showToast(`${joueurDuGardien(char).name} récupère une couronne !`);
+            const nom = joueurDuGardien(char).name;
+            kaykitApresRamassage(char.id, () => showToast(`${nom} récupère une couronne !`));
           }
         }
 
         /* Le point sera vérifié et accordé au début du prochain tour du porteur. */
-      }
-
-      function resetArtifact() {
-        resetArtifactObject(state.artifact);
       }
 
       async function endTurn(force = false) {
@@ -28913,11 +28752,13 @@
           visualVariant: chooseIslandVisualVariant(cellules, identifiant, state.islands)
         };
         state.islands.push(ile);
-        state.islandPlacedThisTurn = true;
+        /* Une énigme peut ouvrir plusieurs poses dans le même tour
+           (placement.plusieursParTour, puzzle.js). */
+        state.islandPlacedThisTurn = !puzzlePoseEncoreOuverte();
 
         let gardien = null;
         let couronneRamassee = null;
-        if (canCreateGuardian(ownerId)) {
+        if (canCreateGuardian(ownerId) && poseFaitNaitreGardien(ownerId)) {
           const libres = ile.cells.filter(([r, c]) => !characterAt(r, c));
           let choisie = Array.isArray(spawnCell)
             ? libres.find(([r, c]) => r === spawnCell[0] && c === spawnCell[1]) || null
@@ -29175,6 +29016,7 @@
       function appliquerActionNoyau(action) {
         if (!action) return null;
         switch (action.type) {
+          case "INVOCATION": return applyInvocationCore(action.r, action.c, action.paiement);
           case "MOVE": return applyMoveCore(action.charId, action.r, action.c, action.cost);
           case "PUSH": return applyPushCore(action.pusherId, action.r, action.c, action.force);
           case "MAGIC": {
@@ -30228,6 +30070,269 @@
           planMagie: (ileId, pivot, steps, mode) => { const p = planMagieMurs(state.islands.find(i => i.id === ileId), pivot, steps, mode); return p ? { mode: p.mode, valid: p.valid, murs: p.murs.map(x => x.apres) } : null; }
         };
       }
+      /* ==================================================================
+         PORTAILS À LA MAJORITÉ (Taekun, décembre 2026)
+
+         Option de partie `rules.portails` (Personnalisé), couche « Portails »
+         du mode Rotation, ou `?portails=1`.
+
+         - Pendant son tour, on peut défausser 2 cartes (main ou réserve) pour
+           INVOQUER un gardien. Le joueur choisit ces 2 cartes : par défaut
+           Déplacer, puis Pousser, puis Magie, et un clic sur une action du
+           dock pendant l'invocation change la carte payée.
+         - Il apparaît sur une case libre (sans gardien ni couronne au sol)
+           d'une île que l'on a posée soi-même, et où l'on a PLUS de gardiens
+           que l'adversaire : au moins un, donc. Les îles de mise en place
+           n'appartiennent à personne et ne servent pas de portail.
+         - Une invocation par tour, 6 gardiens au maximum.
+         - Le gardien invoqué agit tout de suite (Taekun, 12/12).
+         - La pose d'île reste obligatoire et fait toujours naître son gardien.
+
+         Action de moteur : INVOCATION { r, c, paiement? } — paiement : les
+         2 types de cartes payés (["PUSH", "MAGIC"]…), sinon l'ordre par défaut.
+      ================================================================== */
+      const COUT_PORTAIL = 2;
+      const TYPES_PAIEMENT_PORTAIL = ["MOVE", "PUSH", "MAGIC"];
+
+      /* `?portails=1` dans l'adresse : la partie classique avec portails. */
+      const PORTAILS_PAR_ADRESSE = (() => {
+        try { return new URLSearchParams(location.search).get("portails") === "1"; } catch (erreur) { return false; }
+      })();
+
+      /* ARMÉE DU TERRAIN (option rules.armeeTerrain, Taekun 12/12) : la pose
+         d'île ne fait plus naître de gardien, sauf pour un camp qui n'en a
+         plus aucun (île de secours). Les portails sont le seul recrutement ;
+         les îles de mise en place (setup, draft) du joueur servent aussi de
+         portail. */
+      function armeeTerrain(source = state) {
+        return !!source?.rules?.armeeTerrain;
+      }
+
+      /** La pose de ce joueur fait-elle naître son gardien ? */
+      function poseFaitNaitreGardien(ownerId) {
+        return !armeeTerrain() || guardianCount(ownerId) === 0;
+      }
+
+      /** Une pose de ce joueur ajouterait-elle un gardien ? (planner) */
+      function poseCreeGardien(playerId) {
+        return canCreateGuardian(playerId) && poseFaitNaitreGardien(playerId);
+      }
+
+      function portailsActifs(source = state) {
+        if (!source) return false;
+        if (source.rules?.portails || armeeTerrain(source) || source.rotation?.couches?.portails) return true;
+        return PORTAILS_PAR_ADRESSE && !source.puzzle && !source.tutorial && !source.quick && !source.boucles;
+      }
+
+      /** Gardiens des deux camps sur les cases de l'île (créatures exclues). */
+      function majoriteSurIle(ile, playerId) {
+        let miens = 0;
+        let autres = 0;
+        for (const [r, c] of ile.cells) {
+          const g = characterAt(r, c);
+          if (!g || g.creature) continue;
+          if (g.player === playerId) miens++;
+          else autres++;
+        }
+        return { miens, autres, majoritaire: miens > autres };
+      }
+
+      /** Îles du joueur qui servent de portail en ce moment. */
+      function portailsDuJoueur(playerId) {
+        if (!portailsActifs() || !state) return [];
+        return (state.islands || []).filter(ile =>
+          ile.owner === playerId && (!ile.fromSetup || armeeTerrain()) && majoriteSurIle(ile, playerId).majoritaire);
+      }
+
+      /** Cases où le joueur peut invoquer maintenant, sans compter le coût. */
+      function casesDePortail(playerId) {
+        const cases = [];
+        for (const ile of portailsDuJoueur(playerId)) {
+          for (const [r, c] of ile.cells) {
+            if (!characterAt(r, c) && !looseArtifactAt(r, c)) cases.push([r, c]);
+          }
+        }
+        return cases;
+      }
+
+      function caseDePortail(playerId, r, c) {
+        return casesDePortail(playerId).some(([pr, pc]) => pr === r && pc === c);
+      }
+
+      /** Raison pour laquelle le joueur au trait ne peut pas invoquer, ou null. */
+      function refusInvocation(playerId = state?.currentPlayer) {
+        if (!portailsActifs()) return "pas de portails dans cette partie";
+        if (playerId !== state.currentPlayer) return "seul le joueur qui a la main invoque";
+        if (state.invocationFaiteCeTour) return "une invocation a déjà eu lieu ce tour";
+        if (!canCreateGuardian(playerId)) return `${MAX_GUARDIANS_PER_PLAYER} gardiens au maximum`;
+        if (cartesDisponibles(state.players[playerId]) < COUT_PORTAIL) return `il faut ${COUT_PORTAIL} cartes`;
+        if (!casesDePortail(playerId).length) return "aucune île où tu es majoritaire";
+        return null;
+      }
+
+      function peutInvoquer(playerId = state?.currentPlayer) {
+        return !!state && !refusInvocation(playerId);
+      }
+
+      /** Les 2 cartes par défaut : Déplacer, puis Pousser, puis Magie. */
+      function paiementPortailParDefaut(player) {
+        const liste = [];
+        for (const type of ORDRE_PAIEMENT_ILE) {
+          const n = Math.min(availableActionCount(type, player), COUT_PORTAIL - liste.length);
+          for (let i = 0; i < n; i++) liste.push(type);
+        }
+        return liste.length === COUT_PORTAIL ? liste : null;
+      }
+
+      /** Le joueur a-t-il bien ces cartes en main ou en réserve ? */
+      function paiementPortailValide(paiement, player) {
+        if (!Array.isArray(paiement) || paiement.length !== COUT_PORTAIL || !player) return false;
+        if (!paiement.every(type => TYPES_PAIEMENT_PORTAIL.includes(type))) return false;
+        return TYPES_PAIEMENT_PORTAIL.every(type =>
+          paiement.filter(t => t === type).length <= availableActionCount(type, player));
+      }
+
+      function payerPortail(player, paiement = null) {
+        if (!player || cartesDisponibles(player) < COUT_PORTAIL) return null;
+        const voulu = paiement ? (paiementPortailValide(paiement, player) ? paiement : null) : paiementPortailParDefaut(player);
+        if (!voulu) return null;
+        const payes = [];
+        for (const type of voulu) {
+          if (consumeAvailableActions(type, 1, player) < 1) break;
+          payes.push(type);
+        }
+        return payes.length === COUT_PORTAIL ? payes : null;
+      }
+
+      /** Noyau de l'invocation, partagé par le jeu, le CPU et le moteur. */
+      function applyInvocationCore(r, c, paiement = null) {
+        const playerId = state.currentPlayer;
+        if (refusInvocation(playerId) || !caseDePortail(playerId, r, c)) return null;
+        if (paiement && !paiementPortailValide(paiement, state.players[playerId])) return null;
+        const paye = payerPortail(state.players[playerId], paiement);
+        if (!paye) return null;
+        const gardien = { id: `char-${state.nextCharId++}`, player: playerId, r, c };
+        state.characters.push(gardien);
+        state.invocationFaiteCeTour = true;
+        return { type: "INVOCATION", charId: gardien.id, r, c, cout: paye };
+      }
+
+      /* CPU : quelques invocations, sur les cases les plus utiles (près d'une
+         couronne, d'un village à défendre ou à attaquer). L'évaluation juge
+         ensuite, comme pour tout coup. */
+      const PLAN_INVOCATION_MAX = 4;
+      function plannerCandidatsInvocation(playerId) {
+        if (!peutInvoquer(playerId)) return [];
+        const reperes = [
+          ...activeArtifacts().map(a => {
+            const p = a.carrierId ? characterById(a.carrierId) : null;
+            return p ? [p.r, p.c] : [a.r, a.c];
+          }),
+          ...state.players.flatMap(p => (p.villages || (p.village ? [p.village] : [])).map(v => [v.r, v.c]))
+        ];
+        const proximite = (r, c) => reperes.length
+          ? Math.min(...reperes.map(([pr, pc]) => Math.abs(r - pr) + Math.abs(c - pc)))
+          : 0;
+        return casesDePortail(playerId)
+          .map(([r, c]) => ({ r, c, d: proximite(r, c) }))
+          .sort((a, b) => a.d - b.d)
+          .slice(0, PLAN_INVOCATION_MAX)
+          .map(({ r, c }) => ({ type: "INVOCATION", r, c }));
+      }
+
+      /* ---------------------------------------------------------------- jeu
+         Le joueur clique INVOQUER : les cases de ses portails s'allument
+         (mêmes anneaux que l'invocation après une pose, PLACE_SPAWN), puis un
+         clic sur l'une d'elles fait naître le gardien. Pendant le choix, les
+         actions Déplacer, Pousser et Magie du dock désignent les 2 cartes
+         payées (la plus ancienne des deux est remplacée). Un nouveau clic sur
+         INVOQUER abandonne le choix. */
+      function invocationPortailEnCours() {
+        return !!state && state.phase === "PLACE_SPAWN" && !!state.portailInvocation;
+      }
+
+      function quitterInvocationPortail({ rendre = true } = {}) {
+        if (!state?.portailInvocation) return;
+        state.portailInvocation = false;
+        state.portailPaiement = null;
+        if (state.phase === "PLACE_SPAWN" && !state.pendingSpawnIslandId) state.phase = "ACTION_SELECT";
+        state.hoverAnchor = null;
+        if (rendre) renderAll();
+      }
+
+      function commencerInvocationPortail() {
+        if (!state || state.winner !== null || state.inputLocked || !canLocalPlayerAct()) return;
+        if (invocationPortailEnCours()) { quitterInvocationPortail(); return; }
+        if (state.phase === "PLACE_SPAWN" || state.phase === "PLACE_ISLAND" || state.phase === "CHOOSE_ISLAND_SHAPE") {
+          refuserAction("Termine d’abord la pose de l’île.");
+          return;
+        }
+        const refus = refusInvocation(state.currentPlayer);
+        if (refus) { refuserAction(`Invocation impossible : ${refus}.`); return; }
+        if (!prepareActionSwitch()) return;
+        state.phase = "PLACE_SPAWN";
+        state.portailInvocation = true;
+        state.portailPaiement = paiementPortailParDefaut(currentPlayer());
+        state.pendingSpawnIslandId = null;
+        state.selectedCharId = null;
+        state.selectedActionType = null;
+        state.selectedIslandId = null;
+        state.reachable = new Set();
+        state.hoverAnchor = null;
+        renderAll();
+      }
+
+      function invoquerSurCase(r, c) {
+        if (!caseDePortail(state.currentPlayer, r, c)) {
+          refuserAction("Choisis une case allumée d’une île où tu es majoritaire.");
+          return;
+        }
+        const paiement = paiementPortailValide(state.portailPaiement, currentPlayer())
+          ? [...state.portailPaiement] : paiementPortailParDefaut(currentPlayer());
+        const action = { type: "INVOCATION", r, c, paiement };
+        if (reglesRefuserAuJoueur(action)) return;
+        saveUndoSnapshot();
+        const applique = applyInvocationCore(r, c, paiement);
+        if (!applique) { discardLastUndoSnapshot(); refuserAction("Invocation impossible."); return; }
+        reglesNoter(action);
+        state.portailInvocation = false;
+        state.portailPaiement = null;
+        state.phase = "ACTION_SELECT";
+        state.hoverAnchor = null;
+        resetKayKitPointerFeedback();
+        renderAll();
+        animateCellPulse(r, c, "spawn-arrival");
+        playSfx("spawn");
+      }
+
+      /** Cartes payées choisies, par type : { MOVE: 1, PUSH: 1 }… */
+      function paiementPortailParType() {
+        const compte = {};
+        if (!invocationPortailEnCours()) return compte;
+        (state.portailPaiement || []).forEach(type => { compte[type] = (compte[type] || 0) + 1; });
+        return compte;
+      }
+
+      /** Pendant l'invocation, un clic sur une action du dock paie avec elle :
+       *  elle remplace la plus ancienne des 2 cartes choisies. */
+      function choisirPaiementPortail(type) {
+        if (!invocationPortailEnCours() || !TYPES_PAIEMENT_PORTAIL.includes(type)) return false;
+        const joueur = currentPlayer();
+        const actuel = paiementPortailValide(state.portailPaiement, joueur)
+          ? state.portailPaiement : (paiementPortailParDefaut(joueur) || []);
+        const avec = [...actuel, type];
+        for (let i = 0; i < avec.length - 1; i++) {
+          const essai = avec.filter((_, k) => k !== i);
+          if (paiementPortailValide(essai, joueur)) {
+            state.portailPaiement = essai;
+            playSfx("card");
+            renderAll();
+            return true;
+          }
+        }
+        refuserAction("Tu n’as pas d’autre carte de ce type.");
+        return true;
+      }
       /* =====================================================================
          CERVEAU EXPERT V2 — évaluateur, candidats, recherche de plan de tour.
 
@@ -30295,6 +30400,16 @@
            invoqué sur place peut la reprendre. Elle vaut la moitié d'une
            couronne à la même distance à vol d'oiseau, plus deux cases. */
         couronneIsoleeFacteur: 0.5,
+        /* Départage de fin de partie (voir l'évaluateur) : valeur d'une avance
+           de `departageEcartMax` cases au départage, selon les poses restantes
+           avant la fin, des deux camps (0, 1, 2…). 0 = ignoré.
+           Self-play 12/2026 (réglages du Worker des deux côtés, 160 parties) :
+           81 victoires, 70 défaites, 9 nuls (53 %) ; 4000 fait moins bien
+           (18-21-1 sur 40), 1000 ne se voit pas (20-18-2). Gain faible, gardé
+           parce que le CPU doit connaître la règle de départage. */
+        departageFin: 2000,
+        departageProximite: [1, 1, 0.85, 0.7, 0.55, 0.4, 0.28, 0.18, 0.1],
+        departageEcartMax: 3,
         // Voir « QUI JOUE ENSUITE » dans l'évaluateur (0 = ancien calcul).
         traitPerspective: 1,
         /* Force de poussée maximale prise en compte pour juger un gardien
@@ -30714,6 +30829,16 @@
       const plannerCachePortees = new Map();
 
       function plannerPorteesAdverses(playerId, budgetMove) {
+        const memo = plannerMemoActif();
+        if (memo) {
+          const cleMemo = "portees:" + playerId + ":" + budgetMove;
+          let v = memo.get(cleMemo);
+          if (v === undefined) { v = plannerPorteesAdversesCalcul(playerId, budgetMove); memo.set(cleMemo, v); }
+          return v;
+        }
+        return plannerPorteesAdversesCalcul(playerId, budgetMove);
+      }
+      function plannerPorteesAdversesCalcul(playerId, budgetMove) {
         const adverse = plannerAdversaire(playerId);
         if (!adverse) return [];
         const ennemis = plannerGardiensDe(adverse.id);
@@ -30872,7 +30997,7 @@
            déjà cette menace (plannerVulnerabilitePotentielle), pas la partie.
            menacePoseAdverse : 0 = ignorée, 1 = gardiens non porteurs,
            2 = porteurs compris. */
-        if (actif(PLAN_POIDS.menacePoseAdverse || 0) && canCreateGuardian(adverse.id)
+        if (actif(PLAN_POIDS.menacePoseAdverse || 0) && poseCreeGardien(adverse.id)
           && !plannerPoseImpossibleEnCache(adverse.id)) {
           const marche = PLAN_POIDS.apparitionMarche ? plannerChampApparition() : null;
           const budgetMove = marche ? plannerBudgetAdverse(playerId).move : 0;
@@ -30904,6 +31029,16 @@
       const PLAN_TYPES_CARTES = ["MOVE", "PUSH", "MAGIC"];
       const plannerPiocheCache = new Map();
       function plannerPiocheProchaine(joueurId) {
+        const memo = plannerMemoActif();
+        if (memo) {
+          const cleMemo = "pioche:" + joueurId;
+          let v = memo.get(cleMemo);
+          if (v === undefined) { v = plannerPiocheProchaineCalcul(joueurId); memo.set(cleMemo, v); }
+          return v;
+        }
+        return plannerPiocheProchaineCalcul(joueurId);
+      }
+      function plannerPiocheProchaineCalcul(joueurId) {
         const joueur = state.players[joueurId] || {};
         /* Cartes du marché (mode Rotation, rotation-paquet.js) : Élan,
            Bélier, Arcane valent 2 actions de leur type, Bond 1 Déplacer.
@@ -31050,6 +31185,20 @@
       // Déplacements du pousseur pour la dernière expulsion trouvée.
       let plannerDernierTrajetExpulsion = 0;
       function plannerForceExpulsion(playerId, r, c, budget) {
+        const memo = plannerMemoActif();
+        // Budget fourni avec des portées : objet propre à l'appelant, pas de mémoire.
+        if (memo && !(budget && budget.portees)) {
+          const cleMemo = "force:" + playerId + ":" + r + ":" + c
+            + (budget ? ":" + budget.move + ":" + budget.push + ":" + budget.forceMax : "");
+          const v = memo.get(cleMemo);
+          if (v !== undefined) { plannerDernierTrajetExpulsion = v[1]; return v[0]; }
+          const force = plannerForceExpulsionCalcul(playerId, r, c, budget);
+          memo.set(cleMemo, [force, plannerDernierTrajetExpulsion]);
+          return force;
+        }
+        return plannerForceExpulsionCalcul(playerId, r, c, budget);
+      }
+      function plannerForceExpulsionCalcul(playerId, r, c, budget) {
         const adverse = plannerAdversaire(playerId);
         if (!adverse) return 0;
 
@@ -31151,6 +31300,7 @@
         }
         return plannerCalculerEmpreinteTerrain();
       }
+
 
       /* Le terrain au sens d'isLand, ce sont les îles MAIS AUSSI les villages
          et le sanctuaire, et leurs coordonnées n'ont de sens qu'avec la taille
@@ -31309,30 +31459,6 @@
          couronne reste excellente. Le malus forfaitaire d'avant ignorait cela.
          ===================================================================== */
 
-      /* Urgence : à deux points, le prochain termine la partie. Tout ce qui
-         empêche ou produit un point pèse alors bien plus lourd. */
-      function plannerUrgence(moi, adverse) {
-        const monScore = (moi && moi.score) || 0;
-        const sonScore = (adverse && adverse.score) || 0;
-        return {
-          attaque: monScore >= 2 ? 2 : 1,
-          defense: sonScore >= 2 ? 3 : (sonScore >= 1 ? 1.4 : 1)
-        };
-      }
-
-      /** Coût, pour un camp, d'aller agir sur une case — 0 si un gardien y est
-       *  déjà adjacent, ce qui vaut ramassage ou poussée GRATUITE. */
-      function plannerCoutInterventionEquipe(playerId, r, c) {
-        let meilleur = Infinity;
-        for (const g of plannerGardiensDe(playerId)) {
-          const d = Math.abs(g.r - r) + Math.abs(g.c - c);
-          if (d <= 1) return 0;
-          const cout = aiLandDistanceToTargets(g.r, g.c, [[r, c]]);
-          if (cout < meilleur) meilleur = cout;
-        }
-        return meilleur;
-      }
-
       /** Valeur d'une couronne selon sa distance au village. */
       function valeurCouronneADistance(d) {
         const table = PLAN_POIDS.couronneParDistance;
@@ -31373,7 +31499,28 @@
       }
 
       /* L'évaluation ne modifie rien : elle profite de la grille de terre. */
+      /* MÉMOIRE D'UNE ÉVALUATION. Pendant qu'une position est notée, elle ne
+         change pas : la main plausible adverse, ses portées et la force qu'il
+         faut pour éjecter chaque case sont redemandées des dizaines de fois
+         par les termes de l'évaluateur, et recalculées à chaque fois (clés de
+         cache refaites, paquets recomptés). Elles sont ici retenues le temps
+         d'UNE évaluation, pour l'état évalué seulement : la décision est
+         identique au coup près, seule la vitesse change. */
+      let plannerMemoEval = null;
+      function plannerMemoActif() {
+        const m = plannerMemoEval;
+        return m !== null && m.etat === state && PLAN_POIDS.memoEvaluation !== 0 ? m.valeurs : null;
+      }
       function evaluateStrategicState(playerId) {
+        const precedente = plannerMemoEval;
+        plannerMemoEval = { etat: state, valeurs: new Map() };
+        try {
+          return evaluateStrategicStateSansMemo(playerId);
+        } finally {
+          plannerMemoEval = precedente;
+        }
+      }
+      function evaluateStrategicStateSansMemo(playerId) {
         /* Minion neutre (rules-core.js) : la position s'évalue en fin de
            tour, et au tour suivant c'est l'adversaire qui le jouera. Il est
            donc compté comme un gardien ADVERSE : l'IA s'en sert pendant son
@@ -31424,7 +31571,7 @@
             poseSeule = true;
           }
         }
-        if (!poseSeule || !canCreateGuardian(adverse.id) || plannerPoseImpossibleEnCache(adverse.id)) return 0;
+        if (!poseSeule || !poseCreeGardien(adverse.id) || plannerPoseImpossibleEnCache(adverse.id)) return 0;
         return PLAN_POIDS.perilParPose;
       }
 
@@ -31503,6 +31650,28 @@
         return n;
       }
 
+      /** Poses d'île (des deux camps confondus) qui restent, à peu près,
+       *  avant la fin de la partie. Elle s'arrête quand le joueur qui prend la
+       *  main ne trouve plus de place pour une forme de son stock : en
+       *  self-play classique, quand il reste environ 28 cases vides sur 121
+       *  (morcelées), chaque pose en prenant 3,5 en moyenne. Le stock épuisé
+       *  (deux îles par forme) borne aussi l'estimation. */
+      function plannerPosesRestantes(joueurA, joueurB) {
+        let vides = 0;
+        for (let r = 0; r < GRID; r++) {
+          for (let c = 0; c < GRID; c++) if (!isLand(r, c)) vides++;
+        }
+        const finVides = (PLAN_POIDS.departageVidesFin || 0.23) * GRID * GRID;
+        let n = Math.max(0, Math.floor((vides - finVides) / 3.5));
+        const limite = shapeLimitPerOwner();
+        if (limite) {
+          const reste = joueurId => Object.keys(SHAPES).reduce((somme, forme) =>
+            somme + Math.max(0, limite - shapeUsageCountForOwner(joueurId, forme)), 0);
+          n = Math.min(n, 2 * Math.min(reste(joueurA), reste(joueurB)));
+        }
+        return n;
+      }
+
       /** Ce camp pourra-t-il encore porter une couronne un jour ? */
       function plannerPeutEncoreMarquer(playerId) {
         if (plannerGardiensDe(playerId).length) return true;
@@ -31555,7 +31724,7 @@
             if (portees.some(p => p.has(key(vr, vc)))) { resultat.blocage = 1; break; }
             if (orthogonalNeighbors(vr, vc).some(([nr, nc]) => !isLand(nr, nc))) parPose = true;
           }
-          if (!resultat.blocage && parPose && canCreateGuardian(adverse.id)
+          if (!resultat.blocage && parPose && poseCreeGardien(adverse.id)
             && !plannerPoseImpossibleEnCache(adverse.id)) resultat.blocage = PLAN_POIDS.perilParPose;
         }
         const ile = islandAt(r, c);
@@ -31590,6 +31759,31 @@
 
         ajouter("pointsMarques", (moi.score || 0) * PLAN_POIDS.pointValide, `score ${moi.score || 0}`);
         if (adverse) ajouter("pointsAdverses", -(adverse.score || 0) * PLAN_POIDS.pointValide, `score ${adverse.score || 0}`);
+
+        /* DÉPARTAGE DE FIN DE PARTIE (règle des 18-19/10). La partie s'arrête
+           quand le joueur qui prend la main ne peut plus poser d'île ; avec
+           deux îles par forme, c'est vers le 29e tour, et on le voit venir au
+           stock restant. À égalité de points, gagne celui dont une couronne
+           est au plus près de son village. L'horizon de la recherche (mon
+           tour, la riposte, mon tour suivant) ne voyait ce départage qu'au
+           tout dernier moment, trop tard pour y amener une couronne : près
+           d'une partie d'Expert sur deux se joue pourtant là. Le terme monte à
+           l'approche de la fin, selon l'écart de distance (plafonné). */
+        if (adverse && PLAN_POIDS.departageFin && state.players.length === 2
+          && (moi.score || 0) === (adverse.score || 0)) {
+          const restants = plannerPosesRestantes(playerId, adverse.id);
+          const table = PLAN_POIDS.departageProximite || [];
+          const proximite = restants < table.length ? table[restants] : 0;
+          if (proximite > 0) {
+            const dMoi = distanceCouronneAuVillage(playerId);
+            const dLui = distanceCouronneAuVillage(adverse.id);
+            const ecart = Number.isFinite(dMoi) && Number.isFinite(dLui) ? dLui - dMoi : 0;
+            const plafond = PLAN_POIDS.departageEcartMax || 3;
+            ajouter("departageFin",
+              PLAN_POIDS.departageFin * proximite * Math.max(-plafond, Math.min(plafond, ecart)) / plafond,
+              `poses restantes ${restants}, moi ${dMoi}, lui ${dLui}`);
+          }
+        }
 
         const terrain = plannerTerrain(playerId);
         /* Une case non reliée aux villages n'a pas d'entrée dans le champ. Lui
@@ -32178,21 +32372,23 @@
           file.push({ r, c, cout: 0 });
         }
 
-        while (file.length) {
-          let min = 0;
-          for (let i = 1; i < file.length; i++) {
-            if (file[i].cout < file[min].cout) min = i;
-          }
-          const actuel = file.splice(min, 1)[0];
-          if (actuel.cout > (champ.get(key(actuel.r, actuel.c)) ?? Infinity)) continue;
-
-          for (const arete of movementEdges(actuel.r, actuel.c)) {
-            if (!isLand(arete.r, arete.c)) continue;
-            const k = key(arete.r, arete.c);
-            const cout = actuel.cout + arete.cost;
-            if (cout >= (champ.get(k) ?? Infinity)) continue;
-            champ.set(k, cout);
-            file.push({ r: arete.r, c: arete.c, cout });
+        /* Coûts entiers (1 ou 2) : une file par coût remplace la recherche du
+           minimum dans une file unique (quadratique). Mêmes distances. */
+        const files = [file];
+        for (let niveau = 0; niveau < files.length; niveau++) {
+          const courante = files[niveau];
+          if (!courante) continue;
+          for (let i = 0; i < courante.length; i++) {
+            const actuel = courante[i];
+            if (actuel.cout > (champ.get(key(actuel.r, actuel.c)) ?? Infinity)) continue;
+            for (const arete of movementEdges(actuel.r, actuel.c)) {
+              if (!isLand(arete.r, arete.c)) continue;
+              const k = key(arete.r, arete.c);
+              const cout = actuel.cout + arete.cost;
+              if (cout >= (champ.get(k) ?? Infinity)) continue;
+              champ.set(k, cout);
+              (files[cout] ||= []).push({ r: arete.r, c: arete.c, cout });
+            }
           }
         }
         return champ;
@@ -32736,7 +32932,7 @@
          pertinente, chacune avec ses propres places. */
       function plannerIntentionsPose(playerId) {
         const intentions = [];
-        if (!canCreateGuardian(playerId)) return intentions;
+        if (!poseCreeGardien(playerId)) return intentions;
         const moi = state.players[playerId];
         const adverse = plannerAdversaire(playerId);
         const ajouter = (but, cibles, contact) => {
@@ -32836,7 +33032,7 @@
       // Départager les apparitions équivalentes seulement sur les poses
       // présélectionnées, avec le terrain réellement créé et les règles actives.
       function plannerSpawnMoinsExpose(playerId, pose, intention, initial) {
-        if (!canCreateGuardian(playerId) || !plannerAdversaire(playerId)) return initial;
+        if (!poseCreeGardien(playerId) || !plannerAdversaire(playerId)) return initial;
         const ecart = cellule => Math.abs(Math.min(...intention.cibles.map(([r, c]) =>
           Math.abs(cellule[0] - r) + Math.abs(cellule[1] - c))) - intention.contact);
         const reference = ecart(initial);
@@ -33146,7 +33342,7 @@
             (Math.abs(b[0] - cible[0]) + Math.abs(b[1] - cible[1])));
           /* La meilleure case tactique d'abord, puis les plus proches de la
              cible historique pour garder de la diversité. */
-          const spawns = PLAN_POIDS.apparitionTactique && canCreateGuardian(playerId)
+          const spawns = PLAN_POIDS.apparitionTactique && poseCreeGardien(playerId)
             ? [plannerMeilleureApparition(playerId, pose, { cibles: [cible], contact: 1 }, contexteApparition()),
               ...libres].filter(Boolean)
             : libres;
@@ -33190,7 +33386,7 @@
         const moi = state.players[playerId];
         const elargi = !!PLAN_POIDS.lancerElargi;
         const peutPoser = !state.islandPlacedThisTurn && peutPayerIle(moi);
-        const peutCreer = canCreateGuardian(playerId);
+        const peutCreer = poseCreeGardien(playerId);
         if (!elargi && !(peutPoser && peutCreer)) return [];
         const forceMax = Math.min(availableActionCount("PUSH", moi), Math.max(1, PLAN_POIDS.pousseeLongue || 1));
         if (forceMax < 1) return [];
@@ -33731,7 +33927,8 @@
             ...chronometrer("move", () => plannerCandidatsMove(playerId)),
             ...chronometrer("push", () => plannerCandidatsPush(playerId)),
             ...chronometrer("magic", () => plannerCandidatsMagic(playerId)),
-            ...chronometrer("pose", () => plannerCandidatsPose(playerId))
+            ...chronometrer("pose", () => plannerCandidatsPose(playerId)),
+            ...plannerCandidatsInvocation(playerId)
           ];
         } finally {
           plannerCandidatsEcartes = ecartesMemoire;
@@ -33988,7 +34185,8 @@
                 ...plannerCandidatsMagic(playerId),
                 ...plannerCandidatsPose(playerId),
                 ...plannerCandidatsLancer(playerId),
-                ...plannerCandidatsDissolution(playerId)
+                ...plannerCandidatsDissolution(playerId),
+                ...plannerCandidatsInvocation(playerId)
               ];
               return [...gratuites, ...payantes];
             }));
@@ -35035,6 +35233,7 @@
            DEPOT { charId, r, c }   RAMASSAGE { charId, artifactId }
            VOL { charId, artifactId }   TRANSMISSION { deId, versId }
            DISSOLUTION { islandId }     SEQUENCE { actions: [...] }
+           INVOCATION { r, c }          (portails.js, option rules.portails)
            FIN_TOUR {}
 
          La légalité ne recopie aucune règle : elle interroge les fonctions
@@ -35184,6 +35383,14 @@
             return reglesGardienDuJoueur(action.charId).refus || null;
           case "TRANSMISSION":
             return reglesGardienDuJoueur(action.deId).refus || null;
+          case "INVOCATION": {
+            if (!reglesCase(action.r, action.c)) return "case hors du plateau";
+            const refus = refusInvocation(state.currentPlayer);
+            if (refus) return refus;
+            if (!caseDePortail(state.currentPlayer, action.r, action.c)) return "case hors d'un portail";
+            if (action.paiement && !paiementPortailValide(action.paiement, state.players[state.currentPlayer])) return "ces cartes ne sont pas en main";
+            return null;
+          }
           case "DISSOLUTION":
             return null;
           case "FIN_TOUR":
@@ -35370,6 +35577,7 @@
         if (!entrant) return null;
         state.journalCoups = [];
         confierGardiensEquipe(entrant.id);
+        state.invocationFaiteCeTour = false;
         confierMinionNeutre(entrant.id);
         scoreCrownsAtTurnStart(entrant);
         if (state.winner !== null && state.winner !== undefined) return { continuer: false, vainqueur: state.winner, raison: "couronnes" };
@@ -35458,7 +35666,8 @@
         RAMASSAGE: ["charId", "artifactId"],
         VOL: ["charId", "artifactId"],
         TRANSMISSION: ["deId", "versId"],
-        DISSOLUTION: ["islandId"]
+        DISSOLUTION: ["islandId"],
+        INVOCATION: ["r", "c", "paiement"]
       };
 
       function reglesNoter(action) {
@@ -39333,7 +39542,7 @@
         rotationDemande = rotationDerniereDemande;
       }
 
-      const ROTATION_COUCHES = ["deckbuilding", "creatures"];
+      const ROTATION_COUCHES = ["deckbuilding", "creatures", "portails"];
       /* Une demande valide : un but connu, des couches connues. Couronnes
          sans couche, c'est la partie classique : pas de Rotation. */
       function rotationNormaliser(demande) {
@@ -40279,6 +40488,13 @@
        *  Recliquer la carte armée l'annule. */
       function paquetJouerCarte(action, type) {
         if (!canLocalPlayerAct()) return;
+        /* Portails : pendant l'invocation, une carte de base désigne une des
+           2 cartes payées ; une carte avancée ne paie pas d'invocation. */
+        if (invocationPortailEnCours()) {
+          if (carteForte({ action })) refuserAction("L’invocation se paie avec Déplacer, Pousser ou Magie.");
+          else choisirPaiementPortail(type);
+          return;
+        }
         const joueur = currentPlayer();
         const carte = carteForte({ action }) ? (joueur.hand || []).find(c => c.action === action && carteForte(c)) : null;
         if (carte && PAQUET_CARTES[action].reserve) {
@@ -40975,11 +41191,14 @@
           if (g.forte ? !aMoi : (!bouton || bouton.disabled)) classes.push("rt-main-off");
           const active = state.selectedActionType === g.type && (state.phase === "ACTION" || state.phase === "SMART_CHAR");
           if (active && (g.forte ? armee?.action === g.action : !armee)) classes.push("rt-main-actif");
+          /* Portails : la carte de base qui paie l'invocation en cours. */
+          const paye = g.forte ? 0 : (paiementPortailParType()[g.type] || 0);
+          if (paye) classes.push("rt-main-paye");
           /* Un seul chiffre, en haut à droite : tout ce qui reste jouable de
              cette carte, main et réserve comprises (Taekun, 2026-11-05). */
           const total = g.n + (g.reserve || 0);
           const titre = `${nom} : ${total} disponible${total > 1 ? "s" : ""}${g.forte && def?.effet ? ` — ${def.effet} (clic pour la jouer)` : ""}`;
-          return `<button type="button" class="${classes.join(" ")}" data-type="${g.type}" data-action="${g.action}" title="${titre}" aria-label="${titre}">`
+          return `<button type="button" class="${classes.join(" ")}" data-type="${g.type}" data-action="${g.action}"${paye ? ` data-paye="${paye}"` : ""} title="${titre}" aria-label="${titre}">`
             + `<span class="rt-main-eventail" data-n="${visibles}">${cartes}</span>`
             + `<b class="rt-main-qte">${total}</b></button>`;
         }).join("");
@@ -41809,11 +42028,61 @@
         });
       }
 
+      /* Intention des loups (maquette O1 validée par Taekun le 05/12/2026) :
+         une fine flèche pleine posée au sol montre ce que chaque loup fera en
+         fin de tour — avancer d'une case (flèche claire) ou bondir sur le
+         gardien voisin (flèche rouge). Jamais de pointillés. Recalculée à
+         chaque synchronisation de la scène ; rien d'animé. */
+      function creaturesFleche(r, c, dr, dc, attaque) {
+        const geometrie = kaykitGeometry("loup-fleche-v1", () => {
+          const L = .7, w = .05, tw = .17, tl = .2;
+          const forme = new THREE.Shape();
+          forme.moveTo(0, -w / 2); forme.lineTo(L - tl, -w / 2); forme.lineTo(L - tl, -tw / 2); forme.lineTo(L, 0);
+          forme.lineTo(L - tl, tw / 2); forme.lineTo(L - tl, w / 2); forme.lineTo(0, w / 2); forme.closePath();
+          const g = new THREE.ShapeGeometry(forme);
+          g.rotateX(-Math.PI / 2);
+          return g;
+        });
+        const materiau = new THREE.MeshBasicMaterial({ color: attaque ? 0xff6a4d : 0xffe2b0, transparent: true, opacity: .92, depthWrite: false, side: THREE.DoubleSide });
+        const fleche = new THREE.Mesh(geometrie, materiau);
+        fleche.renderOrder = 22;
+        fleche.raycast = () => {};
+        const y = (isLand(r, c) ? kaykitCellSurfaceY(r, c) : KAYKIT_LEVELS.islandTop) + .05;
+        const p = kaykitCellPosition(r, c, y);
+        fleche.rotation.y = Math.atan2(-dr, dc);
+        fleche.position.set(p.x + dc * .22, y, p.z + dr * .22);
+        return fleche;
+      }
+      function creaturesSyncIntentions3D() {
+        if (!kaykit3D?.scene) return;
+        let groupe = kaykit3D.rotationIntentions;
+        if (groupe) [...groupe.children].forEach(o => { groupe.remove(o); o.material?.dispose?.(); });
+        const loups = (creaturesActives() && !creaturesPhaseEnCours && !ilyosSimulationActive && state?.winner === null) ? loupsVivants() : [];
+        if (!loups.length) { if (groupe) groupe.visible = false; return; }
+        if (!groupe) {
+          groupe = new THREE.Group();
+          groupe.name = "rotation-intentions";
+          kaykit3D.scene.add(groupe);
+          kaykit3D.rotationIntentions = groupe;
+        }
+        groupe.visible = true;
+        loups.forEach(loup => {
+          if (loupAdjacents(loup).length) {
+            const choix = loupChoixPoussee(loup);
+            if (choix) groupe.add(creaturesFleche(loup.r, loup.c, choix.dr, choix.dc, true));
+            return;
+          }
+          const vers = loupPas(loup);
+          if (vers) groupe.add(creaturesFleche(loup.r, loup.c, vers[0] - loup.r, vers[1] - loup.c, false));
+        });
+      }
+
       const creaturesSyncSceneBase = syncKayKitScene;
       syncKayKitScene = function syncKayKitSceneCreatures() {
         creaturesSyncSceneBase();
         try {
           creaturesSyncOeufs3D();
+          creaturesSyncIntentions3D();
           creaturesTeinter();
         } catch (erreur) {
           console.warn("[ILYOS] œufs 3D", erreur);
@@ -43255,6 +43524,2583 @@
         },
         evaluer: playerId => (butTraversee() ? Math.round(traverseeEvaluer(playerId)) : null)
       };
+      /* ==================================================================
+         2 CONTRE 2 · TOUR D'ÉQUIPE SIMULTANÉ (essai, maquette jouable)
+
+         Menu 4 joueurs → Villages → « Diagonale partagée · tour d'équipe
+         simultané ». Les deux coéquipiers (J1+J3 ou J2+J4) jouent le MÊME
+         tour : chacun pioche sa main, les gardiens et couronnes sont communs
+         (confierGardiensEquipe, rules-core.js), et la main passe de l'un à
+         l'autre autant de fois qu'on veut, d'un toucher sur la barre
+         d'équipe. Le tour passe à l'équipe adverse quand les DEUX ont dit
+         « Prêt ».
+
+         - Une seule île par tour d'équipe, posée par l'un ou l'autre.
+         - Annuler ne remonte que les gestes de celui qui a la main depuis
+           qu'il l'a prise : on ne défait jamais le geste d'un coéquipier.
+         - Un coéquipier CPU joue quand l'humain a dit « Prêt ».
+         - Partie locale uniquement ; le CPU simule toujours un tour par
+           joueur dans ses calculs (approximation assumée pour l'essai).
+
+         Le pointeur de passage reste state.equipe.base : les tours d'équipe
+         s'enchaînent J1+J3, J2+J4, J3+J1, J4+J2 — chaque joueur joue à
+         chaque tour de son équipe, deux tours d'équipe par manche.
+      ================================================================== */
+      function tourEquipeActif() {
+        return !!state?.tourEquipe && gardiensPartages() && !state.onlineMode && !ilyosSimulationActive;
+      }
+
+      function equipePartenaire() {
+        const e = state?.equipe;
+        if (!e) return null;
+        return e.membres.find(id => id !== state.currentPlayer) ?? null;
+      }
+
+      function equipeRelaisEnCours() {
+        if (!tourEquipeActif() || !state.equipe) return false;
+        const partenaire = equipePartenaire();
+        return partenaire !== null && !state.equipe.prets[partenaire];
+      }
+
+      function equipeViderSelection() {
+        state.selectedActionCardId = null;
+        state.selectedActionType = null;
+        state.selectedActionCount = 1;
+        state.selectedCharId = null;
+        state.selectedIslandId = null;
+        state.selectedIslandShape = null;
+        state.placementCells = null;
+        state.hoverAnchor = null;
+        state.selectedMagicPivot = null;
+        clearMagicPreview();
+        clearUnifiedPushOptions();
+        state.pendingDirectMoveTarget = null;
+        state.actionHoverCell = null;
+        state.smartHoverType = null;
+        state.smartHoverPath = [];
+        state.reachable = new Set();
+        state.phase = "ACTION_SELECT";
+      }
+
+      /* La main passe au coéquipier, sans pioche ni passage de tour. */
+      function equipeDonnerLaMain(cible, { annonce = true } = {}) {
+        const e = state?.equipe;
+        if (!tourEquipeActif() || !e || state.winner !== null || state.turnTransitioning) return false;
+        if (!e.membres.includes(cible) || cible === state.currentPlayer || e.prets[cible]) return false;
+        if (state.phase !== "ACTION_SELECT" && !prepareActionSwitch()) return false;
+        const joueur = state.players[cible];
+        state.currentPlayer = cible;
+        confierGardiensEquipe(cible);
+        confierMinionNeutre(cible);
+        equipeViderSelection();
+        state.undoHistory = [];
+        state.aiThinking = !!joueur.isAI;
+        state.inputLocked = !!joueur.isAI;
+        els.gameScreen.classList.toggle("ai-turn", !!joueur.isAI);
+        resetKayKitPointerFeedback();
+        playSfx("select");
+        renderAll();
+        if (annonce) showToast(`${joueur.name} prend la main.`);
+        if (joueur.isAI) {
+          const token = ++aiRunToken;
+          setTimeout(() => runAITurn(token), 450);
+        } else {
+          kaykitFollowCurrentPlayer();
+        }
+        return true;
+      }
+
+      /* Ouverture d'un tour d'équipe : l'humain prend la main en premier, son
+         coéquipier pioche aussi sa propre main. */
+      const beginTurnAvantEquipe = beginTurn;
+      beginTurn = function beginTurnEquipe(...args) {
+        if (!tourEquipeActif()) {
+          if (state) state.equipe = null;
+          return beginTurnAvantEquipe(...args);
+        }
+        const base = state.currentPlayer;
+        const autre = (base + 2) % state.players.length;
+        const membres = state.players[base].isAI && !state.players[autre].isAI ? [autre, base] : [base, autre];
+        state.equipe = { base, membres, prets: {} };
+        state.currentPlayer = membres[0];
+        const resultat = beginTurnAvantEquipe(...args);
+        if (!state || state.winner !== null || !state.equipe) return resultat;
+        const second = state.players[membres[1]];
+        second.hand = [];
+        second.stash ||= { MOVE: 0, PUSH: 0, MAGIC: 0 };
+        drawCards(second, cartesPiocheesParTour());
+        renderAll();
+        return resultat;
+      };
+
+      /* Le passage de tour repart du pointeur de l'équipe, pas de celui qui
+         a joué en dernier. */
+      const passageAvantEquipe = applyPassageTourCore;
+      applyPassageTourCore = function applyPassageTourEquipe(...args) {
+        if (state?.equipe && !ilyosSimulationActive) {
+          state.currentPlayer = state.equipe.base;
+          state.equipe = null;
+        }
+        return passageAvantEquipe(...args);
+      };
+
+      /* Tant que le coéquipier n'a pas dit « Prêt », l'île n'est pas encore
+         due : il peut la poser. */
+      const obligationAvantEquipe = obligationIleRemplie;
+      obligationIleRemplie = function obligationIleRemplieEquipe(source = state) {
+        if (source === state && equipeRelaisEnCours()) return true;
+        return obligationAvantEquipe(source);
+      };
+
+      /* « Prêt » : ses cartes non jouées vont en réserve ou à la défausse,
+         puis la main passe au coéquipier. Le second « Prêt » finit le tour. */
+      const endTurnAvantEquipe = endTurn;
+      endTurn = async function endTurnEquipe(force = false) {
+        if (!equipeRelaisEnCours() || state.turnTransitioning) return endTurnAvantEquipe(force);
+        if (!force && state.phase !== "ACTION_SELECT") {
+          const annulable = state.phase === "SMART_CHAR" || (state.phase === "ACTION" && !!state.selectedActionType);
+          if (!annulable || !prepareActionSwitch()) return;
+        }
+        const joueur = currentPlayer();
+        const partenaire = equipePartenaire();
+        aiRunToken++;
+        state.inputLocked = true;
+        if ((joueur.hand || []).length) {
+          state.deckAnimationMode = "discard";
+          renderDeckDisplay();
+          await sleep(520);
+          if (!state || !state.equipe) return;
+        }
+        state.deckAnimationMode = null;
+        rangerEtDefausserFinDeTour(joueur);
+        state.equipe.prets[joueur.id] = true;
+        state.inputLocked = false;
+        playSfx("turn");
+        showToast(`${joueur.name} est prêt · à ${state.players[partenaire].name}.`);
+        equipeDonnerLaMain(partenaire, { annonce: false });
+      };
+
+      /* ---------- Barre d'équipe ---------------------------------------- */
+      function equipeBarreInstaller() {
+        if (document.getElementById("equipeRelais")) return;
+        const style = document.createElement("style");
+        style.textContent = `
+          #equipeRelais{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 118px);transform:translateX(-50%);
+            z-index:40;display:flex;align-items:center;gap:6px;padding:5px 6px;border-radius:999px;
+            background:rgba(10,13,26,.9);border:1px solid rgba(255,216,121,.45);box-shadow:0 6px 18px rgba(0,0,0,.35);
+            font:700 12.5px/1 system-ui,sans-serif;color:#fff3d6;letter-spacing:.02em;pointer-events:auto}
+          #equipeRelais.hidden{display:none}
+          #equipeRelais .er-membre{display:flex;align-items:center;gap:7px;padding:6px 12px 6px 6px;border-radius:999px;
+            border:1px solid transparent;background:transparent;color:inherit;font:inherit;cursor:pointer;opacity:.78;transition:opacity .15s,background .15s}
+          #equipeRelais .er-membre:hover:not(:disabled){opacity:.95;background:rgba(255,255,255,.06)}
+          #equipeRelais .er-membre:disabled{cursor:default;color:inherit;filter:none}
+          #equipeRelais .er-membre>span{white-space:nowrap}
+          #equipeRelais .er-pastille{width:20px;height:20px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 2px rgba(0,0,0,.25);
+            display:grid;place-items:center;font-size:11px;color:#14121c}
+          #equipeRelais .er-membre.is-main,#equipeRelais .er-membre.is-main:disabled{opacity:1 !important;background:linear-gradient(180deg,rgba(255,216,121,.24),rgba(255,216,121,.1));border-color:#ffd879;color:#fff}
+          #equipeRelais .er-membre.is-main .er-pastille{box-shadow:0 0 0 2px #14121c,0 0 0 4px var(--c)}
+          #equipeRelais .er-membre.is-pret{opacity:.5}
+          #equipeRelais .er-etat{font-weight:500;font-size:11px;color:#ffd879;opacity:.9}
+          #equipeRelais .er-lien{color:#ffd879;opacity:.8;font-size:14px}
+          @media (max-width:640px){#equipeRelais{font-size:11px}#equipeRelais .er-etat{display:none}
+            #equipeRelais .er-membre{padding:5px 9px 5px 5px}}
+        `;
+        document.head.appendChild(style);
+        const barre = document.createElement("div");
+        barre.id = "equipeRelais";
+        barre.className = "hidden";
+        barre.setAttribute("role", "group");
+        barre.setAttribute("aria-label", "Tour d'équipe");
+        barre.addEventListener("click", ev => {
+          const bouton = ev.target.closest("[data-membre]");
+          if (bouton && !bouton.disabled) equipeDonnerLaMain(Number(bouton.dataset.membre));
+        });
+        (els.gameScreen || document.body).appendChild(barre);
+      }
+
+      function equipeBarreRendre() {
+        equipeBarreInstaller();
+        const barre = document.getElementById("equipeRelais");
+        const e = state?.equipe;
+        if (!barre) return;
+        if (!tourEquipeActif() || !e || state.winner !== null) { barre.classList.add("hidden"); return; }
+        barre.classList.remove("hidden");
+        barre.textContent = "";
+        e.membres.forEach((id, i) => {
+          const j = state.players[id];
+          const aLaMain = state.currentPlayer === id;
+          const pret = !!e.prets[id];
+          const bouton = document.createElement("button");
+          bouton.type = "button";
+          bouton.className = `er-membre${aLaMain ? " is-main" : ""}${pret ? " is-pret" : ""}`;
+          bouton.dataset.membre = String(id);
+          bouton.style.setProperty("--c", j.color);
+          // On ne prend la main que d'un coéquipier humain, pas prêt, quand
+          // celui qui l'a n'est pas le CPU en train de jouer.
+          bouton.disabled = aLaMain || pret || j.isAI || !!currentPlayer()?.isAI;
+          bouton.title = aLaMain ? "A la main" : pret ? "Prêt" : j.isAI ? "Joue quand tu es prêt" : "Prendre la main";
+          const pastille = document.createElement("span");
+          pastille.className = "er-pastille";
+          pastille.style.background = j.color;
+          pastille.textContent = pret ? "✓" : "";
+          const nom = document.createElement("span");
+          nom.textContent = j.name;
+          const etat = document.createElement("span");
+          etat.className = "er-etat";
+          etat.textContent = aLaMain ? "joue" : pret ? "prêt"
+            : j.isAI ? (currentPlayer()?.isAI ? "attend" : "après ton Prêt") : `${(j.hand || []).length} cartes`;
+          bouton.append(pastille, nom, etat);
+          barre.appendChild(bouton);
+          if (i === 0) {
+            const lien = document.createElement("span");
+            lien.className = "er-lien";
+            lien.setAttribute("aria-hidden", "true");
+            lien.textContent = "⇄";
+            barre.appendChild(lien);
+          }
+        });
+      }
+
+      const renderControlsAvantEquipe = renderControls;
+      renderControls = function renderControlsEquipe(...args) {
+        const r = renderControlsAvantEquipe(...args);
+        if (equipeRelaisEnCours() && els.endTurnBtn) {
+          els.endTurnBtn.textContent = "Prêt";
+          els.endTurnBtn.title = `Ranger tes cartes et passer la main à ${state.players[equipePartenaire()].name}.`;
+        }
+        // Bouton du HUD organique (js/hud-organique-v2.js) : même libellé.
+        const libelle = document.querySelector("#ov2End b");
+        if (libelle && state?.tourEquipe) {
+          const voulu = equipeRelaisEnCours() ? "PRÊT" : "FIN DU TOUR";
+          if (libelle.textContent !== voulu) libelle.textContent = voulu;
+        }
+        equipeBarreRendre();
+        return r;
+      };
+
+      window.ILYOS_EQUIPE = {
+        actif: () => tourEquipeActif(),
+        etat: () => state?.equipe ? JSON.parse(JSON.stringify(state.equipe)) : null,
+        donnerLaMain: id => equipeDonnerLaMain(id)
+      };
+
+      /* =====================================================================
+         CAMPAGNE COOP — « L'Archipel qui s'éteint » (maquette, acte I)
+
+         Tous les joueurs sont dans le même camp : gardiens communs, aucune
+         couronne, aucun village à prendre. Chaque chapitre est un plateau
+         dessiné à la main.
+
+         Acte I · EXODE
+         — La nuit monte depuis le bas du plateau : une rangée de plus à
+           chaque nouvelle manche, après un répit propre au chapitre. Toute île
+           qui touche la nuit tombe, avec ceux qui sont dessus.
+         — Gagner : tous les gardiens sur le Refuge (île dorée, en haut), qui
+           ne tourne pas et ne tombe jamais.
+         — Perdre : un seul gardien tombe (nuit, ou poussée dans le vide).
+         — Pas de pose d'île : on avance avec Déplacer, on se pousse l'un
+           l'autre, et la Magie fait tourner les ponts.
+         — En solo, le second joueur est un CPU coéquipier.
+
+         Lancement : ?campagne dans l'adresse ouvre l'écran des chapitres
+         (window.ILYOS_CAMPAGNE.ouvrir()). L'état du chapitre vit dans
+         state.rules.campagne, que les clones du planner emportent : l'IA voit
+         la nuit avancer dans ses calculs.
+         ===================================================================== */
+      const CAMPAGNE_ACTES = [{
+        id: "exode", titre: "Acte I · L'Exode",
+        recit: "La nuit monte sur l'archipel. Quittez le village avant qu'elle ne vous rattrape : tous ensemble jusqu'au Refuge, là-haut.",
+        chapitres: [
+          {
+            id: "exode-1", titre: "Le dernier pont",
+            texte: "La nuit avance d'une rangée à chaque manche. Montez jusqu'au Refuge doré, tous les deux, sans laisser personne derrière.",
+            carte: [
+              "....RRR....",
+              "....RRR....",
+              ".....A.....",
+              ".....A.....",
+              "...BBA.....",
+              "...B.......",
+              "...BCC.....",
+              ".....C.....",
+              ".....CDD...",
+              "...SSSSD...",
+              "....SSS...."
+            ],
+            gardiens: [[9, 4], [9, 6]],
+            repit: 2
+          },
+          {
+            id: "exode-2", titre: "Le pont tournant",
+            texte: "Le chemin est coupé. Une seule île peut le refaire : faites-la tourner avec la Magie, puis passez tous les trois.",
+            carte: [
+              "....RRR....",
+              "....RRR....",
+              "......A....",
+              "......A....",
+              "...........",
+              ".....PPP...",
+              "...........",
+              "....BBBB...",
+              "....B......",
+              "...SSSS....",
+              "....SS....."
+            ],
+            gardiens: [[9, 3], [9, 4], [9, 5]],
+            repit: 3
+          },
+          /* Chapitres de réserve : seulement tirés sur la carte de
+             l'Expédition (mode hybride), jamais dans le Récit. */
+          {
+            id: "exode-a", titre: "Les marches", reserve: true,
+            texte: "Un long escalier d'îles qui serpente jusqu'au Refuge. Le chemin est entier : tout est une question de vitesse.",
+            carte: [
+              "....RRR....",
+              "....RRR....",
+              "......A....",
+              "......A....",
+              "....BBA....",
+              "....B......",
+              "..CCB......",
+              "..C........",
+              "..CDDD.....",
+              "...SSSD....",
+              "...SSS....."
+            ],
+            gardiens: [[9, 4], [9, 5]],
+            repit: 3
+          },
+          {
+            id: "exode-b", titre: "Les trois exilés", reserve: true,
+            texte: "Trois gardiens, un seul sentier. Celui qui traîne retarde tout le monde : poussez-vous en avant.",
+            carte: [
+              "....RRR....",
+              "....RRR....",
+              ".....A.....",
+              ".....A.....",
+              ".....ABB...",
+              ".......B...",
+              ".....CCB...",
+              ".....C.....",
+              "...DDC.....",
+              "...DSSSS...",
+              "....SSS...."
+            ],
+            gardiens: [[9, 5], [9, 6], [10, 5]],
+            repit: 3
+          },
+          {
+            id: "exode-3", titre: "Le col des vents", fin: true,
+            texte: "Chapitre de fin. Trois ponts à tourner, un Refuge étroit, et la nuit qui n'attend pas. Gardez vos Magies, poussez-vous l'un l'autre.",
+            carte: [
+              "....RRR....",
+              "...........",
+              "...AAA.....",
+              "...........",
+              ".....TTT...",
+              "......T....",
+              "...........",
+              "...BBB.....",
+              "...B.......",
+              "..SSSS.....",
+              "...SS......"
+            ],
+            gardiens: [[9, 2], [9, 3], [9, 4]],
+            repit: 3
+          }
+        ]
+      }, {
+        /* Acte II · LES FEUX — la nuit arrive de l'ouest (colonne par
+           colonne). Gagner : chaque balise ✦ tenue par un gardien, toutes en
+           même temps. L'équipe doit donc se séparer. */
+        id: "feux", titre: "Acte II · Les Feux", but: "balises", sens: "gauche",
+        recit: "Au-delà du Refuge, les vieilles balises sont éteintes. Rallumez-les toutes à la fois : un gardien sur chaque feu, avant que la nuit venue de l'ouest ne vous rattrape.",
+        chapitres: [
+          {
+            id: "feux-1", titre: "Deux feux",
+            texte: "Deux balises, deux gardiens : il va falloir se séparer. La nuit arrive de l'ouest, une colonne par manche.",
+            carte: [
+              "...........",
+              ".......BBB.",
+              ".......B...",
+              ".....AAB...",
+              ".....A.....",
+              ".SSSAA.....",
+              ".SS..C.....",
+              ".....C.....",
+              ".....CCD...",
+              ".......DDD.",
+              "..........."
+            ],
+            balises: [[1, 9], [9, 9]],
+            gardiens: [[5, 1], [6, 1]],
+            repit: 3
+          },
+          {
+            id: "feux-2", titre: "Trois feux",
+            texte: "Trois balises éparpillées, trois gardiens. Un seul sentier au départ : celui qui traîne bloque les autres.",
+            carte: [
+              "...........",
+              "......AAA..",
+              "......A....",
+              "....BBA....",
+              "....B......",
+              ".SSSBBCCCC.",
+              ".SS..D.....",
+              ".....D.....",
+              ".....DEEE..",
+              "...........",
+              "..........."
+            ],
+            balises: [[1, 8], [5, 9], [8, 8]],
+            gardiens: [[5, 1], [5, 2], [6, 1]],
+            repit: 3
+          },
+          {
+            id: "feux-3", titre: "Le carrefour", fin: true,
+            texte: "Chapitre de fin. Trois feux, trois sentiers, et un seul carrefour pour s'y engager. Ne vous gênez pas : la nuit, elle, passe partout.",
+            carte: [
+              "...........",
+              "......GGG..",
+              "......G....",
+              "....FFG....",
+              "....F......",
+              ".SSSSKHHHH.",
+              "....I......",
+              "....I......",
+              "....IIJJ...",
+              ".......JJ..",
+              "..........."
+            ],
+            balises: [[1, 8], [5, 9], [9, 8]],
+            gardiens: [[5, 1], [5, 2], [5, 3]],
+            repit: 3
+          }
+        ]
+      }, {
+        /* Acte III · LE SIÈGE — plus de nuit qui avance : des assaillants
+           sortent des nids (œufs chiffrés = manches avant la sortie) et
+           marchent vers le village commun (V), une case par manche, par le
+           plus court chemin d'îles. Un assaillant au village : perdu.
+           Gagner : tenir jusqu'à l'aube, ou faire tomber tous les
+           assaillants. On les pousse dans le vide ; la Magie peut aussi
+           tourner un pont pour leur couper la route. */
+        id: "siege", titre: "Acte III · Le Siège", but: "siege",
+        recit: "Les feux ont attiré ce qui rôde dans la nuit. Les assaillants sortent de leurs nids et marchent sur le village : tenez les ponts jusqu'à l'aube.",
+        chapitres: [
+          {
+            id: "siege-1", titre: "Les deux portes",
+            texte: "Deux ponts mènent au village, un nid au bout de chacun. Postez-vous aux coudes des ponts : de là, une poussée suffit à jeter un assaillant dans le vide.",
+            carte: [
+              "...........",
+              ".NN........",
+              "..B........",
+              "..B........",
+              "..BBVVV....",
+              "....VVV....",
+              "....VVVCC..",
+              "........C..",
+              "........C..",
+              ".......MM..",
+              "..........."
+            ],
+            nids: [[1, 1], [9, 8]],
+            vagues: [[2, 0], [3, 1], [5, 0], [6, 1]],
+            gardiens: [[5, 4], [5, 6]],
+            aube: 10
+          },
+          {
+            id: "siege-2", titre: "Les trois sentiers",
+            texte: "Trois nids, trois sentiers tordus, trois gardiens. Chacun tient le sien, mais un assaillant ne s'arrête que devant un gardien.",
+            carte: [
+              "...........",
+              "...........",
+              "...........",
+              ".........EE",
+              "....VVV.DD.",
+              "W.BBVVVDD..",
+              "WBB.VVV....",
+              "....F......",
+              "....FF.....",
+              ".....F.....",
+              ".....SS...."
+            ],
+            nids: [[5, 0], [3, 10], [10, 6]],
+            vagues: [[2, 0], [3, 1], [4, 2], [6, 0], [7, 1], [8, 2]],
+            gardiens: [[5, 4], [5, 6], [6, 5]],
+            aube: 11
+          },
+          {
+            id: "siege-3", titre: "La nuit des brutes", fin: true, forcent: true,
+            texte: "Chapitre de fin. Quatre nids, et des Colosses qui ne s'arrêtent plus devant vous : ils poussent le gardien qui leur barre la route. Ne restez jamais dos au vide.",
+            carte: [
+              "...NN......",
+              "....A......",
+              "....AA.....",
+              ".....A...EE",
+              "....VVV.DD.",
+              "W.BBVVVDD..",
+              "WBB.VVV....",
+              "....F......",
+              "....FF.....",
+              ".....F.....",
+              ".....SS...."
+            ],
+            nids: [[5, 0], [3, 10], [10, 6], [0, 3]],
+            vagues: [[2, 0], [2, 1], [3, 2], [3, 3], [5, 0], [5, 1], [6, 2], [6, 3]],
+            gardiens: [[5, 4], [5, 6], [5, 5]],
+            aube: 11
+          }
+        ]
+      }, {
+        /* Acte IV · LA NUIT TOUT AUTOUR — la finale. La nuit se referme
+           depuis les quatre bords à la fois, un anneau par manche. Trois
+           couronnes gisent au bout des îles : un gardien qui s'arrête dessus
+           la ramasse (il peut en porter plusieurs), et la dépose en entrant
+           au Sanctuaire doré, au centre. Gagner : les trois couronnes au
+           Sanctuaire. Une couronne laissée sur une île qui tombe s'éteint :
+           perdu. */
+        id: "nuit", titre: "Acte IV · La Nuit tout autour", but: "couronnes", sens: "anneau",
+        recit: "Il ne reste qu'un seul feu : le Sanctuaire, au cœur de l'archipel. La nuit se referme de tous côtés. Ramenez-y les trois couronnes avant qu'elle ne les éteigne.",
+        chapitres: [
+          {
+            id: "nuit-1", titre: "Les trois couronnes",
+            texte: "Trois couronnes, trois chemins, trois gardiens. La nuit se referme depuis les quatre bords : allez les chercher, et rentrez au Sanctuaire.",
+            carte: [
+              "...........",
+              ".....a.....",
+              ".....b.....",
+              ".....c.....",
+              "....RRR....",
+              ".defRRRghi.",
+              "....RRR....",
+              "...........",
+              "...........",
+              "...........",
+              "..........."
+            ],
+            couronnes: [[1, 5], [5, 1], [5, 9]],
+            gardiens: [[4, 5], [5, 4], [5, 6]],
+            repit: 2
+          },
+          {
+            id: "nuit-2", titre: "Deux pour trois",
+            texte: "Deux gardiens seulement pour trois couronnes : l'un d'eux devra en rapporter deux. Choisissez bien qui va où.",
+            carte: [
+              "...........",
+              ".....a.....",
+              ".....b.....",
+              ".....c.....",
+              "....RRR....",
+              ".defRRR....",
+              "....RRR....",
+              ".....g.....",
+              ".....h.....",
+              ".....i.....",
+              "..........."
+            ],
+            couronnes: [[1, 5], [5, 1], [9, 5]],
+            gardiens: [[4, 5], [6, 5]],
+            repit: 2
+          },
+          {
+            id: "nuit-3", titre: "Minuit", fin: true,
+            texte: "Chapitre de fin. Des sentiers tordus, un pont à tourner pour la couronne du sud, et la nuit qui se referme. Le dernier feu de l'archipel vous attend.",
+            carte: [
+              "...........",
+              "..a........",
+              "..bbb....d.",
+              "....c..fee.",
+              "....RRRf...",
+              "....RRR....",
+              "....RRR....",
+              "......PP...",
+              "...........",
+              "......q....",
+              "..........."
+            ],
+            couronnes: [[1, 2], [2, 9], [9, 6]],
+            gardiens: [[4, 4], [4, 6], [6, 5]],
+            repit: 3
+          }
+        ]
+      }];
+      // Actes annoncés, pas encore jouables.
+      const CAMPAGNE_ACTES_A_VENIR = [];
+
+      const CAMPAGNE_STOCKAGE = "ilyos-campagne-v1";
+      let campagneDemande = null;
+      let campagneDerniere = null;
+
+      function campagne(source = state) {
+        return source?.rules?.campagne || null;
+      }
+
+      function campagneChapitre(id) {
+        for (const acte of CAMPAGNE_ACTES) {
+          const i = acte.chapitres.findIndex(ch => ch.id === id);
+          if (i >= 0) return { acte, chapitre: acte.chapitres[i], index: i };
+        }
+        return null;
+      }
+
+      /* ---------- Un seul camp ------------------------------------------- */
+      const campagneGardiensPartagesBase = gardiensPartages;
+      gardiensPartages = function gardiensPartagesCampagne() {
+        return campagne() ? true : campagneGardiensPartagesBase();
+      };
+      const campagneMemeEquipeBase = memeEquipe;
+      memeEquipe = function memeEquipeCampagne(a, b) {
+        // Un seul camp… sauf les assaillants du Siège (camp -1), jamais confiés.
+        return campagne() ? a === b || (a !== -1 && b !== -1) : campagneMemeEquipeBase(a, b);
+      };
+      const campagneSansCouronnesBase = butSansCouronnes;
+      butSansCouronnes = function butSansCouronnesCampagne(source = state) {
+        return !!campagne(source) || campagneSansCouronnesBase(source);
+      };
+      const campagneIsSanctuaryBase = isSanctuary;
+      isSanctuary = function isSanctuaryCampagne(r, c) {
+        return campagne() ? false : campagneIsSanctuaryBase(r, c);
+      };
+      // Pas de pose d'île, et la partie ne s'arrête pas faute de place.
+      const campagneLimiteBase = islandLimitReachedForPlayer;
+      islandLimitReachedForPlayer = function islandLimitReachedForPlayerCampagne(playerId) {
+        return campagne() ? true : campagneLimiteBase(playerId);
+      };
+      const campagneFinPoseBase = finParPoseImpossible;
+      finParPoseImpossible = function finParPoseImpossibleCampagne(playerId) {
+        return campagne() ? false : campagneFinPoseBase(playerId);
+      };
+      // Le Refuge ne tourne pas.
+      const campagneRotationBase = calculateIslandRotationAroundPivot;
+      calculateIslandRotationAroundPivot = function calculateIslandRotationCampagne(island, ...args) {
+        if (campagne() && island?.refuge) return { valid: false, absCells: [], characterMoves: [], artifactMoves: [] };
+        return campagneRotationBase(island, ...args);
+      };
+
+      /* ---------- La nuit ------------------------------------------------- */
+      /* Profondeur d'une case depuis le bord d'où vient la nuit (0 = la
+         première rangée ou colonne emportée). */
+      function campagneProfondeur(r, c, source = state) {
+        const sens = campagne(source)?.sens || "bas";
+        if (sens === "anneau") return Math.min(r, c, GRID - 1 - r, GRID - 1 - c);
+        return sens === "gauche" ? c : sens === "droite" ? GRID - 1 - c : sens === "haut" ? r : GRID - 1 - r;
+      }
+
+      // Cases noires : les `nuit` premières rangées (ou colonnes) depuis le bord.
+      function campagneNoire(r, c, source = state) {
+        const cp = campagne(source);
+        return !!cp && campagneProfondeur(r, c, source) < cp.nuit;
+      }
+
+      // Ce que la prochaine avancée de la nuit emportera.
+      function campagneMenace(r, c, source = state) {
+        const cp = campagne(source);
+        // Pendant le répit, la prochaine manche n'apporte pas encore la nuit.
+        return !!cp && (source.round || 1) + 1 > cp.repit && campagneProfondeur(r, c, source) < cp.nuit + 1;
+      }
+
+      function campagneIleMenacee(ile, source = state) {
+        return !ile.refuge && ile.cells.some(([r, c]) => campagneMenace(r, c, source));
+      }
+
+      function campagneAvancerNuit() {
+        let cp = campagne();
+        // Pierre de lune : une avancée de la nuit annulée (jamais dans les calculs du CPU).
+        if (cp.pierre > 0 && !ilyosSimulationActive) {
+          state.rules = { ...state.rules, campagne: { ...cp, pierre: cp.pierre - 1, manche: state.round } };
+          if (cp.roguelite) campagneRogueMaj(co => { co.reliques.pierre = Math.max(0, (co.reliques.pierre || 0) - 1); });
+          showToast("La Pierre de lune retient la nuit une manche.");
+          return;
+        }
+        // Nuit vorace : sa première avancée emporte deux rangées.
+        if (cp.vorace && cp.nuit === 0) {
+          state.rules = { ...state.rules, campagne: { ...cp, nuit: 1 } };
+          cp = campagne();
+        }
+        // Copie à l'écriture : un clone du planner peut partager l'objet.
+        state.rules = { ...state.rules, campagne: { ...cp, nuit: cp.nuit + 1, manche: state.round } };
+        const tombees = state.islands.filter(ile => !ile.refuge && ile.cells.some(([r, c]) => campagneNoire(r, c)));
+        if (!ilyosSimulationActive) {
+          tombees.forEach(ile => effondrementAnimerChute(ile));
+          playSfx("fall", { c: CENTER.c, delay: .05 });
+        }
+        const sous = new Set();
+        tombees.forEach(ile => ile.cells.forEach(([r, c]) => sous.add(`${r},${c}`)));
+        state.islands = state.islands.filter(ile => !tombees.includes(ile));
+        (state.characters || []).filter(g => sous.has(`${g.r},${g.c}`) || campagneNoire(g.r, g.c)).forEach(g => {
+          removeCharacterFromGame(g, g.r, g.c, { dr: 0, dc: 0, toR: g.r, toC: g.c });
+        });
+        campagneCouronnesEteindre();
+      }
+
+      const campagneDebutTourBase = scoreCrownsAtTurnStart;
+      scoreCrownsAtTurnStart = function scoreCrownsAtTurnStartCampagne(player, options = {}) {
+        const cp = campagne();
+        if (!cp) return campagneDebutTourBase(player, options);
+        if (options.immediat || state.winner !== null || cp.manche === state.round) return 0;
+        if (state.round > cp.repit) campagneAvancerNuit();
+        else state.rules = { ...state.rules, campagne: { ...cp, manche: state.round } };
+        if (cp.but === "siege") campagneSiegeManche();
+        return 0;
+      };
+
+      /* ---------- Issue ---------------------------------------------------- */
+      function campagneGardiens(source = state) {
+        return (source.characters || []).filter(g => !g.creature && !estNeutre(g));
+      }
+
+      function campagneSurRefuge(g, source = state) {
+        const ile = source.islands.find(is => is.refuge);
+        return !!ile && ile.cells.some(([r, c]) => r === g.r && c === g.c);
+      }
+
+      // Balises tenues : une île dessous et un gardien dessus.
+      function campagneBalisesTenues(source = state) {
+        const cp = campagne(source);
+        return (cp?.balises || []).filter(([r, c]) => islandAtIn(source, r, c)
+          && campagneGardiens(source).some(g => g.r === r && g.c === c)).length;
+      }
+      function islandAtIn(source, r, c) {
+        return (source.islands || []).some(is => is.cells.some(([ir, ic]) => ir === r && ic === c));
+      }
+
+      function campagneGagnee(source = state) {
+        const cp = campagne(source);
+        const gardiens = campagneGardiens(source);
+        if (!cp || gardiens.length !== cp.total) return false;
+        if (cp.but === "balises") return campagneBalisesTenues(source) === cp.balises.length;
+        if (cp.but === "couronnes") return cp.couronnes.every(k => k.deposee);
+        if (cp.but === "siege") return !cp.envahi && ((source.round || 1) >= cp.aube
+          || (!cp.attente.length && !campagneAssaillants(source).length));
+        return gardiens.every(g => campagneSurRefuge(g, source));
+      }
+
+      const campagneRemoveBase = removeCharacterFromGame;
+      // Plume (relique) : la chute est rattrapée, le gardien est reposé sur
+      // la case libre et sûre la plus proche (jamais le Refuge).
+      function campagneCaseDeSecours(char) {
+        let meilleure = null, dMin = Infinity;
+        state.islands.forEach(ile => {
+          if (ile.refuge || campagneIleMenacee(ile)) return;
+          ile.cells.forEach(([r, c]) => {
+            if (campagneNoire(r, c) || state.characters.some(g => g !== char && g.r === r && g.c === c)) return;
+            const d = Math.abs(r - char.r) + Math.abs(c - char.c);
+            if (d < dMin) { dMin = d; meilleure = [r, c]; }
+          });
+        });
+        return meilleure;
+      }
+
+      removeCharacterFromGame = function removeCharacterFromGameCampagne(char, ...args) {
+        const cpP = campagne();
+        if (cpP?.plume > 0 && char && !char.creature && !ilyosSimulationActive && state.winner === null) {
+          const secours = campagneCaseDeSecours(char);
+          if (secours) {
+            state.rules = { ...state.rules, campagne: { ...cpP, plume: cpP.plume - 1 } };
+            if (cpP.roguelite) campagneRogueMaj(co => { co.reliques.plume = Math.max(0, (co.reliques.plume || 0) - 1); });
+            else campagneExpeditionMaj(campagneChapitre(cpP.chapitre)?.acte.id, ex => { ex.reliques.plume = Math.max(0, (ex.reliques.plume || 0) - 1); });
+            [char.r, char.c] = secours;
+            playSfx("victory");
+            showToast("La Plume rattrape le gardien.");
+            renderAll();
+            return;
+          }
+        }
+        const cpA = campagne();
+        if (cpA?.but === "siege" && char?.creature) {
+          state.rules = { ...state.rules, campagne: { ...cpA, tombes: (cpA.tombes || 0) + 1 } };
+        }
+        const resultat = campagneRemoveBase(char, ...args);
+        if (campagne() && char && !char.creature && !ilyosSimulationActive && state.winner === null) {
+          campagneTerminer(false);
+        }
+        return resultat;
+      };
+
+      function campagneTerminer(victoire) {
+        if (!state || state.winner !== null) return;
+        state.winner = victoire ? 0 : MATCH_NUL;
+        stopTurnTimer();
+        aiRunToken++;
+        state.inputLocked = true;
+        els.gameScreen.classList.remove("ai-turn");
+        const cp = campagne();
+        if (cp.expedition) campagneExpeditionFinChapitre(cp.chapitre, victoire);
+        if (cp.roguelite) campagneRogueFinChapitre(cp.chapitre, victoire);
+        if (victoire) {
+          campagneNoterVictoire(cp.chapitre, state.round);
+          playVictoryCelebration(0);
+          playSfx("victory");
+        } else {
+          playSfx("defeat");
+        }
+        if (!state.onlineMode) clearLocalSession();
+        setTimeout(() => cp.roguelite ? campagneRogueOuvrir() : cp.expedition ? campagneEcranFinExpedition(victoire, cp) : campagneEcranFin(victoire, cp), victoire ? 1300 : 900);
+      }
+
+      /* ---------- Le Siège (acte III) --------------------------------------
+         Au début de chaque manche : 1) chaque assaillant avance d'une case
+         vers le village, par le plus court chemin d'îles (le plus proche du
+         village d'abord) ; un gardien sur sa route l'arrête, sauf les Colosses
+         (chapitre « forcent ») qui le poussent d'une case et prennent sa
+         place ; 2) les vagues dues sortent de leur nid (une case de nid
+         occupée retarde la sortie). Un assaillant qui entre au village : le
+         chapitre est perdu. Même code dans les simulations du CPU : il voit
+         les assaillants avancer. */
+      CREATURES.rodeur = { nom: "Rôdeur", modele: "heroSkeletonMinion" };
+      CREATURES.colosse = { nom: "Colosse", modele: "heroSkeletonWarrior" };
+
+      function campagneAssaillants(source = state) {
+        return (source.characters || []).filter(g => g.creature);
+      }
+
+      function campagneVillage(source = state) {
+        return (source.islands || []).find(is => is.refuge) || null;
+      }
+
+      /* Distances de marche jusqu'au village ; `murs` : clés "r,c" des cases
+         que l'on ne traverse pas. */
+      function campagneSiegeDistances(murs = null, source = state) {
+        const village = campagneVillage(source);
+        const dist = new Array(GRID * GRID).fill(Infinity);
+        if (!village) return dist;
+        const file = [];
+        village.cells.forEach(([r, c]) => { dist[r * GRID + c] = 0; file.push([r, c]); });
+        for (let i = 0; i < file.length; i++) {
+          const [r, c] = file[i];
+          for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+            const nr = r + dr, nc = c + dc;
+            if (nr < 0 || nc < 0 || nr >= GRID || nc >= GRID || dist[nr * GRID + nc] !== Infinity) continue;
+            if (!isLand(nr, nc) || murs?.has(`${nr},${nc}`)) continue;
+            dist[nr * GRID + nc] = dist[r * GRID + c] + 1;
+            file.push([nr, nc]);
+          }
+        }
+        return dist;
+      }
+
+      /* Le pas d'un assaillant : d'abord un chemin libre (gardiens et autres
+         assaillants contournés) ; sinon le chemin le plus court, quitte à
+         buter sur un gardien. Rend { r, c, dr, dc } ou null. */
+      function campagneSiegePas(a) {
+        const occupees = new Set((state.characters || []).filter(g => g !== a).map(g => `${g.r},${g.c}`));
+        const choisir = dist => {
+          const d = dist[a.r * GRID + a.c];
+          if (d === Infinity || d === 0) return null;
+          for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+            const r = a.r + dr, c = a.c + dc;
+            if (r >= 0 && c >= 0 && r < GRID && c < GRID && dist[r * GRID + c] === d - 1) return { r, c, dr, dc };
+          }
+          return null;
+        };
+        return choisir(campagneSiegeDistances(occupees)) || choisir(campagneSiegeDistances());
+      }
+
+      function campagneSiegeManche() {
+        let cp = campagne();
+        if (!cp || cp.envahi || state.round >= cp.aube) return;
+        const village = campagneVillage();
+        if (!village) return;
+        const auVillage = (r, c) => village.cells.some(([vr, vc]) => vr === r && vc === c);
+        const anime = !ilyosSimulationActive && isKayKitBoardActive() && !kaykitReducedMotion();
+        let envahi = false;
+        // 1) Les assaillants avancent, le plus proche du village d'abord.
+        const dist = campagneSiegeDistances();
+        const ordre = campagneAssaillants().slice().sort((x, y) => dist[x.r * GRID + x.c] - dist[y.r * GRID + y.c]);
+        for (const a of ordre) {
+          if (!characterById(a.id)) continue;
+          if (auVillage(a.r, a.c)) { envahi = true; break; }
+          const pas = campagneSiegePas(a);
+          if (!pas) continue;
+          let bloqueur = characterAt(pas.r, pas.c);
+          if (bloqueur && !bloqueur.creature && a.creature === "colosse") {
+            const plan = resoudrePousseeBloc(pas.r, pas.c, pas.dr, pas.dc, 1);
+            if (plan) {
+              if (anime) {
+                queueKayKitActionAnimation(a.id, "attack", 900, { r: pas.r, c: pas.c });
+                plan.mouvements.filter(mv => mv.kind !== "crown" && mv.id != null && !mv.chute)
+                  .forEach(mv => queueKayKitActionAnimation(mv.id, "hurt", 850, { r: a.r, c: a.c }));
+                plan.mouvements.filter(mv => mv.chute && mv.kind !== "crown" && mv.id != null)
+                  .forEach(mv => queueKayKitCharacterFall(mv.id, [mv.to[0] - mv.from[0], mv.to[1] - mv.from[1]]));
+                playSfx("push", { c: a.c });
+              }
+              appliquerPousseeBloc(plan, pas.dr, pas.dc);
+              if (!state || state.winner !== null || !campagne()) return;
+            }
+            bloqueur = characterAt(pas.r, pas.c);
+          }
+          if (bloqueur) continue;
+          const de = [a.r, a.c];
+          a.r = pas.r; a.c = pas.c;
+          if (anime) queueKayKitActionAnimation(a.id, "move", 700, { r: a.r, c: a.c }, [[a.r, a.c]], null, de);
+          if (auVillage(a.r, a.c)) { envahi = true; break; }
+        }
+        // 2) Les vagues dues sortent de leur nid.
+        cp = campagne();
+        let prochain = cp.prochain || 0;
+        const attente = [];
+        cp.attente.forEach(v => {
+          const [r, c] = cp.nids[v.nid];
+          if (envahi || v.manche > state.round || !isLand(r, c) || characterAt(r, c)) { attente.push(v); return; }
+          const espece = cp.forcent ? "colosse" : "rodeur";
+          state.characters.push({ id: `cp-as-${prochain++}`, player: -1, creature: espece, r, c });
+          if (!ilyosSimulationActive) playSfx("fall", { c, delay: .02 });
+        });
+        state.rules = { ...state.rules, campagne: { ...cp, attente, prochain, envahi } };
+        if (envahi && !ilyosSimulationActive) {
+          showToast("Un assaillant est entré au village !");
+          campagneTerminer(false);
+        }
+      }
+
+      /* Ce que le CPU cherche au Siège : faire tomber les assaillants,
+         surtout les plus avancés ; aller au-devant d'eux ; barrer les
+         chemins (un gardien sur la route arrête un Rôdeur) ; et ne jamais se
+         tenir là où un Colosse le pousserait dans le vide. */
+      function campagneSiegeEvaluer(cp, gardiens) {
+        let valeur = (cp.tombes || 0) * 2600;
+        const assaillants = campagneAssaillants();
+        const murs = cp.forcent ? null : new Set(gardiens.map(g => `${g.r},${g.c}`));
+        const dist = campagneSiegeDistances(murs);
+        assaillants.forEach(a => {
+          const d = dist[a.r * GRID + a.c];
+          if (d === 0) { valeur -= 1e6; return; }
+          if (d === Infinity) { valeur -= 60; return; }
+          valeur -= (14 - Math.min(d, 13)) ** 2 * 26 + (d <= 1 ? 5000 : d <= 2 ? 1200 : 0);
+        });
+        // Les cibles : les assaillants, sinon les nids d'où sortira la suite.
+        const cibles = assaillants.length
+          ? assaillants.map(a => [a.r, a.c])
+          : cp.attente.map(v => cp.nids[v.nid]);
+        gardiens.forEach(g => {
+          if (cibles.length) {
+            const m = Math.min(...cibles.map(([r, c]) => Math.abs(r - g.r) + Math.abs(c - g.c)));
+            valeur -= Math.max(0, m - 1) * 45;
+          }
+        });
+        if (cp.forcent) {
+          assaillants.forEach(a => {
+            const pas = campagneSiegePas(a);
+            const g = pas && characterAt(pas.r, pas.c);
+            if (!g || g.creature) return;
+            const plan = resoudrePousseeBloc(pas.r, pas.c, pas.dr, pas.dc, 1);
+            if (plan?.mouvements?.some(mv => mv.chute && mv.kind !== "crown" && !characterById(mv.id)?.creature)) valeur -= 9000;
+          });
+        }
+        if (plannerTraceEval) plannerTraceEval.push({ terme: "campagne-siege", montant: valeur, note: null });
+        return valeur;
+      }
+
+      /* ---------- Les couronnes (acte IV) ----------------------------------
+         Trois couronnes propres à la campagne (le moteur n'en porte que
+         deux) : { r, c, porteur, deposee, perdue } dans state.rules.campagne,
+         donc copiées avec les clones du planner. Mises à jour après chaque
+         geste (déplacement, poussée, magie) : un gardien sur la case d'une
+         couronne au sol la ramasse ; un porteur sur le Sanctuaire la dépose. */
+      function campagneCouronnesMaj() {
+        const cp = campagne();
+        if (!cp?.couronnes) return;
+        let change = false;
+        const couronnes = cp.couronnes.map(k => {
+          if (k.deposee || k.perdue) return k;
+          const n = { ...k };
+          if (n.porteur) {
+            const g = characterById(n.porteur);
+            if (!g) return k;
+            if (n.r !== g.r || n.c !== g.c) { n.r = g.r; n.c = g.c; change = true; }
+          } else {
+            const g = characterAt(n.r, n.c);
+            if (!g || g.creature) return k;
+            n.porteur = g.id;
+            change = true;
+            if (!ilyosSimulationActive) { playSfx("crownTake", { c: n.c }); showToast("Une couronne est ramassée."); }
+          }
+          const g = characterById(n.porteur);
+          if (g && campagneSurRefuge(g)) {
+            n.deposee = true;
+            n.porteur = null;
+            change = true;
+            if (!ilyosSimulationActive) { playSfx("victory"); showToast("Une couronne rejoint le Sanctuaire."); }
+          }
+          return n;
+        });
+        if (change) state.rules = { ...state.rules, campagne: { ...cp, couronnes } };
+      }
+
+      // La nuit a avancé : une couronne au sol sans île dessous s'éteint.
+      function campagneCouronnesEteindre() {
+        const cp = campagne();
+        if (!cp?.couronnes) return;
+        let eteinte = false;
+        const couronnes = cp.couronnes.map(k => {
+          if (k.deposee || k.perdue || k.porteur || (isLand(k.r, k.c) && !campagneNoire(k.r, k.c))) return k;
+          eteinte = true;
+          return { ...k, perdue: true };
+        });
+        if (!eteinte) return;
+        state.rules = { ...state.rules, campagne: { ...cp, couronnes } };
+        if (!ilyosSimulationActive) {
+          showToast("Une couronne s'est éteinte dans la nuit.");
+          campagneTerminer(false);
+        }
+      }
+
+      const campagneMoveCoreBase = applyMoveCore;
+      applyMoveCore = function applyMoveCoreCampagne(...args) {
+        const res = campagneMoveCoreBase(...args);
+        if (res && campagne()?.couronnes) campagneCouronnesMaj();
+        return res;
+      };
+      const campagnePushCoreBase = applyPushCore;
+      applyPushCore = function applyPushCoreCampagne(...args) {
+        const res = campagnePushCoreBase(...args);
+        if (res && campagne()?.couronnes) campagneCouronnesMaj();
+        return res;
+      };
+      // Une couronne au sol tourne avec son île (les cases gardent leur ordre).
+      const campagneMagieCoreBase = applyMagicRotationCore;
+      applyMagicRotationCore = function applyMagicRotationCoreCampagne(islandId, ...args) {
+        const cp = campagne();
+        const ile = cp?.couronnes ? state.islands.find(is => is.id === islandId) : null;
+        const suivies = ile ? cp.couronnes.map((k, i) => (!k.porteur && !k.deposee && !k.perdue)
+          ? { i, j: ile.cells.findIndex(([r, c]) => r === k.r && c === k.c) } : null).filter(x => x && x.j >= 0) : [];
+        const res = campagneMagieCoreBase(islandId, ...args);
+        if (res && suivies.length) {
+          const apres = state.islands.find(is => is.id === islandId);
+          const cpA = campagne();
+          const couronnes = cpA.couronnes.map((k, i) => {
+            const s = suivies.find(x => x.i === i);
+            return s && apres?.cells[s.j] ? { ...k, r: apres.cells[s.j][0], c: apres.cells[s.j][1] } : k;
+          });
+          state.rules = { ...state.rules, campagne: { ...cpA, couronnes } };
+        }
+        if (res && campagne()?.couronnes) campagneCouronnesMaj();
+        return res;
+      };
+
+      /* Ce que le CPU cherche : déposer les couronnes, rapprocher les
+         porteurs du Sanctuaire, envoyer quelqu'un vers chaque couronne au
+         sol, et ne laisser aucune couronne sur une île que la prochaine
+         nuit emportera. */
+      function campagneCouronnesEvaluer(cp, gardiens, cout) {
+        let valeur = 0;
+        const versRefuge = campagneDistances();
+        const refuge = state.islands.find(is => is.refuge);
+        const porteurs = new Set();
+        cp.couronnes.forEach(k => {
+          if (k.deposee) { valeur += 8000; return; }
+          if (k.porteur) {
+            const g = characterById(k.porteur);
+            if (!g) return;
+            porteurs.add(g.id);
+            valeur += 4000 - cout(versRefuge, g, refuge ? refuge.cells : []) * 4;
+            return;
+          }
+          const dist = campagneDistances(state, [[k.r, k.c]]);
+          const libres = gardiens.filter(g => !porteurs.has(g.id));
+          const proches = (libres.length ? libres : gardiens).map(g => cout(dist, g, [[k.r, k.c]]));
+          valeur -= Math.min(...proches) * 5;
+          const ile = islandAt(k.r, k.c);
+          if (!ile || campagneMenace(k.r, k.c) || campagneIleMenacee(ile)) valeur -= 6000;
+        });
+        // Un gardien sans couronne à aller chercher rentre au Sanctuaire.
+        if (cp.couronnes.every(k => k.deposee || k.porteur)) {
+          gardiens.filter(g => !porteurs.has(g.id)).forEach(g => { valeur -= cout(versRefuge, g, refuge ? refuge.cells : []) * .3; });
+        }
+        return valeur;
+      }
+
+      /* ---------- IA coéquipière ------------------------------------------ */
+      // Distance de marche jusqu'au Refuge (cases de terre, sans compter les
+      // gardiens) ; sans chemin, une distance à vol d'oiseau alourdie.
+      function campagneDistances(source = state, depart = null) {
+        const n = GRID;
+        const dist = new Array(n * n).fill(Infinity);
+        const file = [];
+        const cases = depart || source.islands.find(is => is.refuge)?.cells;
+        if (!cases) return dist;
+        cases.forEach(([r, c]) => { if (!isLand(r, c)) return; dist[r * n + c] = 0; file.push([r, c]); });
+        for (let i = 0; i < file.length; i++) {
+          const [r, c] = file[i];
+          for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nr = r + dr, nc = c + dc;
+            if (nr < 0 || nc < 0 || nr >= n || nc >= n || dist[nr * n + nc] !== Infinity) continue;
+            if (!isLand(nr, nc) || campagneNoire(nr, nc, source)) continue;
+            dist[nr * n + nc] = dist[r * n + c] + 1;
+            file.push([nr, nc]);
+          }
+        }
+        return dist;
+      }
+
+      function campagneEvaluer() {
+        const cp = campagne();
+        const gardiens = campagneGardiens(state);
+        if (gardiens.length < cp.total || cp.envahi) return -1e7;
+        if (campagneGagnee()) return 1e7;
+        if (cp.but === "siege") return campagneSiegeEvaluer(cp, gardiens);
+        if (cp.couronnes?.some(k => k.perdue)) return -1e7;
+        const refuge = state.islands.find(is => is.refuge);
+        // Coût de marche d'un gardien vers une cible (case ou cases).
+        const cout = (dist, g, cibles) => {
+          const d = dist[g.r * GRID + g.c];
+          if (d !== Infinity) return d * 90 + d * d * 9;   // au carré : l'équipe avance ensemble
+          const vol = cibles.length ? Math.min(...cibles.map(([r, c]) => Math.abs(r - g.r) + Math.abs(c - g.c))) : 0;
+          return 900 + vol * 160;
+        };
+        let valeur = 0;
+        if (cp.but === "balises") {
+          // Meilleure répartition des gardiens sur les balises (≤ 3 : toutes
+          // les permutations).
+          const dists = cp.balises.map(b => campagneDistances(state, [b]));
+          const couts = gardiens.map(g => cp.balises.map((b, j) => cout(dists[j], g, [b])));
+          let meilleur = Infinity;
+          const essayer = (i, pris, somme) => {
+            if (somme >= meilleur) return;
+            if (i === gardiens.length || pris.size === cp.balises.length) { meilleur = Math.min(meilleur, somme); return; }
+            let place = false;
+            cp.balises.forEach((_, j) => { if (!pris.has(j)) { place = true; pris.add(j); essayer(i + 1, pris, somme + couts[i][j]); pris.delete(j); } });
+            if (!place) essayer(i + 1, pris, somme);
+          };
+          essayer(0, new Set(), 0);
+          valeur -= meilleur;
+          valeur += campagneBalisesTenues() * 400;
+        } else if (cp.but === "couronnes") {
+          valeur += campagneCouronnesEvaluer(cp, gardiens, cout);
+        } else {
+          const dist = campagneDistances();
+          gardiens.forEach(g => {
+            valeur -= cout(dist, g, refuge ? refuge.cells : []);
+            if (campagneSurRefuge(g)) valeur += 400;
+          });
+        }
+        gardiens.forEach(g => {
+          // La prochaine nuit l'emporterait : gardien perdu.
+          const ile = islandAt(g.r, g.c);
+          if (campagneMenace(g.r, g.c) || (ile && campagneIleMenacee(ile))) { valeur -= 6000; return; }
+          // Marge avant la nuit : rangées (ou colonnes) entre son île et la nuit.
+          if (!campagneSurRefuge(g)) {
+            const prof = ile ? Math.min(...ile.cells.map(([r, c]) => campagneProfondeur(r, c))) : campagneProfondeur(g.r, g.c);
+            const marge = prof - cp.nuit;
+            // Couronnes : il faut sortir les chercher, la marge ne pèse qu'au bord de la nuit.
+            const seuil = cp.but === "couronnes" ? 2 : 4;
+            if (marge < seuil) valeur -= (seuil - marge) * 700;
+          }
+        });
+        if (plannerTraceEval) plannerTraceEval.push({ terme: "campagne", montant: valeur, note: null });
+        return valeur;
+      }
+
+      /* Les intentions du planner (ses coups candidats) ne connaissent que
+         couronnes et villages du jeu classique : en campagne, on lui donne
+         aussi le but du chapitre, sans quoi un coup utile peut ne jamais
+         être proposé (constaté sur l'acte IV : deux gardiens sur trois ne
+         sortaient jamais chercher leur couronne). */
+      const campagneIntentionsBase = plannerIntentionsGardien;
+      plannerIntentionsGardien = function plannerIntentionsGardienCampagne(playerId, gardien) {
+        const intentions = campagneIntentionsBase(playerId, gardien);
+        const cp = campagne();
+        if (!cp) return intentions;
+        const refuge = state.islands.find(is => is.refuge)?.cells || [];
+        let cibles = [];
+        if (cp.but === "couronnes") {
+          const porte = cp.couronnes.some(k => k.porteur === gardien.id);
+          const sol = cp.couronnes.filter(k => !k.porteur && !k.deposee && !k.perdue).map(k => [k.r, k.c]);
+          cibles = porte || !sol.length ? refuge : sol;
+          if (porte && sol.length) intentions.push({ but: "campagne-couronne", cibles: sol });
+        } else if (cp.but === "balises") cibles = cp.balises;
+        else if (cp.but === "siege") {
+          cibles = [];
+          campagneAssaillants().forEach(a => orthogonalNeighbors(a.r, a.c).forEach(([r, c]) => { if (isLand(r, c)) cibles.push([r, c]); }));
+          if (!cibles.length) cibles = cp.attente.map(v => cp.nids[v.nid]);
+        } else cibles = refuge;
+        if (cibles.length) intentions.push({ but: "campagne", cibles: cibles.map(([r, c]) => [r, c]) });
+        return intentions;
+      };
+
+      const campagneEvaluerBase = evaluerEtatStrategique;
+      evaluerEtatStrategique = function evaluerEtatStrategiqueCampagne(playerId) {
+        return campagne() ? campagneEvaluer() : campagneEvaluerBase(playerId);
+      };
+      const campagneAiConfigBase = aiConfig;
+      aiConfig = function aiConfigCampagne() {
+        const cfg = campagneAiConfigBase();
+        return campagne() && !cfg.globalPlanning ? { ...cfg, globalPlanning: true } : cfg;
+      };
+
+      /* Pioche par tour : avec 3 ou 4 joueurs, chacun pioche moins, pour
+         que l'équipe garde à peu près autant de cartes par manche (5 à
+         deux, 4 à trois, 3 à quatre). L'Ombre « Main légère » en retire une. */
+      const campagnePiocheBase = cartesPiocheesParTour;
+      cartesPiocheesParTour = function cartesPiocheesParTourCampagne(source = state) {
+        const cp = campagne(source);
+        if (!cp) return campagnePiocheBase(source);
+        const n = source?.players?.length || 2;
+        const base = n >= 4 ? 3 : n === 3 ? 4 : 5;
+        return Math.max(2, base - (cp.mainLegere || 0));
+      };
+
+      /* ---------- Variantes de plateau (roguelite) ----------------------------
+         « miroir » : plateau retourné de gauche à droite ; « quart » : tourné
+         d'un quart de tour. Tout suit : îles, gardiens, balises, nids,
+         couronnes, et le côté d'où vient la nuit. */
+      function campagneVariante(chapitre, variante) {
+        if (!variante) return chapitre;
+        const n = chapitre.carte.length - 1;
+        const f = variante === "miroir" ? ([r, c]) => [r, n - c] : ([r, c]) => [c, n - r];
+        const cases = (liste) => liste ? liste.map(p => f(p)) : liste;
+        const carte = chapitre.carte.map(l => [...l]);
+        const neuve = carte.map(l => l.map(() => "."));
+        carte.forEach((l, r) => l.forEach((x, c) => { const [nr, nc] = f([r, c]); neuve[nr][nc] = x; }));
+        const sens = { miroir: { gauche: "droite", droite: "gauche" }, quart: { bas: "gauche", gauche: "haut", haut: "droite", droite: "bas" } }[variante];
+        return {
+          ...chapitre, carte: neuve.map(l => l.join("")),
+          gardiens: cases(chapitre.gardiens), balises: cases(chapitre.balises), nids: cases(chapitre.nids), couronnes: cases(chapitre.couronnes),
+          sensVariante: sens
+        };
+      }
+
+      /* ---------- Mise en place -------------------------------------------- */
+      function campagneInstaller(demande) {
+        const trouve = campagneChapitre(demande.chapitre);
+        if (!trouve || !state) return;
+        const acte = trouve.acte;
+        const chapitre = campagneVariante(trouve.chapitre, demande.variante);
+        // Expédition : les reliques gagnées s'appliquent au chapitre.
+        const course = demande.roguelite ? campagneRogue() : null;
+        const rel = demande.expedition ? campagneExpedition(acte.id)?.reliques || {} : course?.reliques || {};
+        // Roguelite : tous les trois chapitres gagnés, la nuit presse d'une manche.
+        const ombres = course?.ombres || {};
+        // Roguelite : Ombres choisies + chapitre d'élite (une manche de moins).
+        const dur = course ? (ombres.pressee || 0) + (demande.elite ? 1 : 0) : 0;
+        state.rules = {
+          ...(state.rules || {}), disableSecondCrown: true, gardiensPartages: true,
+          campagne: {
+            chapitre: chapitre.id, nuit: 0, manche: 0, total: chapitre.gardiens.length,
+            // Le Siège n'a pas de nuit qui avance : la Lanterne y avance l'aube.
+            repit: chapitre.aube ? 999 : Math.max(1, (chapitre.repit || 1) - dur) + (rel.lanterne || 0),
+            expedition: !!demande.expedition, roguelite: !!demande.roguelite, dur,
+            elite: !!demande.elite, variante: demande.variante || null,
+            bottes: !!rel.bottes, cristal: !!rel.cristal, pierre: rel.pierre || 0,
+            mainLegere: ombres.main || 0, vorace: !!ombres.vorace, plume: rel.plume || 0, talisman: !!rel.talisman,
+            but: chapitre.but || acte.but || "refuge",
+            sens: (s => chapitre.sensVariante?.[s] || s)(chapitre.sens || acte.sens || "bas"),
+            balises: (chapitre.balises || []).map(b => [b[0], b[1]]),
+            ...(chapitre.couronnes ? {
+              couronnes: chapitre.couronnes.map(([r, c]) => ({ r, c, porteur: null, deposee: false, perdue: false }))
+            } : {}),
+            ...(chapitre.aube ? {
+              aube: chapitre.aube + dur - (rel.lanterne || 0), forcent: !!chapitre.forcent || !!ombres.colosses,
+              nids: chapitre.nids.map(n => [n[0], n[1]]),
+              // Corne de garde : la dernière vague ne vient pas.
+              attente: chapitre.vagues.slice(0, rel.corne ? -1 : undefined).map(([manche, nid]) => ({ manche, nid })),
+              tombes: 0, envahi: false, prochain: 0
+            } : {})
+          }
+        };
+        state.islands = [];
+        state.characters = [];
+        const parLettre = new Map();
+        chapitre.carte.forEach((ligne, r) => [...ligne].forEach((lettre, c) => {
+          if (lettre === ".") return;
+          if (!parLettre.has(lettre)) parLettre.set(lettre, []);
+          parLettre.get(lettre).push([r, c]);
+        }));
+        for (const [lettre, cases] of parLettre) {
+          const idIle = tutoAddIsland(cases, 0);
+          // R : le Refuge ; V : le village du Siège. Ni l'un ni l'autre ne tourne.
+          if (lettre === "R" || lettre === "V") state.islands.find(is => is.id === idIle).refuge = true;
+        }
+        chapitre.gardiens.forEach(([r, c], i) => {
+          state.characters.push({ id: `cp-${i}`, player: 0, proprietaire: i % state.players.length, r, c });
+        });
+        state.nextCharId = 300;
+        state.currentPlayer = 0;
+        state.islandPlacedThisTurn = true;
+        state.campagneIntro = true;
+        rotationRangerCouronnes();
+      }
+
+      const campagneStartBase = startLocalGame;
+      startLocalGame = function startLocalGameCampagne() {
+        const demande = campagneDemande;
+        campagneDemande = null;
+        if (demande) campagneDerniere = demande;
+        if (demande) campagneEnPreparation = demande;
+        try {
+          return campagneStartBase();
+        } finally {
+          campagneEnPreparation = null;
+        }
+      };
+      let campagneEnPreparation = null;
+
+      const campagneBeginTurnBase = beginTurn;
+      beginTurn = function beginTurnCampagne(...args) {
+        if (campagneEnPreparation && state && !campagne()) {
+          campagneInstaller(campagneEnPreparation);
+          campagneEnPreparation = null;
+        }
+        const resultat = campagneBeginTurnBase(...args);
+        // Talisman du vent : une Magie de plus au premier tour de chacun.
+        const cpT = campagne();
+        if (cpT && !ilyosSimulationActive && state.winner === null) {
+          const joueur = currentPlayer();
+          const recus = state.campagneTalisman ||= {};
+          const donner = action => joueur.hand.push({ id: `CP-${action}-${joueur.id}-${Math.random().toString(36).slice(2, 8)}`, action, used: false });
+          let donne = false;
+          if (joueur && !recus[joueur.id]) {
+            recus[joueur.id] = true;
+            // Talisman du vent : une Magie ; Cristal : un Pousser — au premier tour de chacun.
+            if (cpT.talisman) { donner("MAGIC"); donne = true; }
+            if (cpT.cristal) { donner("PUSH"); donne = true; }
+          }
+          // Bottes de sept lieues : un Déplacer de plus à chaque tour des trois premières manches.
+          const cleBottes = `${joueur?.id}@${state.round}`;
+          if (joueur && cpT.bottes && state.round <= 3 && !recus[cleBottes]) {
+            recus[cleBottes] = true;
+            donner("MOVE");
+            donne = true;
+          }
+          if (donne) renderAll();
+        }
+        if (campagne() && state.campagneIntro && !ilyosSimulationActive) {
+          state.campagneIntro = false;
+          campagneEcranIntro();
+        }
+        return resultat;
+      };
+
+      // Victoire : vérifiée après chaque geste, dès que l'écran se redessine.
+      const campagneRenderAllBase = renderAll;
+      renderAll = function renderAllCampagne(...args) {
+        if (campagne()?.couronnes && !ilyosSimulationActive) campagneCouronnesMaj();
+        const r = campagneRenderAllBase(...args);
+        if (campagne() && !ilyosSimulationActive && state.winner === null && campagneGagnee()) {
+          campagneTerminer(true);
+        }
+        return r;
+      };
+
+      // Rejouer depuis l'écran de fin d'une partie classique : sans effet ici.
+      const campagneScoreHudBase = rotationScoreHud;
+      rotationScoreHud = function rotationScoreHudCampagne(joueur) {
+        const cp = campagne();
+        if (!cp) return campagneScoreHudBase(joueur);
+        if (joueur.id === 0) {
+          if (cp.but === "balises") return `<span class="hud-v2-balises-score cp-hud" title="Balises tenues">✦ ${campagneBalisesTenues()}/${cp.balises.length}</span>`;
+          if (cp.but === "couronnes") return `<span class="hud-v2-balises-score cp-hud" title="Couronnes au Sanctuaire">♛ ${cp.couronnes.filter(k => k.deposee).length}/${cp.couronnes.length}</span>`;
+          if (cp.but === "siege") return `<span class="hud-v2-balises-score cp-hud" title="Assaillants encore debout ou à venir">☠ ${campagneAssaillants().length + cp.attente.length}</span>`;
+          const arrives = campagneGardiens().filter(g => campagneSurRefuge(g)).length;
+          return `<span class="hud-v2-balises-score cp-hud" title="Gardiens au Refuge">⌂ ${arrives}/${cp.total}</span>`;
+        }
+        if (cp.but === "siege") return `<span class="hud-v2-balises-score cp-hud" title="L'aube">☀ dans ${Math.max(0, cp.aube - state.round)}</span>`;
+        const avant = Math.max(0, cp.repit - state.round + 1);
+        return `<span class="hud-v2-balises-score cp-hud" title="La nuit">${avant > 0 ? `☾ dans ${avant}` : `☾ ${cp.nuit}`}</span>`;
+      };
+
+      /* ---------- Rendu 3D : la nuit, sa lisière, le Refuge ---------------- */
+      const CAMPAGNE_OR = 0xffd879;
+
+      function campagneLisere(ile, couleur) {
+        const groupe = new THREE.Group();
+        const matiere = new THREE.MeshBasicMaterial({ color: couleur, toneMapped: false });
+        matiere.userData = { ilyosTransient: true };
+        const L = KAYKIT_BLOCK_SIZE, e = .08, h = .05;
+        const barreH = kaykitGeometry("campagne-barre-h", () => new THREE.BoxGeometry(L, h, e));
+        const barreV = kaykitGeometry("campagne-barre-v", () => new THREE.BoxGeometry(e, h, L));
+        const dedans = new Set(ile.cells.map(([r, c]) => `${r},${c}`));
+        ile.cells.forEach(([r, c]) => {
+          const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c));
+          [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([dr, dc]) => {
+            if (dedans.has(`${r + dr},${c + dc}`)) return;
+            const barre = new THREE.Mesh(dr !== 0 ? barreH : barreV, matiere);
+            barre.position.set(p.x + dc * (L / 2 - e / 2), p.y + h / 2 + .004, p.z + dr * (L / 2 - e / 2));
+            groupe.add(barre);
+          });
+        });
+        return groupe;
+      }
+
+      function campagneSync3D() {
+        if (!kaykit3D?.dynamicGroup) return;
+        const cp = campagne();
+        const menacees = cp && state.winner === null ? state.islands.filter(ile => campagneIleMenacee(ile)) : [];
+        const cle = cp ? `${cp.nuit}|${state.winner}|${state.islands.map(is => `${is.id}:${is.cells.join(";")}`).join("/")}|${cp.but === "balises" ? campagneGardiens().map(g => `${g.r},${g.c}`).join(";") : ""}|${cp.couronnes ? JSON.stringify(cp.couronnes) : ""}|${cp.but === "siege" ? `${state.round}|${(state.characters || []).map(g => `${g.id}@${g.r},${g.c}`).join(";")}|${cp.attente.length}` : ""}` : null;
+        const actuel = kaykit3D.campagneCalque;
+        if (actuel && actuel.parent && actuel.userData.cle === cle) return;
+        if (actuel) { disposeKayKitObjects([actuel]); kaykit3D.campagneCalque = null; }
+        if (!cp) return;
+        const calque = new THREE.Group();
+        calque.userData.cle = cle;
+        const refuge = state.islands.find(is => is.refuge);
+        if (refuge) calque.add(campagneLisere(refuge, CAMPAGNE_OR));
+        menacees.forEach(ile => calque.add(campagneLisere(ile, EFFONDREMENT_BRAISE)));
+        // Balises : cadre clair éteint, or quand un gardien la tient.
+        (cp.balises || []).forEach(([r, c]) => {
+          const terre = !!islandAt(r, c);
+          const tenue = terre && campagneGardiens().some(g => g.r === r && g.c === c);
+          const piece = rotationConstruireBalise(false);
+          const couleur = tenue ? CAMPAGNE_OR : terre ? ROTATION_BALISE_CLAIRE : 0x5d7a8c;
+          const { cadreMat, bornes } = piece.userData.rotationParties;
+          cadreMat.color.setHex(couleur);
+          cadreMat.emissive.setHex(couleur);
+          cadreMat.emissiveIntensity = tenue ? .55 : terre ? .35 : .1;
+          if (bornes) { bornes.visible = terre; bornes.scale.y = tenue ? 1.35 : 1; }
+          const pos = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c));
+          piece.position.set(pos.x, terre ? pos.y + .005 : KAYKIT_LEVELS.islandTop + .01, pos.z);
+          calque.add(piece);
+        });
+        if (cp.but === "siege" && state.winner === null) campagneSiege3D(calque, cp);
+        (cp.couronnes || []).forEach(k => {
+          if (k.porteur || k.perdue || k.deposee || !isLand(k.r, k.c)) return;
+          const couronne = makeCrown();
+          couronne.scale.setScalar(.8);
+          const p = kaykitCellPosition(k.r, k.c, kaykitCellSurfaceY(k.r, k.c));
+          couronne.position.set(p.x, p.y + .12, p.z);
+          calque.add(couronne);
+        });
+        // Couronnes déposées : en cercle au cœur du Sanctuaire.
+        const deposees = (cp.couronnes || []).filter(k => k.deposee).length;
+        if (deposees && refuge) {
+          const rs = refuge.cells.map(([r, c]) => kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c)));
+          const cx = rs.reduce((t, p) => t + p.x, 0) / rs.length, cz = rs.reduce((t, p) => t + p.z, 0) / rs.length;
+          for (let i = 0; i < deposees; i++) {
+            const couronne = makeCrown();
+            couronne.scale.setScalar(.7);
+            const a = i * Math.PI * 2 / 3 - Math.PI / 2;
+            couronne.position.set(cx + Math.cos(a) * .42, rs[0].y + .12, cz + Math.sin(a) * .42);
+            calque.add(couronne);
+          }
+        }
+        if (cp.nuit > 0) {
+          // Voile de nuit : une plaque sombre posée sur les rangées (ou
+          // colonnes) perdues, et une ligne bleue sur son front.
+          const S = KAYKIT_CELL_SPACING;
+          const noires = [];
+          for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) if (campagneNoire(r, c)) noires.push(kaykitCellPosition(r, c));
+          const minX = Math.min(...noires.map(p => p.x)) - S / 2, maxX = Math.max(...noires.map(p => p.x)) + S / 2;
+          const minZ = Math.min(...noires.map(p => p.z)) - S / 2, maxZ = Math.max(...noires.map(p => p.z)) + S / 2;
+          if ((cp.sens || "bas") === "anneau") { campagneVoileAnneau(calque, cp.nuit); noires.length = 0; }
+          if (noires.length) {
+          const voile = new THREE.Mesh(
+            new THREE.BoxGeometry(maxX - minX + .3, .06, maxZ - minZ + .3),
+            new THREE.MeshBasicMaterial({ color: 0x060914, transparent: true, opacity: .78, depthWrite: false, toneMapped: false })
+          );
+          voile.material.userData = { ilyosTransient: true };
+          voile.position.set((minX + maxX) / 2, KAYKIT_LEVELS.islandTop + .2, (minZ + maxZ) / 2);
+          calque.add(voile);
+          const sens = cp.sens || "bas";
+          const vertical = sens === "gauche" || sens === "droite";
+          const front = new THREE.Mesh(
+            vertical ? new THREE.BoxGeometry(.05, .04, maxZ - minZ + .3) : new THREE.BoxGeometry(maxX - minX + .3, .04, .05),
+            new THREE.MeshBasicMaterial({ color: 0x6f86ff, toneMapped: false })
+          );
+          front.material.userData = { ilyosTransient: true };
+          const bord = { bas: [(minX + maxX) / 2, minZ], haut: [(minX + maxX) / 2, maxZ], gauche: [maxX, (minZ + maxZ) / 2], droite: [minX, (minZ + maxZ) / 2] }[sens];
+          front.position.set(bord[0], KAYKIT_LEVELS.islandTop + .23, bord[1]);
+          calque.add(front);
+          }
+        }
+        calque.traverse(o => { o.raycast = () => {}; });
+        kaykit3D.dynamicGroup.add(calque);
+        kaykit3D.campagneCalque = calque;
+      }
+
+      /* Siège : un œuf sur chaque nid qui attend encore une vague, avec le
+         nombre de manches avant la sortie ; un fin cadre braise sur la case
+         où chaque assaillant posera le pied à la prochaine manche. */
+      const campagneChiffres = new Map();
+      function campagneChiffre(n) {
+        if (!campagneChiffres.has(n)) {
+          const toile = document.createElement("canvas");
+          toile.width = toile.height = 64;
+          const ctx = toile.getContext("2d");
+          ctx.font = "bold 46px Georgia, serif";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.lineJoin = "round";
+          ctx.strokeStyle = "rgba(255,240,230,.92)"; ctx.lineWidth = 6;
+          ctx.strokeText(String(n), 32, 35);
+          ctx.fillStyle = "#3a0d12";
+          ctx.fillText(String(n), 32, 35);
+          campagneChiffres.set(n, new THREE.CanvasTexture(toile));
+        }
+        return campagneChiffres.get(n);
+      }
+      function campagneSiege3D(calque, cp) {
+        cp.nids.forEach(([r, c], i) => {
+          const vagues = cp.attente.filter(v => v.nid === i);
+          if (!vagues.length || !isLand(r, c) || characterAt(r, c)) return;
+          const n = Math.max(1, Math.min(...vagues.map(v => v.manche)) - state.round);
+          const oeuf = creaturesConstruireOeuf();
+          oeuf.traverse(o => {
+            if (!o.material) return;
+            o.material = o.material.clone();
+            o.material.userData = { ilyosTransient: true };
+          });
+          // Coquille sombre veinée de braise : ce n'est pas l'œuf de la Rotation.
+          const coquille = oeuf.children[0].material;
+          coquille.color.setHex(n <= 1 ? 0x8a1d24 : 0x3b2a4a);
+          coquille.emissive.setHex(n <= 1 ? 0xff3a10 : 0x5a1030);
+          coquille.emissiveIntensity = n <= 1 ? .8 : .45;
+          oeuf.children[1].material.color.setHex(0xff6a3a);
+          const chiffre = oeuf.userData.chiffre;
+          chiffre.material.map = campagneChiffre(n);
+          const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c));
+          oeuf.position.set(p.x, p.y, p.z);
+          calque.add(oeuf);
+        });
+        if (state.round + 1 >= cp.aube) return;
+        campagneAssaillants().forEach(a => {
+          const pas = campagneSiegePas(a);
+          if (!pas) return;
+          const bloque = characterAt(pas.r, pas.c) && a.creature !== "colosse";
+          if (bloque) return;
+          calque.add(campagneLisere({ cells: [[pas.r, pas.c]] }, EFFONDREMENT_BRAISE));
+        });
+      }
+
+      /* Nuit en anneau : quatre bandes sombres sur les bords perdus, et un
+         cadre bleu sur leur front intérieur. */
+      function campagneVoileAnneau(calque, n) {
+        const S = KAYKIT_CELL_SPACING;
+        const bande = (r0, c0, r1, c1) => {
+          const a = kaykitCellPosition(r0, c0), b = kaykitCellPosition(r1, c1);
+          const minX = Math.min(a.x, b.x) - S / 2, maxX = Math.max(a.x, b.x) + S / 2;
+          const minZ = Math.min(a.z, b.z) - S / 2, maxZ = Math.max(a.z, b.z) + S / 2;
+          return { minX, maxX, minZ, maxZ };
+        };
+        const g = GRID - 1;
+        const bandes = [bande(0, 0, n - 1, g), bande(g - n + 1, 0, g, g), bande(n, 0, g - n, n - 1), bande(n, g - n + 1, g - n, g)]
+          .filter(b => b.maxX > b.minX && b.maxZ > b.minZ && n <= g - n + 1);
+        const matiere = new THREE.MeshBasicMaterial({ color: 0x060914, transparent: true, opacity: .78, depthWrite: false, toneMapped: false });
+        matiere.userData = { ilyosTransient: true };
+        bandes.forEach(b => {
+          const geo = new THREE.BoxGeometry(b.maxX - b.minX, .06, b.maxZ - b.minZ);
+          geo.userData = { ilyosTransient: true };
+          const m = new THREE.Mesh(geo, matiere);
+          m.position.set((b.minX + b.maxX) / 2, KAYKIT_LEVELS.islandTop + .2, (b.minZ + b.maxZ) / 2);
+          calque.add(m);
+        });
+        if (n > g / 2) return;
+        const dedans = bande(n, n, g - n, g - n);
+        const ligne = new THREE.MeshBasicMaterial({ color: 0x6f86ff, toneMapped: false });
+        ligne.userData = { ilyosTransient: true };
+        const L = dedans.maxX - dedans.minX, P = dedans.maxZ - dedans.minZ, y = KAYKIT_LEVELS.islandTop + .23;
+        [[L, .05, (dedans.minX + dedans.maxX) / 2, dedans.minZ], [L, .05, (dedans.minX + dedans.maxX) / 2, dedans.maxZ],
+          [.05, P, dedans.minX, (dedans.minZ + dedans.maxZ) / 2], [.05, P, dedans.maxX, (dedans.minZ + dedans.maxZ) / 2]].forEach(([lx, lz, x, z]) => {
+          const geo = new THREE.BoxGeometry(lx, .04, lz);
+          geo.userData = { ilyosTransient: true };
+          const m = new THREE.Mesh(geo, ligne);
+          m.position.set(x, y, z);
+          calque.add(m);
+        });
+      }
+
+      // Couronnes portées : sur la tête du porteur, comme une vraie couronne.
+      const campagneSyncPersosBase = syncKayKitCharacters;
+      syncKayKitCharacters = function syncKayKitCharactersCampagne(parPorteur, ...args) {
+        (campagne()?.couronnes || []).forEach(k => {
+          if (k.porteur && !k.deposee && parPorteur && !parPorteur.has(k.porteur)) parPorteur.set(k.porteur, { campagne: true });
+        });
+        return campagneSyncPersosBase(parPorteur, ...args);
+      };
+
+      const campagneSyncSceneBase = syncKayKitScene;
+      syncKayKitScene = function syncKayKitSceneCampagne() {
+        campagneSyncSceneBase();
+        try { campagneSync3D(); } catch (erreur) { console.warn("[ILYOS] campagne 3D", erreur); }
+      };
+
+      /* ---------- Progression --------------------------------------------- */
+      function campagneProgres() {
+        try { return JSON.parse(localStorage.getItem(CAMPAGNE_STOCKAGE)) || {}; } catch (_) { return {}; }
+      }
+
+      function campagneNoterVictoire(id, manches) {
+        const p = campagneProgres();
+        p[id] = Math.min(p[id] || 99, manches);
+        try { localStorage.setItem(CAMPAGNE_STOCKAGE, JSON.stringify(p)); } catch (_) { }
+      }
+
+      /* ---------- Écrans ---------------------------------------------------- */
+      function campagneStyle() {
+        if (document.getElementById("campagneStyle")) return;
+        const style = document.createElement("style");
+        style.id = "campagneStyle";
+        style.textContent = `
+          .cp-voile{position:fixed;inset:0;z-index:2147483600;display:grid;place-items:center;padding:18px;
+            background:radial-gradient(ellipse at 50% 30%,rgba(26,32,70,.86),rgba(5,7,16,.94));font-family:system-ui,sans-serif;color:#f6ecd4}
+          .cp-carte{width:min(560px,100%);max-height:92vh;overflow:auto;padding:26px 26px 22px;border-radius:22px;
+            background:linear-gradient(180deg,rgba(24,28,52,.96),rgba(12,14,30,.97));border:1px solid rgba(255,216,121,.42);
+            box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.06)}
+          .cp-kicker{font:700 11px/1 system-ui;letter-spacing:.22em;color:#ffd879;opacity:.9;text-transform:uppercase}
+          .cp-titre{margin:8px 0 10px;font:700 30px/1.08 "Cinzel","Georgia",serif;letter-spacing:.02em;color:#fff6df}
+          .cp-texte{margin:0 0 18px;font-size:15px;line-height:1.5;color:#e4dccb}
+          .cp-liste{display:grid;gap:10px;margin:0 0 18px}
+          .cp-chap{display:flex;align-items:center;gap:14px;width:100%;padding:12px 14px;border-radius:14px;cursor:pointer;
+            background:rgba(255,255,255,.04);border:1px solid rgba(255,216,121,.18);color:inherit;font:inherit;text-align:left}
+          .cp-chap:hover:not(:disabled){background:rgba(255,216,121,.1);border-color:rgba(255,216,121,.55)}
+          .cp-chap:disabled{opacity:.42;cursor:default}
+          .cp-num{flex:none;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font:700 15px "Cinzel",Georgia,serif;
+            background:rgba(255,216,121,.14);color:#ffd879;border:1px solid rgba(255,216,121,.5)}
+          .cp-chap.is-fin .cp-num{background:#ffd879;color:#1b1530}
+          .cp-chap b{display:block;font-size:15px;color:#fff6df}
+          .cp-chap small{display:block;margin-top:3px;font-size:12.5px;color:#c9bfa9}
+          .cp-etat{margin-left:auto;font-size:12px;color:#ffd879;white-space:nowrap}
+          .cp-choix{display:flex;gap:8px;margin:0 0 18px;flex-wrap:wrap}
+          .cp-choix button{flex:1;min-width:96px;padding:10px 12px;border-radius:12px;cursor:pointer;font:600 13px system-ui;
+            background:rgba(255,255,255,.04);color:#e4dccb;border:1px solid rgba(255,216,121,.22)}
+          .cp-choix button small{display:block;margin-top:2px;font:500 11px system-ui;opacity:.75}
+          .cp-choix button[aria-pressed="true"]{background:rgba(255,216,121,.16);color:#fff6df;border-color:#ffd879}
+          .cp-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+          .cp-btn{padding:12px 20px;border-radius:999px;cursor:pointer;font:700 13px system-ui;letter-spacing:.08em;text-transform:uppercase;
+            background:transparent;color:#e4dccb;border:1px solid rgba(255,216,121,.35)}
+          .cp-btn.is-or{background:linear-gradient(180deg,#ffe29a,#e0b552);color:#1b1530;border-color:#ffe29a}
+          .cp-regles{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;margin:0 0 20px;font-size:13.5px;color:#d8cfbb}
+          .cp-regles i{font-style:normal;color:#ffd879;text-align:center}
+          .cp-hud{font:700 13px system-ui;letter-spacing:.04em;color:#ffe9b0;white-space:nowrap}
+        `;
+        document.head.appendChild(style);
+      }
+
+      function campagneFermer() {
+        document.getElementById("campagneVoile")?.remove();
+      }
+
+      function campagneVoile(contenu) {
+        campagneStyle();
+        campagneFermer();
+        const voile = document.createElement("div");
+        voile.id = "campagneVoile";
+        voile.className = "cp-voile";
+        const carte = document.createElement("div");
+        carte.className = "cp-carte";
+        carte.innerHTML = contenu;
+        voile.appendChild(carte);
+        document.body.appendChild(voile);
+        return carte;
+      }
+
+      let campagneModeJoueurs = "cpu";
+
+      /* ---------- Expédition (mode hybride) ----------------------------------
+         Une carte de l'archipel par acte : à chaque étape, deux îles au choix
+         tirées de la réserve de chapitres, puis le chapitre de fin, fixe.
+         Après chaque chapitre gagné, une relique au choix pour toute
+         l'expédition. Un gardien perdu : l'expédition est perdue, on repart
+         du village avec un nouveau tirage. Tout est sauvegardé sur
+         l'appareil (localStorage) : on reprend où on s'était arrêté. */
+      const CAMPAGNE_EXPEDITION = "ilyos-campagne-expedition-v1";
+      const CAMPAGNE_RELIQUES = {
+        lanterne: { nom: "Lanterne", icone: "✺", texte: "Une manche de répit de plus avant la nuit (au Siège : l’aube vient une manche plus tôt), à chaque chapitre. Se cumule." },
+        plume: { nom: "Plume", icone: "➶", texte: "La prochaine chute est rattrapée : le gardien est reposé sur la case sûre la plus proche." },
+        talisman: { nom: "Talisman du vent", icone: "✧", texte: "Au premier tour de chaque chapitre, chaque joueur reçoit une Magie de plus." },
+        // Reliques du Roguelite seulement.
+        bottes: { nom: "Bottes de sept lieues", icone: "»", texte: "Un Déplacer de plus à chaque tour des trois premières manches.", rare: true },
+        cristal: { nom: "Cristal de force", icone: "◆", texte: "Au premier tour de chaque chapitre, chaque joueur reçoit un Pousser de plus." },
+        corne: { nom: "Corne de garde", icone: "♪", texte: "Au Siège, la dernière vague d'assaillants ne vient pas." },
+        pierre: { nom: "Pierre de lune", icone: "☽", texte: "Une fois, la nuit n'avance pas d'une manche. Se cumule.", rare: true, verrou: "pierre" },
+        etoile: { nom: "Étoile du berger", icone: "★", texte: "Chaque chapitre d'élite gagné rapporte un point de plus.", rare: true, verrou: "etoile" }
+      };
+
+      // Acte affiché dans l'écran de la campagne.
+      let campagneActeId = CAMPAGNE_ACTES[0].id;
+      const campagneActe = (id = campagneActeId) => CAMPAGNE_ACTES.find(a => a.id === id) || CAMPAGNE_ACTES[0];
+      // Une expédition par acte (l'acte I garde la clé d'origine).
+      const campagneCleExpedition = acteId => acteId === CAMPAGNE_ACTES[0].id ? CAMPAGNE_EXPEDITION : `${CAMPAGNE_EXPEDITION}-${acteId}`;
+
+      function campagneExpedition(acteId = campagneActeId) {
+        try {
+          const ex = JSON.parse(localStorage.getItem(campagneCleExpedition(acteId))) || null;
+          return ex && ex.acte === acteId ? ex : null;
+        } catch (_) { return null; }
+      }
+      function campagneExpeditionEcrire(ex) {
+        try { localStorage.setItem(campagneCleExpedition(ex.acte), JSON.stringify(ex)); } catch (_) { }
+      }
+      function campagneExpeditionMaj(acteId, fn) {
+        const ex = campagneExpedition(acteId);
+        if (!ex) return null;
+        fn(ex);
+        campagneExpeditionEcrire(ex);
+        return ex;
+      }
+      function campagneExpeditionNouvelle(acte = campagneActe()) {
+        const reserve = acte.chapitres.filter(ch => !ch.fin).map(ch => ch.id);
+        for (let i = reserve.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [reserve[i], reserve[j]] = [reserve[j], reserve[i]];
+        }
+        const fin = acte.chapitres.find(ch => ch.fin).id;
+        const ex = {
+          // Étapes de deux îles au choix, puis le chapitre de fin.
+          acte: acte.id, etapes: [...Array.from({ length: Math.ceil(reserve.length / 2) }, (_, k) => reserve.slice(k * 2, k * 2 + 2)), [fin]],
+          chemin: [], etat: "carte", reliques: { lanterne: 0, plume: 0, talisman: false },
+          offre: null, depart: Date.now()
+        };
+        campagneExpeditionEcrire(ex);
+        return ex;
+      }
+      function campagneExpeditionFinChapitre(id, victoire) {
+        campagneExpeditionMaj(campagneChapitre(id)?.acte.id, ex => {
+          if (!victoire) { ex.etat = "perdue"; return; }
+          if (ex.chemin[ex.chemin.length - 1] !== id) ex.chemin.push(id);
+          if (ex.chemin.length >= ex.etapes.length) { ex.etat = "gagnee"; return; }
+          // Trois reliques au plus, sans redonner un talisman déjà porté.
+          ex.offre = ["lanterne", "plume", "talisman"].filter(r => r !== "talisman" || !ex.reliques.talisman);
+          ex.etat = "recompense";
+        });
+      }
+
+      function campagneStyleCarte() {
+        if (document.getElementById("campagneStyleCarte")) return;
+        const style = document.createElement("style");
+        style.id = "campagneStyleCarte";
+        style.textContent = `
+          .cp-carte.is-large{width:min(720px,100%);padding:22px 24px 18px}
+          .cp-actes{display:flex;gap:6px;margin:0 0 10px;flex-wrap:wrap}
+          .cp-actes button{display:flex;align-items:baseline;gap:6px;padding:6px 12px;border-radius:10px;cursor:pointer;font:700 13px "Cinzel Decorative",Cinzel,Georgia,serif;
+            color:#e4dccb;background:rgba(255,255,255,.03);border:1px solid rgba(255,216,121,.2)}
+          .cp-actes button small{font:600 11.5px system-ui;color:#c9bfa9}
+          .cp-actes button[aria-pressed="true"]{border-color:#ffd879;background:rgba(255,216,121,.14);color:#fff6df}
+          .cp-actes button:disabled{opacity:.4;cursor:default}
+          .cp-carte.is-large .cp-titre{margin:6px 0 12px}
+          .cp-carte.is-large .cp-texte{margin:0 0 12px;font-size:14px}
+          .cp-carte.is-large .cp-choix,.cp-carte.is-large .cp-reliques{margin-bottom:12px}
+          .cp-onglets{display:flex;gap:6px;margin:0 0 16px;padding:4px;border-radius:999px;background:rgba(0,0,0,.25);border:1px solid rgba(255,216,121,.16)}
+          .cp-onglets button{flex:1;padding:9px 10px;border-radius:999px;border:0;cursor:pointer;background:transparent;color:#c9bfa9;font:700 12px system-ui;letter-spacing:.1em;text-transform:uppercase}
+          .cp-onglets button[aria-selected="true"]{background:linear-gradient(180deg,#ffe29a,#e0b552);color:#1b1530}
+          .cp-onglets button:disabled{opacity:.45;cursor:default}
+          .cp-onglets small{display:block;margin-top:2px;font:600 9.5px system-ui;letter-spacing:.06em;opacity:.8;text-transform:none}
+          .cp-map{display:block;width:100%;height:auto;margin:0 0 14px;border-radius:16px;border:1px solid rgba(255,216,121,.2);background:#0a0d1e}
+          .cp-map .cp-noeud{cursor:pointer;outline:none}
+          .cp-map .cp-noeud.is-ferme{cursor:default}
+          .cp-map .cp-noeud.is-ouvert:hover .cp-anneau,.cp-map .cp-noeud.is-ouvert:focus-visible .cp-anneau{stroke-width:3.4;stroke:#fff1c4}
+          .cp-reliques{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px;min-height:34px;align-items:center}
+          .cp-relique{display:inline-flex;align-items:center;gap:7px;padding:6px 11px 6px 7px;border-radius:999px;font:600 12.5px system-ui;color:#fff1c4;
+            background:rgba(255,216,121,.1);border:1px solid rgba(255,216,121,.38)}
+          .cp-relique i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;background:#ffd879;color:#1b1530;font-size:13px}
+          .cp-reliques .cp-vide{font-size:12.5px;color:#9c937f}
+          .cp-offre{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 18px}
+          .cp-offre button{display:grid;justify-items:center;gap:8px;padding:18px 12px 16px;border-radius:16px;cursor:pointer;text-align:center;font:inherit;color:inherit;
+            background:linear-gradient(180deg,rgba(255,216,121,.1),rgba(255,255,255,.02));border:1px solid rgba(255,216,121,.3)}
+          .cp-offre button:hover,.cp-offre button:focus-visible{border-color:#ffd879;background:linear-gradient(180deg,rgba(255,216,121,.2),rgba(255,216,121,.04));outline:none}
+          .cp-offre i{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:26px;color:#1b1530;
+            background:radial-gradient(circle at 35% 30%,#fff3c8,#e0b552);box-shadow:0 0 0 4px rgba(255,216,121,.14)}
+          .cp-offre b{font-size:15px;color:#fff6df}
+          .cp-offre small{font-size:12.5px;line-height:1.4;color:#d0c6b0}
+        `;
+        document.head.appendChild(style);
+      }
+
+      // Une île flottante dessinée (herbe, flanc, pointes rocheuses).
+      function campagneIleSvg(x, y, taille, teinte) {
+        const l = taille, h = taille * .34;
+        return `<g transform="translate(${x},${y})">
+          <path d="M${-l} 0 Q${-l * .7} ${h * 2.1} 0 ${h * 3.4} Q${l * .7} ${h * 2.1} ${l} 0 Z" fill="url(#cpRoche)"/>
+          <path d="M${-l * .35} ${h * 2.2} L${-l * .2} ${h * 4.3} L${-l * .02} ${h * 2.6} Z" fill="#2a2440"/>
+          <ellipse cx="0" cy="0" rx="${l}" ry="${h}" fill="${teinte}"/>
+          <ellipse cx="${-l * .2}" cy="${-h * .25}" rx="${l * .55}" ry="${h * .45}" fill="#fff" opacity=".1"/>
+        </g>`;
+      }
+
+      function campagneCarteSvg(ex) {
+        const W = 640, H = 360;
+        const n = ex.etapes.length;
+        const X = ex.etapes.map(ids => ids.length === 1 ? [300] : [160, 410]);
+        const Y = ex.etapes.map((_, k) => n === 1 ? 44 : Math.round(238 - k * (194 / (n - 1))));
+        const depart = [300, 326];
+        const etapeCourante = ex.chemin.length;
+        const pos = (k, i) => [X[k][i] ?? X[k][0], Y[k]];
+        const choisi = k => ex.chemin[k] ? ex.etapes[k].indexOf(ex.chemin[k]) : -1;
+        // Chemins : or plein pour la route prise, pointillés pâles sinon.
+        let routes = "";
+        const relier = (a, b, pris) => {
+          routes += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${pris ? "#ffd879" : "rgba(255,230,170,.28)"}" stroke-width="${pris ? 3.2 : 2}" ${pris ? "" : 'stroke-dasharray="3 8"'} stroke-linecap="round"/>`;
+        };
+        ex.etapes[0].forEach((_, i) => relier(depart, pos(0, i), choisi(0) === i));
+        for (let k = 1; k < ex.etapes.length; k++) {
+          ex.etapes[k - 1].forEach((_, i) => ex.etapes[k].forEach((__, j) => {
+            const visible = choisi(k - 1) < 0 || choisi(k - 1) === i;
+            if (visible) relier(pos(k - 1, i), pos(k, j), choisi(k - 1) === i && choisi(k) === j);
+          }));
+        }
+        // Nœuds.
+        let noeuds = "";
+        ex.etapes.forEach((ids, k) => ids.forEach((id, i) => {
+          const [x, y] = pos(k, i);
+          const ch = campagneChapitre(id).chapitre;
+          const fait = choisi(k) === i;
+          const ouvert = k === etapeCourante && ex.etat === "carte";
+          const ecarte = k < etapeCourante && !fait;
+          const fin = !!ch.fin;
+          const teinte = fin ? "url(#cpOr)" : ecarte ? "#3a4a3e" : "url(#cpHerbe)";
+          noeuds += `<g class="cp-noeud ${ouvert ? "is-ouvert" : "is-ferme"}" ${ouvert ? `data-noeud="${id}" role="button" tabindex="0" aria-label="${ch.titre}"` : ""} opacity="${ecarte ? .35 : k > etapeCourante ? .62 : 1}">
+            ${ouvert ? `<circle cx="${x}" cy="${y + 6}" r="38" fill="url(#cpHalo)"/>` : ""}
+            ${campagneIleSvg(x, y, fin ? 34 : 28, teinte)}
+            ${fin ? `<path d="M${x - 9} ${y - 8} v-20 l9 -9 l9 9 v20 Z" fill="#fff1c4" stroke="#b98a2e" stroke-width="1.5"/><path d="M${x} ${y - 46} l4 7 h-8 Z" fill="#ffd879"/>` : ""}
+            ${fait ? `<circle cx="${x + 30}" cy="${y - 14}" r="11" fill="#ffd879"/><path d="M${x + 25} ${y - 14} l4 4 l7 -8" fill="none" stroke="#1b1530" stroke-width="2.4" stroke-linecap="round"/>` : ""}
+            <circle class="cp-anneau" cx="${x}" cy="${y + 6}" r="34" fill="none" stroke="${ouvert ? "#ffd879" : "transparent"}" stroke-width="2.2"/>
+            <text x="${x + 46}" y="${y + 4}" text-anchor="start" fill="${ouvert || fait ? "#fff6df" : "#c9bfa9"}" font-family="'Cinzel Decorative',Cinzel,Georgia,serif" font-weight="700" font-size="15">${ch.titre}</text>
+            <text x="${x + 46}" y="${y + 21}" text-anchor="start" fill="#bfb49c" font-family="system-ui,sans-serif" font-size="11.5">${fin ? "Chapitre de fin · " : ""}${ch.gardiens.length} gardiens${ch.balises ? ` · ${ch.balises.length} feux` : ""}${ch.couronnes ? ` · ${ch.couronnes.length} couronnes` : ""}${ch.aube ? ` · ${ch.vagues.length} assaillants` : ` · répit ${ch.repit + (ex.reliques.lanterne || 0)}`}</text>
+          </g>`;
+        }));
+        // La nuit monte derrière l'expédition.
+        const nuitY = etapeCourante === 0 ? H - 8 : Y[etapeCourante - 1] + 62;
+        return `<svg class="cp-map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Carte de l'expédition">
+          <defs>
+            <radialGradient id="cpCiel" cx="50%" cy="10%" r="90%"><stop offset="0" stop-color="#2a3170"/><stop offset=".55" stop-color="#141a3c"/><stop offset="1" stop-color="#090b1a"/></radialGradient>
+            <linearGradient id="cpNuit" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05060f" stop-opacity="0"/><stop offset=".35" stop-color="#05060f" stop-opacity=".78"/><stop offset="1" stop-color="#03040a" stop-opacity=".95"/></linearGradient>
+            <linearGradient id="cpHerbe" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fcf6a"/><stop offset="1" stop-color="#4c8f45"/></linearGradient>
+            <linearGradient id="cpOr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffeaa8"/><stop offset="1" stop-color="#d9a640"/></linearGradient>
+            <linearGradient id="cpRoche" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b4f74"/><stop offset="1" stop-color="#1c1830"/></linearGradient>
+            <radialGradient id="cpHalo"><stop offset="0" stop-color="#ffd879" stop-opacity=".32"/><stop offset="1" stop-color="#ffd879" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="${W}" height="${H}" fill="url(#cpCiel)"/>
+          ${Array.from({ length: 34 }, (_, i) => `<circle cx="${(i * 197) % W}" cy="${(i * 113) % (H - 120)}" r="${i % 5 === 0 ? 1.4 : .8}" fill="#fff" opacity="${.25 + (i % 4) * .12}"/>`).join("")}
+          ${routes}
+          ${campagneIleSvg(depart[0], depart[1], 24, "#5e7a52")}
+          <text x="${depart[0] + 36}" y="${depart[1] + 4}" text-anchor="start" fill="#e4dccb" font-family="system-ui,sans-serif" font-size="11" letter-spacing="2">LE VILLAGE</text>
+          ${noeuds}
+          <rect x="0" y="${nuitY - 60}" width="${W}" height="${H - nuitY + 60}" fill="url(#cpNuit)" pointer-events="none"/>
+          <line x1="0" x2="${W}" y1="${nuitY}" y2="${nuitY}" stroke="#6f86ff" stroke-opacity=".55" stroke-width="1.5" pointer-events="none"/>
+          <text x="${W - 14}" y="${nuitY - 8}" text-anchor="end" fill="#9fb0ff" font-family="system-ui,sans-serif" font-size="11" letter-spacing="1.5" pointer-events="none">☾ LA NUIT</text>
+        </svg>`;
+      }
+
+      function campagneReliquesHtml(ex) {
+        const r = ex.reliques;
+        const liste = [];
+        if (r.lanterne) liste.push(["lanterne", r.lanterne > 1 ? ` ×${r.lanterne}` : ""]);
+        if (r.plume) liste.push(["plume", r.plume > 1 ? ` ×${r.plume}` : ""]);
+        if (r.talisman) liste.push(["talisman", ""]);
+        return `<div class="cp-reliques">${liste.length
+          ? liste.map(([cle, n]) => `<span class="cp-relique" title="${CAMPAGNE_RELIQUES[cle].texte}"><i>${CAMPAGNE_RELIQUES[cle].icone}</i>${CAMPAGNE_RELIQUES[cle].nom}${n}</span>`).join("")
+          : `<span class="cp-vide">Aucune relique pour l'instant : chaque chapitre gagné en offre une.</span>`}</div>`;
+      }
+
+      const campagneChoixJoueursHtml = () => `
+          <div class="cp-choix" role="group" aria-label="Joueurs">
+            <button type="button" data-mode="cpu" aria-pressed="${campagneModeJoueurs === "cpu"}">Seul<small>avec un CPU coéquipier</small></button>
+            ${["2", "3", "4"].map(n => `<button type="button" data-mode="${n}" aria-pressed="${campagneModeJoueurs === n || (n === "2" && campagneModeJoueurs === "duo")}">${n} joueurs<small>sur cet écran</small></button>`).join("")}
+          </div>`;
+      const campagneOngletsHtml = onglet => `
+          <div class="cp-onglets" role="tablist">
+            <button type="button" role="tab" data-onglet="recit" aria-selected="${onglet === "recit"}">Récit<small>Chapitres dans l'ordre</small></button>
+            <button type="button" role="tab" data-onglet="expedition" aria-selected="${onglet === "expedition"}">Expédition<small>Carte, choix, reliques</small></button>
+            <button type="button" role="tab" data-onglet="roguelite" aria-selected="${onglet === "roguelite"}">Roguelite<small>Course sans fin, score</small></button>
+          </div>`;
+
+      let campagneOnglet = "expedition";
+
+      /** Écran de la campagne : Récit (chapitres dans l'ordre) ou Expédition (carte). */
+      function campagneOuvrir(onglet = campagneOnglet) {
+        campagneOnglet = onglet;
+        campagneStyleCarte();
+        if (onglet === "roguelite") return campagneRogueOuvrir();
+        const acte = campagneActe();
+        let corps = "", large = false;
+        if (onglet === "recit") {
+          const progres = campagneProgres();
+          const recit = acte.chapitres.filter(ch => !ch.reserve);
+          corps = `<p class="cp-texte">${acte.recit}</p>${campagneChoixJoueursHtml()}<div class="cp-liste">${recit.map((ch, i) => {
+            const ouvert = i === 0 || progres[recit[i - 1].id];
+            const fait = progres[ch.id];
+            return `<button type="button" class="cp-chap${ch.fin ? " is-fin" : ""}" data-chapitre="${ch.id}" ${ouvert ? "" : "disabled"}>
+              <span class="cp-num">${ch.fin ? "★" : i + 1}</span>
+              <span><b>${ch.titre}</b><small>${ch.gardiens.length} gardiens${ch.balises ? ` · ${ch.balises.length} feux` : ""}${ch.couronnes ? ` · ${ch.couronnes.length} couronnes` : ""}${ch.aube ? ` · ${ch.vagues.length} assaillants · l'aube à la manche ${ch.aube}` : ` · répit de ${ch.repit} manche${ch.repit > 1 ? "s" : ""}`}</small></span>
+              <span class="cp-etat">${fait ? `✓ en ${fait} manches` : ouvert ? "" : "🔒"}</span>
+            </button>`;
+          }).join("")}</div>`;
+        } else {
+          large = true;
+          let ex = campagneExpedition();
+          if (!ex || ex.acte !== acte.id) ex = campagneExpeditionNouvelle(acte);
+          if (ex.etat === "recompense") return campagneEcranRecompense();
+          const message = ex.etat === "perdue"
+            ? "La nuit a rattrapé l'expédition. On repart du village, avec un nouveau tirage des îles."
+            : ex.etat === "gagnee"
+              ? "L'expédition a franchi l'acte. Une nouvelle expédition tire d'autres îles."
+              : ex.chemin.length === 0
+                ? "Choisissez votre route. Chaque île gagnée offre une relique, gardée jusqu'au bout de l'expédition. Un gardien perdu, et l'expédition repart du village."
+                : "Choisissez la prochaine île.";
+          corps = `<p class="cp-texte">${message}</p>${campagneCarteSvg(ex)}${campagneReliquesHtml(ex)}${campagneChoixJoueursHtml()}`;
+        }
+        const ex = campagneExpedition();
+        const termine = onglet === "expedition" && ex && (ex.etat === "perdue" || ex.etat === "gagnee");
+        const carte = campagneVoile(`
+          <div class="cp-kicker">Campagne coop · L'Archipel qui s'éteint</div>
+          <h2 class="cp-titre">${acte.titre}</h2>
+          <div class="cp-actes" role="group" aria-label="Actes">${CAMPAGNE_ACTES.map((a, i) => `<button type="button" data-acte="${a.id}" aria-pressed="${a.id === acte.id}">${["I", "II", "III", "IV"][i]}<small>${a.titre.split("· ")[1]}</small></button>`).join("")}${CAMPAGNE_ACTES_A_VENIR.map((t, i) => `<button type="button" disabled>${["I", "II", "III", "IV"][CAMPAGNE_ACTES.length + i]}<small>${t.split("· ")[1]}</small></button>`).join("")}</div>
+          ${campagneOngletsHtml(onglet)}
+          ${corps}
+          <div class="cp-actions">
+            ${onglet === "expedition" && ex && ex.chemin.length && !termine ? `<button type="button" class="cp-btn" data-action="abandon">Abandonner</button>` : ""}
+            <button type="button" class="cp-btn" data-action="fermer">Retour</button>
+            ${termine ? `<button type="button" class="cp-btn is-or" data-action="nouvelle">Nouvelle expédition</button>` : ""}
+          </div>`);
+        carte.classList.toggle("is-large", large);
+        const lancerNoeud = el => campagneLancer(el.dataset.noeud, { expedition: true });
+        carte.addEventListener("keydown", ev => {
+          const noeud = ev.target.closest?.("[data-noeud]");
+          if (noeud && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); lancerNoeud(noeud); }
+        });
+        carte.addEventListener("click", ev => {
+          const tab = ev.target.closest("[data-onglet]");
+          if (tab) { campagneOuvrir(tab.dataset.onglet); return; }
+          const choixActe = ev.target.closest("[data-acte]");
+          if (choixActe) { campagneActeId = choixActe.dataset.acte; campagneOuvrir(onglet); return; }
+          const mode = ev.target.closest("[data-mode]");
+          if (mode) {
+            campagneModeJoueurs = mode.dataset.mode;
+            carte.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", String(b === mode)));
+            return;
+          }
+          const noeud = ev.target.closest("[data-noeud]");
+          if (noeud) { lancerNoeud(noeud); return; }
+          const chap = ev.target.closest("[data-chapitre]");
+          if (chap && !chap.disabled) { campagneLancer(chap.dataset.chapitre); return; }
+          const action = ev.target.closest("[data-action]")?.dataset.action;
+          if (action === "nouvelle" || action === "abandon") { campagneExpeditionNouvelle(acte); campagneOuvrir("expedition"); }
+          else if (action === "fermer") campagneFermer();
+        });
+      }
+
+      /** Relique au choix après un chapitre gagné de l'expédition. */
+      function campagneEcranRecompense() {
+        campagneStyleCarte();
+        const ex = campagneExpedition();
+        if (!ex || ex.etat !== "recompense") return campagneOuvrir("expedition");
+        const dernier = campagneChapitre(ex.chemin[ex.chemin.length - 1])?.chapitre;
+        const carte = campagneVoile(`
+          <div class="cp-kicker">Expédition · ${dernier ? dernier.titre : ""} gagné</div>
+          <h2 class="cp-titre">Une relique pour la route</h2>
+          <p class="cp-texte">Elle reste avec l'équipe jusqu'au bout de l'expédition.</p>
+          <div class="cp-offre">${ex.offre.map(cle => {
+            const r = CAMPAGNE_RELIQUES[cle];
+            return `<button type="button" data-relique="${cle}"><i>${r.icone}</i><b>${r.nom}</b><small>${r.texte}</small></button>`;
+          }).join("")}</div>
+          ${campagneReliquesHtml(ex)}`);
+        carte.addEventListener("click", ev => {
+          const choix = ev.target.closest("[data-relique]")?.dataset.relique;
+          if (!choix) return;
+          campagneExpeditionMaj(ex.acte, e => {
+            if (choix === "talisman") e.reliques.talisman = true;
+            else e.reliques[choix] = (e.reliques[choix] || 0) + 1;
+            e.offre = null;
+            e.etat = "carte";
+          });
+          campagneOuvrir("expedition");
+        });
+      }
+
+      function campagneEcranFinExpedition(victoire, cp) {
+        const ex = campagneExpedition();
+        if (victoire && ex?.etat === "recompense") return campagneEcranRecompense();
+        const { acte, chapitre } = campagneChapitre(cp.chapitre);
+        const carte = campagneVoile(`
+          <div class="cp-kicker">${acte.titre} · Expédition</div>
+          <h2 class="cp-titre">${victoire ? "L'acte est gagné" : cp.but === "siege" ? "Le village est tombé" : "La nuit vous a rattrapés"}</h2>
+          <p class="cp-texte">${victoire
+            ? `${chapitre.titre} est franchi en ${state.round} manches : l'expédition a gagné ${acte.titre}. ${campagneSuiteTexte(acte)}`
+            : campagneDefaiteTexte(cp, "L'expédition repart du village, avec un nouveau tirage des îles.")}</p>
+          <div class="cp-actions">
+            <button type="button" class="cp-btn" data-action="carte">Voir la carte</button>
+            <button type="button" class="cp-btn is-or" data-action="nouvelle">Nouvelle expédition</button>
+          </div>`);
+        carte.addEventListener("click", ev => {
+          const action = ev.target.closest("[data-action]")?.dataset.action;
+          if (action === "nouvelle") { campagneExpeditionNouvelle(acte); campagneOuvrir("expedition"); }
+          else if (action === "carte") campagneOuvrir("expedition");
+        });
+      }
+
+      function campagneDefaiteTexte(cp, suite) {
+        const etat = campagne();
+        const raison = etat?.envahi ? "Un assaillant est entré au village."
+          : etat?.couronnes?.some(k => k.perdue) ? "Une couronne s'est éteinte dans la nuit." : "Un gardien est tombé.";
+        return `${raison} ${suite}`;
+      }
+
+      function campagneSuiteTexte(acte) {
+        const i = CAMPAGNE_ACTES.indexOf(acte);
+        const suivant = CAMPAGNE_ACTES[i + 1];
+        if (suivant) return `${suivant.titre} vous attend.`;
+        return CAMPAGNE_ACTES_A_VENIR.length ? `La suite arrive : ${CAMPAGNE_ACTES_A_VENIR.join(", puis ")}.` : "Le dernier feu brûle : l'archipel est sauvé. La campagne est terminée.";
+      }
+
+
+      /* ---------- Roguelite : « La longue nuit » ------------------------------
+         Une course sans fin à travers les quatre actes.
+         — Carte à embranchements : à chaque étape, trois chemins : chapitre
+           (tiré dans toute la campagne), chapitre d'élite ★ (un chapitre de
+           fin, une manche de moins, meilleure relique, 2 points) ou événement
+           (Feu de camp, Marchand, Autel).
+         — Chapitre gagné : points et relique au choix (la Lanterne : 2 au plus).
+         — Tous les trois chapitres gagnés : une Ombre au choix parmi deux.
+         — Variantes : plateau en miroir ou tourné d'un quart (après déblocage).
+         — Un chapitre perdu termine la course. Les points deviennent des
+           éclats de lune, gardés sur l'appareil : ils débloquent reliques de
+           départ, reliques rares et variantes (méta-progression).
+         Tout est sauvegardé (localStorage) : on reprend où on s'était arrêté. */
+      const CAMPAGNE_ROGUE = "ilyos-campagne-roguelite-v2";
+      const CAMPAGNE_META = "ilyos-campagne-meta-v1";
+      const CAMPAGNE_OMBRES = {
+        pressee: { nom: "Nuit pressée", icone: "☾", texte: "Une manche de répit de moins à chaque chapitre (au Siège, l'aube une manche plus tard). Se cumule." },
+        main: { nom: "Main légère", icone: "✋", texte: "Chaque joueur pioche une carte de moins par tour.", max: 2 },
+        colosses: { nom: "Colosses", icone: "⚔", texte: "Au Siège, tous les assaillants forcent le passage et poussent les gardiens.", max: 1 },
+        vorace: { nom: "Nuit vorace", icone: "◐", texte: "La première avancée de la nuit emporte deux rangées d'un coup.", max: 1 }
+      };
+      const CAMPAGNE_EVENEMENTS = {
+        feu: { nom: "Feu de camp", icone: "♨", texte: "Un abri pour la nuit : on souffle un peu." },
+        marchand: { nom: "Marchand", icone: "⚖", texte: "Un colporteur échange ses reliques contre les vôtres." },
+        autel: { nom: "Autel ancien", icone: "✶", texte: "Une relique rare, mais l'autel réclame une Ombre en retour." }
+      };
+      // Méta-progression : ce que les éclats de lune débloquent.
+      const CAMPAGNE_DEBLOCAGES = [
+        { id: "depart-lanterne", nom: "Départ avec une Lanterne", cout: 6, icone: "✺" },
+        { id: "depart-plume", nom: "Départ avec une Plume", cout: 6, icone: "➶" },
+        { id: "pierre", nom: "Pierre de lune au tirage", cout: 8, icone: "☽" },
+        { id: "variantes", nom: "Plateaux en miroir et tournés", cout: 10, icone: "⇋" },
+        { id: "depart-talisman", nom: "Départ avec un Talisman", cout: 10, icone: "✧" },
+        { id: "etoile", nom: "Étoile du berger au tirage", cout: 12, icone: "★" }
+      ];
+
+      function campagneMeta() {
+        try { return { eclats: 0, debloque: {}, record: 0, ...(JSON.parse(localStorage.getItem(CAMPAGNE_META)) || {}) }; } catch (_) { return { eclats: 0, debloque: {}, record: 0 }; }
+      }
+      function campagneMetaEcrire(m) { try { localStorage.setItem(CAMPAGNE_META, JSON.stringify(m)); } catch (_) { } }
+      const campagneRogueMeilleur = () => campagneMeta().record || 0;
+
+      function campagneRogue() {
+        try { return JSON.parse(localStorage.getItem(CAMPAGNE_ROGUE)) || null; } catch (_) { return null; }
+      }
+      function campagneRogueEcrire(co) {
+        try { localStorage.setItem(CAMPAGNE_ROGUE, JSON.stringify(co)); } catch (_) { }
+      }
+      function campagneRogueMaj(fn) {
+        const co = campagneRogue();
+        if (!co) return null;
+        fn(co);
+        campagneRogueEcrire(co);
+        return co;
+      }
+      const campagneMelanger = liste => {
+        const l = liste.slice();
+        for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; }
+        return l;
+      };
+
+      // Trois chemins : un chapitre toujours, puis élite ou chapitre, événement ou chapitre.
+      function campagneRogueTirer(co) {
+        const meta = campagneMeta();
+        const recents = new Set(co.chemin.slice(-4).map(n => n.id));
+        const normaux = campagneMelanger(CAMPAGNE_ACTES.flatMap(a => a.chapitres.filter(ch => !ch.fin).map(ch => ch.id)).filter(id => !recents.has(id)));
+        const fins = campagneMelanger(CAMPAGNE_ACTES.map(a => a.chapitres.find(ch => ch.fin).id).filter(id => !recents.has(id)));
+        const variante = () => meta.debloque.variantes && Math.random() < .45 ? (Math.random() < .5 ? "miroir" : "quart") : null;
+        const dernierEvt = co.chemin.length && co.chemin[co.chemin.length - 1].type === "evenement";
+        const noeuds = [{ type: "chapitre", id: normaux.shift(), variante: variante() }];
+        noeuds.push(Math.random() < .6 && fins.length ? { type: "elite", id: fins.shift(), variante: variante() } : { type: "chapitre", id: normaux.shift(), variante: variante() });
+        noeuds.push(!dernierEvt && Math.random() < .7
+          ? { type: "evenement", id: campagneMelanger(Object.keys(CAMPAGNE_EVENEMENTS))[0] }
+          : { type: "chapitre", id: normaux.shift(), variante: variante() });
+        co.noeuds = campagneMelanger(noeuds.filter(n => n.id));
+      }
+
+      function campagneReliquesDispo(co, rares = false) {
+        const meta = campagneMeta();
+        return Object.keys(CAMPAGNE_RELIQUES).filter(cle => {
+          const r = CAMPAGNE_RELIQUES[cle];
+          if (r.verrou && !meta.debloque[r.verrou]) return false;
+          if (cle === "lanterne") return (co.reliques.lanterne || 0) < 2;
+          if (["talisman", "bottes", "cristal", "corne", "etoile"].includes(cle)) return !co.reliques[cle];
+          return !rares || r.rare;
+        }).filter(cle => !rares || CAMPAGNE_RELIQUES[cle].rare);
+      }
+      function campagneOffreReliques(co, elite) {
+        const toutes = campagneMelanger(campagneReliquesDispo(co));
+        if (!elite) return toutes.slice(0, 3);
+        const rare = campagneMelanger(campagneReliquesDispo(co, true))[0];
+        return rare ? [rare, ...toutes.filter(c => c !== rare).slice(0, 2)] : toutes.slice(0, 3);
+      }
+      function campagneOffreOmbres(co) {
+        return campagneMelanger(Object.keys(CAMPAGNE_OMBRES).filter(cle => !CAMPAGNE_OMBRES[cle].max || (co.ombres[cle] || 0) < CAMPAGNE_OMBRES[cle].max)).slice(0, 2);
+      }
+      function campagneDonnerRelique(co, cle) {
+        if (["talisman", "bottes", "cristal", "corne", "etoile"].includes(cle)) co.reliques[cle] = true;
+        else co.reliques[cle] = (co.reliques[cle] || 0) + 1;
+      }
+
+      function campagneRogueNouvelle(depart = null) {
+        const co = {
+          version: 2, chemin: [], score: 0, victoires: 0, reliques: {}, ombres: {},
+          etat: "carte", noeuds: [], enCours: null, offre: null, evenement: null, depart: Date.now()
+        };
+        if (depart) campagneDonnerRelique(co, depart);
+        campagneRogueTirer(co);
+        campagneRogueEcrire(co);
+        return co;
+      }
+      // Fin de course : les points deviennent des éclats de lune.
+      function campagneRogueCloturer(co) {
+        if (co.cloturee) return;
+        co.cloturee = true;
+        const meta = campagneMeta();
+        meta.eclats = (meta.eclats || 0) + (co.score || 0);
+        meta.record = Math.max(meta.record || 0, co.score || 0);
+        campagneMetaEcrire(meta);
+      }
+      function campagneRogueFinChapitre(id, victoire) {
+        campagneRogueMaj(co => {
+          const noeud = co.enCours || { type: "chapitre", id };
+          co.enCours = null;
+          if (!victoire) { co.etat = "perdue"; co.perdu = noeud; campagneRogueCloturer(co); return; }
+          co.chemin.push(noeud);
+          co.victoires = (co.victoires || 0) + 1;
+          co.score = (co.score || 0) + (noeud.type === "elite" ? 2 + (co.reliques.etoile ? 1 : 0) : 1);
+          co.offre = campagneOffreReliques(co, noeud.type === "elite");
+          co.etat = co.offre.length ? "recompense" : "carte";
+          if (!co.offre.length) campagneRogueApresRelique(co);
+        });
+      }
+      function campagneRogueApresRelique(co) {
+        co.offre = null;
+        if (co.victoires % 3 === 0 && co.ombreVue !== co.victoires) {
+          co.ombreVue = co.victoires;
+          co.offre = campagneOffreOmbres(co);
+          if (co.offre.length) { co.etat = "ombre"; return; }
+        }
+        co.etat = "carte";
+        campagneRogueTirer(co);
+      }
+
+      function campagneRogueStyle() {
+        if (document.getElementById("campagneStyleRogue")) return;
+        const style = document.createElement("style");
+        style.id = "campagneStyleRogue";
+        style.textContent = `
+          .cp-score{display:flex;align-items:center;gap:16px;margin:0 0 12px;padding:12px 16px;border-radius:16px;
+            background:linear-gradient(90deg,rgba(255,216,121,.12),rgba(255,216,121,.02));border:1px solid rgba(255,216,121,.28)}
+          .cp-score b{font:700 34px/1 "Cinzel",Georgia,serif;color:#ffe29a}
+          .cp-score span{font-size:12.5px;line-height:1.35;color:#d8cfbb}
+          .cp-score em{font-style:normal;font-size:12px;color:#c9bfa9;text-align:right}
+          .cp-score em:first-of-type{margin-left:auto}
+          .cp-score em strong{display:block;font:700 17px "Cinzel",Georgia,serif;color:#fff1c4}
+          .cp-score em.lune strong{color:#b9c7ff}
+          .cp-ombres{display:flex;gap:8px;flex-wrap:wrap;margin:-4px 0 12px}
+          .cp-ombre{display:inline-flex;align-items:center;gap:7px;padding:5px 11px 5px 6px;border-radius:999px;font:600 12px system-ui;color:#d9d6ff;
+            background:rgba(111,134,255,.12);border:1px solid rgba(111,134,255,.4)}
+          .cp-ombre i{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-style:normal;background:#2b3266;color:#c9d2ff;font-size:12px}
+          .cp-offre.is-ombre button{border-color:rgba(111,134,255,.45);background:linear-gradient(180deg,rgba(111,134,255,.14),rgba(255,255,255,.02))}
+          .cp-offre.is-ombre button:hover,.cp-offre.is-ombre button:focus-visible{border-color:#9fb0ff}
+          .cp-offre.is-ombre i{background:radial-gradient(circle at 35% 30%,#7d8cff,#262d63);color:#e8ebff}
+          .cp-offre small.cp-rare{color:#ffd879;font:700 10px system-ui;letter-spacing:.14em;text-transform:uppercase}
+          .cp-evt{display:grid;gap:10px;margin:0 0 14px}
+          .cp-evt button{display:flex;align-items:center;gap:14px;padding:13px 16px;border-radius:14px;cursor:pointer;text-align:left;font:inherit;color:inherit;
+            background:rgba(255,255,255,.04);border:1px solid rgba(255,216,121,.24)}
+          .cp-evt button:hover,.cp-evt button:focus-visible{border-color:#ffd879;background:rgba(255,216,121,.1);outline:none}
+          .cp-evt button:disabled{opacity:.4;cursor:default}
+          .cp-evt b{display:block;font-size:14.5px;color:#fff6df}
+          .cp-evt small{display:block;margin-top:2px;font-size:12.5px;color:#c9bfa9}
+          .cp-evt i{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:17px;background:#ffd879;color:#1b1530}
+          .cp-boutique{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;margin:0 0 14px}
+          .cp-boutique button{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;cursor:pointer;text-align:left;font:600 12.5px system-ui;color:#e4dccb;
+            background:rgba(255,255,255,.03);border:1px solid rgba(159,176,255,.3)}
+          .cp-boutique button:disabled{cursor:default;opacity:.45}
+          .cp-boutique button.is-acquis,.cp-boutique button.is-acquis:disabled{opacity:1;border-color:rgba(255,216,121,.45);color:#fff1c4}
+          .cp-boutique i{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-style:normal;background:#2b3266;color:#c9d2ff}
+          .cp-boutique em{margin-left:auto;font-style:normal;color:#b9c7ff;white-space:nowrap}
+          .cp-soustitre{margin:2px 0 8px;font:700 11px system-ui;letter-spacing:.18em;text-transform:uppercase;color:#ffd879;opacity:.85}
+        `;
+        document.head.appendChild(style);
+      }
+
+      // Carte de course : les dernières étapes franchies, puis les trois chemins.
+      function campagneRogueCarteSvg(co) {
+        const W = 640, H = 300;
+        const passes = co.chemin.slice(-4);
+        const ouvert = co.etat === "carte";
+        const xs = [130, 320, 510];
+        const yHaut = 66, yBas = 258;
+        const depart = [320, yBas];
+        let traits = "", noeuds = "";
+        // Chemin parcouru : petites îles sur une ligne, de gauche à droite, sous la carte.
+        const pas = passes.map((n, i) => [320 - (passes.length - i) * 68, yBas]);
+        pas.forEach((p, i) => {
+          const suivant = pas[i + 1] || depart;
+          traits += `<line x1="${p[0]}" y1="${p[1]}" x2="${suivant[0]}" y2="${suivant[1]}" stroke="#ffd879" stroke-width="3" stroke-linecap="round"/>`;
+          const n = passes[i];
+          noeuds += `<g opacity=".8">${campagneIleSvg(p[0], p[1], 15, n.type === "elite" ? "url(#cpOr)" : n.type === "evenement" ? "#6a5a8a" : "url(#cpHerbe)")}
+            <circle cx="${p[0] + 15}" cy="${p[1] - 9}" r="7" fill="#ffd879"/><path d="M${p[0] + 11.5} ${p[1] - 9} l2.5 2.5 l4.5 -5" fill="none" stroke="#1b1530" stroke-width="1.8" stroke-linecap="round"/></g>`;
+        });
+        (ouvert ? co.noeuds : []).forEach((n, i) => {
+          const x = xs[i], y = yHaut + (i === 1 ? -14 : 10);
+          traits += `<path d="M${depart[0]} ${depart[1] - 18} C ${depart[0]} ${(depart[1] + y) / 2}, ${x} ${(depart[1] + y) / 2 + 40}, ${x} ${y + (n.type === "elite" ? 106 : 92)}" fill="none" stroke="rgba(255,230,170,.5)" stroke-width="2.2" stroke-dasharray="3 8" stroke-linecap="round"/>`;
+          let titre = "", sous = "", teinte = "url(#cpHerbe)", marque = "";
+          if (n.type === "evenement") {
+            const e = CAMPAGNE_EVENEMENTS[n.id];
+            titre = e.nom; sous = "Événement"; teinte = "#6a5a8a";
+            marque = `<circle cx="${x}" cy="${y - 20}" r="17" fill="#ffd879" stroke="#fff1c4" stroke-width="1.5"/><text x="${x}" y="${y - 14}" text-anchor="middle" font-size="18" fill="#1b1530" font-family="system-ui">${e.icone}</text>`;
+          } else {
+            const { acte, chapitre: ch } = campagneChapitre(n.id);
+            titre = ch.titre;
+            sous = `${acte.titre.split(" · ")[0]} · ${({ refuge: "Refuge", balises: "Feux", siege: "Siège", couronnes: "Couronnes" })[ch.but || acte.but || "refuge"]}${n.variante ? (n.variante === "miroir" ? " · miroir" : " · tourné") : ""}`;
+            if (n.type === "elite") {
+              teinte = "url(#cpOr)";
+              marque = `<path d="M${x} ${y - 40} l5.6 11.4 12.6 1.8 -9.1 8.9 2.2 12.5 -11.3 -5.9 -11.3 5.9 2.2 -12.5 -9.1 -8.9 12.6 -1.8 Z" fill="#ffd879" stroke="#fff1c4" stroke-width="1.2"/>`;
+            }
+          }
+          noeuds += `<g class="cp-noeud is-ouvert" data-rogue-noeud="${i}" role="button" tabindex="0" aria-label="${titre}">
+            <circle cx="${x}" cy="${y + 6}" r="46" fill="url(#cpHalo)"/>
+            ${campagneIleSvg(x, y, n.type === "elite" ? 32 : 28, teinte)}
+            ${marque}
+            <circle class="cp-anneau" cx="${x}" cy="${y + 6}" r="38" fill="none" stroke="#ffd879" stroke-width="2"/>
+            <text x="${x}" y="${y + 64}" text-anchor="middle" fill="#fff6df" font-family="'Cinzel Decorative',Cinzel,Georgia,serif" font-weight="700" font-size="14.5">${titre}</text>
+            <text x="${x}" y="${y + 81}" text-anchor="middle" fill="${n.type === "elite" ? "#ffd879" : "#bfb49c"}" font-family="system-ui,sans-serif" font-size="11">${n.type === "elite" ? "★ Élite · 2 points" : sous}</text>
+            ${n.type === "elite" ? `<text x="${x}" y="${y + 96}" text-anchor="middle" fill="#bfb49c" font-family="system-ui,sans-serif" font-size="11">${sous}</text>` : ""}
+          </g>`;
+        });
+        return `<svg class="cp-map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Carte de la course">
+          <defs>
+            <radialGradient id="cpCiel" cx="50%" cy="10%" r="90%"><stop offset="0" stop-color="#2a3170"/><stop offset=".55" stop-color="#141a3c"/><stop offset="1" stop-color="#090b1a"/></radialGradient>
+            <linearGradient id="cpNuit" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#05060f" stop-opacity="0"/><stop offset="1" stop-color="#03040b" stop-opacity=".92"/></linearGradient>
+            <linearGradient id="cpHerbe" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fcf6a"/><stop offset="1" stop-color="#4c8f45"/></linearGradient>
+            <linearGradient id="cpOr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffeaa8"/><stop offset="1" stop-color="#d9a640"/></linearGradient>
+            <linearGradient id="cpRoche" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b4f74"/><stop offset="1" stop-color="#1c1830"/></linearGradient>
+            <radialGradient id="cpHalo"><stop offset="0" stop-color="#ffd879" stop-opacity=".3"/><stop offset="1" stop-color="#ffd879" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="${W}" height="${H}" fill="url(#cpCiel)"/>
+          ${Array.from({ length: 30 }, (_, i) => `<circle cx="${(i * 197) % W}" cy="${(i * 113) % (H - 60)}" r="${i % 5 === 0 ? 1.4 : .8}" fill="#fff" opacity="${.25 + (i % 4) * .12}"/>`).join("")}
+          <rect x="0" y="${H - 90}" width="${W}" height="90" fill="url(#cpNuit)"/>
+          ${traits}
+          ${campagneIleSvg(depart[0], depart[1], 20, "#5e7a52")}
+          <text x="${depart[0] + 30}" y="${depart[1] + 4}" fill="#e4dccb" font-family="system-ui,sans-serif" font-size="10.5" letter-spacing="2">${co.chemin.length ? `ÉTAPE ${co.chemin.length + 1}` : "DÉPART"}</text>
+          ${noeuds}
+        </svg>`;
+      }
+
+      function campagneRogueReliquesHtml(co) {
+        const liste = Object.entries(co.reliques || {}).filter(([, v]) => v);
+        const ombres = Object.entries(co.ombres || {}).filter(([, v]) => v);
+        return `<div class="cp-reliques">${liste.length
+          ? liste.map(([cle, n]) => `<span class="cp-relique" title="${CAMPAGNE_RELIQUES[cle].texte}"><i>${CAMPAGNE_RELIQUES[cle].icone}</i>${CAMPAGNE_RELIQUES[cle].nom}${n > 1 ? ` ×${n}` : ""}</span>`).join("")
+          : `<span class="cp-vide">Aucune relique : chaque chapitre gagné en offre une.</span>`}</div>
+          ${ombres.length ? `<div class="cp-ombres">${ombres.map(([cle, n]) => `<span class="cp-ombre" title="${CAMPAGNE_OMBRES[cle].texte}"><i>${CAMPAGNE_OMBRES[cle].icone}</i>${CAMPAGNE_OMBRES[cle].nom}${n > 1 ? ` ×${n}` : ""}</span>`).join("")}</div>` : ""}`;
+      }
+
+      // Un événement : ses choix, chacun { libelle, detail, icone, faire(co), desactive }.
+      function campagneEvenementChoix(co) {
+        const e = co.evenement;
+        const choix = [];
+        if (e.type === "feu") {
+          const ombres = Object.keys(co.ombres).filter(k => co.ombres[k]);
+          ombres.forEach(k => choix.push({
+            icone: CAMPAGNE_OMBRES[k].icone, libelle: `Chasser l'Ombre « ${CAMPAGNE_OMBRES[k].nom} »`, detail: "Elle quitte la course.",
+            faire: c => { c.ombres[k] = Math.max(0, (c.ombres[k] || 0) - 1); }
+          }));
+          choix.push({ icone: "➶", libelle: "Tailler une Plume", detail: CAMPAGNE_RELIQUES.plume.texte, faire: c => campagneDonnerRelique(c, "plume") });
+        } else if (e.type === "marchand") {
+          (e.trocs || []).forEach(([donne, recoit]) => choix.push({
+            icone: CAMPAGNE_RELIQUES[recoit].icone,
+            libelle: `${CAMPAGNE_RELIQUES[donne].nom} contre ${CAMPAGNE_RELIQUES[recoit].nom}`,
+            detail: CAMPAGNE_RELIQUES[recoit].texte,
+            desactive: !co.reliques[donne],
+            faire: c => {
+              if (typeof c.reliques[donne] === "number" && c.reliques[donne] > 1) c.reliques[donne]--;
+              else delete c.reliques[donne];
+              campagneDonnerRelique(c, recoit);
+            }
+          }));
+        } else if (e.type === "autel") {
+          (e.rares || []).forEach(cle => choix.push({
+            icone: CAMPAGNE_RELIQUES[cle].icone, libelle: `Prendre ${CAMPAGNE_RELIQUES[cle].nom}`,
+            detail: `${CAMPAGNE_RELIQUES[cle].texte} En échange : une Ombre au choix.`,
+            faire: c => { campagneDonnerRelique(c, cle); c.autelOmbre = true; }
+          }));
+        }
+        choix.push({ icone: "→", libelle: "Passer son chemin", detail: "On reprend la route.", faire: () => {} });
+        return choix;
+      }
+      function campagneRogueOuvrirEvenement(co, type) {
+        const e = { type };
+        if (type === "marchand") {
+          const miennes = Object.keys(co.reliques).filter(k => co.reliques[k]);
+          const dispo = campagneMelanger(campagneReliquesDispo(co).filter(k => !miennes.includes(k)));
+          e.trocs = campagneMelanger(miennes).slice(0, 2).map((m, i) => [m, dispo[i]]).filter(([, r]) => r);
+        } else if (type === "autel") {
+          e.rares = campagneMelanger(campagneReliquesDispo(co, true)).slice(0, 2);
+        }
+        co.evenement = e;
+        co.etat = "evenement";
+      }
+
+      function campagneRogueOuvrir() {
+        campagneStyleCarte();
+        campagneRogueStyle();
+        campagneOnglet = "roguelite";
+        const co = campagneRogue();
+        const meta = campagneMeta();
+        let corps = "", actions = "";
+        if (!co || co.etat === "perdue") {
+          // La Veillée : éclats de lune, déblocages, relique de départ.
+          const perdu = co?.perdu && co.perdu.id && campagneChapitre(co.perdu.id)?.chapitre;
+          const departs = [["lanterne", "depart-lanterne"], ["plume", "depart-plume"], ["talisman", "depart-talisman"]].filter(([, d]) => meta.debloque[d]);
+          corps = `${co && co.etat === "perdue" ? `<p class="cp-texte">La nuit a gagné sur « ${perdu ? perdu.titre : "?"} ». ${co.score} point${co.score > 1 ? "s" : ""} : autant d'éclats de lune pour la Veillée.${co.score && co.score >= meta.record ? " C'est votre record !" : ""}</p>` : `<p class="cp-texte">Une course sans fin à travers l'archipel : trois chemins à chaque étape, des reliques, des Ombres. Chaque point gagné devient un éclat de lune, à dépenser ici entre deux courses.</p>`}
+            <div class="cp-soustitre">La Veillée · déblocages</div>
+            <div class="cp-boutique">${CAMPAGNE_DEBLOCAGES.map(d => {
+              const acquis = !!meta.debloque[d.id];
+              return `<button type="button" data-debloque="${d.id}" class="${acquis ? "is-acquis" : ""}" ${acquis || meta.eclats < d.cout ? "disabled" : ""}><i>${d.icone}</i>${d.nom}<em>${acquis ? "✓" : `☽ ${d.cout}`}</em></button>`;
+            }).join("")}</div>
+            ${departs.length ? `<div class="cp-soustitre">Relique de départ</div><div class="cp-choix" role="group" aria-label="Relique de départ">
+              <button type="button" data-depart="" aria-pressed="${!campagneRogueDepart}">Aucune</button>
+              ${departs.map(([cle]) => `<button type="button" data-depart="${cle}" aria-pressed="${campagneRogueDepart === cle}">${CAMPAGNE_RELIQUES[cle].icone} ${CAMPAGNE_RELIQUES[cle].nom}</button>`).join("")}
+            </div>` : ""}
+            ${campagneChoixJoueursHtml()}`;
+          actions = `<button type="button" class="cp-btn" data-action="fermer">Retour</button><button type="button" class="cp-btn is-or" data-action="nouvelle">Partir</button>`;
+        } else if (co.etat === "recompense") {
+          const dernier = co.chemin[co.chemin.length - 1];
+          const titre = dernier && campagneChapitre(dernier.id)?.chapitre.titre;
+          corps = `<p class="cp-texte">« ${titre || ""} » est franchi${dernier?.type === "elite" ? " : chapitre d'élite, une relique rare est offerte" : ""}. Une relique pour la suite de la course :</p>
+            <div class="cp-offre">${co.offre.map(cle => {
+              const r = CAMPAGNE_RELIQUES[cle];
+              return `<button type="button" data-relique="${cle}"><i>${r.icone}</i>${r.rare ? `<small class="cp-rare">Rare</small>` : ""}<b>${r.nom}</b><small>${r.texte}</small></button>`;
+            }).join("")}</div>${campagneRogueReliquesHtml(co)}`;
+          actions = `<button type="button" class="cp-btn" data-action="fermer">Retour</button>`;
+        } else if (co.etat === "ombre") {
+          corps = `<p class="cp-texte">${co.autelOmbreEnCours ? "L'autel réclame son dû." : `${co.victoires} chapitres franchis : la nuit s'épaissit.`} Choisissez l'Ombre qui pèsera sur la suite de la course :</p>
+            <div class="cp-offre is-ombre">${co.offre.map(cle => {
+              const o = CAMPAGNE_OMBRES[cle];
+              return `<button type="button" data-ombre="${cle}"><i>${o.icone}</i><b>${o.nom}</b><small>${o.texte}</small></button>`;
+            }).join("")}</div>${campagneRogueReliquesHtml(co)}`;
+          actions = `<button type="button" class="cp-btn" data-action="fermer">Retour</button>`;
+        } else if (co.etat === "evenement") {
+          const e = CAMPAGNE_EVENEMENTS[co.evenement.type];
+          corps = `<p class="cp-texte"><b style="color:#ffd879">${e.icone} ${e.nom}.</b> ${e.texte}</p>
+            <div class="cp-evt">${campagneEvenementChoix(co).map((ch, i) => `<button type="button" data-choix="${i}" ${ch.desactive ? "disabled" : ""}><i>${ch.icone}</i><span><b>${ch.libelle}</b><small>${ch.detail}</small></span></button>`).join("")}</div>
+            ${campagneRogueReliquesHtml(co)}`;
+          actions = `<button type="button" class="cp-btn" data-action="fermer">Retour</button>`;
+        } else {
+          corps = `<p class="cp-texte">Choisissez votre chemin. Un chapitre perdu, et la course s'arrête.</p>
+            ${campagneRogueCarteSvg(co)}${campagneRogueReliquesHtml(co)}${campagneChoixJoueursHtml()}`;
+          actions = `<button type="button" class="cp-btn" data-action="abandon">Abandonner</button><button type="button" class="cp-btn" data-action="fermer">Retour</button>`;
+        }
+        const enCourse = co && co.etat !== "perdue";
+        const carte = campagneVoile(`
+          <div class="cp-kicker">Campagne coop · Roguelite</div>
+          <h2 class="cp-titre">La longue nuit</h2>
+          ${campagneOngletsHtml("roguelite")}
+          <div class="cp-score">
+            ${enCourse ? `<b>${co.score || 0}</b><span>point${(co.score || 0) > 1 ? "s" : ""} dans cette course<br>${co.victoires || 0} chapitre${(co.victoires || 0) > 1 ? "s" : ""} franchi${(co.victoires || 0) > 1 ? "s" : ""}</span>` : `<b>☽</b><span>La Veillée<br>entre deux courses</span>`}
+            <em>Record<strong>${Math.max(meta.record || 0, co?.score || 0)}</strong></em>
+            <em class="lune">Éclats de lune<strong>☽ ${meta.eclats || 0}</strong></em>
+          </div>
+          ${corps}
+          <div class="cp-actions">${actions}</div>`);
+        carte.classList.add("is-large");
+        const choisirNoeud = i => {
+          const c = campagneRogue();
+          const n = c?.noeuds?.[i];
+          if (!n) return;
+          if (n.type === "evenement") {
+            campagneRogueMaj(x => campagneRogueOuvrirEvenement(x, n.id));
+            campagneRogueOuvrir();
+            return;
+          }
+          campagneRogueMaj(x => { x.enCours = n; });
+          campagneLancer(n.id, { roguelite: true, elite: n.type === "elite", variante: n.variante });
+        };
+        carte.addEventListener("keydown", ev => {
+          const noeud = ev.target.closest?.("[data-rogue-noeud]");
+          if (noeud && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); choisirNoeud(Number(noeud.dataset.rogueNoeud)); }
+        });
+        carte.addEventListener("click", ev => {
+          const tab = ev.target.closest("[data-onglet]");
+          if (tab) { campagneOuvrir(tab.dataset.onglet); return; }
+          const mode = ev.target.closest("[data-mode]");
+          if (mode) {
+            campagneModeJoueurs = mode.dataset.mode;
+            carte.querySelectorAll("[data-mode]").forEach(b => b.setAttribute("aria-pressed", String(b === mode)));
+            return;
+          }
+          const dep = ev.target.closest("[data-depart]");
+          if (dep) {
+            campagneRogueDepart = dep.dataset.depart || null;
+            carte.querySelectorAll("[data-depart]").forEach(b => b.setAttribute("aria-pressed", String(b === dep)));
+            return;
+          }
+          const deb = ev.target.closest("[data-debloque]");
+          if (deb && !deb.disabled) {
+            const d = CAMPAGNE_DEBLOCAGES.find(x => x.id === deb.dataset.debloque);
+            const m = campagneMeta();
+            if (d && !m.debloque[d.id] && m.eclats >= d.cout) {
+              m.eclats -= d.cout; m.debloque[d.id] = true; campagneMetaEcrire(m);
+              playSfx("crownTake");
+            }
+            campagneRogueOuvrir();
+            return;
+          }
+          const noeud = ev.target.closest("[data-rogue-noeud]");
+          if (noeud) { choisirNoeud(Number(noeud.dataset.rogueNoeud)); return; }
+          const relique = ev.target.closest("[data-relique]")?.dataset.relique;
+          if (relique) {
+            campagneRogueMaj(c => { campagneDonnerRelique(c, relique); campagneRogueApresRelique(c); });
+            campagneRogueOuvrir();
+            return;
+          }
+          const ombre = ev.target.closest("[data-ombre]")?.dataset.ombre;
+          if (ombre) {
+            campagneRogueMaj(c => {
+              c.ombres[ombre] = (c.ombres[ombre] || 0) + 1;
+              c.offre = null; c.autelOmbreEnCours = false;
+              c.etat = "carte";
+              campagneRogueTirer(c);
+            });
+            campagneRogueOuvrir();
+            return;
+          }
+          const choix = ev.target.closest("[data-choix]");
+          if (choix && !choix.disabled) {
+            campagneRogueMaj(c => {
+              const options = campagneEvenementChoix(c);
+              options[Number(choix.dataset.choix)]?.faire(c);
+              c.chemin.push({ type: "evenement", id: c.evenement.type });
+              c.evenement = null;
+              if (c.autelOmbre) {
+                c.autelOmbre = false; c.autelOmbreEnCours = true;
+                c.offre = campagneOffreOmbres(c);
+                if (c.offre.length) { c.etat = "ombre"; return; }
+              }
+              c.etat = "carte";
+              campagneRogueTirer(c);
+            });
+            campagneRogueOuvrir();
+            return;
+          }
+          const action = ev.target.closest("[data-action]")?.dataset.action;
+          if (action === "nouvelle") { campagneRogueNouvelle(campagneRogueDepart); campagneRogueOuvrir(); }
+          else if (action === "abandon") {
+            campagneRogueMaj(c => { c.etat = "perdue"; c.perdu = { id: c.chemin[c.chemin.length - 1]?.id }; campagneRogueCloturer(c); });
+            campagneRogueOuvrir();
+          } else if (action === "fermer") campagneFermer();
+        });
+      }
+      let campagneRogueDepart = null;
+
+      function campagneLancer(id, options = {}) {
+        campagneActeId = campagneChapitre(id)?.acte.id || campagneActeId;
+        const champ = (cle, valeur) => {
+          const el = document.getElementById(cle);
+          if (!el) return;
+          el.value = valeur;
+        };
+        els.playerCount.value = campagneModeJoueurs === "cpu" ? "1" : campagneModeJoueurs === "duo" ? "2" : String(campagneModeJoueurs);
+        renderSetupFields();
+        champ("boardSizeSelect", "11");
+        champ("startingBoardSelect", "classic");
+        champ("turnTimerSelect", "0");
+        champ("aiDifficultySelect", "normal");
+        campagneFermer();
+        campagneDemande = { chapitre: id, expedition: !!options.expedition, roguelite: !!options.roguelite, elite: !!options.elite, variante: options.variante || null };
+        (document.getElementById("altStartBtn") || els.startBtn).click();
+      }
+
+      function campagneEcranIntro() {
+        const cp = campagne();
+        const trouve = cp && campagneChapitre(cp.chapitre);
+        if (!trouve) return;
+        const { acte, chapitre, index } = trouve;
+        state.inputLocked = true;
+        const carte = campagneVoile(`
+          <div class="cp-kicker">${acte.titre} · ${chapitre.fin ? "Chapitre de fin" : `Chapitre ${index + 1}`}</div>
+          <h2 class="cp-titre">${chapitre.titre}</h2>
+          <p class="cp-texte">${chapitre.texte}</p>
+          <div class="cp-regles">
+            ${cp.but === "couronnes"
+              ? `<i>♛</i><span>Un gardien qui s'arrête sur une couronne la ramasse (il peut en porter plusieurs) ; il la dépose en entrant au Sanctuaire doré. Gagné quand les <b>trois</b> y sont.</span>
+                 <i>☾</i><span>La nuit se referme depuis les quatre bords, un anneau par manche, après ${cp.repit} manches de répit. Une couronne laissée sur une île qui tombe s'éteint : c'est perdu.</span>
+                 <i>✋</i><span>Un seul gardien perdu, et c'est fini. Le Sanctuaire ne tombe jamais.</span>`
+              : cp.but === "siege"
+              ? `<i>⌂</i><span>Un seul assaillant au village doré, et c'est perdu. Ils sortent des nids (le chiffre de l'œuf : dans combien de manches) et avancent d'une case à chaque manche ; le cadre rouge montre leur prochain pas.</span>
+                 <i>☀</i><span>Gagné à l'aube (manche ${cp.aube}), ou dès que tous les assaillants sont tombés. Poussez-les dans le vide : chaque assaillant abattu donne une carte.</span>
+                 <i>${cp.forcent ? "⚔" : "✋"}</i><span>${cp.forcent ? "Les Colosses poussent d'une case le gardien qui leur barre la route." : "Un gardien posté sur leur route les arrête."} Un seul gardien perdu, et c'est fini.</span>`
+              : cp.but === "balises"
+              ? `<i>✦</i><span>Gagné quand <b>chaque</b> balise porte un gardien, toutes en même temps. Une balise sans île dessous est éteinte.</span>`
+              : `<i>⌂</i><span>Gagné quand <b>tous</b> les gardiens sont sur le Refuge doré.</span>`}
+            ${cp.but === "siege" || cp.but === "couronnes" ? "" : `<i>☾</i><span>La nuit ${{ gauche: "arrive de l'ouest, une colonne", droite: "arrive de l'est, une colonne", haut: "descend du nord, une rangée" }[cp.sens] || "monte d'une rangée"} par manche${cp.repit > 1 ? `, après ${cp.repit} manches de répit` : ""}. Les îles bordées de braise tombent à la prochaine.</span>
+            <i>✋</i><span>Un seul gardien perdu, et c'est fini. Vous jouez tous les gardiens, chacun avec ses cartes.</span>`}
+          </div>
+          <div class="cp-actions"><button type="button" class="cp-btn is-or" data-action="go">Commencer</button></div>`);
+        carte.querySelector("[data-action='go']").addEventListener("click", () => {
+          campagneFermer();
+          if (state && !currentPlayer()?.isAI) state.inputLocked = false;
+          renderAll();
+        });
+      }
+
+      function campagneEcranFin(victoire, cp) {
+        const trouve = campagneChapitre(cp.chapitre);
+        if (!trouve) return;
+        const { acte, chapitre, index } = trouve;
+        const suivant = victoire ? acte.chapitres[index + 1] : null;
+        const carte = campagneVoile(`
+          <div class="cp-kicker">${acte.titre} · ${chapitre.titre}</div>
+          <h2 class="cp-titre">${victoire ? (chapitre.fin ? "L'acte est gagné" : cp.but === "balises" ? "Les feux brûlent !" : cp.but === "siege" ? "Le village tient !" : cp.but === "couronnes" ? "Le dernier feu brûle" : "Au Refuge !") : cp.but === "siege" ? "Le village est tombé" : "La nuit vous a rattrapés"}</h2>
+          <p class="cp-texte">${victoire
+            ? `${cp.but === "balises" ? `Toutes les balises brûlent en ${state.round} manches.` : cp.but === "couronnes" ? `Les trois couronnes sont au Sanctuaire, en ${state.round} manches.` : cp.but === "siege" ? `${campagne()?.tombes || 0} assaillant${(campagne()?.tombes || 0) > 1 ? "s" : ""} abattu${(campagne()?.tombes || 0) > 1 ? "s" : ""}, et pas un seul au village.` : `Tous les gardiens ont atteint le Refuge en ${state.round} manches.`}${chapitre.fin ? ` ${campagneSuiteTexte(acte)}` : ""}`
+            : campagneDefaiteTexte(cp, "On recommence le chapitre.")}</p>
+          <div class="cp-actions">
+            <button type="button" class="cp-btn" data-action="chapitres">Chapitres</button>
+            <button type="button" class="cp-btn${suivant ? "" : " is-or"}" data-action="rejouer">${victoire ? "Rejouer" : "Recommencer"}</button>
+            ${suivant ? `<button type="button" class="cp-btn is-or" data-action="suivant">Chapitre suivant</button>` : ""}
+          </div>`);
+        carte.addEventListener("click", ev => {
+          const action = ev.target.closest("[data-action]")?.dataset.action;
+          if (action === "rejouer") campagneLancer(chapitre.id);
+          else if (action === "suivant") campagneLancer(suivant.id);
+          else if (action === "chapitres") campagneOuvrir("recit");
+        });
+      }
+
+      window.ILYOS_CAMPAGNE = {
+        ouvrir: (onglet) => campagneOuvrir(onglet),
+        expedition: () => campagneExpedition(),
+        /* Banc : clôt le chapitre en cours comme gagné ou perdu. */
+        terminer: victoire => { if (campagne()) campagneTerminer(!!victoire); },
+        nouvelleExpedition: () => campagneExpeditionNouvelle(),
+        roguelite: () => campagneRogue(),
+        joueurs: () => state?.players?.length || 0,
+        lancer: (id, mode = "cpu", options = {}) => { campagneModeJoueurs = mode; campagneLancer(id, options); },
+        etat: () => {
+          const cp = campagne();
+          return cp ? { ...cp, gardiens: campagneGardiens().map(g => ({ r: g.r, c: g.c, refuge: campagneSurRefuge(g) })), winner: state.winner } : null;
+        },
+        chapitres: () => CAMPAGNE_ACTES.flatMap(a => a.chapitres.map(ch => ch.id)),
+        /* Banc : note du CPU sur la position, gardien `id` posé en (r, c). */
+        evaluer: (id = null, r = null, c = null) => {
+          if (!campagne()) return null;
+          const g = id ? characterById(id) : null;
+          const avant = g ? [g.r, g.c] : null;
+          if (g) { g.r = r; g.c = c; }
+          try { return Math.round(campagneEvaluer()); } finally { if (g) [g.r, g.c] = avant; }
+        },
+        repitChapitre: id => campagneChapitre(id)?.chapitre.repit ?? null,
+        /* Banc : tous les sièges au CPU, pour vérifier qu'un chapitre se
+           gagne sans aide. */
+        toutCPU: () => {
+          if (!campagne()) return false;
+          state.players.forEach(p => { p.isAI = true; p.aiDifficulty ||= "normal"; });
+          campagneFermer();
+          const token = ++aiRunToken;
+          setTimeout(() => runAITurn(token), 50);
+          return true;
+        }
+      };
+
+      if (/[?&]campagne\b/.test(location.search)) {
+        setTimeout(() => campagneOuvrir(), 900);
+      }
+
       /* =====================================================================
          TUTORIEL — « La Première Ascension »
 
@@ -46665,7 +49511,10 @@
         const visual = kaykit3D?.characterVisuals?.get(String(charId));
         if (!visual?.wrapper || !kaykit3D?.fxGroup || typeof THREE === "undefined") return null;
         let clone = null;
-        try { clone = visual.wrapper.clone(true); } catch (_) { return null; }
+        /* SkeletonUtils.clone : la silhouette a son PROPRE squelette. Un
+           clone simple gardait celui du Gardien — le corps animé restait sur
+           lui au lieu de suivre la silhouette qui marche. */
+        try { clone = THREE.SkeletonUtils?.clone ? THREE.SkeletonUtils.clone(visual.wrapper) : visual.wrapper.clone(true); } catch (_) { return null; }
         clone.traverse(obj => {
           if (!obj.isMesh) return;
           const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -46800,7 +49649,7 @@
         eveilFantomeStop();
         if (!kaykit3D?.fxGroup || typeof THREE === "undefined") return;
         let couronne = null;
-        try { couronne = makeCrown(); } catch (_) { return; }
+        try { couronne = makeCrown(null, { fusion: false }); } catch (_) { return; }
         couronne.scale.setScalar(.6);
         couronne.traverse(obj => {
           if (!obj.isMesh) return;
@@ -49295,7 +52144,10 @@
         IV: "Acte IV · Les Cimes",
         V: "Acte V · Les Grands Archipels",
         VI: "Acte VI · Les Mécanismes",
-        VII: "Acte VII · Les Six Couleurs"
+        VII: "Acte VII · Les Six Couleurs",
+        VIII: "Acte VIII · Les Trônes dispersés",
+        IX: "Acte IX · Les Bâtisseurs",
+        X: "Acte X · Les Murs étoilés"
       };
 
       /* Les trois principes anciens ne sont JAMAIS présentés comme des
@@ -49414,6 +52266,13 @@
         if (!formes || !state) return null;
         return Object.keys(formes).reduce((total, forme) =>
           total + Math.max(0, (formes[forme] || 0) - shapeUsageCountForOwner(0, forme)), 0);
+      }
+
+      /* `placement.plusieursParTour` : l'énigme laisse poser toutes ses îles
+         dans le même tour (les six couleurs à deux îles). Le compte des formes
+         reste la seule limite. */
+      function puzzlePoseEncoreOuverte() {
+        return !!(PUZZLE.active && PUZZLE.def?.placement?.plusieursParTour && (puzzleIlesRestantes() || 0) > 0);
       }
 
       /* Dans une énigme, poser une île n'est JAMAIS une obligation : c'est un
@@ -49567,6 +52426,9 @@
           artifact: { id: "crown-1", r: CENTER.r, c: CENTER.c, carrierId: null, active: false },
           secondArtifact: { id: "crown-2", r: CENTER.r, c: CENTER.c, carrierId: null, active: false },
           extraArtifacts: [],
+          /* Murs étoilés (murs.js) : `def.murs` les pose au départ, chacun
+             nommé par sa `key` — c'est ce nom que les solutions emploient. */
+          murs: (def.murs || []).map((m, k) => ({ id: m.key || `MUR${k + 1}`, o: m.o, i: m.i, j: m.j, n: m.n })),
           phase: "ACTION_SELECT",
           /* disableSecondCrown : sans lui, activateSecondCrownIfNeeded()
              fait surgir une seconde couronne dès qu'un gardien ramasse la
@@ -51603,13 +54465,6 @@
          Réglable : ILYOS_CINE.pause(). */
       const PUZZLE_OUVERTURE_NOIR = 1000;
       const PUZZLE_OUVERTURE_FONDU = 8500;   // la dissolution, réglable : ILYOS_CINE.noir()
-      /* Le vide n'est plus « tenu » longtemps. L'ancienne pose de 3,4 s
-         s'ajoutait à une courbe très plate au départ : on obtenait neuf secondes
-         d'image parfaitement immobile après le noir. La chute commence donc
-         pendant que le noir finit de se lever, et c'est la brume qui occupe le
-         regard le temps que le mouvement se voie. */
-      const PUZZLE_OUVERTURE_VIDE = 900;
-      const PUZZLE_OUVERTURE_BRUME = 7000;   // la dissolution du voile laiteux
 
       /* Le recul d'arrivée n'est PAS une constante. Le preset de vue face
          calcule le sien à partir du plateau (voir ILYOS_frontCameraDistance) ;
@@ -52129,18 +54984,6 @@
         avance: 13,    // cases parcourues vers l'avant
         chute: 8.5     // unités dont l'ancien archipel s'enfonce
       };
-
-      /* Le terrain d'une définition : ses îles, plus les coins de village, qui
-         reçoivent une île d'office au montage (voir puzzleStart). */
-      function puzzleCellulesDe(def) {
-        const cellules = [];
-        (def.islands || []).forEach(entry => {
-          (Array.isArray(entry) ? entry : entry.cells || []).forEach(cell => cellules.push(cell));
-        });
-        Object.values(def.villages || {}).forEach(coins =>
-          (coins || []).forEach(cell => cellules.push(cell)));
-        return cellules;
-      }
 
       /* Rend false si l'aperçu n'a pas pu être bâti — bloc KayKit pas encore
          chargé. L'appelant retombe alors sur la voie au noir, qui, elle, ne
@@ -52835,9 +55678,21 @@
           return {
             action: {
               type: "MAGIC", islandId, pivot: step.pivot,
-              direction: step.direction ?? 1, turns: step.turns ?? 2
+              direction: step.direction ?? 1, turns: step.turns ?? 2,
+              /* « mur » : le mur seul ; « deux » : l'île et ses murs. */
+              ...(step.mode ? { mode: step.mode } : {})
             },
             cout: 1
+          };
+        }
+        /* Poussée d'un mur : `mur` est sa key, `force` le nombre de crans. */
+        if (step.a === "POUSSER_MUR") {
+          const budget = availableActionCount("PUSH");
+          if (step.force > budget) return { error: `force ${step.force} > ${budget} cartes PUSH` };
+          if (!murParId(step.mur)) return { error: `mur ${step.mur} introuvable` };
+          return {
+            action: { type: "POUSSER_MUR", murId: step.mur, pusherId: charId, force: step.force },
+            cout: step.force
           };
         }
         return { error: `action inconnue ${step.a}` };
@@ -53086,6 +55941,35 @@
                 }
               });
             });
+            /* Une île qui porte un mur : tourner le mur seul, ou l'île et
+               ses murs ensemble. Le mur seul ne dépend que de l'extrémité
+               choisie : un coup par position d'arrivée. */
+            if (mursActifs() && mursPortesParIle(ile).length) {
+              const vusMur = new Set();
+              ile.cells.forEach(([pr, pc]) => {
+                [1, 2, 3].forEach(steps => {
+                  ["mur", "deux"].forEach(mode => {
+                    const plan = planMagieMurs(ile, [pr, pc], steps, mode);
+                    if (!plan?.valid) return;
+                    if (mode === "mur") {
+                      const cle = JSON.stringify(plan.murs.map(x => x.apres));
+                      if (vusMur.has(cle)) return;
+                      vusMur.add(cle);
+                    }
+                    const { direction, turns } = murCrans(steps);
+                    actions.push({ a: "MAGIC", islandId: ile.id, pivot: [pr, pc], direction, turns, mode, cout: 1 });
+                  });
+                });
+              });
+            }
+          });
+        }
+
+        if (mursActifs() && availableActionCount("PUSH") > 0) {
+          (state.characters || []).filter(aMoi).forEach(char => {
+            optionsPousseeMur(char, availableActionCount("PUSH")).forEach(option => {
+              actions.push({ a: "POUSSER_MUR", charId: char.id, murId: option.murId, force: option.force, cout: option.force });
+            });
           });
         }
 
@@ -53154,7 +56038,13 @@
         if (action.a === "MAGIC") {
           return !!appliquerActionNoyau({
             type: "MAGIC", islandId: action.islandId, pivot: action.pivot,
-            direction: action.direction, turns: action.turns
+            direction: action.direction, turns: action.turns,
+            ...(action.mode ? { mode: action.mode } : {})
+          });
+        }
+        if (action.a === "POUSSER_MUR") {
+          return !!appliquerActionNoyau({
+            type: "POUSSER_MUR", murId: action.murId, pusherId: action.charId, force: action.force
           });
         }
         return false;
@@ -53186,10 +56076,36 @@
         return true;
       }
 
+      /* Le chemin trouvé, réécrit dans le vocabulaire des définitions
+         (`solution`), pour le coller tel quel dans une énigme. */
+      function puzzleSearchEtapes(def, chemin, serie = null) {
+        try {
+          puzzleSearchBuild(def, serie);
+          const cleGardien = id => Object.keys(PUZZLE.charsByKey).find(k => PUZZLE.charsByKey[k] === id) || id;
+          const cleIle = id => Object.keys(PUZZLE.islandsByKey).find(k => PUZZLE.islandsByKey[k] === id) || id;
+          const etapes = [];
+          for (const action of chemin) {
+            let etape = null;
+            if (action.a === "MOVE") etape = { a: "MOVE", who: cleGardien(action.charId), to: [action.r, action.c] };
+            else if (action.a === "PUSH") etape = { a: "PUSH", who: cleGardien(action.pusherId), on: [action.r, action.c], force: action.force };
+            else if (action.a === "MAGIC") etape = { a: "MAGIC", island: cleIle(action.islandId), pivot: action.pivot, turns: action.turns, direction: action.direction, ...(action.mode ? { mode: action.mode } : {}) };
+            else if (action.a === "POUSSER_MUR") etape = { a: "POUSSER_MUR", who: cleGardien(action.charId), mur: action.murId, force: action.force };
+            else if (action.a === "PICKUP") { const c = artifactById(action.crownId); etape = { a: "PICKUP", who: cleGardien(action.charId), on: [c.r, c.c] }; }
+            else if (action.a === "TRANSFER") etape = { a: "TRANSFER", who: cleGardien(action.fromId), to: cleGardien(action.toId) };
+            else if (action.a === "DROP") etape = { a: "DROP", who: cleGardien(action.charId), on: [action.r, action.c] };
+            else return null;
+            etapes.push(etape);
+            if (!puzzleSearchApply(action)) return null;
+          }
+          return etapes;
+        } catch (_) { return null; }
+      }
+
       function puzzleSearchLabel(action) {
         if (action.a === "MOVE") return `MOVE ${action.charId}->${action.r},${action.c} (${action.cout})`;
         if (action.a === "PUSH") return `PUSH ${action.pusherId} sur ${action.r},${action.c} f${action.force}`;
-        if (action.a === "MAGIC") return `MAGIC île${action.islandId} pivot ${action.pivot} t${action.turns}d${action.direction}`;
+        if (action.a === "MAGIC") return `MAGIC île${action.islandId} pivot ${action.pivot} t${action.turns}d${action.direction}${action.mode ? " " + action.mode : ""}`;
+        if (action.a === "POUSSER_MUR") return `POUSSER_MUR ${action.charId} mur ${action.murId} f${action.force}`;
         if (action.a === "PICKUP") return `PICKUP ${action.charId}`;
         if (action.a === "TRANSFER") return `TRANSFER ${action.fromId}->${action.toId}`;
         if (action.a === "DROP") return `DROP ${action.charId} en ${action.r},${action.c}`;
@@ -53283,7 +56199,8 @@
                 return {
                   id: def.id, cout, noeuds,
                   secondes: Math.round((Date.now() - depart) / 100) / 10,
-                  chemin: chemin.map(puzzleSearchLabel)
+                  chemin: chemin.map(puzzleSearchLabel),
+                  etapes: puzzleSearchEtapes(def, chemin, serie)
                 };
               }
 
@@ -53503,6 +56420,13 @@
            `par` sur preuve plutôt que sur la solution qu'on avait en tête. */
         solve: (index, plafond, secondesMax, noeudsMax) =>
           puzzleSolve(index, plafond, secondesMax, noeudsMax),
+        /* Banc de conception : cherche sur une définition qui n'est pas
+           (encore) dans la campagne, puis la retire. N'écrit rien d'autre. */
+        essai: (def, plafond, secondesMax, noeudsMax) => {
+          PUZZLES.push(def);
+          try { return puzzleSolve(PUZZLES.length - 1, plafond, secondesMax, noeudsMax); }
+          finally { PUZZLES.pop(); }
+        },
         /* Topologie d'une énigme : rotations légales, ce qu'elles transportent,
            et ce qu'un Gardien atteint à pied. */
         audit: puzzleAudit,
@@ -53560,7 +56484,7 @@
       /* =====================================================================
          PUZZLES — la collection
 
-         Trente et une énigmes, de la leçon de poussée aux Six Couleurs, au-delà
+         Quarante énigmes, de la leçon de poussée aux Murs étoilés, au-delà
          des Grands Archipels. Le moteur vit dans js/game/puzzle.js ; ce fragment ne
          contient que des données, et leur ORDRE est celui de la campagne :
          « Les Voies d'Ilyos » se joue de haut en bas de ce tableau, pas dans
@@ -55504,7 +58428,7 @@
            sa sortie. Les couronnes se passent gratuitement de main en main par le
            centre, à condition de laisser une case libre pour les poser.
 
-           Meilleure solution connue : 16 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+           Meilleure solution connue : 16 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
         {
           id: "p34-table-tournante",
           acte: "VII",
@@ -55603,7 +58527,7 @@
            est brisé en quatre endroits : il faut tourner le Coffre, lancer, passer
            et se relayer, chaque carte comptée.
 
-           Meilleure solution connue : 48 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+           Meilleure solution connue : 48 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
         {
           id: "p35-tresor-eparpille",
           acte: "VII",
@@ -55711,7 +58635,7 @@
            puis les couronnes doivent encore changer de mains pour que chaque couleur
            retrouve la sienne. L'Arène, au centre, tourne et roule pour raccourcir les trajets.
 
-           Meilleure solution connue : 56 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Six couronnes dépassent toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+           Meilleure solution connue : 56 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
         {
           id: "p36-usurpateurs",
           acte: "VII",
@@ -55844,6 +58768,827 @@
             {a: "MOVE", who: "RO", to: [6, 10]},
             {a: "MOVE", who: "VI", to: [6, 2]},
             {a: "MOVE", who: "OR", to: [10, 3]}
+          ]
+        },
+        /* =================================================================
+           ACTE VIII — LES TRÔNES DISPERSÉS
+
+           Les six couleurs sur un archipel troué qui couvre tout le plateau :
+           trônes et couronnes partout, et deux îles à poser dans le même tour
+           (placement.plusieursParTour). Les deux poses sont gratuites mais
+           comptées ; la main reste exactement celle de la meilleure solution
+           connue.
+           ================================================================= */
+
+        /* -----------------------------------------------------------------
+           LES COINS DU VIDE — Acte VIII, les trônes dispersés.
+           Un archipel troué couvre tout le plateau. Deux trônes, au nord-ouest et
+           au sud-est, sont séparés de la terre par le vide : le Virage et la
+           Passerelle, posés dans le même tour, sont les deux seuls ponts posables.
+           Huit magies, deux rivaux dont un porteur.
+
+           Meilleure solution connue : 47 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p37-coins-du-vide",
+          acte: "VIII",
+          principe: "MESURE",
+          verite: "Un pont posé au bon moment vaut dix pas.",
+          title: "Les coins du vide",
+          tagline: "Deux trônes flottent au bord du gouffre. Tu as deux îles : pas une de plus.",
+          brief: "Assieds chaque Gardien sur le trône de sa couleur, sa propre couronne en tête.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {},
+          placement: {formes: {line3: 1, l3: 1}, plusieursParTour: true},
+          islands: [
+            [[0, 0]],
+            [[2, 12]],
+            [[6, 6]],
+            [[9, 0]],
+            [[12, 4]],
+            [[12, 12]],
+            {key: "A", cells: [[0, 4], [0, 5], [0, 6], [1, 5]]},
+            {key: "B", cells: [[0, 8], [0, 9], [1, 8], [1, 9]]},
+            {key: "C", cells: [[0, 10], [0, 11], [0, 12]]},
+            {key: "D", cells: [[1, 4], [2, 4], [2, 5]]},
+            {key: "E", cells: [[1, 7], [2, 6], [2, 7], [3, 7]]},
+            {key: "F", cells: [[1, 11], [2, 10], [2, 11], [3, 11]]},
+            [[1, 12]],
+            {key: "H", cells: [[2, 9], [3, 9], [4, 9]]},
+            {key: "I", cells: [[3, 0], [3, 1], [4, 1]]},
+            {key: "J", cells: [[3, 2], [3, 3], [3, 4]]},
+            {key: "K", cells: [[3, 6], [4, 5], [4, 6]]},
+            {key: "L", cells: [[3, 8], [4, 8], [5, 8]]},
+            {key: "M", cells: [[3, 12], [4, 12], [5, 12]]},
+            {key: "N", cells: [[4, 0], [5, 0], [5, 1]]},
+            {key: "O", cells: [[4, 3], [5, 2], [5, 3]]},
+            [[4, 4]],
+            {key: "Q", cells: [[4, 10], [4, 11], [5, 10], [5, 11]]},
+            {key: "R", cells: [[5, 5], [6, 4], [6, 5], [7, 5]]},
+            {key: "S", cells: [[5, 6], [5, 7], [6, 7], [6, 8]]},
+            {key: "T", cells: [[6, 0], [7, 0], [7, 1]]},
+            {key: "U", cells: [[6, 2], [6, 3], [7, 2]]},
+            {key: "V", cells: [[6, 9], [7, 9], [8, 9]]},
+            {key: "W", cells: [[6, 10], [7, 10], [7, 11], [8, 10]]},
+            {key: "X", cells: [[6, 12], [7, 12], [8, 12]]},
+            {key: "Y", cells: [[7, 4], [8, 3], [8, 4], [8, 5], [9, 4]]},
+            {key: "Z", cells: [[7, 6], [7, 7], [8, 7]]},
+            {key: "A1", cells: [[8, 0], [8, 1], [8, 2], [9, 1]]},
+            {key: "B1", cells: [[8, 8], [9, 7], [9, 8], [9, 9]]},
+            [[8, 11]],
+            {key: "D1", cells: [[9, 3], [10, 2], [10, 3], [10, 4]]},
+            {key: "E1", cells: [[9, 6], [10, 5], [10, 6]]},
+            {key: "F1", cells: [[10, 0], [10, 1], [11, 0], [11, 1]]},
+            {key: "G1", cells: [[10, 7], [11, 6], [11, 7], [12, 7]]},
+            {key: "H1", cells: [[11, 3], [11, 4], [12, 3]]},
+            {key: "I1", cells: [[11, 5], [12, 5], [12, 6]]},
+            {key: "J1", cells: [[12, 0], [12, 1], [12, 2]]}
+          ],
+          guardians: [
+            {key: "BL", couleur: 1, r: 4, c: 6},
+            {key: "RO", couleur: 2, r: 5, c: 12},
+            {key: "JA", couleur: 3, r: 11, c: 3},
+            {key: "VI", couleur: 4, r: 9, c: 1},
+            {key: "VE", couleur: 5, r: 9, c: 8},
+            {key: "OR", couleur: 6, r: 12, c: 6},
+            {key: "U1", p: 1, r: 5, c: 8, crown: 5},
+            {key: "U2", p: 1, r: 11, c: 7, crown: 1},
+            {key: "U3", p: 1, r: 8, c: 7}
+          ],
+          crowns: [{r: 7, c: 10, slot: 2}, {r: 8, c: 4, slot: 3}, {r: 9, c: 3, slot: 4}, {r: 12, c: 7, slot: 6}],
+          hand: {MOVE: 37, PUSH: 2, MAGIC: 8},
+          par: 47,
+          goal: {type: "couleursAuTrone", trones: {1: [0, 0], 2: [2, 12], 3: [6, 6], 4: [9, 0], 5: [12, 4], 6: [12, 12]}},
+          winTitle: "Les six trônes sont occupés",
+          winLine: "Deux îles posées, et le vide n'avait plus de coins.",
+          failLine: "Il te manque une carte : un pont mal placé, ou un pas de trop.",
+          solution: [
+            {a: "POSE", forme: "line3", cells: [[0, 1], [1, 1], [2, 1]], ile: "POSEE1"},
+            {a: "POSE", forme: "l3", cells: [[10, 10], [10, 11], [11, 11]], ile: "POSEE2"},
+            {a: "MOVE", who: "OR", to: [11, 6]},
+            {a: "TRANSFER", who: "U2", to: "OR"},
+            {a: "MOVE", who: "JA", to: [11, 4]},
+            {a: "DROP", who: "OR", on: [11, 5]},
+            {a: "PICKUP", who: "JA", on: [11, 5]},
+            {a: "MOVE", who: "JA", to: [10, 4]},
+            {a: "MOVE", who: "JA", to: [9, 4]},
+            {a: "MAGIC", island: "Y", pivot: [8, 4], turns: 2, direction: 1},
+            {a: "DROP", who: "JA", on: [6, 4]},
+            {a: "PICKUP", who: "JA", on: [8, 4]},
+            {a: "MOVE", who: "BL", to: [4, 5]},
+            {a: "MOVE", who: "JA", to: [6, 5]},
+            {a: "DROP", who: "JA", on: [5, 5]},
+            {a: "PICKUP", who: "JA", on: [6, 4]},
+            {a: "PICKUP", who: "BL", on: [5, 5]},
+            {a: "DROP", who: "BL", on: [4, 6]},
+            {a: "DROP", who: "JA", on: [5, 5]},
+            {a: "PICKUP", who: "BL", on: [5, 5]},
+            {a: "MOVE", who: "BL", to: [3, 4]},
+            {a: "MAGIC", island: "J", pivot: [3, 2], turns: 1, direction: -1},
+            {a: "DROP", who: "BL", on: [1, 1]},
+            {a: "MAGIC", island: "G1", pivot: [11, 7], turns: 1, direction: 1},
+            {a: "MAGIC", island: "G1", pivot: [11, 8], turns: 2, direction: 1},
+            {a: "MAGIC", island: "X", pivot: [8, 12], turns: 2, direction: 1},
+            {a: "MAGIC", island: "W", pivot: [7, 11], turns: 1, direction: 1},
+            {a: "MOVE", who: "RO", to: [6, 12]},
+            {a: "PICKUP", who: "RO", on: [6, 11]},
+            {a: "MOVE", who: "RO", to: [5, 12]},
+            {a: "MAGIC", island: "M", pivot: [4, 12], turns: 2, direction: 1},
+            {a: "MOVE", who: "JA", to: [5, 6]},
+            {a: "PICKUP", who: "JA", on: [4, 6]},
+            {a: "MAGIC", island: "Z", pivot: [7, 7], turns: 1, direction: -1},
+            {a: "DROP", who: "JA", on: [6, 6]},
+            {a: "MOVE", who: "BL", to: [1, 1]},
+            {a: "MOVE", who: "BL", to: [0, 0]},
+            {a: "MOVE", who: "JA", to: [5, 7]},
+            {a: "TRANSFER", who: "U1", to: "JA"},
+            {a: "MOVE", who: "JA", to: [6, 7]},
+            {a: "MOVE", who: "JA", to: [7, 7]},
+            {a: "MOVE", who: "VE", to: [9, 7]},
+            {a: "DROP", who: "JA", on: [8, 7]},
+            {a: "MOVE", who: "VI", to: [9, 0]},
+            {a: "PICKUP", who: "VE", on: [8, 7]},
+            {a: "MOVE", who: "VE", to: [9, 6]},
+            {a: "MOVE", who: "VE", to: [10, 5]},
+            {a: "MOVE", who: "VE", to: [9, 4]},
+            {a: "PUSH", who: "VE", on: [9, 3], force: 2},
+            {a: "PICKUP", who: "VI", on: [9, 1]},
+            {a: "MOVE", who: "OR", to: [11, 10]},
+            {a: "DROP", who: "OR", on: [11, 11]},
+            {a: "MOVE", who: "RO", to: [2, 12]},
+            {a: "MOVE", who: "VE", to: [10, 4]},
+            {a: "MOVE", who: "VE", to: [11, 4]},
+            {a: "MOVE", who: "VE", to: [12, 4]},
+            {a: "MOVE", who: "OR", to: [11, 11]},
+            {a: "MOVE", who: "OR", to: [12, 12]},
+            {a: "MOVE", who: "JA", to: [6, 6]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE LAC AUX TRÔNES — Acte VIII, les trônes dispersés.
+           Un anneau de terre trouée entoure un lac. Deux trônes y flottent seuls :
+           le Virage et le Carrefour, posés dans le même tour, doivent les relier
+           à la rive ; les rotations rapprochent le reste. Trois rivaux, deux porteurs.
+
+           Meilleure solution connue : 40 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p38-lac-aux-trones",
+          acte: "VIII",
+          principe: "TRACE",
+          verite: "Au milieu du lac, on n'arrive qu'en apportant la rive.",
+          title: "Le lac aux trônes",
+          tagline: "Deux trônes au milieu de l'eau, quatre sur la rive, et les couronnes aux quatre coins.",
+          brief: "Assieds chaque Gardien sur le trône de sa couleur, sa propre couronne en tête.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {},
+          placement: {formes: {l3: 1, t4: 1}, plusieursParTour: true},
+          islands: [
+            [[2, 12]],
+            [[6, 1]],
+            [[5, 5]],
+            [[7, 8]],
+            [[10, 0]],
+            [[12, 11]],
+            {key: "A", cells: [[0, 0], [0, 1], [0, 2]]},
+            {key: "B", cells: [[0, 3], [1, 2], [1, 3], [2, 2]]},
+            {key: "C", cells: [[0, 4], [1, 4], [1, 5], [2, 5]]},
+            {key: "D", cells: [[0, 6], [1, 6], [2, 6]]},
+            {key: "E", cells: [[0, 7], [0, 8], [0, 9]]},
+            {key: "F", cells: [[0, 11], [0, 12], [1, 11], [1, 12]]},
+            {key: "G", cells: [[1, 0], [2, 0], [2, 1], [3, 1]]},
+            {key: "H", cells: [[1, 8], [2, 7], [2, 8]]},
+            {key: "I", cells: [[1, 9], [1, 10], [2, 10]]},
+            [[2, 4]],
+            [[2, 11]],
+            [[3, 0]],
+            {key: "M", cells: [[3, 2], [4, 2], [5, 2]]},
+            [[3, 3]],
+            {key: "O", cells: [[3, 9], [3, 10], [4, 10], [4, 11]]},
+            {key: "P", cells: [[3, 12], [4, 12], [5, 12]]},
+            {key: "Q", cells: [[4, 1], [5, 0], [5, 1], [6, 0]]},
+            {key: "R", cells: [[5, 10], [5, 11], [6, 11], [6, 12]]},
+            {key: "S", cells: [[6, 2], [7, 1], [7, 2]]},
+            {key: "T", cells: [[7, 0], [8, 0], [9, 0]]},
+            {key: "U", cells: [[7, 11], [7, 12], [8, 12]]},
+            {key: "V", cells: [[8, 1], [9, 1], [10, 1]]},
+            {key: "W", cells: [[8, 10], [9, 9], [9, 10], [10, 9]]},
+            {key: "X", cells: [[9, 2], [9, 3], [10, 3], [10, 4]]},
+            {key: "Y", cells: [[9, 11], [9, 12], [10, 12]]},
+            {key: "Z", cells: [[10, 5], [11, 5], [11, 6]]},
+            {key: "A1", cells: [[10, 7], [10, 8], [11, 8], [11, 9]]},
+            {key: "B1", cells: [[10, 11], [11, 11], [11, 12], [12, 12]]},
+            {key: "C1", cells: [[11, 0], [11, 1], [12, 0]]},
+            {key: "D1", cells: [[11, 2], [11, 3], [12, 2]]},
+            {key: "E1", cells: [[11, 7], [12, 6], [12, 7]]},
+            {key: "F1", cells: [[11, 10], [12, 9], [12, 10]]},
+            {key: "G1", cells: [[12, 3], [12, 4], [12, 5]]}
+          ],
+          guardians: [
+            {key: "BL", couleur: 1, r: 1, c: 8},
+            {key: "RO", couleur: 2, r: 11, c: 10},
+            {key: "JA", couleur: 3, r: 9, c: 0},
+            {key: "VI", couleur: 4, r: 10, c: 7},
+            {key: "VE", couleur: 5, r: 11, c: 1},
+            {key: "OR", couleur: 6, r: 11, c: 6},
+            {key: "U1", p: 1, r: 3, c: 1, crown: 2},
+            {key: "U2", p: 1, r: 0, c: 6, crown: 5},
+            {key: "U3", p: 1, r: 0, c: 3}
+          ],
+          crowns: [{r: 0, c: 11, slot: 1}, {r: 6, c: 2, slot: 3}, {r: 7, c: 11, slot: 4}, {r: 11, c: 5, slot: 6}],
+          hand: {MOVE: 30, PUSH: 2, MAGIC: 8},
+          par: 40,
+          goal: {type: "couleursAuTrone", trones: {1: [2, 12], 2: [6, 1], 3: [5, 5], 4: [7, 8], 5: [10, 0], 6: [12, 11]}},
+          winTitle: "Le lac est traversé",
+          winLine: "Deux îles posées, six couronnes assises.",
+          failLine: "Il te manque une carte : le lac a gardé un trône.",
+          solution: [
+            {a: "PICKUP", who: "OR", on: [11, 5]},
+            {a: "DROP", who: "OR", on: [11, 7]},
+            {a: "POSE", forme: "l3", cells: [[6, 6], [6, 7], [7, 6]], ile: "POSEE1"},
+            {a: "POSE", forme: "t4", cells: [[7, 4], [8, 4], [8, 5], [9, 4]], ile: "POSEE2"},
+            {a: "MAGIC", island: "D", pivot: [2, 6], turns: 2, direction: 1},
+            {a: "MOVE", who: "OR", to: [11, 7]},
+            {a: "MAGIC", island: "E1", pivot: [12, 7], turns: 1, direction: 1},
+            {a: "MOVE", who: "RO", to: [11, 9]},
+            {a: "DROP", who: "OR", on: [12, 9]},
+            {a: "MAGIC", island: "A1", pivot: [10, 7], turns: 2, direction: 1},
+            {a: "MOVE", who: "RO", to: [8, 5]},
+            {a: "MAGIC", island: "POSEE2", pivot: [7, 4], turns: 2, direction: 1},
+            {a: "PICKUP", who: "RO", on: [6, 2]},
+            {a: "MAGIC", island: "POSEE2", pivot: [5, 4], turns: 2, direction: 1},
+            {a: "DROP", who: "RO", on: [5, 5]},
+            {a: "TRANSFER", who: "U2", to: "RO"},
+            {a: "MAGIC", island: "POSEE2", pivot: [5, 4], turns: 2, direction: 1},
+            {a: "MOVE", who: "RO", to: [6, 2]},
+            {a: "MOVE", who: "RO", to: [6, 1]},
+            {a: "MOVE", who: "JA", to: [8, 1]},
+            {a: "DROP", who: "RO", on: [7, 1]},
+            {a: "PICKUP", who: "JA", on: [7, 1]},
+            {a: "MOVE", who: "VE", to: [10, 1]},
+            {a: "DROP", who: "JA", on: [9, 1]},
+            {a: "PICKUP", who: "VE", on: [9, 1]},
+            {a: "MOVE", who: "VE", to: [10, 0]},
+            {a: "MOVE", who: "BL", to: [1, 9]},
+            {a: "MOVE", who: "BL", to: [1, 10]},
+            {a: "MOVE", who: "BL", to: [1, 11]},
+            {a: "PICKUP", who: "BL", on: [0, 11]},
+            {a: "MOVE", who: "OR", to: [12, 9]},
+            {a: "MOVE", who: "OR", to: [12, 10]},
+            {a: "MOVE", who: "OR", to: [12, 11]},
+            {a: "MAGIC", island: "W", pivot: [9, 9], turns: 2, direction: 1},
+            {a: "MOVE", who: "BL", to: [2, 12]},
+            {a: "MOVE", who: "VI", to: [9, 8]},
+            {a: "MAGIC", island: "W", pivot: [8, 9], turns: 2, direction: 1},
+            {a: "PICKUP", who: "VI", on: [7, 11]},
+            {a: "MOVE", who: "VI", to: [7, 9]},
+            {a: "DROP", who: "VI", on: [7, 8]},
+            {a: "MOVE", who: "RO", to: [5, 1]},
+            {a: "MOVE", who: "RO", to: [4, 1]},
+            {a: "TRANSFER", who: "U1", to: "RO"},
+            {a: "MOVE", who: "RO", to: [5, 1]},
+            {a: "MOVE", who: "RO", to: [6, 1]},
+            {a: "MOVE", who: "VI", to: [7, 8]},
+            {a: "MOVE", who: "JA", to: [7, 1]},
+            {a: "MOVE", who: "JA", to: [6, 2]},
+            {a: "PUSH", who: "RO", on: [6, 2], force: 2},
+            {a: "MOVE", who: "JA", to: [5, 5]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE DAMIER TROUÉ — Acte VIII, les trônes dispersés.
+           Trous partout, îles de neuf formes (dominos et V en diagonale compris).
+           Deux trônes au fond de poches vides, au nord et à l'ouest. Le Serpent et
+           la Croix creuse se posent dans le même tour. Trois rivaux, deux porteurs.
+
+           Meilleure solution connue : 49 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p39-damier-troue",
+          acte: "VIII",
+          principe: "CADENCE",
+          verite: "Une île creuse se traverse en diagonale.",
+          title: "Le damier troué",
+          tagline: "Un plateau percé de partout. Le Serpent et la Croix creuse sont tes seuls raccourcis.",
+          brief: "Assieds chaque Gardien sur le trône de sa couleur, sa propre couronne en tête.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {},
+          placement: {formes: {s4: 1, crossHollow: 1}, plusieursParTour: true},
+          islands: [
+            [[0, 7]],
+            [[4, 12]],
+            [[6, 0]],
+            [[8, 1]],
+            [[11, 4]],
+            [[12, 12]],
+            {key: "A", cells: [[0, 0], [1, 0], [2, 0]]},
+            {key: "B", cells: [[0, 1], [1, 2]]},
+            {key: "C", cells: [[0, 3], [0, 4], [1, 3]]},
+            {key: "D", cells: [[0, 5], [1, 5], [2, 5]]},
+            {key: "E", cells: [[0, 9], [1, 9], [2, 9]]},
+            {key: "F", cells: [[0, 10], [0, 11], [1, 11]]},
+            [[0, 12]],
+            {key: "H", cells: [[1, 12], [2, 12], [3, 12]]},
+            {key: "I", cells: [[2, 1], [3, 1], [3, 2]]},
+            {key: "J", cells: [[2, 2], [3, 3]]},
+            {key: "K", cells: [[2, 4], [3, 4], [4, 4]]},
+            {key: "L", cells: [[2, 10], [3, 10], [4, 10]]},
+            {key: "M", cells: [[3, 6], [4, 5], [4, 6], [5, 6]]},
+            {key: "N", cells: [[3, 7], [3, 8], [3, 9]]},
+            {key: "O", cells: [[3, 11], [4, 11], [5, 11]]},
+            {key: "P", cells: [[4, 0], [4, 1], [5, 1]]},
+            {key: "Q", cells: [[4, 3], [5, 2], [5, 3], [6, 2]]},
+            {key: "R", cells: [[4, 8], [5, 7], [5, 9], [6, 8]]},
+            {key: "S", cells: [[5, 0], [6, 1]]},
+            {key: "T", cells: [[5, 5], [6, 4], [6, 5], [7, 4]]},
+            {key: "U", cells: [[5, 8], [6, 9]]},
+            {key: "V", cells: [[5, 12], [6, 11]]},
+            {key: "W", cells: [[6, 6], [7, 6], [7, 7]]},
+            {key: "X", cells: [[6, 10], [7, 10], [7, 11], [8, 10]]},
+            {key: "Y", cells: [[7, 3], [8, 3], [9, 3]]},
+            {key: "Z", cells: [[7, 8], [8, 9]]},
+            {key: "A1", cells: [[7, 12], [8, 12], [9, 12]]},
+            {key: "B1", cells: [[8, 4], [8, 5], [9, 5]]},
+            {key: "C1", cells: [[8, 6], [9, 6], [9, 7], [10, 7]]},
+            {key: "D1", cells: [[8, 8], [9, 8], [10, 8]]},
+            {key: "E1", cells: [[9, 10], [10, 10], [11, 10]]},
+            {key: "F1", cells: [[9, 11], [10, 12]]},
+            {key: "G1", cells: [[10, 0], [10, 1], [10, 2]]},
+            {key: "H1", cells: [[10, 3], [10, 4], [10, 5]]},
+            {key: "I1", cells: [[10, 9], [11, 9], [12, 9]]},
+            {key: "J1", cells: [[11, 0], [12, 0], [12, 1]]},
+            {key: "K1", cells: [[11, 2], [11, 3], [12, 2]]},
+            {key: "L1", cells: [[11, 5], [11, 6], [12, 5]]},
+            {key: "M1", cells: [[11, 7], [12, 6], [12, 7], [12, 8]]},
+            {key: "N1", cells: [[11, 11], [11, 12], [12, 11]]},
+            [[12, 4]]
+          ],
+          guardians: [
+            {key: "BL", couleur: 1, r: 3, c: 1},
+            {key: "RO", couleur: 2, r: 2, c: 12},
+            {key: "JA", couleur: 3, r: 5, c: 7},
+            {key: "VI", couleur: 4, r: 4, c: 0},
+            {key: "VE", couleur: 5, r: 10, c: 4},
+            {key: "OR", couleur: 6, r: 11, c: 7},
+            {key: "U1", p: 1, r: 12, c: 7, crown: 1},
+            {key: "U2", p: 1, r: 7, c: 10, crown: 6},
+            {key: "U3", p: 1, r: 5, c: 9}
+          ],
+          crowns: [{r: 4, c: 8, slot: 2}, {r: 6, c: 2, slot: 3}, {r: 2, c: 1, slot: 4}, {r: 8, c: 4, slot: 5}],
+          hand: {MOVE: 37, PUSH: 4, MAGIC: 8},
+          par: 49,
+          goal: {type: "couleursAuTrone", trones: {1: [0, 7], 2: [4, 12], 3: [6, 0], 4: [8, 1], 5: [11, 4], 6: [12, 12]}},
+          winTitle: "Le damier est rempli",
+          winLine: "Six couleurs, six trônes, pas une carte de reste.",
+          failLine: "Il te manque une carte : un trou de trop sur ton chemin.",
+          solution: [
+            {a: "TRANSFER", who: "U1", to: "OR"},
+            {a: "PICKUP", who: "BL", on: [2, 1]},
+            {a: "DROP", who: "BL", on: [4, 1]},
+            {a: "PICKUP", who: "VI", on: [4, 1]},
+            {a: "POSE", forme: "s4", cells: [[1, 7], [1, 8], [2, 6], [2, 7]], ile: "POSEE1"},
+            {a: "POSE", forme: "crossHollow", cells: [[7, 1], [8, 0], [8, 2], [9, 1]], ile: "POSEE2"},
+            {a: "MOVE", who: "VI", to: [5, 0]},
+            {a: "MAGIC", island: "S", pivot: [6, 1], turns: 2, direction: 1},
+            {a: "DROP", who: "VI", on: [7, 1]},
+            {a: "PICKUP", who: "VI", on: [6, 2]},
+            {a: "MOVE", who: "OR", to: [10, 7]},
+            {a: "DROP", who: "OR", on: [9, 7]},
+            {a: "MAGIC", island: "S", pivot: [6, 1], turns: 1, direction: 1},
+            {a: "MAGIC", island: "Z", pivot: [7, 8], turns: 1, direction: 1},
+            {a: "DROP", who: "VI", on: [6, 0]},
+            {a: "PUSH", who: "OR", on: [9, 7], force: 1},
+            {a: "MAGIC", island: "Z", pivot: [7, 8], turns: 1, direction: 1},
+            {a: "PICKUP", who: "JA", on: [6, 7]},
+            {a: "MAGIC", island: "K1", pivot: [11, 2], turns: 1, direction: 1},
+            {a: "MAGIC", island: "H1", pivot: [10, 3], turns: 1, direction: 1},
+            {a: "MAGIC", island: "B1", pivot: [9, 5], turns: 1, direction: -1},
+            {a: "PICKUP", who: "VI", on: [7, 1]},
+            {a: "MOVE", who: "VE", to: [11, 4]},
+            {a: "PICKUP", who: "VE", on: [10, 4]},
+            {a: "MOVE", who: "RO", to: [3, 12]},
+            {a: "MOVE", who: "VI", to: [8, 1]},
+            {a: "MAGIC", island: "M", pivot: [4, 6], turns: 1, direction: 1},
+            {a: "MOVE", who: "JA", to: [4, 7]},
+            {a: "PUSH", who: "JA", on: [4, 8], force: 3},
+            {a: "MOVE", who: "RO", to: [4, 12]},
+            {a: "PICKUP", who: "RO", on: [4, 11]},
+            {a: "MOVE", who: "BL", to: [3, 2]},
+            {a: "MOVE", who: "BL", to: [3, 3]},
+            {a: "MOVE", who: "BL", to: [3, 4]},
+            {a: "MOVE", who: "BL", to: [2, 5]},
+            {a: "MOVE", who: "BL", to: [2, 6]},
+            {a: "MOVE", who: "BL", to: [2, 7]},
+            {a: "DROP", who: "JA", on: [3, 7]},
+            {a: "PICKUP", who: "BL", on: [3, 7]},
+            {a: "MOVE", who: "BL", to: [1, 7]},
+            {a: "MOVE", who: "BL", to: [0, 7]},
+            {a: "MOVE", who: "OR", to: [10, 8]},
+            {a: "MOVE", who: "OR", to: [10, 9]},
+            {a: "MOVE", who: "OR", to: [9, 10]},
+            {a: "MOVE", who: "OR", to: [8, 10]},
+            {a: "TRANSFER", who: "U2", to: "OR"},
+            {a: "MOVE", who: "OR", to: [9, 10]},
+            {a: "MOVE", who: "OR", to: [10, 10]},
+            {a: "MOVE", who: "JA", to: [4, 6]},
+            {a: "MOVE", who: "JA", to: [4, 5]},
+            {a: "MOVE", who: "JA", to: [4, 4]},
+            {a: "MOVE", who: "JA", to: [4, 3]},
+            {a: "MOVE", who: "OR", to: [11, 11]},
+            {a: "MOVE", who: "JA", to: [5, 2]},
+            {a: "MOVE", who: "JA", to: [5, 1]},
+            {a: "MOVE", who: "OR", to: [12, 12]},
+            {a: "MOVE", who: "JA", to: [6, 0]}
+          ]
+        },
+        /* =================================================================
+           ACTE IX — LES BÂTISSEURS
+
+           La pose d'île au cœur de l'énigme : trois îles posées dans le même
+           tour, chacune invoque un Gardien. Une île posée se fait tourner,
+           porte un voleur contre un rival, ou devient la piste où retombe une
+           couronne lancée. Main exacte de la meilleure solution connue.
+           ================================================================= */
+
+        /* -----------------------------------------------------------------
+           LE RADEAU — Acte IX, les bâtisseurs.
+           Le porteur attend sur un rocher au sud-est, le village est au nord-ouest,
+           et rien ne les relie. Trois îles se posent dans le même tour ; chacune
+           invoque un Gardien, et une île posée tourne comme les autres : on voyage
+           DESSUS, la couronne passant de main en main.
+
+           Meilleure solution connue : 10 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p40-radeau",
+          acte: "IX",
+          principe: "TRACE",
+          verite: "Une île posée sous tes pieds est aussi un bateau.",
+          title: "Le radeau",
+          tagline: "Ton porteur est seul au bout du monde. Trois îles à poser, et elles savent tourner.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {0: [[0, 0]]},
+          placement: {formes: {line3: 1, l3: 1, t4: 1}, plusieursParTour: true},
+          islands: [
+            [[0, 0]],
+            [[0, 1]],
+            [[1, 0]],
+            [[12, 12]],
+            {key: "A", cells: [[1, 1], [1, 2], [2, 1]]},
+            {key: "B", cells: [[2, 6], [2, 7], [3, 6]]},
+            {key: "C", cells: [[4, 3], [4, 4], [5, 3]]},
+            {key: "D", cells: [[5, 8], [5, 9], [5, 10], [6, 10]]},
+            {key: "E", cells: [[7, 1], [7, 2], [8, 2]]},
+            {key: "F", cells: [[7, 5], [8, 5], [8, 6]]},
+            {key: "G", cells: [[8, 11], [9, 11]]},
+            {key: "H", cells: [[10, 8], [11, 8], [11, 9]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 12, c: 12, crown: 1},
+            {key: "R", p: 1, r: 5, c: 9}
+          ],
+          hand: {MOVE: 6, PUSH: 1, MAGIC: 3},
+          par: 10,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le radeau a touché terre",
+          winLine: "Trois îles posées, et l'océan a traversé pour toi.",
+          failLine: "Il te manque une carte : une île posée au mauvais endroit.",
+          solution: [
+            {a: "POSE", forme: "line3", cells: [[9, 12], [10, 12], [11, 12]], spawn: [11, 12], key: "N1", ile: "POSEE1"},
+            {a: "TRANSFER", who: "G", to: "N1"},
+            {a: "MAGIC", island: "POSEE1", pivot: [9, 12], turns: 2, direction: 1},
+            {a: "POSE", forme: "l3", cells: [[6, 11], [6, 12], [7, 11]], spawn: [6, 11], key: "N2", ile: "POSEE2"},
+            {a: "MOVE", who: "N1", to: [6, 12]},
+            {a: "TRANSFER", who: "N1", to: "N2"},
+            {a: "PUSH", who: "N1", on: [6, 11], force: 1},
+            {a: "MAGIC", island: "D", pivot: [5, 8], turns: 2, direction: 1},
+            {a: "POSE", forme: "t4", cells: [[2, 5], [3, 4], [3, 5], [4, 5]], spawn: [2, 5], key: "N3", ile: "POSEE3"},
+            {a: "MOVE", who: "N2", to: [4, 5]},
+            {a: "MAGIC", island: "POSEE3", pivot: [2, 5], turns: 1, direction: 1},
+            {a: "MOVE", who: "N2", to: [1, 2]},
+            {a: "MOVE", who: "N2", to: [0, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE LARCIN DES INVOQUÉS — Acte IX, les bâtisseurs.
+           Le rival garde la couronne sur un rocher du sud-est. Un Gardien invoqué
+           sur une île posée contre lui la prend gratuitement ; trois îles, trois
+           rotations et un lancer la ramènent au nord-ouest.
+
+           Meilleure solution connue : 13 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p41-larcin-des-invoques",
+          acte: "IX",
+          principe: "MESURE",
+          verite: "Celui qu'on invoque à côté d'un voleur devient le voleur.",
+          title: "Le larcin des invoqués",
+          tagline: "Un rival tient ta couronne au bout de l'archipel. Fais apparaître quelqu'un à côté de lui.",
+          brief: "Reprends la couronne et ramène-la jusqu'à ton village.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {0: [[0, 0]]},
+          placement: {formes: {line3: 1, l3: 1, square: 1}, plusieursParTour: true},
+          islands: [
+            [[0, 0]],
+            [[0, 1]],
+            [[1, 0]],
+            [[12, 12]],
+            {key: "A", cells: [[2, 2], [2, 3], [3, 2]]},
+            {key: "B", cells: [[3, 8], [4, 7], [4, 8], [4, 9], [5, 8]]},
+            {key: "C", cells: [[6, 0], [6, 1], [6, 2]]},
+            {key: "D", cells: [[7, 6], [8, 5], [8, 6]]},
+            {key: "E", cells: [[7, 11], [8, 10], [8, 11]]},
+            {key: "F", cells: [[10, 1], [11, 1], [11, 2]]},
+            {key: "G", cells: [[11, 10], [11, 11], [11, 12], [12, 11]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 4, c: 8},
+            {key: "R", p: 1, r: 12, c: 12, crown: 1}
+          ],
+          hand: {MOVE: 6, PUSH: 4, MAGIC: 3},
+          par: 13,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le rival n'a rien vu venir",
+          winLine: "Trois invoqués, une couronne reprise.",
+          failLine: "Il te manque une carte : le larcin est arrivé trop tard.",
+          solution: [
+            {a: "POSE", forme: "l3", cells: [[9, 11], [9, 12], [10, 11]], spawn: [10, 11], key: "N1", ile: "POSEE1"},
+            {a: "MOVE", who: "N1", to: [11, 12]},
+            {a: "TRANSFER", who: "R", to: "N1"},
+            {a: "MAGIC", island: "G", pivot: [11, 10], turns: 2, direction: 1},
+            {a: "POSE", forme: "line3", cells: [[8, 8], [9, 8], [10, 8]], spawn: [8, 8], key: "N2", ile: "POSEE2"},
+            {a: "MOVE", who: "N1", to: [10, 8]},
+            {a: "MAGIC", island: "POSEE2", pivot: [8, 8], turns: 2, direction: 1},
+            {a: "DROP", who: "N1", on: [5, 8]},
+            {a: "MAGIC", island: "B", pivot: [3, 8], turns: 1, direction: 1},
+            {a: "POSE", forme: "square", cells: [[2, 0], [2, 1], [3, 0], [3, 1]], spawn: [3, 1], key: "N3", ile: "POSEE3"},
+            {a: "PUSH", who: "G", on: [3, 6], force: 4},
+            {a: "PICKUP", who: "N3", on: [3, 2]},
+            {a: "MOVE", who: "N3", to: [2, 1]},
+            {a: "MOVE", who: "N3", to: [1, 0]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           L'ATTERRISSAGE — Acte IX, les bâtisseurs.
+           La couronne est au sud, deux rivaux gardent le centre. Les îles posées
+           tracent la route, puis la dernière, posée près du village, devient la
+           piste où la couronne lancée retombe dans les mains d'un invoqué.
+
+           Meilleure solution connue : 15 cartes, trouvée par une recherche guidée hors moteur puis rejouée ici par l'oracle. Le plateau dépasse toute recherche exhaustive : rien ne prouve qu'on ne fait pas mieux. La main est EXACTEMENT celle de cette solution. */
+        {
+          id: "p42-atterrissage",
+          acte: "IX",
+          principe: "CADENCE",
+          verite: "Une couronne lancée s'arrête où tu as bâti.",
+          title: "L'atterrissage",
+          tagline: "La couronne volera loin. À toi de décider où elle tombera.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {0: [[0, 0]]},
+          placement: {formes: {line3: 2, l3: 1}, plusieursParTour: true},
+          islands: [
+            [[0, 0]],
+            [[0, 1]],
+            [[1, 0]],
+            [[12, 12]],
+            {key: "A", cells: [[0, 12], [1, 10], [1, 11], [1, 12]]},
+            {key: "B", cells: [[2, 5], [3, 4], [3, 5], [3, 6]]},
+            {key: "C", cells: [[4, 11], [5, 10], [5, 11]]},
+            {key: "D", cells: [[5, 2], [6, 1], [6, 2]]},
+            {key: "E", cells: [[7, 6], [7, 7], [7, 8], [8, 7]]},
+            {key: "F", cells: [[9, 0], [9, 1], [10, 1]]},
+            {key: "G", cells: [[10, 8], [11, 7], [11, 8], [12, 8]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 5, c: 11},
+            {key: "R", p: 1, r: 7, c: 7},
+            {key: "S", p: 1, r: 3, c: 5}
+          ],
+          crowns: [{r: 12, c: 8}],
+          hand: {MOVE: 10, PUSH: 4, MAGIC: 1},
+          par: 15,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Atterrissage parfait",
+          winLine: "La couronne est tombée exactement où tu avais bâti.",
+          failLine: "Il te manque une carte : la couronne est tombée trop court.",
+          solution: [
+            {a: "MAGIC", island: "G", pivot: [10, 8], turns: 1, direction: 1},
+            {a: "POSE", forme: "l3", cells: [[8, 5], [8, 6], [9, 6]], spawn: [9, 6], key: "N1", ile: "POSEE1"},
+            {a: "MOVE", who: "N1", to: [10, 6]},
+            {a: "MOVE", who: "N1", to: [9, 6]},
+            {a: "MOVE", who: "N1", to: [8, 5]},
+            {a: "POSE", forme: "line3", cells: [[7, 3], [7, 4], [7, 5]], spawn: [7, 5], key: "N2", ile: "POSEE2"},
+            {a: "MOVE", who: "N1", to: [7, 4]},
+            {a: "MOVE", who: "N1", to: [7, 3]},
+            {a: "POSE", forme: "line3", cells: [[1, 1], [1, 2], [1, 3]], spawn: [1, 1], key: "N3", ile: "POSEE3"},
+            {a: "MOVE", who: "N1", to: [6, 2]},
+            {a: "DROP", who: "N1", on: [5, 2]},
+            {a: "PUSH", who: "N1", on: [5, 2], force: 4},
+            {a: "PICKUP", who: "N3", on: [1, 2]},
+            {a: "MOVE", who: "N3", to: [0, 1]}
+          ]
+        },
+        /* =================================================================
+           ACTE X — LES MURS ÉTOILÉS
+
+           Les murs de murs.js entrent dans les énigmes (`def.murs`) : ils
+           bloquent le pas, la poussée et la couronne lancée, se poussent
+           (POUSSER_MUR, une carte Pousser par cran) et tournent à la Magie,
+           seuls (`mode: "mur"`) ou avec leur île (`mode: "deux"`). Plateaux
+           assez petits pour que le chercheur DU JEU prouve chaque optimum.
+           ================================================================= */
+
+        /* -----------------------------------------------------------------
+           LE NID SCELLÉ — Acte X, les murs étoilés.
+           Deux murs ferment le village, à l'est et au sud ; même la diagonale est
+           coupée. Le porteur traverse l'archipel par deux rotations, puis fait
+           glisser le mur de l'est d'un cran pour entrer.
+
+           Optimum 8 PROUVÉ par le chercheur du jeu lui-même (ILYOS_PUZZLE.solve : recherche exhaustive par coût croissant, règles réelles des murs, 281 841 nœuds), puis rejoué ici par l'oracle. Sans les murs, 7 suffisent. */
+        {
+          id: "p43-nid-scelle",
+          acte: "X",
+          principe: "TRACE",
+          verite: "Un mur qui ferme une porte peut aussi glisser.",
+          title: "Le nid scellé",
+          tagline: "Ton village est muré à l'est et au sud. Les murs ne s'ouvrent pas : ils se poussent.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            {key: "NID", cells: [[0, 0], [0, 1], [1, 0], [1, 1]]},
+            {key: "B", cells: [[0, 2], [0, 3], [0, 4], [1, 2], [1, 3], [1, 4]]},
+            {key: "C", cells: [[2, 0], [3, 0], [4, 0], [2, 1], [3, 1], [4, 1]]},
+            {key: "D", cells: [[2, 2], [2, 3], [3, 2], [3, 3]]},
+            {key: "E", cells: [[2, 5], [3, 5], [4, 5], [4, 4], [4, 3]]},
+            {key: "F", cells: [[5, 1], [6, 1], [6, 2], [6, 3]]},
+            {key: "QUAI", cells: [[5, 6], [6, 6], [6, 5], [7, 6]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 6, c: 6, crown: 1},
+            {key: "R", p: 1, r: 3, c: 3}
+          ],
+          murs: [{key: "EST", o: "v", i: 0, j: 2, n: 2}, {key: "SUD", o: "h", i: 2, j: 0, n: 2}],
+          hand: {MOVE: 5, PUSH: 1, MAGIC: 2},
+          par: 8,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le nid est ouvert",
+          winLine: "Un mur poussé d'un cran, et le village respire.",
+          failLine: "Il te manque une carte : le mur est resté en place.",
+          solution: [
+            {a: "MAGIC", island: "QUAI", pivot: [5, 6], turns: 2, direction: 1},
+            {a: "MOVE", who: "G", to: [4, 5]},
+            {a: "MAGIC", island: "E", pivot: [2, 5], turns: 2, direction: 1},
+            {a: "MOVE", who: "G", to: [0, 2]},
+            {a: "POUSSER_MUR", who: "G", mur: "EST", force: 1},
+            {a: "MOVE", who: "G", to: [0, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LES GARDE-FOUS — Acte X, les murs étoilés.
+           Trois rivaux occupent les trois cases du village. Au nord et à l'ouest,
+           deux murs longent le bord du plateau : pousser un rival vers le dehors
+           ne fait plus rien, le mur le retient. Il faut faire tourner le village
+           lui-même, rivaux compris, sans les murs.
+
+           Optimum 7 PROUVÉ par le chercheur du jeu lui-même (recherche exhaustive par coût croissant, règles réelles des murs, 53 831 nœuds), puis rejoué ici par l'oracle. Sans les garde-fous, 4 suffisent : les murs coûtent trois cartes. */
+        {
+          id: "p44-garde-fous",
+          acte: "X",
+          principe: "CADENCE",
+          verite: "Un garde-fou protège aussi tes ennemis.",
+          title: "Les garde-fous",
+          tagline: "Trois rivaux tiennent ton village, et deux murs les empêchent de tomber.",
+          brief: "Chasse les rivaux du village et ramène-y la couronne.",
+          board: 11,
+          sanctuary: false,
+          focus: [1, 1],
+          villages: {0: [[0, 0]]},
+          islands: [
+            {key: "NID", cells: [[0, 0], [0, 1], [1, 0], [1, 1]]},
+            {key: "QUAI", cells: [[0, 2], [1, 2], [2, 2], [2, 3], [2, 4]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 2, c: 4, crown: 1},
+            {key: "R1", p: 1, r: 0, c: 1},
+            {key: "R2", p: 1, r: 1, c: 0},
+            {key: "R3", p: 1, r: 0, c: 0}
+          ],
+          murs: [{key: "OUEST", o: "v", i: 0, j: 0, n: 2}, {key: "NORD", o: "h", i: 0, j: 0, n: 2}, {key: "SEUIL", o: "h", i: 2, j: 0, n: 2}],
+          hand: {MOVE: 4, PUSH: 1, MAGIC: 2},
+          par: 7,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Les garde-fous n'ont servi à rien",
+          winLine: "Le village a tourné, les rivaux avec.",
+          failLine: "Il te manque une carte : un rival est resté contre son mur.",
+          solution: [
+            {a: "MAGIC", island: "QUAI", pivot: [2, 3], turns: 2, direction: 1},
+            {a: "MAGIC", island: "NID", pivot: [1, 1], turns: 1, direction: 1},
+            {a: "MOVE", who: "G", to: [0, 0]},
+            {a: "PUSH", who: "G", on: [0, 1], force: 1}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LA PORTE TOURNANTE — Acte X, les murs étoilés.
+           Le Couloir longe le village, fermé par la Barre. Une Magie sur le Couloir
+           peut tourner l'île seule, le mur seul, ou les deux : seule la rotation
+           des DEUX emporte le porteur au pied du village ET la Barre avec lui.
+
+           Optimum 7 PROUVÉ par le chercheur du jeu lui-même (recherche exhaustive par coût croissant, règles réelles des murs, 409 299 nœuds), puis rejoué ici par l'oracle. Le piège : tourner l'île SANS son mur laisse la Barre en travers. */
+        {
+          id: "p45-porte-tournante",
+          acte: "X",
+          principe: "MESURE",
+          verite: "Une porte tourne avec son gond.",
+          title: "La porte tournante",
+          tagline: "Le couloir mène au village, mais la Barre en ferme le bout. Fais tourner la porte entière.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            {key: "NID", cells: [[0, 0], [0, 1], [1, 0], [1, 1]]},
+            {key: "COULOIR", cells: [[2, 0], [2, 1], [2, 2], [2, 3], [2, 4], [2, 5], [2, 6]]},
+            {key: "PORTE", cells: [[3, 5], [4, 5], [4, 4]]},
+            {key: "TOUR", cells: [[0, 4], [0, 5], [1, 5]]},
+            {key: "AILE", cells: [[4, 7], [5, 7], [5, 6], [6, 6]]},
+            {key: "SOCLE", cells: [[7, 3], [7, 4], [8, 4]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 6, c: 6, crown: 1}
+          ],
+          murs: [{key: "BARRE", o: "h", i: 2, j: 0, n: 2}, {key: "BATTANT", o: "h", i: 4, j: 4, n: 2}],
+          hand: {MOVE: 5, PUSH: 0, MAGIC: 2},
+          par: 7,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "La porte a tourné",
+          winLine: "L'île et son mur ont tourné ensemble.",
+          failLine: "Il te manque une carte : la Barre est restée en travers.",
+          solution: [
+            {a: "MAGIC", island: "AILE", pivot: [5, 7], turns: 1, direction: 1},
+            {a: "MOVE", who: "G", to: [2, 5]},
+            {a: "MAGIC", island: "COULOIR", pivot: [2, 3], turns: 2, direction: 1, mode: "deux"},
+            {a: "MOVE", who: "G", to: [1, 0]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE BAC ET LA FRONDE — Acte XI, les leviers.
+           Le porteur lâche la couronne et la pousse sur le Bac, qui pivote deux
+           fois pour la livrer au second Gardien ; le Coude tourne, et le rival
+           de la porte finit chassé.
+
+           Optimum 8 PROUVÉ (109359 nœuds, recherche par coût croissant). */
+        {
+          id: "p46-bac-et-fronde",
+          acte: "XI",
+          principe: "TRACE",
+          verite: "Un rival bien placé est un mur sur lequel on s'appuie.",
+          title: "Le bac et la fronde",
+          tagline: "Le rival garde la porte. Il ne la gardera pas longtemps.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 1]],
+            [[1, 0]],
+            [[2, 4]],
+            [[5, 2]],
+            {key: "BAC", cells: [[6, 4], [6, 5], [6, 6]]},
+            {key: "COUDE", cells: [[2, 1], [3, 1], [3, 2]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 6, c: 6, crown: 1},
+            {key: "H", p: 0, r: 3, c: 2},
+            {key: "R", p: 1, r: 1, c: 0}
+          ],
+          hand: {MOVE: 3, PUSH: 2, MAGIC: 3},
+          par: 8,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "La fronde a lâché",
+          winLine: "Le bac a porté, le coude a lancé, la porte s'est ouverte.",
+          failLine: "Un levier n'a pas encore servi.",
+          solution: [
+            {a: "DROP", who: "G", on: [6, 5]},
+            {a: "PUSH", who: "G", on: [6, 5], force: 1},
+            {a: "MAGIC", island: "BAC", pivot: [6, 4], turns: 1, direction: -1},
+            {a: "MAGIC", island: "BAC", pivot: [4, 4], turns: 1, direction: 1},
+            {a: "PICKUP", who: "H", on: [4, 2]},
+            {a: "MAGIC", island: "COUDE", pivot: [2, 1], turns: 1, direction: -1},
+            {a: "MOVE", who: "H", to: [0, 0]},
+            {a: "PUSH", who: "H", on: [1, 0], force: 1}
           ]
         }
       );
@@ -58681,7 +62426,9 @@
          une nouvelle saison se publie comme une mise à jour du site. */
       const PROGRESSION_SAISONS = [
         {
-          id: "s1", numero: 1, nom: "L'Éveil des îles", debut: "2026-10-01", fin: "2026-11-26", xpParPalier: 500,
+          /* Prolongée jusqu'au 1er février 2027 inclus (décision de Taekun,
+             2026-12-06) : « fin » est le premier jour hors saison. */
+          id: "s1", numero: 1, nom: "L'Éveil des îles", debut: "2026-10-01", fin: "2027-02-02", xpParPalier: 500,
           paliers: [
             { cosmetique: "titre:eveille" }, { vent: 1 }, { cosmetique: "couleur:rose" }, { xp: 150 },
             { cosmetique: "ciel:crepuscule" }, { cosmetique: "roche:ardoise" }, { xp: 150 }, { cosmetique: "titre:brise" },
@@ -58837,18 +62584,30 @@
         } catch (_) { }
       }
 
+      /* Une adresse qui ne répond pas comme la fonction (404/405, page
+         d'erreur HTML, site Netlify en pause faute de crédits, 5xx, délai
+         dépassé) laisse sa chance à la suivante. Une vraie réponse de la
+         fonction, même un refus (jeton, mot de passe), est rendue telle quelle. */
       async function progressionCompteAppel(corps, keepalive = false) {
         /* text/plain : requête « simple », sans aller-retour CORS préalable. */
+        const texte = JSON.stringify(corps);
         const essayer = async url => {
-          const reponse = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "text/plain;charset=UTF-8" },
-            body: JSON.stringify(corps),
-            keepalive
-          });
-          if (reponse.status === 404 || reponse.status === 405) return null;
-          const donnees = await reponse.json().catch(() => null);
-          return donnees && typeof donnees === "object" ? donnees : { ok: false, erreur: "serveur" };
+          const arret = typeof AbortController === "function" ? new AbortController() : null;
+          const minuteur = arret ? setTimeout(() => arret.abort(), 10000) : null;
+          try {
+            const reponse = await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=UTF-8" },
+              body: texte,
+              keepalive: keepalive && texte.length < 60000,
+              signal: arret?.signal
+            });
+            const donnees = await reponse.json().catch(() => null);
+            if (!donnees || typeof donnees !== "object" || typeof donnees.ok !== "boolean") return null;
+            return donnees;
+          } finally {
+            clearTimeout(minuteur);
+          }
         };
         let erreur = "indisponible";
         for (let i = 0; i < PROGRESSION_COMPTE_URLS.length; i++) {
@@ -58872,10 +62631,35 @@
         try { profil = JSON.parse(texte); } catch (_) { return Promise.resolve(null); }
         return progressionCompteAppel({ action: "sauver", pseudo: compte.pseudo, jeton: compte.jeton, profil }, keepalive).then(r => {
           const actuel = progressionCompteLire();
-          if (r.ok && actuel && actuel.jeton === compte.jeton) progressionCompteEcrire({ ...actuel, envoye: texte });
-          else if (r.erreur === "jeton") progressionCompteEcrire(null);
+          if (r.ok && actuel && actuel.jeton === compte.jeton) {
+            progressionCompteEcrire({ ...actuel, envoye: texte });
+            progressionCompteEchecs = 0;
+          } else if (r.erreur === "jeton") progressionCompteEcrire(null);
+          else if (r.erreur === "reseau" || r.erreur === "indisponible") progressionCompteReessayer();
           return r;
         });
+      }
+
+      /* Serveur injoignable (hors ligne, Netlify en pause) : le profil reste
+         marqué « à envoyer » et repart plus tard, de plus en plus espacé
+         (30 s, 1 min, 2 min… jusqu'à 10 min), au retour du réseau ou quand
+         on revient sur l'onglet. */
+      let progressionCompteEchecs = 0;
+      let progressionReessaiMinuteur = null;
+      function progressionCompteReessayer() {
+        clearTimeout(progressionReessaiMinuteur);
+        const delai = Math.min(600000, 30000 * 2 ** Math.min(progressionCompteEchecs, 5));
+        progressionCompteEchecs++;
+        progressionReessaiMinuteur = setTimeout(() => {
+          progressionReessaiMinuteur = null;
+          progressionCompteEnvoyer();
+        }, delai);
+      }
+      function progressionCompteRattraper() {
+        clearTimeout(progressionReessaiMinuteur);
+        progressionReessaiMinuteur = null;
+        progressionCompteEchecs = 0;
+        progressionCompteProgrammerEnvoi();
       }
 
       function progressionCompteProgrammerEnvoi() {
@@ -58885,7 +62669,9 @@
       }
 
       try {
-        window.addEventListener("pagehide", () => { if (progressionEnvoiMinuteur) progressionCompteEnvoyer(true); });
+        window.addEventListener("pagehide", () => { if (progressionEnvoiMinuteur || progressionReessaiMinuteur) progressionCompteEnvoyer(true); });
+        window.addEventListener("online", progressionCompteRattraper);
+        document.addEventListener("visibilitychange", () => { if (!document.hidden && progressionReessaiMinuteur) progressionCompteRattraper(); });
       } catch (_) { }
 
       /* Garde le profil le plus avancé des deux, au nom du compte. */
@@ -58955,14 +62741,21 @@
 
       /* Au lancement : récupère le profil du compte s'il est plus avancé,
          sinon envoie celui de l'appareil. */
+      let progressionSynchroEssais = 0;
       async function progressionSynchroniser() {
         const compte = progressionCompteLire();
         if (!compte) return progressionRattacher();
         const r = await progressionCompteAppel({ action: "lire", pseudo: compte.pseudo, jeton: compte.jeton });
         if (!r.ok) {
           if (r.erreur === "jeton") progressionCompteEcrire(null);
+          // Serveur injoignable au lancement : nouvel essai plus tard (3 fois).
+          else if ((r.erreur === "reseau" || r.erreur === "indisponible") && progressionSynchroEssais < 3) {
+            progressionSynchroEssais++;
+            setTimeout(() => progressionSynchroniser(), 60000 * progressionSynchroEssais);
+          }
           return r;
         }
+        progressionSynchroEssais = 0;
         if (typeof r.protege === "boolean") progressionCompteEcrire({ ...progressionCompteLire(), protege: r.protege });
         const garde = progressionCompteFusionner(r.pseudo, r.profil);
         if (garde === "local") await progressionCompteEnvoyer();
@@ -59348,10 +63141,9 @@
         return franchis;
       }
 
-      function progressionVueSaison(profil) {
-        const saison = progressionSaisonCourante();
+      function progressionVueSaison(profil, jour = progressionJour()) {
+        const saison = progressionSaisonCourante(jour);
         if (!saison) return null;
-        const jour = progressionJour();
         const xp = profil.saisons[saison.id]?.xp || 0;
         const palier = Math.floor(xp / saison.xpParPalier);
         const [a, m, j] = saison.fin.split("-").map(Number);
@@ -59444,7 +63236,8 @@
         };
 
         let rythme = null;
-        const saison = progressionVueSaison(profil);
+        // La saison vue à la date du journal, pas à l'heure de la machine.
+        const saison = progressionVueSaison(profil, progressionJour(maintenant));
         if (saison && saison.active && saison.palier < saison.paliers.length) {
           const reste = (saison.paliers.length - saison.palier) * saison.xpParPalier - saison.xpDansPalier;
           if (bilan.xpParJour > 0) {
@@ -60340,7 +64133,7 @@
         };
 
         // Ordre de parcours du dock, de gauche a droite comme a l'ecran.
-        const HUD_ORDER = ["ov2Island", "ov2Move", "ov2Push", "ov2Magic", "ov2End", "ov2Undo"];
+        const HUD_ORDER = ["ov2Island", "ov2Move", "ov2Push", "ov2Magic", "ov2Invoke", "ov2End", "ov2Undo"];
 
         const pad = {
           cursor: null,          // { r, c } de la case visee
@@ -61796,7 +65589,7 @@
       (function setupIlyosClavier() {
         if (typeof document === "undefined") return;
 
-        const DOCK = { a: "ov2Island", z: "ov2Move", e: "ov2Push", r: "ov2Magic" };
+        const DOCK = { a: "ov2Island", z: "ov2Move", e: "ov2Push", r: "ov2Magic", t: "ov2Invoke" };
 
         /* Touche clavier, puis manette (disposition standard, gamepad.js).
            Deplacer n'a pas de bouton direct a la manette : on y va par le dock. */
@@ -61805,6 +65598,8 @@
           { id: "ov2Move", clavier: "Z", manette: "", dock: true },
           { id: "ov2Push", clavier: "E", manette: "X", dock: true },
           { id: "ov2Magic", clavier: "R", manette: "RT", dock: true },
+          // Portails (portails.js) : présent seulement avec l'option.
+          { id: "ov2Invoke", clavier: "T", manette: "", dock: true },
           { id: "ov2End", clavier: "↵", manette: "⧉", angle: true },
           // Échap de retour sur MENU (images de référence, 2026-10-22).
           { id: "ov2Gear", clavier: "Échap", manette: "≡" },
@@ -62421,7 +66216,7 @@
         const carte = menuDuelCarte();
         carte?.querySelectorAll("select[data-pas], select[data-seg], select[data-compteur]").forEach(lierListeMenu);
         [els.customPaidIslandsCheckbox, els.customScorerLeavesCheckbox, document.getElementById("customImmediateScoreCheckbox"),
-          document.getElementById("customWallsCheckbox"),
+          document.getElementById("customWallsCheckbox"), document.getElementById("customPortalsCheckbox"), document.getElementById("customArmyCheckbox"),
           els.symmetricAllowDissolveCheckbox]
           .forEach(caseACocher => caseACocher?.addEventListener("change", majMenuPerso));
 
@@ -62595,7 +66390,7 @@
         if (joueurs.length === 4) {
           const ia = joueurs.map((j, i) => j.isAI ? i : null).filter(i => i !== null).join("");
           fixer("teamSeatsSelect", ({ "13": "ai24", "123": "ai234" })[ia] || "none");
-          fixer("teamVillagesSelect", (joueurs[2]?.villages || []).length > 1 ? "team" : "solo");
+          fixer("teamVillagesSelect", (joueurs[2]?.villages || []).length > 1 ? (partie.tourEquipe ? "teamSimul" : "team") : "solo");
         }
         fixer("boardSizeSelect", GRID);
         fixer("startingBoardSelect", partie.startingBoardMode);
@@ -64265,7 +68060,7 @@
         });
       }
 
-      function selfplayDepartMelange(graine, premier = 0) {
+      function selfplayDepartMelange(graine, premier = 0, { regles = null, setup = null } = {}) {
         const depart = canonicalDepart();
         setTestRandomSeed(graine);
         try {
@@ -64288,7 +68083,11 @@
             state.centerCrownTakenThisTurn = false;
             state.aiDifficulty = "expert";
             state.currentPlayer = premier;
-            drawCards(state.players[premier], 5);
+            /* Bancs de règles : options de partie (ex. { armeeTerrain: true,
+               cartesPiochees: 7 }) et disposition du duel symétrique. */
+            if (regles) state.rules = { ...(state.rules || {}), ...regles };
+            if (setup) applyStartingBoardMode("symmetric", setup);
+            drawCards(state.players[premier], regles ? cartesPiocheesParTour() : 5);
             return snapshotState();
           });
         } finally {
@@ -64382,7 +68181,7 @@
          `expert` choisit la logique Expert ou historique, `poids` les réglages
          de PLAN_POIDS prêtés pendant ses choix (ex. { draftExpert: 0 }). */
       function selfplayDepartPerso(graine, { iles = 4, gardiens = 2, poids = [null, null],
-                                            expert = [true, true], libre = false, rotation = null } = {}) {
+                                            expert = [true, true], libre = false, rotation = null, regles = null } = {}) {
         const depart = canonicalDepart();
         setTestRandomSeed(graine);
         try {
@@ -64390,7 +68189,9 @@
             state.rules = { allowDissolve: false, islandLimitPerPlayer: 0,
               shapeLimitPerOwner: SHAPE_LIMIT_PER_OWNER_DEFAULT,
               // Placement libre des gardiens (option du Personnalisé).
-              ...(libre ? { placementGardiensLibre: true } : {}) };
+              ...(libre ? { placementGardiensLibre: true } : {}),
+              // Options de partie à tester (ex. { armeeTerrain: true }).
+              ...(regles || {}) };
             // But de la Rotation (ex. { but: "balises" }) : posé avant la mise
             // en place, comme dans le Personnalisé.
             if (rotation) {
@@ -64962,9 +68763,13 @@
         document.getElementById("hudV2IslandStatus")?.setAttribute("aria-expanded", "true");
       });
 
+      document.getElementById("hudV2InvokeBtn")?.addEventListener("click", () => commencerInvocationPortail());
+
       ["hudV2MoveCount", "hudV2PushCount", "hudV2MagicCount"].forEach((id, index) => {
         const type = ["MOVE", "PUSH", "MAGIC"][index];
         document.getElementById(id)?.addEventListener("click", () => {
+          // Portails : pendant l'invocation, l'action désigne une carte payée.
+          if (choisirPaiementPortail(type)) return;
           selectActionBatch(type, type === "PUSH" ? Math.max(1, state.pushForceChoice || 1) : 1);
         });
       });

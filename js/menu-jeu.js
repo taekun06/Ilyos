@@ -285,6 +285,27 @@
     plateau.appendChild(plateauGrille);
     page('graphismes').appendChild(plateau);
 
+    // COULEURS DES ÎLES : une teinte d'herbe par île
+    // (js/game/kaykit3d.js, ILYOS_COULEURS_ILES). Désactivé par défaut.
+    const couleursIles = section('Couleurs des îles', 'Donner à chaque île sa propre teinte pour les distinguer d’un coup d’œil.');
+    const couleursGrille = document.createElement('div');
+    couleursGrille.className = 'mj-grille-chocs';
+    couleursGrille.innerHTML = [['0', 'Herbe unie', 'Par défaut'], ['1', 'Une teinte par île', 'Îles plus faciles à repérer']]
+      .map(([n, titre, sous]) => `<button type="button" class="mj-choix" data-mj-couleurs-iles="${n}"><b>${titre}</b><small>${sous}</small></button>`).join('');
+    const majCouleursIles = () => {
+      const actif = window.ILYOS_COULEURS_ILES?.actif?.() ? '1' : '0';
+      couleursGrille.querySelectorAll('[data-mj-couleurs-iles]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mjCouleursIles === actif)));
+    };
+    couleursGrille.addEventListener('click', e => {
+      const bouton = e.target.closest('[data-mj-couleurs-iles]');
+      if (!bouton || !window.ILYOS_COULEURS_ILES) return;
+      window.ILYOS_COULEURS_ILES.regler(bouton.dataset.mjCouleursIles === '1');
+      majCouleursIles();
+    });
+    majCouleursIles();
+    couleursIles.appendChild(couleursGrille);
+    page('graphismes').appendChild(couleursIles);
+
     // MODE BALISES : trônes (par défaut) ou balises carrées d'origine
     // (js/game/rotation.js, ILYOS_BALISES_STYLE).
     const balises = section('Mode Balises', 'L’apparence des balises à tenir.');
@@ -350,6 +371,45 @@
     majEconomie();
     perf.appendChild(perfGrille);
     page('graphismes').appendChild(perf);
+    // RENDUS D'ESSAI : les variantes autrefois réservées à l'URL (?rendu=,
+    // ?iles=, ?fondu=0, ?cartes=planche). Rangées dans localStorage
+    // "ilyos-rendus-essai", lues au chargement par js/game/kaykit3d.js et
+    // js/card-cycle-animation-v10.js : APPLIQUER recharge la page.
+    const ESSAI_CLE = 'ilyos-rendus-essai';
+    const lireEssai = () => { try { return new URLSearchParams(localStorage.getItem(ESSAI_CLE) || ''); } catch (_) { return new URLSearchParams(); } };
+    const essaiCharge = lireEssai().toString();
+    const essai = section('Rendus d’essai', 'Les anciens rendus et les variantes comparées pendant le développement. Appliquer recharge le jeu.');
+    const ESSAI_GROUPES = [
+      ['rendu', 'Plateau', [['', 'Par défaut', 'Îles flottantes'], ['ancien', 'Ancien', 'Cubes KayKit'], ['archipel', 'Archipel', 'Îles de pierre']]],
+      ['iles', 'Style des îles', [['', 'Par défaut', 'Herbe sur roche'], ['prairie', 'Prairie', 'Verts unis, terre brune'], ['roc', 'Roc', 'Roche des villages'], ['pierre', 'Pierre', 'Dalles de donjon'], ['dalle', 'Dalle', 'Dalle fine sur pointes']]],
+      ['fondu', 'Pointes rocheuses', [['', 'Fondues', 'Se perdent dans le ciel'], ['0', 'Entières', 'Sans fondu']]],
+      ['cartes', 'Illustrations des cartes', [['', 'KayKit', 'Par défaut'], ['planche', 'Planche', 'Dessins d’origine']]]
+    ];
+    const essaiBloc = document.createElement('div');
+    essaiBloc.className = 'mj-essai';
+    essaiBloc.innerHTML = ESSAI_GROUPES.map(([cle, titre, choix]) => `
+      <div class="mj-essai-ligne"><span class="mj-essai-titre">${titre}</span>
+        <div class="mj-grille-essai">${choix.map(([v, t, sous]) => `<button type="button" class="mj-choix" data-mj-essai="${cle}" data-valeur="${v}"><b>${t}</b><small>${sous}</small></button>`).join('')}</div>
+      </div>`).join('') + `
+      <div class="mj-essai-actions"><button type="button" class="mj-essai-appliquer" data-mj-essai-appliquer disabled>Appliquer et recharger</button></div>`;
+    const appliquer = essaiBloc.querySelector('[data-mj-essai-appliquer]');
+    const majEssai = () => {
+      const p = lireEssai();
+      essaiBloc.querySelectorAll('[data-mj-essai]').forEach(b => b.setAttribute('aria-pressed', String((p.get(b.dataset.mjEssai) || '') === b.dataset.valeur)));
+      appliquer.disabled = p.toString() === essaiCharge;
+    };
+    essaiBloc.addEventListener('click', e => {
+      const bouton = e.target.closest('[data-mj-essai]');
+      if (!bouton) return;
+      const p = lireEssai();
+      if (bouton.dataset.valeur) p.set(bouton.dataset.mjEssai, bouton.dataset.valeur); else p.delete(bouton.dataset.mjEssai);
+      try { localStorage.setItem(ESSAI_CLE, p.toString()); } catch (_) {}
+      majEssai();
+    });
+    appliquer.addEventListener('click', () => location.reload());
+    majEssai();
+    essai.appendChild(essaiBloc);
+    page('graphismes').appendChild(essai);
     const tech = section('Infos techniques', 'État du moteur 3D et qualité de rendu.');
     deplacer(techToggle, tech);
     deplacer(techInfo, tech);
@@ -474,7 +534,7 @@
     if (document.querySelector('link[data-menu-jeu]')) return;
     const lien = document.createElement('link');
     lien.rel = 'stylesheet';
-    lien.href = './css/menu-jeu.css?v=11';
+    lien.href = './css/menu-jeu.css?v=12-essai';
     lien.dataset.menuJeu = '';
     document.head.appendChild(lien);
   }

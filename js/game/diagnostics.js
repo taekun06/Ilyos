@@ -60,7 +60,7 @@
         if (joueurs.length === 4) {
           const ia = joueurs.map((j, i) => j.isAI ? i : null).filter(i => i !== null).join("");
           fixer("teamSeatsSelect", ({ "13": "ai24", "123": "ai234" })[ia] || "none");
-          fixer("teamVillagesSelect", (joueurs[2]?.villages || []).length > 1 ? "team" : "solo");
+          fixer("teamVillagesSelect", (joueurs[2]?.villages || []).length > 1 ? (partie.tourEquipe ? "teamSimul" : "team") : "solo");
         }
         fixer("boardSizeSelect", GRID);
         fixer("startingBoardSelect", partie.startingBoardMode);
@@ -1730,7 +1730,7 @@
         });
       }
 
-      function selfplayDepartMelange(graine, premier = 0) {
+      function selfplayDepartMelange(graine, premier = 0, { regles = null, setup = null } = {}) {
         const depart = canonicalDepart();
         setTestRandomSeed(graine);
         try {
@@ -1753,7 +1753,11 @@
             state.centerCrownTakenThisTurn = false;
             state.aiDifficulty = "expert";
             state.currentPlayer = premier;
-            drawCards(state.players[premier], 5);
+            /* Bancs de règles : options de partie (ex. { armeeTerrain: true,
+               cartesPiochees: 7 }) et disposition du duel symétrique. */
+            if (regles) state.rules = { ...(state.rules || {}), ...regles };
+            if (setup) applyStartingBoardMode("symmetric", setup);
+            drawCards(state.players[premier], regles ? cartesPiocheesParTour() : 5);
             return snapshotState();
           });
         } finally {
@@ -1847,7 +1851,7 @@
          `expert` choisit la logique Expert ou historique, `poids` les réglages
          de PLAN_POIDS prêtés pendant ses choix (ex. { draftExpert: 0 }). */
       function selfplayDepartPerso(graine, { iles = 4, gardiens = 2, poids = [null, null],
-                                            expert = [true, true], libre = false, rotation = null } = {}) {
+                                            expert = [true, true], libre = false, rotation = null, regles = null } = {}) {
         const depart = canonicalDepart();
         setTestRandomSeed(graine);
         try {
@@ -1855,7 +1859,9 @@
             state.rules = { allowDissolve: false, islandLimitPerPlayer: 0,
               shapeLimitPerOwner: SHAPE_LIMIT_PER_OWNER_DEFAULT,
               // Placement libre des gardiens (option du Personnalisé).
-              ...(libre ? { placementGardiensLibre: true } : {}) };
+              ...(libre ? { placementGardiensLibre: true } : {}),
+              // Options de partie à tester (ex. { armeeTerrain: true }).
+              ...(regles || {}) };
             // But de la Rotation (ex. { but: "balises" }) : posé avant la mise
             // en place, comme dans le Personnalisé.
             if (rotation) {
@@ -2427,9 +2433,13 @@
         document.getElementById("hudV2IslandStatus")?.setAttribute("aria-expanded", "true");
       });
 
+      document.getElementById("hudV2InvokeBtn")?.addEventListener("click", () => commencerInvocationPortail());
+
       ["hudV2MoveCount", "hudV2PushCount", "hudV2MagicCount"].forEach((id, index) => {
         const type = ["MOVE", "PUSH", "MAGIC"][index];
         document.getElementById(id)?.addEventListener("click", () => {
+          // Portails : pendant l'invocation, l'action désigne une carte payée.
+          if (choisirPaiementPortail(type)) return;
           selectActionBatch(type, type === "PUSH" ? Math.max(1, state.pushForceChoice || 1) : 1);
         });
       });
