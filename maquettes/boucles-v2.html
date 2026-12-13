@@ -1,0 +1,930 @@
+<title>Boucles d'Ilyos v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600&display=swap">
+<style>
+/* Plateau 3D plein écran. En haut : la frise (une ligne par passé, une colonne par battement).
+   En bas : la main du Gardien vivant. Les chemins des échos sont tracés au sol. */
+:root {
+  --sky-top: #9fd3d6; --sky-low: #f6d9b4;
+  --ink: #2f3442; --ink-soft: #5d6577;
+  --glass: rgba(255, 252, 246, 0.8); --glass-line: rgba(47, 52, 66, 0.12);
+  --gold: #e3a82b; --gold-deep: #b57d10; --ancien: #5a5368;
+  --display: "Fredoka", "Trebuchet MS", system-ui, sans-serif;
+  --body: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+html, body { height: 100%; }
+body { margin: 0; overflow: hidden; color: var(--ink); font-family: var(--body); background: linear-gradient(180deg, var(--sky-top) 0%, #cfe3d6 48%, var(--sky-low) 100%); -webkit-tap-highlight-color: transparent; user-select: none; }
+#scene { position: fixed; inset: 0; }
+#scene canvas { display: block; touch-action: none; }
+.hud { position: fixed; z-index: 2; pointer-events: none; }
+.hud > * { pointer-events: auto; }
+
+#top { top: calc(env(safe-area-inset-top, 0px) + 14px); left: 16px; right: 16px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.title { font-family: var(--display); font-weight: 600; font-size: 1.05rem; letter-spacing: .02em; display: flex; flex-direction: column; gap: 2px; text-shadow: 0 1px 0 rgba(255,255,255,.6); }
+.title small { font-weight: 400; font-size: .76rem; color: var(--ink-soft); letter-spacing: .06em; text-transform: uppercase; }
+.title .par { display: inline-flex; align-items: center; gap: 4px; font-family: var(--display); font-size: .8rem; font-weight: 500; color: var(--gold-deep); text-transform: none; letter-spacing: 0; }
+.title .par svg { width: 16px; height: 16px; }
+
+#partition { background: var(--glass); border: 1px solid var(--glass-line); border-radius: 14px; padding: 8px 10px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); display: grid; gap: 4px; align-items: center; box-shadow: 0 6px 22px rgba(47,52,66,.12); }
+#partition .lab { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-family: var(--display); font-size: .7rem; font-weight: 600; color: #fff; }
+#partition .lab svg { width: 14px; height: 14px; }
+#partition .cell { width: 30px; height: 26px; border-radius: 7px; display: grid; place-items: center; background: rgba(47,52,66,.05); font-family: var(--display); font-size: .78rem; color: rgba(47,52,66,.35); }
+#partition .cell svg { width: 18px; height: 18px; }
+#partition .cell.now { box-shadow: inset 0 0 0 2px var(--ink); background: rgba(255,255,255,.75); }
+#partition .cell.done { background: rgba(255,255,255,.7); }
+#partition .row-future { opacity: .4; }
+#partition .row-sep { grid-column: 1 / -1; height: 1px; background: var(--glass-line); margin: 1px 0; }
+#partition .beat { font-family: var(--display); font-size: .68rem; color: var(--ink-soft); text-align: center; font-variant-numeric: tabular-nums; }
+#partition .beat.now { color: var(--ink); font-weight: 600; }
+
+#bottom { left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); display: flex; justify-content: center; align-items: flex-end; gap: 14px; padding-inline: 16px; flex-wrap: wrap; }
+#hand { display: flex; gap: 8px; background: var(--glass); border: 1px solid var(--glass-line); border-radius: 18px; padding: 8px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 8px 26px rgba(47,52,66,.14); }
+.card { position: relative; width: 58px; height: 70px; border-radius: 12px; border: 1px solid var(--glass-line); background: #fffaf2; display: grid; place-items: center; cursor: pointer; transition: transform .15s ease, box-shadow .15s ease, background .15s; font: inherit; color: var(--ink); padding: 0; }
+.card svg { width: 30px; height: 30px; }
+.card:hover:not(:disabled) { transform: translateY(-3px); box-shadow: 0 6px 14px rgba(47,52,66,.15); }
+.card.armed { background: #fff1d6; box-shadow: 0 0 0 2px var(--gold), 0 6px 14px rgba(181,125,16,.25); transform: translateY(-4px); }
+.card:disabled { opacity: .35; cursor: default; }
+.card .n { position: absolute; top: 4px; right: 6px; font-family: var(--display); font-weight: 600; font-size: .8rem; font-variant-numeric: tabular-nums; color: var(--ink-soft); }
+.card:focus-visible, .tool:focus-visible, .btn:focus-visible, .lvl:focus-visible { outline: 3px solid #3d7dd8; outline-offset: 2px; }
+#tools { display: flex; gap: 6px; }
+.tool { width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--glass-line); background: var(--glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); display: grid; place-items: center; cursor: pointer; color: var(--ink); padding: 0; }
+.tool svg { width: 20px; height: 20px; }
+.tool:hover:not(:disabled) { background: #fff; }
+.tool:disabled { opacity: .35; cursor: default; }
+
+[hidden] { display: none !important; }
+.veil { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: rgba(47,52,66,.28); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
+.sheet { width: min(470px, 100%); max-height: calc(100% - 32px); overflow: auto; background: #fffaf2; border-radius: 20px; padding: 22px 22px 18px; box-shadow: 0 24px 60px rgba(47,52,66,.3); display: flex; flex-direction: column; gap: 12px; }
+.sheet h2 { margin: 0; font-family: var(--display); font-weight: 600; font-size: 1.45rem; text-wrap: balance; }
+.sheet p { margin: 0; line-height: 1.5; color: var(--ink-soft); }
+.rules { display: grid; grid-template-columns: 34px 1fr; gap: 10px 12px; align-items: start; margin: 4px 0; }
+.rules svg { width: 30px; height: 30px; }
+.rules div { line-height: 1.45; font-size: .93rem; min-width: 0; }
+.rules b { color: var(--ink); }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; margin-top: 6px; }
+.btn { font-family: var(--display); font-weight: 500; font-size: 1rem; border-radius: 999px; padding: 10px 18px; border: 1px solid var(--glass-line); background: #fff; color: var(--ink); cursor: pointer; }
+.btn.main { background: var(--ink); color: #fffaf2; border-color: var(--ink); }
+.emblem { width: 88px; height: 88px; margin: 0 auto; }
+.keys { font-size: .8rem; color: var(--ink-soft); }
+kbd { font-family: var(--display); font-size: .78rem; background: #f1e9db; border-radius: 5px; padding: 1px 6px; border: 1px solid var(--glass-line); }
+.lvls { display: flex; flex-direction: column; gap: 8px; }
+.lvl { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; text-align: left; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--glass-line); background: #fff; cursor: pointer; font: inherit; color: var(--ink); }
+.lvl b { font-family: var(--display); font-weight: 600; font-size: 1.05rem; }
+.lvl span { font-size: .82rem; color: var(--ink-soft); }
+.lvl .gold { grid-row: span 2; display: flex; align-items: center; gap: 4px; font-family: var(--display); font-size: .85rem; color: var(--gold-deep); }
+.lvl .gold svg { width: 26px; height: 26px; }
+
+#rewind { position: fixed; inset: 0; z-index: 3; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 55%, rgba(255,255,255,0) 0%, rgba(160,200,255,0) 35%, rgba(120,170,240,.35) 75%, rgba(80,120,200,.55) 100%); transition: opacity .35s ease; }
+#rewind.on { opacity: 1; }
+#toast { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 4; pointer-events: none; font-family: var(--display); font-weight: 600; font-size: 1.15rem; color: #fffaf2; background: rgba(47,52,66,.82); padding: 10px 18px; border-radius: 999px; opacity: 0; transition: opacity .25s ease; white-space: nowrap; }
+#toast.on { opacity: 1; }
+
+@media (max-width: 600px) {
+  #top { flex-direction: column; align-items: stretch; }
+  #partition { align-self: center; padding: 6px 8px; }
+  #partition .cell { width: 26px; height: 22px; }
+  .card { width: 52px; height: 62px; }
+  #bottom { gap: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .card, #rewind, #toast { transition: none; } }
+</style>
+
+<div id="scene"></div>
+<div id="rewind"></div>
+<div id="toast"></div>
+
+<div class="hud" id="top">
+  <div class="title"><span id="t-name">Boucles d'Ilyos</span><small>Boucles d'Ilyos · maquette v2</small><span class="par" id="t-par"></span></div>
+  <div id="partition" aria-label="Frise des boucles"></div>
+</div>
+
+<div class="hud" id="bottom">
+  <div id="hand">
+    <button class="card" id="c-pas" title="Pas (flèches)" aria-label="Pas"><span class="n" id="n-pas">0</span></button>
+    <button class="card" id="c-pousse" title="Poussée (Maj + flèche)" aria-label="Poussée"><span class="n" id="n-pousse">0</span></button>
+    <button class="card" id="c-magie" title="Magie : tourner l'île sous soi (M)" aria-label="Magie"><span class="n" id="n-magie">0</span></button>
+    <button class="card" id="c-att" title="Attendre (Espace)" aria-label="Attendre"></button>
+  </div>
+  <div id="tools">
+    <button class="tool" id="t-undo" title="Annuler le dernier geste (Z)" aria-label="Annuler"></button>
+    <button class="tool" id="t-loop" title="Rejouer cette boucle depuis le début" aria-label="Rejouer la boucle"></button>
+    <button class="tool" id="t-erase" title="Effacer la boucle précédente" aria-label="Effacer la boucle précédente"></button>
+    <button class="tool" id="t-lvls" title="Sanctuaires" aria-label="Sanctuaires"></button>
+    <button class="tool" id="t-help" title="Règles" aria-label="Règles"></button>
+  </div>
+</div>
+
+<div class="veil" id="v-help" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="h-help">
+    <h2 id="h-help">Les Boucles, v2</h2>
+    <p>Ramène la couronne sur la porte du village.</p>
+    <div class="rules" id="rules"></div>
+    <p class="keys"><kbd>←↑→↓</kbd> pas · <kbd>Maj</kbd> + flèche poussée · <kbd>M</kbd> magie · <kbd>Espace</kbd> attendre · <kbd>Z</kbd> annuler · glisser pour tourner la vue</p>
+    <div class="actions"><button class="btn main" id="b-help-ok">Compris</button></div>
+  </div>
+</div>
+
+<div class="veil" id="v-intro" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="h-intro">
+    <h2 id="h-intro"></h2>
+    <p id="intro-text"></p>
+    <div class="actions"><button class="btn" id="b-intro-rules">Règles</button><button class="btn main" id="b-intro-go">Jouer</button></div>
+  </div>
+</div>
+
+<div class="veil" id="v-lvls" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="h-lvls">
+    <h2 id="h-lvls">Sanctuaires</h2>
+    <p>Chaque sanctuaire se gagne avec autant de boucles que tu veux. La couronne d'or demande le minimum.</p>
+    <div class="lvls" id="lvl-list"></div>
+  </div>
+</div>
+
+<div class="veil" id="v-win" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="h-win">
+    <svg class="emblem" id="win-emblem" viewBox="0 0 100 100" aria-hidden="true"></svg>
+    <h2 id="h-win">La couronne est rentrée</h2>
+    <p id="win-text"></p>
+    <div class="actions"><button class="btn" id="b-again">Rejouer</button><button class="btn main" id="b-next">Sanctuaire suivant</button></div>
+  </div>
+</div>
+
+<div class="veil" id="v-lost" hidden>
+  <div class="sheet" role="dialog" aria-labelledby="h-lost">
+    <h2 id="h-lost">Le sanctuaire se referme</h2>
+    <p>Plus de socle libre. Ce que tu as découvert reste visible sur la frise.</p>
+    <div class="actions"><button class="btn" id="b-reset">Tout recommencer</button><button class="btn main" id="b-erase-last">Effacer la dernière boucle</button></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+/* ===== Règles (moteur pur) =====
+   Un écho retient ses ordres RELATIFS à son regard : « devant », « à droite »…
+   Tourner l'île sous un écho le fait tourner, et toute la suite de sa boucle
+   part ailleurs. L'Ancien suit les mêmes règles. Les secrets du sanctuaire
+   arrivent à un battement fixe, on les découvre en les vivant. */
+const E = (function () {
+  const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  function init(L, n) {
+    const st = { w: L.w, h: L.h, beat: 0, won: false, crownLost: false,
+      islands: L.islands.map(il => ({ pivot: il.pivot ? il.pivot.slice() : null, cells: il.cells.map(c => c.slice()), alive: true, turns: 0 })),
+      g: [], crown: { x: L.crown[0], y: L.crown[1] } };
+    if (L.ancien) st.g.push({ id: 'A', x: L.ancien.x, y: L.ancien.y, f: L.ancien.f, alive: true });
+    for (let i = 0; i < n; i++) { const s = L.socles[i]; st.g.push({ id: i, x: s.x, y: s.y, f: s.f, alive: true }); }
+    grid(st); return st;
+  }
+  function grid(st) { const a = new Int8Array(st.w * st.h).fill(-1); st.islands.forEach((il, i) => { if (il.alive) il.cells.forEach(([x, y]) => { a[y * st.w + x] = i; }); }); st.grid = a; }
+  function clone(st) { return { w: st.w, h: st.h, beat: st.beat, won: st.won, crownLost: st.crownLost, islands: st.islands.map(il => ({ pivot: il.pivot && il.pivot.slice(), cells: il.cells.map(c => c.slice()), alive: il.alive, turns: il.turns })), g: st.g.map(q => ({ ...q })), crown: { ...st.crown }, grid: st.grid.slice() }; }
+  const inB = (st, x, y) => x >= 0 && y >= 0 && x < st.w && y < st.h;
+  const ile = (st, x, y) => (inB(st, x, y) ? st.grid[y * st.w + x] : -1);
+  const gAt = (st, x, y) => { for (const q of st.g) if (q.alive && q.x === x && q.y === y) return q; return null; };
+  const cAt = (st, x, y) => !st.crownLost && st.crown.x === x && st.crown.y === y;
+  const occ = (st, x, y) => !!gAt(st, x, y) || cAt(st, x, y);
+  const win = (st, L) => { if (!st.crownLost && st.crown.x === L.village[0] && st.crown.y === L.village[1]) st.won = true; };
+  function pousserLigne(st, L, x, y, d) {
+    const [dx, dy] = DIRS[d]; const line = [];
+    while (inB(st, x, y) && occ(st, x, y)) { line.push(gAt(st, x, y) || 'C'); x += dx; y += dy; }
+    if (!line.length) return null;
+    const moves = [];
+    for (let i = line.length - 1; i >= 0; i--) {
+      const p = line[i]; const px = p === 'C' ? st.crown.x : p.x, py = p === 'C' ? st.crown.y : p.y;
+      let nx = px + dx, ny = py + dy;
+      if (p === 'C') {
+        if (ile(st, nx, ny) < 0) { while (inB(st, nx, ny) && ile(st, nx, ny) < 0) { nx += dx; ny += dy; } if (!inB(st, nx, ny) || occ(st, nx, ny)) return { bloque: true }; moves.push({ who: 'C', from: [px, py], to: [nx, ny], glide: true }); }
+        else moves.push({ who: 'C', from: [px, py], to: [nx, ny] });
+      } else moves.push({ who: p.id, from: [px, py], to: [nx, ny], fall: ile(st, nx, ny) < 0 });
+    }
+    for (const m of moves) { if (m.who === 'C') { st.crown.x = m.to[0]; st.crown.y = m.to[1]; } else { const q = st.g.find(z => z.id === m.who); q.x = m.to[0]; q.y = m.to[1]; if (m.fall) q.alive = false; } }
+    win(st, L); return { moves };
+  }
+  function agir(st, L, q, o) {
+    if (!q || !q.alive || !o || o.t === 'att') return { t: 'att', who: q && q.id, ok: true };
+    if (o.t === 'pas') {
+      q.f = o.d; const [dx, dy] = DIRS[o.d]; const nx = q.x + dx, ny = q.y + dy;
+      if (ile(st, nx, ny) >= 0 && !occ(st, nx, ny)) { const from = [q.x, q.y]; q.x = nx; q.y = ny; return { t: 'pas', who: q.id, ok: true, d: o.d, from, to: [nx, ny] }; }
+      return { t: 'pas', who: q.id, ok: false, d: o.d };
+    }
+    if (o.t === 'pousse') {
+      q.f = o.d; const [dx, dy] = DIRS[o.d]; const r = pousserLigne(st, L, q.x + dx, q.y + dy, o.d);
+      if (!r || r.bloque) return { t: 'pousse', who: q.id, ok: false, d: o.d };
+      return { t: 'pousse', who: q.id, ok: true, d: o.d, moves: r.moves };
+    }
+    if (o.t === 'magie') { const ii = ile(st, q.x, q.y); const il = st.islands[ii]; if (!il || !il.pivot) return { t: 'magie', who: q.id, ok: false }; return tourner(st, L, ii, q.id); }
+    return { t: 'att', who: q.id, ok: true };
+  }
+  function tourner(st, L, ii, who) {
+    const il = st.islands[ii]; const [px, py] = il.pivot; const rot = ([x, y]) => [px - (y - py), py + (x - px)];
+    const nc = il.cells.map(rot);
+    for (const [x, y] of nc) { if (!inB(st, x, y)) return { t: 'magie', who, ok: false }; const o = ile(st, x, y); if (o >= 0 && o !== ii) return { t: 'magie', who, ok: false }; }
+    const on = (x, y) => il.cells.some(c => c[0] === x && c[1] === y); const carried = [];
+    for (const z of st.g) if (z.alive && on(z.x, z.y)) carried.push({ who: z.id, from: [z.x, z.y], to: rot([z.x, z.y]) });
+    if (!st.crownLost && on(st.crown.x, st.crown.y)) carried.push({ who: 'C', from: [st.crown.x, st.crown.y], to: rot([st.crown.x, st.crown.y]) });
+    il.cells = nc; il.turns = (il.turns + 1) % 4;
+    for (const m of carried) { if (m.who === 'C') { st.crown.x = m.to[0]; st.crown.y = m.to[1]; } else { const z = st.g.find(u => u.id === m.who); z.x = m.to[0]; z.y = m.to[1]; z.f = (z.f + 1) % 4; } }
+    grid(st); win(st, L); return { t: 'magie', who, ok: true, island: ii, pivot: [px, py], carried };
+  }
+  const absolu = (q, r) => (!r || r.t === 'att' || r.t === 'magie') ? r : { t: r.t, d: (q.f + r.r) % 4 };
+  const relatif = (q, o) => (!o || o.t === 'att' || o.t === 'magie') ? o : { t: o.t, r: (o.d - q.f + 4) % 4 };
+  function secret(st, L, e) {
+    if (e.t === 'chute') {
+      const il = st.islands[e.ile]; if (!il.alive) return null;
+      const on = (x, y) => il.cells.some(c => c[0] === x && c[1] === y); const tombe = [];
+      for (const z of st.g) if (z.alive && on(z.x, z.y)) { z.alive = false; tombe.push(z.id); }
+      if (!st.crownLost && on(st.crown.x, st.crown.y)) { st.crownLost = true; tombe.push('C'); }
+      il.alive = false; grid(st); return { t: 'chute', ile: e.ile, tombe };
+    }
+    if (e.t === 'vent') {
+      const [dx, dy] = DIRS[e.d]; const moves = []; const cells = [];
+      if (dy === 0) for (let x = 0; x < st.w; x++) cells.push([x, e.ligne]); else for (let y = 0; y < st.h; y++) cells.push([e.ligne, y]);
+      if (dx > 0 || dy > 0) cells.reverse();
+      for (const [x, y] of cells) {
+        if (!occ(st, x, y)) continue; const isC = cAt(st, x, y); const z = isC ? null : gAt(st, x, y);
+        let nx = x + dx, ny = y + dy; if (occ(st, nx, ny)) continue;
+        if (isC) {
+          if (ile(st, nx, ny) < 0) { while (inB(st, nx, ny) && ile(st, nx, ny) < 0) { nx += dx; ny += dy; } if (!inB(st, nx, ny) || occ(st, nx, ny)) { st.crownLost = true; moves.push({ who: 'C', from: [x, y], to: [x + dx * 3, y + dy * 3], lost: true }); continue; } moves.push({ who: 'C', from: [x, y], to: [nx, ny], glide: true }); }
+          else moves.push({ who: 'C', from: [x, y], to: [nx, ny] });
+          st.crown.x = nx; st.crown.y = ny;
+        } else { const fall = ile(st, nx, ny) < 0; moves.push({ who: z.id, from: [x, y], to: [nx, ny], fall }); z.x = nx; z.y = ny; if (fall) z.alive = false; }
+      }
+      win(st, L); return { t: 'vent', d: e.d, ligne: e.ligne, moves };
+    }
+    return null;
+  }
+  return { DIRS, init, clone, agir, absolu, relatif, secret, ile, gAt, occ };
+})();
+
+/* ===== Sanctuaires (minimums prouvés par recherche exhaustive) ===== */
+function carte(rows, extra) {
+  const H = rows.length, W = rows[0].length; const map = {};
+  rows.forEach((r, y) => [...r].forEach((ch, x) => { if (ch === '.') return; const k = ch.toUpperCase(); (map[k] = map[k] || { cells: [], pivot: null }).cells.push([x, y]); if (ch !== k) map[k].pivot = [x, y]; }));
+  const keys = Object.keys(map).sort(); const islands = keys.map(k => map[k]);
+  const L = Object.assign({ w: W, h: H, islands }, extra);
+  (L.secrets || []).forEach(s => { if (typeof s.ile === 'string') s.ile = keys.indexOf(s.ile); });
+  return L;
+}
+const H1 = (pas, pousse, magie) => ({ pas, pousse, magie });
+const LEVELS = [
+  carte(['.......', '.bBBB.D', '.......', '.......', '.......', '.......', '.V.....'], {
+    id: 'regard', nom: 'Le Regard', par: 2, beats: 4,
+    intro: "Un écho ne retient pas « vers l'est », il retient « droit devant moi ». Si son île tourne, il tourne avec elle.",
+    socles: [{ x: 2, y: 1, f: 1, hand: H1(2, 1, 0) }, { x: 1, y: 1, f: 1, hand: H1(1, 0, 1) }, { x: 3, y: 1, f: 1, hand: H1(2, 1, 1) }],
+    crown: [4, 1], village: [1, 6], secrets: [{ t: 'chute', beat: 3, ile: 'D' }] }),
+  carte(['........', '..AKkKDD', '........', '........', 'V...L...', '........'], {
+    id: 'rafale', nom: 'La Rafale', par: 2, beats: 4,
+    intro: 'Ce sanctuaire cache quelque chose. Vis une boucle entière pour le découvrir.',
+    socles: [{ x: 3, y: 1, f: 1, hand: H1(2, 1, 0) }, { x: 2, y: 1, f: 1, hand: H1(1, 0, 1) }, { x: 6, y: 1, f: 3, hand: H1(2, 1, 0) }],
+    crown: [5, 1], village: [0, 4], secrets: [{ t: 'vent', beat: 3, d: 3, ligne: 4 }] }),
+  carte(['........', '.....r..', '....RR.D', '.BBbB...', '........', '........', '........', '...V....'], {
+    id: 'ancien', nom: "L'Ancien", par: 3, beats: 4,
+    intro: "Un Ancien rôde dans ce sanctuaire. Lui aussi rejoue ses ordres à l'aveugle, et lui aussi se détourne.",
+    ancien: { x: 2, y: 3, f: 1, prog: [{ t: 'att' }, { t: 'att' }, { t: 'pas', r: 0 }, { t: 'pousse', r: 0 }] },
+    socles: [{ x: 4, y: 2, f: 1, hand: H1(1, 1, 0) }, { x: 5, y: 1, f: 2, hand: H1(1, 0, 1) }, { x: 1, y: 3, f: 1, hand: H1(1, 0, 1) }, { x: 7, y: 2, f: 3, hand: H1(1, 1, 0) }],
+    crown: [5, 2], village: [3, 7], secrets: [{ t: 'chute', beat: 3, ile: 'D' }] }),
+];
+const LOOP_COLORS = ['#3d7dd8', '#e0603c', '#d9a21e', '#2e9e7a', '#9a5bc9'];
+const ANCIEN_COLOR = '#5a5368';
+
+/* ===== Icônes ===== */
+const ICON = {
+  pas: c => `<svg viewBox="0 0 32 32"><path d="M11 6c2.6 0 4 3 4 6.5S13.6 18 11.5 18 8 15.6 8 12.5 8.6 6 11 6z" fill="${c}"/><ellipse cx="11.6" cy="21.5" rx="2.6" ry="2" fill="${c}"/><path d="M21 12c2.4 0 3.6 2.6 3.6 5.6S23.4 22.5 21.5 22.5 18.4 20.4 18.4 17.6 18.8 12 21 12z" fill="${c}" opacity=".7"/><ellipse cx="21.4" cy="25.6" rx="2.3" ry="1.8" fill="${c}" opacity=".7"/></svg>`,
+  pousse: c => `<svg viewBox="0 0 32 32"><path d="M6 9 L14 16 L6 23" fill="none" stroke="${c}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 9 L22 16 L14 23" fill="none" stroke="${c}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><rect x="24" y="8" width="3.5" height="16" rx="1.6" fill="${c}"/></svg>`,
+  magie: c => `<svg viewBox="0 0 32 32"><path d="M16 6a10 10 0 1 1-9.4 6.6" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round"/><path d="M3.8 8.6 L6.8 13 L11.2 10.4" fill="none" stroke="${c}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="16" cy="16" r="2.6" fill="${c}"/></svg>`,
+  att: c => `<svg viewBox="0 0 32 32"><path d="M9 5h14M9 27h14M10 5c0 7 12 7 12 11S10 20 10 27M22 5c0 7-12 7-12 11s12 4 12 11" fill="none" stroke="${c}" stroke-width="2.6" stroke-linecap="round"/></svg>`,
+  undo: c => `<svg viewBox="0 0 24 24"><path d="M9 7 L4 11.5 L9 16" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.5 11.5h9.5a5.5 5.5 0 0 1 0 11H11" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+  loop: c => `<svg viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/><path d="M18.5 3.5v4h-4" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  erase: c => `<svg viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="3 3"/><path d="M18.5 3.5v4h-4" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.5 12h7" stroke="${c}" stroke-width="2.4" stroke-linecap="round"/></svg>`,
+  help: c => `<svg viewBox="0 0 24 24"><path d="M9 9.2a3 3 0 1 1 4.2 2.8c-.8.4-1.2 1-1.2 1.9v.6" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="18" r="1.3" fill="${c}"/></svg>`,
+  lvls: c => `<svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6" fill="none" stroke="${c}" stroke-width="2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6" fill="none" stroke="${c}" stroke-width="2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6" fill="none" stroke="${c}" stroke-width="2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6" fill="${c}"/></svg>`,
+  eye: c => `<svg viewBox="0 0 32 32"><path d="M3 16c4-6.5 8.5-9 13-9s9 2.5 13 9c-4 6.5-8.5 9-13 9S7 22.5 3 16z" fill="none" stroke="${c}" stroke-width="2.6" stroke-linejoin="round"/><circle cx="16" cy="16" r="4.2" fill="${c}"/><path d="M16 2v4" stroke="${c}" stroke-width="2.6" stroke-linecap="round"/></svg>`,
+  ciel: c => `<svg viewBox="0 0 24 24"><path d="M7 18h10.5a4 4 0 0 0 .4-8A6 6 0 0 0 6.6 9.6 4.2 4.2 0 0 0 7 18z" fill="${c}"/></svg>`,
+  ancien: c => `<svg viewBox="0 0 24 24"><path d="M12 3 6 13v8h12v-8z" fill="${c}"/><circle cx="10.3" cy="13.4" r="1.1" fill="#f3d27a"/><circle cx="13.7" cy="13.4" r="1.1" fill="#f3d27a"/></svg>`,
+  vent: c => `<svg viewBox="0 0 32 32"><path d="M4 11h16a4 4 0 1 0-4-4M4 17h22a4 4 0 1 1-4 4M4 23h10" fill="none" stroke="${c}" stroke-width="2.6" stroke-linecap="round"/></svg>`,
+  chute: c => `<svg viewBox="0 0 32 32"><path d="M5 10h22l-4 7H9z" fill="${c}"/><path d="M14 10l2 4-2 3M12 22v5M20 21v4M16 24v5" fill="none" stroke="${c}" stroke-width="2.2" stroke-linecap="round"/></svg>`,
+  crown: (c, line) => `<svg viewBox="0 0 100 100"><path d="M18 70 L22 32 L38 50 L50 24 L62 50 L78 32 L82 70 Z" fill="${c}" stroke="${line}" stroke-width="5" stroke-linejoin="round"/><rect x="18" y="70" width="64" height="11" rx="4" fill="${line}"/></svg>`,
+};
+// Ordre relatif : la flèche vers le haut veut dire « droit devant ».
+function relIcon(o, color) {
+  if (!o) return '';
+  if (o.t === 'att') return `<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="2.4" fill="${color}" opacity=".55"/></svg>`;
+  if (o.t === 'magie') return ICON.magie(color);
+  const rot = o.r * 90;
+  if (o.t === 'pas') return `<svg viewBox="0 0 32 32"><g transform="rotate(${rot} 16 16)"><path d="M16 25V8M9 14l7-7 7 7" fill="none" stroke="${color}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></g></svg>`;
+  return `<svg viewBox="0 0 32 32"><g transform="rotate(${rot} 16 16)"><path d="M8 18l8-8 8 8M8 26l8-8 8 8" fill="none" stroke="${color}" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><rect x="8" y="4.5" width="16" height="3.4" rx="1.6" fill="${color}"/></g></svg>`;
+}
+
+/* ===== Scène 3D ===== */
+const host = document.getElementById('scene');
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputEncoding = THREE.sRGBEncoding;
+host.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xe9dcc4, 16, 34);
+const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
+const controls = new THREE.OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true; controls.dampingFactor = 0.08; controls.enablePan = false;
+controls.minDistance = 8; controls.maxDistance = 36; controls.minPolarAngle = 0.3; controls.maxPolarAngle = 1.2;
+scene.add(new THREE.HemisphereLight(0xe8f4ff, 0x9a7f63, 0.75));
+const sun = new THREE.DirectionalLight(0xfff0d8, 0.95);
+sun.position.set(6, 12, 5); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9 }); sun.shadow.bias = -0.0008; sun.shadow.radius = 3;
+scene.add(sun);
+const mat = (c, o = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: c, roughness: 0.85, metalness: 0, flatShading: true }, o));
+const flat = (c, op = 1) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: op, depthWrite: false, side: THREE.DoubleSide });
+function rng(seed) { let s = seed; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; }
+(function clouds() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128; const cx = cv.getContext('2d');
+  const gr = cx.createRadialGradient(64, 64, 4, 64, 64, 62); gr.addColorStop(0, 'rgba(255,255,255,.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  cx.fillStyle = gr; cx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(cv); const r = rng(7);
+  for (let i = 0; i < 26; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.35 + r() * 0.35, depthWrite: false }));
+    const a = r() * Math.PI * 2, d = 10 + r() * 9; sp.position.set(Math.cos(a) * d, -3.5 - r() * 4, Math.sin(a) * d);
+    const s = 3 + r() * 5; sp.scale.set(s * 1.8, s, 1); scene.add(sp);
+  }
+})();
+
+// Petits chiffres posés au sol (battement d'arrivée sur une case)
+const numTex = new Map();
+function numSprite(n, color) {
+  const k = n + color; let tex = numTex.get(k);
+  if (!tex) {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 64; const cx = cv.getContext('2d');
+    cx.fillStyle = 'rgba(255,250,242,.92)'; cx.beginPath(); cx.arc(32, 32, 22, 0, Math.PI * 2); cx.fill();
+    cx.lineWidth = 4; cx.strokeStyle = color; cx.stroke();
+    cx.fillStyle = color; cx.font = '600 30px Fredoka, sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle'; cx.fillText(String(n), 32, 34);
+    tex = new THREE.CanvasTexture(cv); numTex.set(k, tex);
+  }
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.92 }));
+  sp.scale.set(0.24, 0.24, 1); return sp;
+}
+
+/* ===== Construction d'un sanctuaire ===== */
+let LV = null, W = 0, H = 0;
+const wx = x => x - (W - 1) / 2, wz = y => y - (H - 1) / 2;
+const cellPos = (x, y, out = new THREE.Vector3()) => out.set(wx(x), 0, wz(y));
+const world = new THREE.Group(); scene.add(world);
+const traceGroup = new THREE.Group(); scene.add(traceGroup);
+let islandGroups = [], socleMeshes = [], gateDisc = null, gateRing = null;
+const STYLE = {
+  chemin: { top: 0xc9b48a, side: 0xa38867, rock: 0x7f6a57 },
+  mobile: { top: 0x86c6a8, side: 0x93806a, rock: 0x6f6170 },
+  village: { top: 0xe8d7a8, side: 0xb89a70, rock: 0x7f6a57 },
+};
+function buildLevel() {
+  while (world.children.length) world.remove(world.children[0]);
+  islandGroups = []; socleMeshes = [];
+  W = LV.w; H = LV.h; const cellRand = rng(42);
+  LV.islands.forEach((il, i) => {
+    const kind = il.cells.some(c => c[0] === LV.village[0] && c[1] === LV.village[1]) ? 'village' : il.pivot ? 'mobile' : 'chemin';
+    const g = new THREE.Group(); const pv = il.pivot || [0, 0];
+    g.position.set(il.pivot ? wx(pv[0]) : 0, 0, il.pivot ? wz(pv[1]) : 0);
+    const st = STYLE[kind];
+    il.cells.forEach(([x, y]) => {
+      const c = new THREE.Group(); c.position.set(il.pivot ? x - pv[0] : wx(x), 0, il.pivot ? y - pv[1] : wz(y));
+      const tint = new THREE.Color(st.top).offsetHSL(0, 0, (cellRand() - 0.5) * 0.05);
+      const top = new THREE.Mesh(new THREE.BoxGeometry(1, 0.16, 1), mat(tint)); top.position.y = -0.08; top.receiveShadow = true; c.add(top);
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.46, 0.96), mat(st.side)); body.position.y = -0.39; body.castShadow = true; body.receiveShadow = true; c.add(body);
+      const hgt = 0.6 + cellRand() * 0.9;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.5, hgt, 5), mat(st.rock)); cone.rotation.x = Math.PI; cone.rotation.y = cellRand() * 3; cone.position.y = -0.62 - hgt / 2; c.add(cone);
+      if (kind === 'mobile' && cellRand() < 0.7) for (let k = 0; k < 3; k++) { const t = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.12, 3), mat(new THREE.Color(st.top).offsetHSL(0, 0.05, -0.12))); t.position.set((cellRand() - 0.5) * 0.8, 0.05, (cellRand() - 0.5) * 0.8); c.add(t); }
+      if (kind === 'chemin') { const slab = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.02, 0.8), mat(0xd8c69d)); slab.position.y = 0.005; slab.receiveShadow = true; c.add(slab); }
+      g.add(c);
+    });
+    if (il.pivot) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.035, 6, 28), mat(0xe3a82b, { emissive: 0x6b4a08, emissiveIntensity: 0.4 })); ring.rotation.x = Math.PI / 2; ring.position.y = 0.02; g.add(ring);
+      const dot = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.03, 12), mat(0xe3a82b)); dot.position.y = 0.02; g.add(dot);
+    }
+    g.userData.base = g.position.clone();
+    world.add(g); islandGroups.push(g);
+  });
+  // Porte du village
+  const [vx, vy] = LV.village; const g = new THREE.Group(); g.position.set(wx(vx), 0, wz(vy));
+  const stone = mat(0xf1e6cc), roof = mat(0xc4573a);
+  [-0.36, 0.36].forEach(px => { const p = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.8, 0.16), stone); p.position.set(px, 0.4, -0.3); p.castShadow = true; g.add(p); });
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.12, 0.24), stone); lintel.position.set(0, 0.86, -0.3); lintel.castShadow = true; g.add(lintel);
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.6, 0.3, 4), roof); cap.rotation.y = Math.PI / 4; cap.scale.z = 0.35; cap.position.set(0, 1.07, -0.3); cap.castShadow = true; g.add(cap);
+  gateDisc = new THREE.Mesh(new THREE.CircleGeometry(0.36, 32), flat(0xffe2a0, 0.8)); gateDisc.rotation.x = -Math.PI / 2; gateDisc.position.y = 0.012; g.add(gateDisc);
+  gateRing = new THREE.Mesh(new THREE.RingGeometry(0.4, 0.47, 40), flat(0xe3a82b, 0)); gateRing.rotation.x = -Math.PI / 2; gateRing.position.y = 0.014; g.add(gateRing);
+  world.add(g);
+  // Socles : un disque et autant de points que le numéro de la boucle
+  socleMeshes = LV.socles.map((s, i) => {
+    const il = LV.islands.findIndex(I => I.cells.some(c => c[0] === s.x && c[1] === s.y)); const isl = LV.islands[il];
+    const sg = new THREE.Group(); const pv = isl.pivot || [0, 0];
+    sg.position.set(isl.pivot ? s.x - pv[0] : wx(s.x), 0.01, isl.pivot ? s.y - pv[1] : wz(s.y));
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.4, 0.05, 24), mat(0xe9e1d0)); base.position.y = 0.02; base.receiveShadow = true; sg.add(base);
+    const dots = [];
+    for (let k = 0; k <= i; k++) { const a = (k / (i + 1)) * Math.PI * 2 - Math.PI / 2, r = i === 0 ? 0 : 0.17; const d = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.03, 12), new THREE.MeshStandardMaterial({ color: LOOP_COLORS[i], emissive: LOOP_COLORS[i], emissiveIntensity: 0.25 })); d.position.set(Math.cos(a) * r, 0.055, Math.sin(a) * r); sg.add(d); dots.push(d); }
+    islandGroups[il].add(sg); return { g: sg, dots };
+  });
+  // Caméra : le sanctuaire entier dans le cadre
+  controls.target.set(0, -0.2, 0.3);
+  fitCamera();
+}
+
+/* Couronne */
+const crown = new THREE.Group();
+(function () {
+  const gold = mat(0xe8b23a, { metalness: 0.55, roughness: 0.35, emissive: 0x6e4a05, emissiveIntensity: 0.35 });
+  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.18, 0.13, 10, 1, true), gold); band.material.side = THREE.DoubleSide; band.castShadow = true; crown.add(band);
+  for (let k = 0; k < 5; k++) { const a = (k / 5) * Math.PI * 2; const p = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 4), gold); p.position.set(Math.cos(a) * 0.19, 0.13, Math.sin(a) * 0.19); p.castShadow = true; crown.add(p); const gem = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), mat(k % 2 ? 0x4aa3d8 : 0xd94a4a, { roughness: 0.2 })); gem.position.set(Math.cos(a) * 0.2, 0.0, Math.sin(a) * 0.2); crown.add(gem); }
+  const glow = new THREE.Mesh(new THREE.CircleGeometry(0.3, 24), flat(0xffd36a, 0.35)); glow.rotation.x = -Math.PI / 2; glow.position.y = -0.33; crown.add(glow); crown.userData.glow = glow;
+})();
+scene.add(crown);
+const crownY = 0.42;
+// Couronne fantôme : où la couronne finira cette boucle si rien ne change
+const ghostCrown = crown.clone(true);
+ghostCrown.traverse(o => { if (o.isMesh) { o.material = flat(0xe8b23a, 0.32); o.castShadow = false; } });
+scene.add(ghostCrown); ghostCrown.visible = false;
+
+/* Gardiens */
+const bodyGeo = new THREE.LatheGeometry([[0, 0], [0.25, 0.02], [0.26, 0.08], [0.21, 0.3], [0.15, 0.42], [0, 0.45]].map(p => new THREE.Vector2(p[0], p[1])), 10);
+const headGeo = new THREE.SphereGeometry(0.17, 12, 10);
+function makeGuardian(id, isLive) {
+  const anc = id === 'A';
+  const col = new THREE.Color(anc ? ANCIEN_COLOR : LOOP_COLORS[id]);
+  const op = isLive || anc ? 1 : 0.55;
+  const g = new THREE.Group();
+  const m = new THREE.MeshStandardMaterial({ color: col, roughness: 0.6, flatShading: true, transparent: op < 1, opacity: op });
+  const body = new THREE.Mesh(bodyGeo, m); body.castShadow = op === 1; g.add(body);
+  const headM = new THREE.MeshStandardMaterial({ color: anc ? col.clone().lerp(new THREE.Color(0x000000), 0.2) : col.clone().lerp(new THREE.Color(0xffffff), 0.35), roughness: 0.55, flatShading: true, transparent: op < 1, opacity: op });
+  const head = new THREE.Mesh(headGeo, headM); head.position.y = 0.55; head.castShadow = op === 1; g.add(head);
+  const mats = [m, headM];
+  if (anc) { const hood = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.34, 8), m); hood.position.y = 0.78; hood.castShadow = true; g.add(hood); }
+  const eyeM = new THREE.MeshBasicMaterial({ color: anc ? 0xf3d27a : 0x2f3442, transparent: op < 1, opacity: op < 1 ? 0.6 : 1 }); mats.push(eyeM);
+  [-0.06, 0.06].forEach(ex => { const e = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 4), eyeM); e.position.set(ex, 0.57, 0.155); g.add(e); });
+  // nez du regard : petit triangle au sol devant le Gardien
+  const nose = new THREE.Mesh(new THREE.CircleGeometry(0.1, 3), flat(anc ? ANCIEN_COLOR : LOOP_COLORS[id], isLive ? 0.95 : 0.7)); nose.rotation.x = -Math.PI / 2; nose.rotation.z = Math.PI / 2; nose.position.set(0, 0.02, 0.42); g.add(nose);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.36, 32), flat(col, isLive ? 0.9 : 0.35)); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.015; g.add(ring);
+  g.userData = { ring, live: isLive, anc, mats, op };
+  scene.add(g); return g;
+}
+let meshes = new Map();
+function face(m, d) { m.rotation.y = [Math.PI, Math.PI / 2, 0, -Math.PI / 2][d]; }
+
+/* Flèches de choix autour du Gardien vivant */
+const picker = new THREE.Group(); scene.add(picker);
+const pickTargets = [];
+for (let d = 0; d < 4; d++) {
+  const holder = new THREE.Group();
+  const hit = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.9), new THREE.MeshBasicMaterial({ visible: false })); hit.rotation.x = -Math.PI / 2; hit.userData.d = d; holder.add(hit); pickTargets.push(hit);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.34, 28), flat(0xffffff, 0.35)); disc.rotation.x = -Math.PI / 2; holder.add(disc);
+  const s = new THREE.Shape(); s.moveTo(-0.16, -0.05); s.lineTo(0, 0.12); s.lineTo(0.16, -0.05); s.lineTo(0.1, -0.05); s.lineTo(0, 0.05); s.lineTo(-0.1, -0.05);
+  const chev = new THREE.Mesh(new THREE.ShapeGeometry(s), flat(0x2f3442, 0.75)); chev.rotation.x = -Math.PI / 2; chev.position.y = 0.002; holder.add(chev);
+  const [dx, dy] = E.DIRS[d]; holder.position.set(dx, 0.05, dy); holder.rotation.y = -d * Math.PI / 2;
+  holder.userData = { disc, chev, hit }; picker.add(holder);
+}
+
+/* ===== État de partie ===== */
+let li = 0;                 // sanctuaire en cours
+let echos = [];             // programmes relatifs des boucles passées
+let live = [];              // ordres de la boucle en cours : { abs, rel }
+let st = null, busy = false, phase = 'intro', mode = 'pas';
+let vu = 0;                 // battements déjà vécus dans ce sanctuaire (révèle secrets et Ancien)
+let hoverD = -1, hoverMagie = false;
+const liveId = () => echos.length;
+const maxLoops = () => LV.socles.length;
+
+// Début d'un battement : secrets, Ancien, échos. `connu` = ne simuler que ce qu'on a vu.
+function debut(s, b, connu, evs) {
+  for (const e of (LV.secrets || [])) { if (e.beat !== b || (connu && b >= vu)) continue; const ev = E.secret(s, LV, e); if (ev && evs) evs.push(ev); }
+  for (const q of s.g) {
+    if (s.won) break;
+    if (q.id === liveId()) continue;
+    let o;
+    if (q.id === 'A') o = connu && b >= vu ? { t: 'att' } : E.absolu(q, LV.ancien.prog[b]);
+    else o = E.absolu(q, echos[q.id][b]);
+    const ev = E.agir(s, LV, q, o); if (evs) evs.push(ev);
+  }
+}
+function fin(s, o) { const q = s.g.find(z => z.id === liveId()); const ev = E.agir(s, LV, q, o); s.beat++; return ev; }
+function computeNow() {
+  const s = E.init(LV, echos.length + 1);
+  for (let b = 0; b < live.length && !s.won; b++) { debut(s, b, false); if (!s.won) fin(s, live[b].abs); }
+  if (!s.won && live.length < LV.beats) debut(s, live.length, false);
+  return s;
+}
+
+/* ===== Chemins des échos et aperçu =====
+   On rejoue la fin de la boucle en supposant que le vivant attend (ou fait
+   l'action survolée). Les secrets pas encore vécus ne sont pas simulés : la
+   trace ne dit que ce qu'on sait. */
+function simuler(hypo) {
+  const s = E.clone(st); const paths = new Map(); const crownPath = [];
+  const note = b => {
+    s.g.forEach(q => { if (!paths.has(q.id)) paths.set(q.id, []); paths.get(q.id).push({ x: q.x, y: q.y, alive: q.alive, b }); });
+    crownPath.push({ x: s.crown.x, y: s.crown.y, lost: s.crownLost, b });
+  };
+  note(st.beat);
+  const ev = fin(s, hypo || { t: 'att' }); note(s.beat);
+  for (let b = s.beat; b < LV.beats && !s.won; b++) { debut(s, b, true); if (!s.won) fin(s, { t: 'att' }); note(b + 1); }
+  return { paths, crownPath, won: s.won, ok: ev.ok, lost: s.crownLost, final: s };
+}
+function seg(a, b, color, op, w, y) {
+  const len = a.distanceTo(b); if (len < 0.01) return null;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(len, w), flat(color, op)); m.rotation.x = -Math.PI / 2;
+  m.position.copy(a).add(b).multiplyScalar(0.5); m.position.y = y; m.rotation.z = -Math.atan2(b.z - a.z, b.x - a.x); return m;
+}
+function drawTraces() {
+  while (traceGroup.children.length) { const c = traceGroup.children.pop(); c.geometry && c.geometry.dispose(); }
+  ghostCrown.visible = false; gateRing.material.opacity = 0;
+  if (!st || phase !== 'play' || busy || live.length >= LV.beats) return;
+  const me = st.g.find(q => q.id === liveId());
+  let hypo = null;
+  if (hoverD >= 0) hypo = { t: mode, d: hoverD }; else if (hoverMagie) hypo = { t: 'magie' };
+  const sim = simuler(hypo);
+  // chemins des échos et de l'Ancien
+  let lane = 0;
+  sim.paths.forEach((pts, id) => {
+    if (id === liveId() && !hypo) return;
+    const col = id === 'A' ? ANCIEN_COLOR : LOOP_COLORS[id];
+    const off = id === liveId() ? 0 : ((lane++ % 3) - 1) * 0.07;
+    let prev = null;
+    pts.forEach((p, k) => {
+      const v = cellPos(p.x, p.y); v.x += off; v.z += off;
+      if (prev && (prev.p.x !== p.x || prev.p.y !== p.y)) {
+        const s = seg(prev.v, v, col, id === liveId() ? 0.9 : 0.7, 0.07, 0.035 + lane * 0.002); if (s) traceGroup.add(s);
+        if (k > 0) { const n = numSprite(p.b, col); n.position.set(v.x, 0.16, v.z); traceGroup.add(n); }
+      }
+      if (prev && prev.p.alive && !p.alive) { // chute : une croix
+        [1, -1].forEach(sg => { const x = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.06), flat(col, 0.85)); x.rotation.x = -Math.PI / 2; x.rotation.z = sg * Math.PI / 4; x.position.set(v.x, 0.04, v.z); traceGroup.add(x); });
+      }
+      prev = { p, v };
+    });
+  });
+  // trajet de la couronne
+  let prev = null;
+  sim.crownPath.forEach((p, k) => {
+    if (p.lost) return;
+    const v = cellPos(p.x, p.y);
+    if (prev && (prev.p.x !== p.x || prev.p.y !== p.y)) { const s = seg(prev.v, v, 0xe3a82b, 0.85, 0.05, 0.05); if (s) traceGroup.add(s); const n = numSprite(p.b, '#b57d10'); n.position.set(v.x, 0.2, v.z); traceGroup.add(n); }
+    prev = { p, v };
+  });
+  const last = sim.crownPath[sim.crownPath.length - 1];
+  if (!last.lost && (last.x !== st.crown.x || last.y !== st.crown.y)) { cellPos(last.x, last.y, ghostCrown.position); ghostCrown.position.y = crownY; ghostCrown.visible = true; }
+  if (sim.won) gateRing.material.opacity = 0.9;
+  // îles qui auront tourné : leur futur emplacement en transparence
+  st.islands.forEach((il, i) => {
+    const fi = sim.final.islands[i]; if (!fi.alive || !il.alive || fi.turns === il.turns) return;
+    fi.cells.forEach(([x, y]) => { const t = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.92), flat(0x5fae8c, 0.5)); t.rotation.x = -Math.PI / 2; cellPos(x, y, t.position); t.position.y = 0.025; traceGroup.add(t); });
+  });
+  // fantôme du vivant après l'action survolée
+  if (hypo && me) {
+    const q = sim.final.g.find(z => z.id === liveId());
+    const after = sim.paths.get(liveId())[1];
+    if (after && (after.x !== me.x || after.y !== me.y)) { const r = new THREE.Mesh(new THREE.RingGeometry(0.26, 0.34, 28), flat(LOOP_COLORS[liveId()], 0.7)); r.rotation.x = -Math.PI / 2; cellPos(after.x, after.y, r.position); r.position.y = 0.03; traceGroup.add(r); }
+  }
+  // secrets déjà connus à venir : rappel discret au sol
+  (LV.secrets || []).forEach(e => {
+    if (e.beat >= vu || e.beat < st.beat) return;
+    if (e.t === 'vent') {
+      const [dx, dy] = E.DIRS[e.d];
+      // un chevron discret par case de la ligne, pointé dans le sens du vent
+      for (let k = 0; k < (dy === 0 ? W : H); k++) {
+        const x = dy === 0 ? k : e.ligne, y = dy === 0 ? e.ligne : k;
+        const tip = cellPos(x + dx * 0.14, y + dy * 0.14);
+        [1, -1].forEach(sg => { const t = cellPos(x - dx * 0.1 + dy * sg * 0.17, y - dy * 0.1 - dx * sg * 0.17); const s = seg(t, tip, 0x5f87a3, 0.6, 0.045, 0.03); if (s) traceGroup.add(s); });
+      }
+      const n = numSprite(e.beat + 1, '#5f87a3'); const p = cellPos(dx < 0 ? W - 1 : 0, e.ligne); n.position.set(p.x, 0.2, p.z); traceGroup.add(n);
+    } else if (e.t === 'chute' && st.islands[e.ile].alive) {
+      st.islands[e.ile].cells.forEach(([x, y]) => { const r = new THREE.Mesh(new THREE.RingGeometry(0.36, 0.42, 4, 1), flat(0xc4573a, 0.55)); r.rotation.x = -Math.PI / 2; r.rotation.z = Math.PI / 4; cellPos(x, y, r.position); r.position.y = 0.03; traceGroup.add(r); });
+      const c = st.islands[e.ile].cells[0]; const n = numSprite(e.beat + 1, '#c4573a'); const p = cellPos(c[0], c[1]); n.position.set(p.x + 0.32, 0.2, p.z - 0.32); traceGroup.add(n);
+    }
+  });
+}
+
+function syncAll(s) {
+  s.islands.forEach((il, i) => { const g = islandGroups[i]; g.rotation.y = -il.turns * Math.PI / 2; g.visible = il.alive; g.position.y = 0; });
+  s.g.forEach(q => {
+    const m = meshes.get(q.id); if (!m) return;
+    m.visible = q.alive; cellPos(q.x, q.y, m.position); m.scale.setScalar(1); face(m, q.f);
+    m.userData.mats.forEach((mm, k) => { mm.opacity = k === 2 ? (m.userData.op < 1 ? 0.6 : 1) : m.userData.op; mm.transparent = m.userData.op < 1; });
+  });
+  crown.visible = !s.crownLost; cellPos(s.crown.x, s.crown.y, crown.position); crown.position.y = crownY;
+  placePicker(); updateHUD(); drawTraces();
+}
+function validDirs() {
+  const me = st && st.g.find(q => q.id === liveId()); const out = [];
+  if (!me || !me.alive) return out;
+  for (let d = 0; d < 4; d++) { const s = E.clone(st); const ev = E.agir(s, LV, s.g.find(q => q.id === liveId()), { t: mode, d }); out.push(ev.ok); }
+  return out;
+}
+function placePicker() {
+  const me = st && st.g.find(q => q.id === liveId());
+  const can = !!(me && me.alive && phase === 'play' && !busy && live.length < LV.beats && handLeft()[mode] > 0);
+  picker.visible = can;
+  if (!can) return;
+  cellPos(me.x, me.y, picker.position);
+  const ok = validDirs(); const push = mode === 'pousse';
+  picker.children.forEach((h, d) => {
+    h.visible = ok[d]; h.userData.hit.visible = false;
+    h.userData.disc.material.color.set(push ? 0xffe2a0 : 0xffffff);
+    h.userData.chev.material.color.set(push ? 0xb57d10 : 0x2f3442);
+  });
+}
+
+/* ===== Animation ===== */
+const tweens = [];
+let fast = false; const speed = () => (fast ? 0.35 : 1);
+function tween(ms, fn) { return new Promise(res => { tweens.push({ t0: performance.now(), ms: ms * speed(), fn, res }); }); }
+const ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+const wait = ms => tween(ms, () => {});
+const objOf = who => who === 'C' ? crown : meshes.get(who);
+function toast(txt) { const t = document.getElementById('toast'); t.textContent = txt; t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 1500); }
+function moveObjs(moves, ms) {
+  return Promise.all(moves.map(mv => {
+    const obj = objOf(mv.who); if (!obj) return Promise.resolve();
+    const from = cellPos(...mv.from), to = cellPos(...mv.to); const isC = mv.who === 'C';
+    if (isC) { const len = Math.abs(mv.to[0] - mv.from[0]) + Math.abs(mv.to[1] - mv.from[1]); return tween(mv.glide || mv.lost ? 360 + len * 120 : ms, t => { obj.position.lerpVectors(from, to, ease(t)); obj.position.y = crownY + (mv.glide ? Math.sin(Math.PI * t) * (0.5 + len * 0.15) : mv.lost ? -t * t * 6 : 0); }); }
+    if (mv.fall) return tween(ms, t => { obj.position.lerpVectors(from, to, t); }).then(() => tween(650, t => { obj.position.y = -t * t * 7; obj.userData.mats.forEach(mm => { mm.transparent = true; mm.opacity = (1 - t) * obj.userData.op; }); }));
+    return tween(ms, t => { obj.position.lerpVectors(from, to, ease(t)); });
+  }));
+}
+async function animate(ev) {
+  if (!ev) return;
+  if (ev.t === 'chute') {
+    const g = islandGroups[ev.ile]; const riders = ev.tombe.map(objOf).filter(Boolean);
+    toast("Une île s'effondre");
+    const y0 = riders.map(o => o.position.y);
+    await tween(900, t => { const k = t * t; g.position.y = -k * 7; riders.forEach((o, i) => { o.position.y = y0[i] - k * 7; }); });
+    g.visible = false; return;
+  }
+  if (ev.t === 'vent') {
+    toast('Une rafale !');
+    const [dx, dy] = E.DIRS[ev.d]; const streaks = [];
+    for (let k = 0; k < 7; k++) { const s = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.05), flat(0xffffff, 0.8)); s.rotation.x = -Math.PI / 2; s.rotation.z = dy === 0 ? 0 : Math.PI / 2; scene.add(s); streaks.push({ s, o: Math.random() * 0.6, l: (Math.random() - 0.5) * 0.6 }); }
+    const len = dy === 0 ? W : H;
+    const blow = tween(900, t => streaks.forEach(({ s, o, l }) => { const u = ((t + o) % 1); const along = (dx + dy > 0 ? u : 1 - u) * (len + 2) - 1; const p = dy === 0 ? cellPos(along, ev.ligne) : cellPos(ev.ligne, along); s.position.set(p.x + (dy === 0 ? 0 : l), 0.35, p.z + (dy === 0 ? l : 0)); s.material.opacity = Math.sin(Math.PI * t) * 0.8; }));
+    await wait(200); await Promise.all([blow, moveObjs(ev.moves, 320)]);
+    streaks.forEach(({ s }) => scene.remove(s)); return;
+  }
+  const m = meshes.get(ev.who);
+  if (ev.t === 'att' || !m) return wait(110);
+  if (ev.t === 'pas') {
+    face(m, ev.d);
+    if (ev.ok) { const a = cellPos(...ev.from), b = cellPos(...ev.to); return tween(260, t => { m.position.lerpVectors(a, b, ease(t)); m.position.y = Math.sin(Math.PI * t) * 0.22; }); }
+    const a = m.position.clone(), [dx, dy] = E.DIRS[ev.d];
+    return tween(220, t => { const k = Math.sin(Math.PI * t) * 0.18; m.position.set(a.x + dx * k, 0, a.z + dy * k); });
+  }
+  if (ev.t === 'pousse') {
+    face(m, ev.d); const a = m.position.clone(), [dx, dy] = E.DIRS[ev.d];
+    const lunge = tween(260, t => { const k = Math.sin(Math.PI * t) * 0.28; m.position.set(a.x + dx * k, 0, a.z + dy * k); });
+    if (!ev.ok) { await lunge; return; }
+    await wait(90); await Promise.all([lunge, moveObjs(ev.moves, 260)]); return;
+  }
+  if (ev.t === 'magie') {
+    if (!ev.ok) { const a = m.position.clone(); return tween(300, t => { m.position.x = a.x + Math.sin(t * Math.PI * 6) * 0.05 * (1 - t); }); }
+    const grp = islandGroups[ev.island]; const r0 = grp.rotation.y; const pv = cellPos(...ev.pivot);
+    const riders = ev.carried.map(c => { const o = objOf(c.who); return { o, off: cellPos(...c.from).sub(pv), y: c.who === 'C' ? crownY : 0, r0: o.rotation.y, c: c.who === 'C' }; });
+    return tween(620, t => {
+      const e = ease(t), ang = -e * Math.PI / 2; grp.rotation.y = r0 + ang; const c = Math.cos(ang), s = Math.sin(ang);
+      riders.forEach(r => { r.o.position.set(pv.x + r.off.x * c + r.off.z * s, r.y, pv.z - r.off.x * s + r.off.z * c); if (!r.c) r.o.rotation.y = r.r0 + ang; });
+    });
+  }
+}
+async function rewind() {
+  const fx = document.getElementById('rewind'); fx.classList.add('on');
+  const s0 = E.init(LV, echos.length + 1);
+  const objs = [];
+  st.g.forEach(q => { const m = meshes.get(q.id); const q0 = s0.g.find(z => z.id === q.id); m.visible = true; objs.push({ o: m, a: m.position.clone(), b: cellPos(q0.x, q0.y) }); });
+  crown.visible = true; objs.push({ o: crown, a: crown.position.clone(), b: cellPos(s0.crown.x, s0.crown.y).setY(crownY) });
+  const rots = islandGroups.map(g => ({ g, a: g.rotation.y, y: g.position.y })); islandGroups.forEach(g => { g.visible = true; });
+  meshes.forEach(m => m.userData.mats.forEach(mm => { mm.transparent = true; }));
+  await tween(1100, t => {
+    const e = ease(t);
+    objs.forEach(o => { o.o.position.lerpVectors(o.a, o.b, e); if (o.o !== crown) o.o.position.y = Math.sin(Math.PI * t) * 0.6; else o.o.position.y = o.a.y + (crownY - o.a.y) * e; });
+    rots.forEach(r => { r.g.rotation.y = r.a * (1 - e); r.g.position.y = r.y * (1 - e); });
+  });
+  fx.classList.remove('on');
+}
+
+/* ===== Déroulement ===== */
+function handLeft() {
+  const h = LV.socles[liveId()].hand; const c = { pas: 0, pousse: 0, magie: 0 };
+  live.forEach(m => { if (c[m.abs.t] !== undefined) c[m.abs.t]++; });
+  return { pas: h.pas - c.pas, pousse: h.pousse - c.pousse, magie: h.magie - c.magie, att: 99 };
+}
+function resetMeshes() {
+  meshes.forEach(m => scene.remove(m)); meshes = new Map();
+  if (LV.ancien) meshes.set('A', makeGuardian('A', false));
+  for (let i = 0; i <= echos.length; i++) meshes.set(i, makeGuardian(i, i === echos.length));
+}
+async function playBeatStart() {
+  // anime le début du battement en cours (secrets, Ancien, échos)
+  const b = live.length; const s = E.init(LV, echos.length + 1);
+  for (let k = 0; k < b; k++) { debut(s, k, false); fin(s, live[k].abs); }
+  const evs = []; debut(s, b, false, evs);
+  vu = Math.max(vu, b + 1);
+  for (const ev of evs) { if (ev.t !== 'att') await animate(ev); }
+  st = s; syncAll(st);
+}
+async function act(o) {
+  if (busy || phase !== 'play' || live.length >= LV.beats) return;
+  if (o.t !== 'att' && handLeft()[o.t] <= 0) { bump(o.t); return; }
+  const me = st.g.find(q => q.id === liveId());
+  if (o.t !== 'att') { const s = E.clone(st); const ev = E.agir(s, LV, s.g.find(q => q.id === liveId()), o); if (!ev.ok) { bump(o.t); return; } }
+  busy = true; hoverD = -1; hoverMagie = false; drawTraces(); placePicker();
+  live.push({ abs: o, rel: E.relatif(me, o) });
+  const ev = fin(st, o);
+  await animate(ev); syncAll(st);
+  if (o.t === 'pousse') setMode('pas');
+  if (st.won) { busy = false; return win(); }
+  await advance();
+  busy = false; syncAll(st);
+}
+async function advance() {
+  for (;;) {
+    if (live.length >= LV.beats) { await endLoop(); return; }
+    busy = true; await playBeatStart();
+    if (st.won) { busy = false; return win(); }
+    const me = st.g.find(q => q.id === liveId());
+    if (me.alive) return;
+    await wait(200); live.push({ abs: { t: 'att' }, rel: { t: 'att' } }); st.beat++;
+  }
+}
+async function endLoop() {
+  if (echos.length + 1 >= maxLoops()) { phase = 'lost'; busy = false; updateHUD(); drawTraces(); show('v-lost'); return; }
+  await wait(250); await rewind();
+  echos.push(live.map(m => m.rel)); live = [];
+  resetMeshes(); st = E.init(LV, echos.length + 1); syncAll(st);
+  const m = meshes.get(liveId());
+  await tween(420, t => { m.position.y = (1 - ease(t)) * 1.2; m.scale.setScalar(0.4 + 0.6 * ease(t)); });
+  await advance();
+}
+const store = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (_) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { } } };
+function win() {
+  phase = 'won'; updateHUD(); placePicker(); drawTraces();
+  const used = echos.length + 1; const gold = used <= LV.par;
+  const best = store.get('boucles-v2') || {};
+  if (!best[LV.id] || used < best[LV.id]) { best[LV.id] = used; store.set('boucles-v2', best); }
+  document.getElementById('win-emblem').innerHTML = gold ? `<circle cx="50" cy="50" r="46" fill="#fff1d6"/><circle cx="50" cy="50" r="46" fill="none" stroke="#e3a82b" stroke-width="3"/>` + ICON.crown('#e3a82b', '#b57d10').replace('<svg viewBox="0 0 100 100">', '').replace('</svg>', '') : `<circle cx="50" cy="50" r="46" fill="#f1ece4"/>` + ICON.crown('#cfc6b8', '#9b927f').replace('<svg viewBox="0 0 100 100">', '').replace('</svg>', '');
+  document.getElementById('h-win').textContent = gold ? "Couronne d'or" : 'La couronne est rentrée';
+  document.getElementById('win-text').textContent = gold ? `En ${used} boucles, le minimum.` : `En ${used} boucles. La couronne d'or se gagne en ${LV.par}.`;
+  document.getElementById('b-next').hidden = li >= LEVELS.length - 1;
+  tween(1200, t => { gateDisc.scale.setScalar(1 + t * 1.6); gateDisc.material.opacity = 0.8 * (1 - t) + 0.2; }).then(() => { gateDisc.scale.setScalar(1); gateDisc.material.opacity = 0.8; });
+  setTimeout(() => show('v-win'), 900);
+}
+function bump(t) { const el = document.getElementById('c-' + t); if (el) el.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'translateX(0)' }], { duration: 220 }); }
+function undo() {
+  if (busy || phase !== 'play' || !live.length) return;
+  live.pop(); st = computeNow();
+  while (live.length && !st.g.find(q => q.id === liveId()).alive) { live.pop(); st = computeNow(); }
+  syncAll(st);
+}
+async function restartLoop() { if (busy) return; hide('v-lost'); phase = 'play'; live = []; resetMeshes(); busy = true; st = E.init(LV, echos.length + 1); syncAll(st); await advance(); busy = false; syncAll(st); }
+async function eraseLoop() { if (busy || !echos.length) return; hide('v-lost'); hide('v-win'); phase = 'play'; echos.pop(); live = []; resetMeshes(); busy = true; st = E.init(LV, echos.length + 1); syncAll(st); await advance(); busy = false; syncAll(st); }
+async function resetAll() { if (busy) return; hide('v-lost'); hide('v-win'); phase = 'play'; echos = []; live = []; resetMeshes(); busy = true; st = E.init(LV, 1); syncAll(st); await advance(); busy = false; syncAll(st); }
+function loadLevel(i, withIntro = true) {
+  li = i; LV = LEVELS[i]; echos = []; live = []; vu = 0; phase = 'intro'; mode = 'pas';
+  buildLevel(); resetMeshes(); st = E.init(LV, 1); syncAll(st);
+  document.getElementById('t-name').textContent = LV.nom;
+  document.getElementById('t-par').innerHTML = `${ICON.crown('#e3a82b', '#b57d10')} couronne d'or en ${LV.par} boucles`;
+  ['v-win', 'v-lost', 'v-lvls'].forEach(hide);
+  if (withIntro) { document.getElementById('h-intro').textContent = LV.nom; document.getElementById('intro-text').textContent = LV.intro; show('v-intro'); }
+}
+async function startPlay() { hide('v-intro'); phase = 'play'; busy = true; await advance(); busy = false; syncAll(st); }
+
+/* ===== Interface ===== */
+function setMode(m) { mode = m; document.getElementById('c-pousse').classList.toggle('armed', m === 'pousse'); hoverD = -1; placePicker(); drawTraces(); }
+function updateHUD() {
+  if (!LV) return;
+  const left = handLeft(); const playing = phase === 'play' && !busy && live.length < LV.beats;
+  ['pas', 'pousse', 'magie'].forEach(k => { document.getElementById('n-' + k).textContent = Math.max(0, left[k]); document.getElementById('c-' + k).disabled = !playing || left[k] <= 0; });
+  document.getElementById('c-att').disabled = !playing;
+  document.getElementById('t-undo').disabled = !playing || !live.length;
+  document.getElementById('t-loop').disabled = busy || phase === 'intro';
+  document.getElementById('t-erase').disabled = busy || !echos.length;
+  const P = document.getElementById('partition'); const B = LV.beats;
+  P.style.gridTemplateColumns = `22px repeat(${B}, auto)`;
+  let h = '<span></span>';
+  for (let b = 0; b < B; b++) h += `<span class="beat${b === live.length && phase === 'play' ? ' now' : ''}">${b + 1}</span>`;
+  // L'Ancien : ses ordres se révèlent quand on les a vus
+  if (LV.ancien) {
+    h += `<span style="display:contents"><span class="lab" style="background:${ANCIEN_COLOR}" title="L'Ancien">${ICON.ancien('#fff')}</span>`;
+    for (let b = 0; b < B; b++) h += `<span class="cell" title="L'Ancien">${b < vu ? relIcon(LV.ancien.prog[b], ANCIEN_COLOR) : '?'}</span>`;
+    h += '</span>';
+  }
+  for (let r = 0; r < maxLoops(); r++) {
+    const fut = r > echos.length; const prog = r < echos.length ? echos[r] : r === echos.length ? live.map(m => m.rel) : [];
+    const gold = r === LV.par - 1 ? ' title="Boucle de la couronne d\'or"' : '';
+    h += `<span class="${fut ? 'row-future' : ''}" style="display:contents"><span class="lab" style="background:${LOOP_COLORS[r]}"${gold}>${r + 1}</span>`;
+    for (let b = 0; b < B; b++) { const now = r === echos.length && b === live.length && phase === 'play'; const done = r === echos.length && b < live.length; h += `<span class="cell${now ? ' now' : done ? ' done' : ''}">${relIcon(prog[b], LOOP_COLORS[r])}</span>`; }
+    h += '</span>';
+  }
+  // Le ciel : secrets du sanctuaire
+  h += `<span style="display:contents"><span class="lab" style="background:#8fb3c9" title="Le sanctuaire">${ICON.ciel('#fff')}</span>`;
+  for (let b = 0; b < B; b++) { const e = (LV.secrets || []).find(x => x.beat === b); h += `<span class="cell" title="Le sanctuaire">${b >= vu ? '?' : e ? (e.t === 'vent' ? ICON.vent('#5f87a3') : ICON.chute('#c4573a')) : ''}</span>`; }
+  h += '</span>';
+  P.innerHTML = h;
+  socleMeshes.forEach((s, i) => s.dots.forEach(d => { d.material.emissiveIntensity = i === echos.length ? 0.9 : i < echos.length ? 0.15 : 0.35; }));
+}
+function show(id) { document.getElementById(id).hidden = false; }
+function hide(id) { document.getElementById(id).hidden = true; }
+function renderLevels() {
+  const best = store.get('boucles-v2') || {};
+  document.getElementById('lvl-list').innerHTML = LEVELS.map((L, i) => {
+    const b = best[L.id]; const g = b && b <= L.par;
+    return `<button class="lvl" data-i="${i}"><b>${L.nom}</b><span class="gold">${ICON.crown(g ? '#e3a82b' : b ? '#d8cfbf' : '#ece6dc', g ? '#b57d10' : b ? '#a59b88' : '#d6cdbd')}${b ? b + ' / ' + L.par : ''}</span><span>${L.par} boucles pour l'or · ${L.socles.length} socles</span></button>`;
+  }).join('');
+  document.querySelectorAll('.lvl').forEach(el => el.onclick = () => loadLevel(+el.dataset.i));
+}
+
+const INK = '#2f3442';
+document.getElementById('c-pas').insertAdjacentHTML('beforeend', ICON.pas(INK));
+document.getElementById('c-pousse').insertAdjacentHTML('beforeend', ICON.pousse(INK));
+document.getElementById('c-magie').insertAdjacentHTML('beforeend', ICON.magie(INK));
+document.getElementById('c-att').insertAdjacentHTML('beforeend', ICON.att(INK));
+document.getElementById('t-undo').innerHTML = ICON.undo(INK);
+document.getElementById('t-loop').innerHTML = ICON.loop(INK);
+document.getElementById('t-erase').innerHTML = ICON.erase(INK);
+document.getElementById('t-help').innerHTML = ICON.help(INK);
+document.getElementById('t-lvls').innerHTML = ICON.lvls(INK);
+document.getElementById('rules').innerHTML = [
+  [ICON.loop(LOOP_COLORS[0]), '<b>Une boucle dure quatre battements.</b> À chaque battement, chaque Gardien fait une action. Puis le temps revient au début : ton Gardien devient un écho, et tu te réveilles sur le socle suivant.'],
+  [ICON.eye(LOOP_COLORS[1]), "<b>Un écho retient « devant moi », pas « vers l'est ».</b> Sur la frise, la flèche vers le haut veut dire droit devant. Tourne son île, il tourne avec. Pousse-le, tout son chemin se décale."],
+  [ICON.pousse(LOOP_COLORS[2]), "<b>Les chemins à venir sont tracés au sol</b>, avec le battement de chaque pas. Survole une flèche pour voir ce que ton geste changerait. La couronne fantôme montre où elle finira."],
+  [ICON.ciel('#8fb3c9'), "<b>Le sanctuaire a ses secrets.</b> Ils arrivent toujours au même battement. On les découvre en les vivant, puis la frise s'en souvient."],
+  [ICON.magie(LOOP_COLORS[4]), "<b>La magie</b> fait tourner d'un quart de tour l'île sous tes pieds, avec tout ce qu'elle porte. Une couronne poussée au-dessus du vide glisse jusqu'à la première île."],
+].map(([i, t]) => i + `<div>${t}</div>`).join('');
+
+document.getElementById('c-pas').onclick = () => setMode('pas');
+document.getElementById('c-pousse').onclick = () => setMode(mode === 'pousse' ? 'pas' : 'pousse');
+const cm = document.getElementById('c-magie');
+cm.onclick = () => act({ t: 'magie' });
+cm.onmouseenter = () => { hoverMagie = true; drawTraces(); }; cm.onmouseleave = () => { hoverMagie = false; drawTraces(); };
+document.getElementById('c-att').onclick = () => act({ t: 'att' });
+document.getElementById('t-undo').onclick = undo;
+document.getElementById('t-loop').onclick = restartLoop;
+document.getElementById('t-erase').onclick = eraseLoop;
+document.getElementById('t-help').onclick = () => show('v-help');
+document.getElementById('t-lvls').onclick = () => { renderLevels(); show('v-lvls'); };
+document.getElementById('b-help-ok').onclick = () => hide('v-help');
+document.getElementById('b-intro-rules').onclick = () => show('v-help');
+document.getElementById('b-intro-go').onclick = startPlay;
+document.getElementById('b-again').onclick = () => { hide('v-win'); resetAll(); };
+document.getElementById('b-next').onclick = () => loadLevel(li + 1);
+document.getElementById('b-reset').onclick = resetAll;
+document.getElementById('b-erase-last').onclick = eraseLoop;
+document.getElementById('v-lvls').addEventListener('click', e => { if (e.target.id === 'v-lvls') hide('v-lvls'); });
+
+function camDir(key) {
+  const f = new THREE.Vector3(); camera.getWorldDirection(f); f.y = 0; f.normalize();
+  const r = new THREE.Vector3(-f.z, 0, f.x);
+  const want = { ArrowUp: f, ArrowDown: f.clone().negate(), ArrowRight: r, ArrowLeft: r.clone().negate() }[key];
+  let best = 0, bv = -9; E.DIRS.forEach(([dx, dy], d) => { const v = dx * want.x + dy * want.z; if (v > bv) { bv = v; best = d; } }); return best;
+}
+window.addEventListener('keydown', e => {
+  if ([...document.querySelectorAll('.veil')].some(v => !v.hidden)) return;
+  if (e.key.startsWith('Arrow')) { e.preventDefault(); const d = camDir(e.key); act({ t: e.shiftKey || mode === 'pousse' ? 'pousse' : 'pas', d }); }
+  else if (e.key === ' ') { e.preventDefault(); act({ t: 'att' }); }
+  else if (e.key === 'm' || e.key === 'M') act({ t: 'magie' });
+  else if (e.key === 'p' || e.key === 'P') setMode(mode === 'pousse' ? 'pas' : 'pousse');
+  else if (e.key === 'z' || e.key === 'Z' || e.key === 'Backspace') undo();
+});
+
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(); let downAt = null;
+function pickAt(ev) {
+  if (!picker.visible) return -1;
+  const r = renderer.domElement.getBoundingClientRect(); mouse.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(mouse, camera);
+  const targets = pickTargets.filter((t, d) => picker.children[d].visible);
+  const h = ray.intersectObjects(targets); return h.length ? h[0].object.userData.d : -1;
+}
+renderer.domElement.addEventListener('pointerdown', e => { downAt = [e.clientX, e.clientY]; });
+renderer.domElement.addEventListener('pointerup', e => { if (!downAt) return; const moved = Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]); downAt = null; if (moved > 6) return; const d = pickAt(e); if (d >= 0) act({ t: mode, d }); });
+renderer.domElement.addEventListener('pointermove', e => { const d = pickAt(e); renderer.domElement.style.cursor = d >= 0 ? 'pointer' : 'grab'; if (d !== hoverD) { hoverD = d; drawTraces(); } });
+
+function fitCamera() {
+  const w = window.innerWidth, h = window.innerHeight; camera.aspect = w / h; camera.fov = w / h < 0.8 ? 46 : 34; camera.updateProjectionMatrix();
+  const span = Math.max(W, H * 1.05);
+  const dir = new THREE.Vector3(0.38, 0.72, 0.58).normalize();
+  const dist = camera.aspect < 0.8 ? span * Math.max(2.2, 1.5 / camera.aspect) : span * 2.0 * Math.max(1, 1.3 / camera.aspect);
+  camera.position.copy(controls.target).addScaledVector(dir, Math.min(dist, 34));
+  scene.fog.near = dist + 2; scene.fog.far = dist + 22;
+}
+function resize() { renderer.setSize(window.innerWidth, window.innerHeight); if (LV) fitCamera(); }
+window.addEventListener('resize', resize); resize();
+const clock = new THREE.Clock();
+function frame() {
+  const now = performance.now(), t = clock.getElapsedTime();
+  for (let i = tweens.length - 1; i >= 0; i--) { const tw = tweens[i]; const k = Math.min(1, (now - tw.t0) / tw.ms); tw.fn(k); if (k >= 1) { tweens.splice(i, 1); tw.res(); } }
+  crown.rotation.y = t * 0.6; crown.userData.glow.material.opacity = 0.25 + Math.sin(t * 2) * 0.1;
+  ghostCrown.rotation.y = t * 0.6;
+  meshes.forEach(m => { if (m.userData.live) { const s = 1 + Math.sin(t * 3) * 0.06; m.userData.ring.scale.set(s, s, s); } });
+  if (gateRing && gateRing.material.opacity > 0) gateRing.scale.setScalar(1 + Math.sin(t * 4) * 0.06);
+  picker.children.forEach((h, d) => { const on = d === hoverD; h.userData.disc.material.opacity = (mode === 'pousse' ? 0.6 : 0.35) + (on ? 0.3 : 0); h.scale.setScalar(on ? 1.08 : 1); });
+  controls.update(); renderer.render(scene, camera); requestAnimationFrame(frame);
+}
+loadLevel(0); frame();
+
+/* Accès pour les tests automatiques */
+window.__boucles = {
+  act, load: i => loadLevel(i, false), start: startPlay, setFast: v => { fast = v; },
+  hover: (d, m = false) => { hoverD = d; hoverMagie = m; drawTraces(); }, mode: setMode,
+  state: () => ({ level: LV.id, echos: echos.length, live: live.length, phase, busy, won: st && st.won, vu }),
+};
+</script>
