@@ -1007,6 +1007,22 @@ body[data-vue=accueil] .halo{animation:halo 3.7s ease-in-out infinite}
 #paillettes{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .8s}
 body[data-vue=accueil] #paillettes{opacity:1}
 .toile{transition:transform .12s ease-out,opacity .9s var(--e),filter 1.2s var(--e)!important}
+
+/* ===== images des cartes : deux versions à comparer ===== */
+.img.scn{background:var(--src) center/cover no-repeat!important;filter:saturate(1.02) brightness(.82)!important}
+.porte:hover .img.scn,.porte.act .img.scn{filter:saturate(1.08) brightness(.95)!important}
+.img.kk{background:radial-gradient(ellipse 70% 40% at 50% 74%,rgba(255,214,140,.28),transparent 70%),linear-gradient(180deg,#0e1a33 0%,#1b2347 45%,#2a2140 70%,#0a0d18 100%)!important;filter:none!important}
+.img.kk::before{content:"";position:absolute;inset:0;background:radial-gradient(1.2px 1.2px at 20% 18%,#fff8,transparent),radial-gradient(1px 1px at 70% 12%,#fff9,transparent),radial-gradient(1.4px 1.4px at 84% 30%,#fff7,transparent),radial-gradient(1px 1px at 38% 34%,#fff6,transparent),radial-gradient(1px 1px at 58% 24%,#fff8,transparent)}
+.img.kk .il{position:absolute;left:50%;bottom:18%;width:88%;transform:translateX(-50%);filter:drop-shadow(0 18px 24px rgba(0,0,0,.6))}
+.img.kk .he{position:absolute;left:50%;bottom:36%;height:46%;transform:translateX(-50%);filter:drop-shadow(0 14px 18px rgba(0,0,0,.55))}
+.img.kk .he.g{left:36%}.img.kk .he.d{left:64%}
+.porte.verrou .img.kk .il,.porte.verrou .img.kk .he{filter:grayscale(1) brightness(.4)}
+.porte.verrou .img.scn{filter:grayscale(1) brightness(.45)!important}
+.selimg{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:20;display:flex;gap:4px;padding:4px;border-radius:20px;background:rgba(7,11,20,.7);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:inset 0 0 0 1px rgba(231,191,115,.45);font:700 12px Manrope}
+.selimg span{padding:6px 10px;color:var(--mute)}
+.selimg button{padding:6px 14px;border-radius:16px;color:var(--mute)}.selimg button.on{color:#1d1306;background:linear-gradient(180deg,#f4d48f,#d9a656)}
+body[data-vue=accueil] .selimg,body.face-on .selimg{display:none}
+@media (max-width:700px){.selimg{top:auto;bottom:10px}}
 </style>
 </head>
 <body data-vue="accueil" data-acc="c">
@@ -1641,6 +1657,34 @@ aller=function(v){allerAvant(v);if(v==='reglage'&&mode.id==='ligne')setTimeout((
   if(der&&t-der<1000/60-2)return;const pas=der?Math.min(4,(t-der)/(1000/60)):1;der=t;vide=false;cx.clearRect(0,0,w,h);
   for(const p of pts){p.y-=p.v*pas;p.x+=Math.sin(t*.00035+p.p)*.07*pas;if(p.y<-8){p.y=h+8;p.x=Math.random()*w}const a=p.a*(.65+.35*Math.sin(t*.002+p.p));cx.beginPath();cx.arc(p.x,p.y,p.r,0,6.28);cx.fillStyle=`rgba(255,215,125,${a})`;cx.fill()}}
  addEventListener('resize',taille);document.addEventListener('fullscreenchange',taille);taille();requestAnimationFrame(dessin)})();
+
+/* images des cartes : A = vraies scènes du jeu, B = portraits KayKit ; ?img=a|b */
+const IMGS={
+ 'Solo':[['k-dos'],['heros-knight','foret']],
+ 'Duel local':[['k-face2','m-face2'],[['heros-knight','heros-skeleton-mage'],'moulin']],
+ '2 contre 2':[['village-vi'],[['heros-barbarian','heros-rogue'],'marche']],
+ 'En ligne':[['village-or2'],['heros-rogue-hooded','tour']],
+ 'L’éveil':[['village-or'],['heros-rogue','puits']],
+ 'L’exode':[['m-cote'],['heros-barbarian','moulin']],
+ 'Le dernier phare':[['dessous'],['heros-skeleton-warrior','chateau']],
+ 'Énigmes':[['vue-haut'],['heros-skeleton-mage','eglise']],
+ 'Sanctuaires':[['centre'],['heros-rogue-hooded','arbre']],
+ 'La tour':[['rase'],['heros-skeleton-rogue','tour']],
+ 'Quick':[['k-face'],['heros-knight','maison']],
+ 'Immersion':[['duel'],['heros-rogue','chateau']],
+ 'Découverte libre':[['m-face'],['heros-barbarian','taverne']],
+ 'Les règles':[['centre2'],['heros-knight','marche']]};
+let varImg=(new URLSearchParams(location.search).get('img')||localStorage.getItem('maqImg')||'a');
+function habiller(){document.querySelectorAll('.porte').forEach(p=>{const t=p.querySelector('h3')?.textContent.trim();const d=IMGS[t];if(!d)return;
+ p.querySelectorAll('.img,.fil').forEach(x=>x.remove());let h='';
+ if(varImg==='a'){const L=d[0];h=L.length>1?`<span class="img scn moit" style="--src:url(img/sc-${L[0]}.webp)"></span><span class="img scn moit2" style="--src:url(img/sc-${L[1]}.webp)"></span><i class="fil"></i>`:`<span class="img scn" style="--src:url(img/sc-${L[0]}.webp)"></span>`}
+ else{const [he,il]=d[1];const hs=Array.isArray(he)?he.map((x,k)=>`<img class="he ${k?'d':'g'}" src="img/${x}.webp" alt="">`).join(''):`<img class="he" src="img/${he}.webp" alt="">`;h=`<span class="img kk"><img class="il" src="img/ilot-${il}.webp" alt="">${hs}</span>`}
+ p.insertAdjacentHTML('afterbegin',h)})}
+document.body.insertAdjacentHTML('beforeend',`<div class="selimg"><span>Images</span><button data-v="a">Scènes du jeu</button><button data-v="b">Portraits KayKit</button></div>`);
+const selI=$('.selimg');const majSel=()=>selI.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===varImg));majSel();
+selI.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;varImg=b.dataset.v;localStorage.setItem('maqImg',varImg);majSel();habiller()});
+const ouvrirEcranImg=ouvrirEcran;ouvrirEcran=function(id){ouvrirEcranImg(id);habiller()};
+habiller();
 const h=location.hash.slice(1);
 choisirMenu(0);aides();
 if(!h)requestAnimationFrame(()=>requestAnimationFrame(()=>{$('#accueil').classList.add('on');choisirMenu(0)}));
