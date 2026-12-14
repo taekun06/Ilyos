@@ -62485,6 +62485,22 @@
         }
       }
 
+      /* « Rejouer » sur l'écran de fin du duel : le duel recommence contre
+         Ossian, pas une partie ordinaire. (replay() demande la dernière
+         Rotation juste avant de relancer : c'est le point d'entrée commun.) */
+      const tosRedemanderBase = rotationRedemanderDerniere;
+      rotationRedemanderDerniere = function rotationRedemanderDerniereTableOs(...args) {
+        const t = tosRegles();
+        if (t) {
+          TOS.jeton++;
+          TOS.duelFini = false;
+          TOS.manche = t.manche;
+          TOS.demande = { manche: t.manche };
+          return undefined;
+        }
+        return tosRedemanderBase(...args);
+      };
+
       const tosStartBase = startLocalGame;
       startLocalGame = function startLocalGameTableOs() {
         const demande = TOS.demande;
@@ -62512,6 +62528,9 @@
           TOS.enPreparation = null;
           tosCamera(true);
         }
+        /* Manche finie (la frise va s'ouvrir) : plus aucun tour ne commence,
+           sinon le CPU continuerait à poser des îles sous la frise. */
+        if (tosRegles() && TOS.phase === "fin") return undefined;
         /* Manche qui commence : Ossian montre d'abord la nouvelle règle, mains
            vides ; le vrai premier tour (pioche, bandeau) ne s'ouvre qu'après. */
         if (state && state.tableOsDemo && !ilyosSimulationActive) {
@@ -62535,6 +62554,9 @@
         if (tosRegles() && TOS.phase !== "jeu" && TOS.manche === TOS_DUEL) {
           TOS.phase = "jeu";
           tosCorps();
+          // Pas de démonstration avant le duel : le géant arrive dès que son modèle est chargé.
+          const jeton = TOS.jeton;
+          tosAttendreScene(jeton).then(() => { if (jeton === TOS.jeton && TOS.geant) scheduleKayKitSync(); });
         }
         return resultat;
       };
@@ -62558,6 +62580,25 @@
           tosPoser(state.winner === 0 ? "vaincu" : "rire");
         }
         return r;
+      };
+
+      const tosTourCpuBase = runAITurn;
+      runAITurn = function runAITurnTableOs(...args) {
+        if (tosRegles() && TOS.phase === "fin") return Promise.resolve();
+        return tosTourCpuBase(...args);
+      };
+
+      /* Plateau plein sans couronne validée : la manche se départage comme
+         une partie (couronne la plus proche de son village), sans l'écran de
+         victoire d'une vraie partie. */
+      const tosPlateauPleinBase = terminerPartiePlateauPlein;
+      terminerPartiePlateauPlein = function terminerPartiePlateauPleinTableOs(...args) {
+        const t = tosRegles();
+        if (t && t.manche < TOS_DUEL && !ilyosSimulationActive) {
+          if (TOS.phase === "jeu") tosFinManche(state.winner === 0);
+          return undefined;
+        }
+        return tosPlateauPleinBase(...args);
       };
 
       function tosFinManche(gagne) {
@@ -62977,7 +63018,9 @@
           const ouverte = n < atteinte;
           const eveil = n === Math.min(prochaine, TOS_MANCHES.length) && prochaine <= TOS_MANCHES.length;
           const classe = eveil ? "tos-eveil" : ouverte ? "tos-ouverte" : "tos-fermee";
-          return `<div class="tos-case ${classe}"><div class="tos-tab">${tosTabletteSvg(ouverte || eveil ? tosGlyphe(m.glyphes) : TOS_GLYPHES.CRANE,
+          // Une manche déjà atteinte se rejoue : toucher sa tablette la choisit.
+          const choix = n <= atteinte ? ` data-tos-manche="${n}" role="button" tabindex="0" aria-label="Manche ${TOS_ROMAINS[i]}"` : "";
+          return `<div class="tos-case ${classe}"${choix}><div class="tos-tab">${tosTabletteSvg(ouverte || eveil ? tosGlyphe(m.glyphes) : TOS_GLYPHES.CRANE,
             { scellee: !(ouverte || eveil), fissures: !ouverte })}</div><b>${TOS_ROMAINS[i]}</b></div>`;
         }).join("");
         const finale = prochaine > TOS_MANCHES.length;
@@ -62987,9 +63030,14 @@
             <button type="button" class="tos-bouton tos-jouer" data-tos="jouer" aria-label="${finale ? "Duel" : perdu ? "Rejouer la manche" : "Jouer la manche"}" title="${finale ? "Duel" : TOS_ROMAINS[prochaine - 1] || ""}">${perdu ? "↻" : finale ? "♛" : "▶"}</button>
           </div>`;
         voile.addEventListener("click", ev => {
+          const manche = Number(ev.target.closest("[data-tos-manche]")?.dataset.tosManche);
+          if (manche && manche !== prochaine) { tosFrise(manche); return; }
           const action = ev.target.closest("[data-tos]")?.dataset.tos;
           if (action === "jouer") { TOS.jeton++; TOS.duelFini = false; tosLancer(Math.min(prochaine, TOS_DUEL)); }
           else if (action === "quitter") tosQuitter();
+        });
+        voile.addEventListener("keydown", ev => {
+          if ((ev.key === "Enter" || ev.key === " ") && ev.target.dataset?.tosManche) { ev.preventDefault(); ev.target.click(); }
         });
         document.body.appendChild(voile);
         TOS.dom = voile;
@@ -63096,6 +63144,9 @@
           .tos-case.tos-eveil .tos-tab { width: clamp(92px, 13vw, 170px); filter: drop-shadow(0 0 22px rgba(240,226,190,.85)) drop-shadow(0 8px 14px #000); }
           .tos-case b { font: 600 clamp(15px, 1.6vw, 22px)/1 'Cinzel', Georgia, serif; color: #e9dcc0; letter-spacing: .12em; text-shadow: 0 2px 6px #000; }
           .tos-case.tos-fermee b { color: rgba(233,220,192,.35); }
+          .tos-case[data-tos-manche] { cursor: pointer; }
+          .tos-case[data-tos-manche]:not(.tos-eveil):hover .tos-tab { filter: drop-shadow(0 0 12px rgba(240,226,190,.5)) drop-shadow(0 8px 14px #000); }
+          .tos-case[data-tos-manche]:focus-visible { outline: 3px solid #f3d27f; outline-offset: 6px; border-radius: 10px; }
           .tos-actions { display: flex; gap: 18px; }
           .tos-bouton { width: 64px; height: 64px; border-radius: 50%; border: 2px solid #5b4a32; cursor: pointer; font: 600 26px/1 Georgia, serif; color: #3f3222;
             background: radial-gradient(circle at 35% 30%, #f3ead6, #cdbd98 60%, #9f8e6c); box-shadow: 0 8px 18px rgba(0,0,0,.6); }

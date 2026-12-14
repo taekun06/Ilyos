@@ -73,5 +73,24 @@ test('table d\'os · duel final', async ({ page }) => {
   expect(await scelles(page)).toEqual([]);
   const types = new Set(e.cartes.flat());
   for (const a of ['MOVE', 'PUSH', 'MAGIC']) expect(types.has(a)).toBe(true);
+  // « Rejouer » de l'écran de fin relance le duel contre Ossian.
+  await page.evaluate(() => document.getElementById('replayBtn').click());
+  await page.waitForFunction(() => ILYOS_TABLE_OS.etat().phase === 'jeu' && ILYOS_TABLE_OS.etat().tour.n === 1, null, { timeout: 60000, polling: 250 });
+  expect((await page.evaluate(() => ILYOS_TABLE_OS.etat())).manche).toBe(6);
+  expect(erreurs).toEqual([]);
+});
+
+test('table d\'os · frise, rejouer une manche atteinte', async ({ page }) => {
+  const erreurs = await ouvrirPage(page);
+  await page.evaluate(() => {
+    localStorage.setItem('ilyos-table-os-v1', JSON.stringify({ atteinte: 4, vaincu: false }));
+    ILYOS_TABLE_OS.frise(4);
+  });
+  // Trois manches gagnées, la quatrième offerte : cinq tablettes, dont quatre à choisir.
+  expect(await page.locator('[data-tos-manche]').count()).toBe(4);
+  await page.click('[data-tos-manche="2"]');
+  expect(await page.locator('.tos-eveil b').textContent()).toBe('II');
+  await page.click('.tos-frise-voile [data-tos="jouer"]');
+  await page.waitForFunction(() => ILYOS_TABLE_OS.etat().manche === 2, null, { timeout: 60000 });
   expect(erreurs).toEqual([]);
 });
