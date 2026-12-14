@@ -40734,6 +40734,11 @@
       /* L'IA achète en fin de tour, avec les cartes de sa main que son plan
          n'a pas jouées. Choix simple et lisible : la carte la plus forte,
          en préférant le type dont son paquet manque le plus. */
+      /* Mesuré en self-play (40 parties chaque fois, 2026-12-13) : l'achat
+         payé avec n'importe quelles cartes faisait PERDRE le CPU (15-25 contre
+         « jamais d'achat », couronnes 29-56) ; payé seulement avec les cartes
+         qui seraient perdues (stratégie 3), il gagne 25-11-4 (couronnes 57-29). */
+      PLAN_POIDS.marcheStrategie = 3;
       const PAQUET_PRIORITE = { BELIER: 6, ELAN: 5, ARCANE: 5, BOND: 4, MAGIC: 3, PUSH: 2, MOVE: 0 };
       function plannerChoisirAchat(playerId) {
         const player = state?.players?.[playerId];
@@ -40742,6 +40747,24 @@
           total + (c.used || !(c.action in PAQUET_CARTES) ? 0 : carteForte(c) ? (c.restant ?? 0) : 1), 0);
         if (reste < PAQUET_PRIX) return null;
         const visibles = state.rotation.marche.visibles;
+        /* Bancs : PLAN_POIDS.marcheStrategie 1 = ne jamais acheter, 2 = carte
+           au hasard (mesurer ce que vaut le choix du CPU) ; choixStrategie 2 =
+           choix de départ au hasard. */
+        if (PLAN_POIDS.marcheStrategie === 1) return null;
+        /* 3 = n'acheter qu'avec des cartes qui seraient perdues : les cartes
+           de base non jouées qui ne tiendraient plus dans la réserve (5 par
+           type) partent à la défausse en fin de tour ; payer avec elles ne
+           coûte rien. Sinon l'achat vide la réserve de demain. */
+        if (PLAN_POIDS.marcheStrategie === 3) {
+          const surplus = PAQUET_PAIEMENT.reduce((total, type) => {
+            const enMain = (player.hand || []).filter(c => !c.used && c.action === type).length;
+            return total + Math.max(0, enMain + storedActionCount(type, player) - PAQUET_RESERVE_MAX);
+          }, 0);
+          if (surplus < PAQUET_PRIX) return null;
+        }
+        if (PLAN_POIDS.marcheStrategie === 2) {
+          return { type: "ACHAT", index: Math.floor(gameRandom() * visibles.length), exiler: paquetCompte(player, "MOVE") > 4 };
+        }
         let meilleur = -1, note = -Infinity;
         const valeurDuType = type => Object.keys(PAQUET_CARTES)
           .filter(k => PAQUET_CARTES[k].type === type)
@@ -40837,6 +40860,10 @@
           .filter(k => PAQUET_CARTES[k].type === type)
           .reduce((total, k) => total + paquetCompte(player, k) * PAQUET_CARTES[k].valeur, 0);
         let meilleur = -1, note = -Infinity;
+        if (PLAN_POIDS.choixStrategie === 2) {
+          const libres = choix.cartes.map((_, i) => i).filter(i => !choix.pris.some(x => x.index === i));
+          return libres.length ? { type: "CHOIX_DEPART", index: libres[Math.floor(gameRandom() * libres.length)] } : null;
+        }
         choix.cartes.forEach((action, i) => {
           if (choix.pris.some(x => x.index === i)) return;
           const n = PAQUET_PRIORITE[action] + (6 - Math.min(6, valeurDuType(PAQUET_CARTES[action].type))) * .4;
@@ -68849,6 +68876,34 @@
          fonction que la vraie fin de tour — une première version recopiée ici
          divergeait aussitôt (cartes jouées jamais défaussées, partie de 121
          tours sans un point). */
+      /* Deckbuilding : l'achat de fin de tour du CPU, comme endTurnPaquet le
+         fait dans la partie réelle (qui ne passe pas par la simulation). */
+      function selfplayAchatMarche(playerId) {
+        if (typeof paquetActif !== "function" || !paquetActif() || state.winner !== null) return;
+        const achat = plannerChoisirAchat(playerId);
+        if (achat) paquetAcheter(achat.index, achat.exiler);
+      }
+
+      /* Deckbuilding : marché et choix de départ (3 cartes parmi 9), joués
+         avant la première pioche comme dans la partie réelle, chaque joueur
+         avec ses propres réglages. */
+      function selfplayChoixDepart(poids) {
+        if (typeof paquetActif !== "function" || !paquetActif()) return;
+        paquetInstaller();
+        choixInstaller();
+        let garde = 0;
+        while (choixEnCours() && garde++ < 40) {
+          const joueur = choixJoueurAuTrait();
+          const memoire = selfplayAppliquerPoids(poids[joueur.id]);
+          try {
+            const choix = plannerChoisirDepart(joueur.id);
+            if (!choix || !choixPrendre(choix.index)) break;
+          } finally {
+            selfplayAppliquerPoids(memoire);
+          }
+        }
+      }
+
       function selfplayTransitionTour() {
         const fin = applyEndTurnCore();
         return !!(fin && fin.continuer);
@@ -69163,6 +69218,7 @@
             const debut = performance.now();
             plannerDernierRapport = null;
             const actions = selfplayJouerTour(state.currentPlayer, budget);
+            selfplayAchatMarche(state.currentPlayer);
             const dureeMs = Math.round(performance.now() - debut);
             // Coupures par le temps : la décision dépend alors de la machine.
             const a = plannerDernierRapport && plannerDernierRapport.anticipation;
@@ -69375,6 +69431,7 @@
             state.currentPlayer = 0;
             state.turn = 1;
             state.round = 1;
+            selfplayChoixDepart(poids);
             const entrant = state.players[0];
             drawCards(entrant, cartesPiocheesParTour());
             state.islandPlacedThisTurn = islandLimitReachedForPlayer(0) || poseImpossiblePour(0);
