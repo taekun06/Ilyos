@@ -1022,7 +1022,7 @@ body[data-vue=accueil] #paillettes{opacity:1}
 .selimg span{padding:6px 10px;color:var(--mute)}
 .selimg button{padding:6px 14px;border-radius:16px;color:var(--mute)}.selimg button.on{color:#1d1306;background:linear-gradient(180deg,#f4d48f,#d9a656)}
 body[data-vue=accueil] .selimg,body.face-on .selimg{display:none}
-@media (max-width:700px){.selimg{top:auto;bottom:10px}}
+@media (max-width:700px){.selimg{top:auto;bottom:10px;font-size:11px;white-space:nowrap}.selimg span{display:none}.selimg button{padding:5px 10px}body[data-vue=modes] .bas,body[data-vue=ecran] .bas{display:none}}
 </style>
 </head>
 <body data-vue="accueil" data-acc="c">
@@ -1662,7 +1662,7 @@ aller=function(v){allerAvant(v);if(v==='reglage'&&mode.id==='ligne')setTimeout((
 const IMGS={
  'Solo':[['k-dos'],['heros-knight','foret']],
  'Duel local':[['k-face2','m-face2'],[['heros-knight','heros-skeleton-mage'],'moulin']],
- '2 contre 2':[['village-vi'],[['heros-barbarian','heros-rogue'],'marche']],
+ '2 contre 2':[['t-large'],[['heros-barbarian','heros-rogue'],'marche']],
  'En ligne':[['village-or2'],['heros-rogue-hooded','tour']],
  'L’éveil':[['village-or'],['heros-rogue','puits']],
  'L’exode':[['m-cote'],['heros-barbarian','moulin']],
@@ -1670,10 +1670,10 @@ const IMGS={
  'Énigmes':[['vue-haut'],['heros-skeleton-mage','eglise']],
  'Sanctuaires':[['centre'],['heros-rogue-hooded','arbre']],
  'La tour':[['rase'],['heros-skeleton-rogue','tour']],
- 'Quick':[['k-face'],['heros-knight','maison']],
- 'Immersion':[['duel'],['heros-rogue','chateau']],
- 'Découverte libre':[['m-face'],['heros-barbarian','taverne']],
- 'Les règles':[['centre2'],['heros-knight','marche']]};
+ 'Quick':[['s-k-haut'],['heros-knight','maison']],
+ 'Immersion':[['s-k-loin'],['heros-rogue','chateau']],
+ 'Découverte libre':[['s-m-dos'],['heros-barbarian','taverne']],
+ 'Les règles':[['s-k-profil'],['heros-knight','marche']]};
 let varImg=(new URLSearchParams(location.search).get('img')||localStorage.getItem('maqImg')||'a');
 function habiller(){document.querySelectorAll('.porte').forEach(p=>{const t=p.querySelector('h3')?.textContent.trim();const d=IMGS[t];if(!d)return;
  p.querySelectorAll('.img,.fil').forEach(x=>x.remove());let h='';
