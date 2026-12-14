@@ -39827,7 +39827,10 @@
          pièces atteindront avant les siennes plutôt que l'inverse. PLAN_POIDS.draftBalises = 0 rend le draft
          historique (banc). */
       PLAN_POIDS.draftBalises = 1;
-      const ROTATION_DRAFT = { course: 260, courseMax: 4, allumerMienne: 320, allumerSienne: 260 };
+      /* vulnerabilite : part de PLAN_POIDS.draftVulnerabilite gardée en Balises.
+         Mesuré (2026-12-14, self-play 80 parties) : à 0,5, le draft gagne 50-26-4
+         contre le réglage plein. Aux Balises, la course vaut plus que l'abri. */
+      const ROTATION_DRAFT = { course: 260, courseMax: 4, allumerMienne: 320, allumerSienne: 260, vulnerabilite: 0.5 };
 
       /* Distance de chaque case aux sources, le vide coûtant draftCoutVide en
          plus (une pose devra le combler). */
@@ -39930,7 +39933,7 @@
                 for (const [r, c] of ile.cells) {
                   if (characterAt(r, c)) continue;
                   notes.push(PLAN_POIDS.draftAccesGardien * plannerProximite(champB.get(key(r, c)) ?? Infinity)
-                    - PLAN_POIDS.draftVulnerabilite * plannerDraftVulnerabilite(playerId, r, c, champAdverse));
+                    - ROTATION_DRAFT.vulnerabilite * PLAN_POIDS.draftVulnerabilite * plannerDraftVulnerabilite(playerId, r, c, champAdverse));
                 }
               }
               notes.sort((a, b) => b - a);
@@ -39955,7 +39958,7 @@
             return avecGrilleTerre(() => evaluateStrategicState(playerId)
               + PLAN_POIDS.draftAccesGardien * plannerProximite(champB.get(key(r, c)) ?? Infinity)
               + rotationDraftCourse(playerId)
-              - PLAN_POIDS.draftVulnerabilite * plannerDraftVulnerabilite(playerId, r, c, plannerDraftChampAdverse(playerId)));
+              - ROTATION_DRAFT.vulnerabilite * PLAN_POIDS.draftVulnerabilite * plannerDraftVulnerabilite(playerId, r, c, plannerDraftChampAdverse(playerId)));
           });
           if (note > meilleureNote) { meilleureNote = note; meilleure = [r, c]; }
         }
@@ -67799,7 +67802,9 @@
          poids du dernier candidat testé. */
       /* Clés pointées pour les bornes de recherche, à comparer sans toucher au
          jeu : « PLAN_RIPOSTE.decisionsMax », « PLAN_BUDGET.etatsMax »… */
-      const SELFPLAY_TABLES = { PLAN_BUDGET, PLAN_RIPOSTE, PLAN_RIPOSTE_CRITIQUE, PLAN_SECURITE };
+      // Tables réglables en self-play par « TABLE.champ » (modes de la Rotation compris).
+      const SELFPLAY_TABLES = { PLAN_BUDGET, PLAN_RIPOSTE, PLAN_RIPOSTE_CRITIQUE, PLAN_SECURITE,
+        ROTATION_POIDS, ROTATION_DRAFT, TERRITOIRE_POIDS, TRAVERSEE_POIDS, EFFONDREMENT_POIDS, CREATURES_POIDS };
       function selfplayAppliquerPoids(poids) {
         if (!poids) return null;
         const memoire = {};
