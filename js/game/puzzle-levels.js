@@ -3266,5 +3266,73 @@
             {a: "MAGIC", island: "BARRE", pivot: [3, 1], turns: 1, direction: -1},
             {a: "MOVE", who: "H", to: [0, 1]}
           ]
+        },
+        /* -----------------------------------------------------------------
+           LE VILLAGE ASSIÉGÉ — Acte XI, l'invocation et la file.
+           Trois rivaux tiennent le village lui-même. La couronne, volée au
+           sud-est, voyage sur le Mât qui tourne, est poussée par-dessus le
+           vide jusqu'au Crochet ; une île posée fait naître un Gardien DANS
+           le siège, et la file des rivaux est repoussée jusqu'à libérer la
+           place.
+
+           10 cartes : meilleure connue (recherche en faisceau, 20 000 états
+           par couche). La recherche exhaustive dépasse la mémoire dès 4 cartes
+           (la pose multiplie les états) : le minimum n'est pas prouvé.
+           Conçue par montée de colline en exigeant magie sur 2 îles, vol,
+           lancer, poussée de file, pose ET invocation utilisée. */
+        {
+          id: "p49-village-assiege",
+          acte: "XI",
+          principe: "TRACE",
+          verite: "On ne reprend pas un village : on y fait naître quelqu'un.",
+          title: "Le village assiégé",
+          tagline: "Ton village est occupé. Ta couronne est à l'autre bout. Ta main est petite.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [4, 4],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[1, 0]],
+            [[3, 2]],
+            [[3, 4]],
+            [[3, 1]],
+            [[3, 3]],
+            [[0, 1]],
+            {key: "CROCHET", cells: [[5, 2], [5, 1], [6, 1]]},
+            {key: "MAT", cells: [[5, 7], [6, 7], [7, 7]]}
+          ],
+          guardians: [
+            {key: "R", p: 1, r: 7, c: 7, crown: 1},
+            {key: "T", p: 1, r: 5, c: 2},
+            {key: "H", p: 0, r: 3, c: 1},
+            {key: "S", p: 1, r: 0, c: 1},
+            {key: "U", p: 1, r: 1, c: 0},
+            {key: "W", p: 1, r: 0, c: 0},
+            {key: "G", p: 0, r: 5, c: 7}
+          ],
+          hand: {MOVE: 10, PUSH: 6, MAGIC: 5},
+          placement: {formes: {l3: 1}, payante: true},
+          par: 10,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le siège est levé",
+          winLine: "Un vol, un lancer, une île posée au milieu des assiégeants.",
+          failLine: "Le village est encore tenu.",
+          solution: [
+            {a: "MOVE", who: "G", to: [6, 7]},
+            {a: "TRANSFER", who: "R", to: "G"},
+            {a: "DROP", who: "G", on: [5, 7]},
+            {a: "MAGIC", island: "MAT", pivot: [5, 7], turns: 1, direction: 1},
+            {a: "MAGIC", island: "MAT", pivot: [5, 5], turns: 2, direction: 1},
+            {a: "PUSH", who: "G", on: [5, 3], force: 1},
+            {a: "MAGIC", island: "CROCHET", pivot: [5, 1], turns: 1, direction: -1},
+            {a: "PICKUP", who: "H", on: [4, 1]},
+            {a: "POSE", forme: "l3", cells: [[1, 1], [1, 2], [2, 1]], spawn: [1, 1], key: "N1", ile: "POSEE"},
+            {a: "DROP", who: "H", on: [2, 1]},
+            {a: "PUSH", who: "N1", on: [1, 0], force: 1},
+            {a: "PUSH", who: "H", on: [2, 1], force: 1},
+            {a: "PICKUP", who: "N1", on: [1, 1]},
+            {a: "PUSH", who: "N1", on: [0, 0], force: 1}
+          ]
         }
       );
