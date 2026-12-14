@@ -213,6 +213,13 @@
         if (aventurePreparation || aventure()) return false;
         return aventurePlongeeBase(...args);
       };
+      // Duel : une seule couronne à gagner, pas trois.
+      const aventureScoreHudBase = rotationScoreHud;
+      rotationScoreHud = function rotationScoreHudAventure(joueur) {
+        if (!aventureDuel()) return aventureScoreHudBase(joueur);
+        const gagne = (joueur?.score || 0) > 0;
+        return `<span class="hud-v2-balises-score av-score${gagne ? " is-gagne" : ""}" title="Une couronne décide du duel">${AV_COURONNE_SVG}</span>`;
+      };
       // La sauvegarde de l'aventure est la sienne : pas de « Reprendre » classique.
       const aventureSaveBase = saveLocalSessionNow;
       saveLocalSessionNow = function saveLocalSessionNowAventure(...args) {
@@ -582,6 +589,7 @@
         stopTurnTimer?.();
         renderAll();
         const heros = avHeros();
+        if (arrivee) avTitreRegion();
         const cadrer = () => { if (heros) avCamera(heros.r, heros.c, { duree: arrivee ? 1400 : 800 }); avSync3D(); };
         cadrer();
         // Les couches d'ouverture de partie reprennent la caméra : on recadre après elles.
@@ -905,6 +913,10 @@
           body.av-exploration #ilyosHudOrganicV2, body.av-exploration .card-cycle-v7-card, body.av-exploration #altModeIntro,
           body.av-exploration #toast, body.av-exploration .kaykit-status, body.av-exploration .v67-event-layer,
           body.av-exploration .turn-context, body.av-exploration #hudV2IslandDrawer { display:none !important; }
+          html body.av-on[data-visual-mode] #gameScreen #ilyosHudOrganicV2 :is(#ov2Island,#ov2Invoke), body.av-on #hudV2IslandStatus { display:none !important; }
+          .av-score{display:inline-flex;align-items:center}
+          .av-score .av-cour{width:26px;height:21px;opacity:.5;filter:grayscale(.6)}
+          .av-score.is-gagne .av-cour{opacity:1;filter:drop-shadow(0 0 6px rgba(255,210,90,.8))}
           #avHud{position:fixed;left:16px;top:14px;z-index:80;display:flex;align-items:center;gap:12px;pointer-events:none;font-family:Cinzel,Georgia,serif}
           #avHud .av-pt{width:70px;height:70px;border-width:3px}
           #avHud .av-col{display:flex;flex-direction:column;gap:7px}
@@ -925,6 +937,10 @@
           #avSac button.is-pose::after{content:"↺";position:absolute;margin:34px 0 0 34px;color:#ffd879;font:700 15px system-ui}
           .av-pt{display:inline-block;width:46px;height:46px;border-radius:50%;background:#1b2140 50% 26%/150% auto no-repeat;border:2px solid #ddb653;
             box-shadow:0 0 0 2px rgba(0,0,0,.4),0 6px 14px rgba(0,0,0,.35);flex:none}
+          #avTitre{position:fixed;left:0;right:0;top:13%;z-index:85;pointer-events:none;text-align:center;color:#fff3d6;
+            font:400 44px/1.1 Cinzel,Georgia,serif;letter-spacing:.12em;text-shadow:0 3px 18px rgba(0,0,0,.65),0 0 30px rgba(255,200,110,.35);transition:opacity 1s ease}
+          #avTitre small{display:block;margin-bottom:10px;font:700 12px/1 system-ui;letter-spacing:.34em;color:#ffd879;text-transform:uppercase}
+          #avTitre.is-parti{opacity:0}
           #avBandeau{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:90;pointer-events:none;display:flex;align-items:center;gap:16px;
             padding:12px 34px 12px 14px;border-radius:999px;color:#f6e7c1;font:400 24px/1 Cinzel,Georgia,serif;letter-spacing:.18em;
             background:linear-gradient(90deg,rgba(40,18,60,0),rgba(40,18,60,.9) 16%,rgba(40,18,60,.9) 84%,rgba(40,18,60,0));text-shadow:0 2px 5px rgba(0,0,0,.6)}
@@ -951,7 +967,7 @@
           .av-btn.is-or{background:linear-gradient(180deg,#ffe29a,#e0b552);color:#1b1530;border-color:#ffe29a}
           @media (max-height:520px){
             #avHud .av-pt{width:50px;height:50px}#avHud .av-nom{font-size:12px}#avHud .av-slot{width:20px;height:20px}
-            #avRegion{font-size:11px}#avSac button{width:46px;height:46px}#avBandeau{font-size:16px;top:16%}#avBandeau .av-pt{width:44px;height:44px}
+            #avRegion{font-size:11px}#avTitre{font-size:28px}#avSac button{width:46px;height:46px}#avBandeau{font-size:16px;top:16%}#avBandeau .av-pt{width:44px;height:44px}
           }
           @media (max-width:640px){#avRegion span{display:none}}
         `;
@@ -999,6 +1015,21 @@
           });
           document.body.appendChild(sac);
         }
+      }
+
+      // À l'arrivée : le nom de la région, en grand, puis il s'efface.
+      function avTitreRegion() {
+        avStyle();
+        document.getElementById("avTitre")?.remove();
+        const t = document.createElement("div");
+        t.id = "avTitre";
+        t.innerHTML = `<small>Région I</small>${avRegion().nom}`;
+        // Laisse la scène se poser avant d'annoncer la région.
+        t.classList.add("is-parti");
+        document.body.appendChild(t);
+        setTimeout(() => t.classList.remove("is-parti"), 600);
+        setTimeout(() => t.classList.add("is-parti"), 3600);
+        setTimeout(() => t.remove(), 4700);
       }
 
       function avBandeau(html) {
@@ -1052,9 +1083,23 @@
         try { location.reload(); } catch (_) { }
       }
 
-      // Échap : annule la pose en cours.
+      /* Clavier en exploration : les raccourcis de partie (Entrée = fin du
+         tour, A Z E R, V…) n'ont pas de sens sans tour et finiraient le tour
+         pour rien. Seules les touches de caméra passent. Échap annule la pose,
+         sinon ouvre le menu de l'aventure. */
+      const AV_TOUCHES_CAMERA = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "+", "-", "=", "PageUp", "PageDown", "F11"]);
       window.addEventListener("keydown", ev => {
-        if (ev.key === "Escape" && AV?.pose && aventure() && !aventureDuel()) { avAnnulerPose(); ev.stopPropagation(); }
+        if (!AV || !aventure() || aventureDuel()) return;
+        const balise = ev.target?.tagName?.toUpperCase?.() || "";
+        if (["INPUT", "TEXTAREA", "SELECT"].includes(balise)) return;
+        if (AV_TOUCHES_CAMERA.has(ev.key)) return;
+        ev.stopImmediatePropagation();
+        if (ev.key === "Escape") {
+          ev.preventDefault();
+          if (AV.pose) avAnnulerPose();
+          else if (document.getElementById("avVoile")) { if (!avOccupe) avFermerVoile(); }
+          else avMenu();
+        }
       }, true);
       document.addEventListener("contextmenu", ev => {
         if (AV?.pose && aventure() && !aventureDuel()) { ev.preventDefault(); avAnnulerPose(); }
