@@ -1018,12 +1018,7 @@ body[data-vue=accueil] #paillettes{opacity:1}
 .img.kk .he.g{left:36%}.img.kk .he.d{left:64%}
 .porte.verrou .img.kk .il,.porte.verrou .img.kk .he{filter:grayscale(1) brightness(.4)}
 .porte.verrou .img.scn{filter:grayscale(1) brightness(.45)!important}
-.selimg{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:20;display:flex;gap:4px;padding:4px;border-radius:20px;background:rgba(7,11,20,.7);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:inset 0 0 0 1px rgba(231,191,115,.45);font:700 12px Manrope}
-.selimg span{padding:6px 10px;color:var(--mute)}
-.selimg button{padding:6px 14px;border-radius:16px;color:var(--mute)}.selimg button.on{color:#1d1306;background:linear-gradient(180deg,#f4d48f,#d9a656)}
-body[data-vue=accueil] .selimg,body.face-on .selimg{display:none}
-@media (max-width:700px){.selimg{top:auto;bottom:10px;font-size:11px;white-space:nowrap}.selimg span{display:none}.selimg button{padding:5px 10px}body[data-vue=modes] .bas,body[data-vue=ecran] .bas{display:none}}
-</style>
+body[data-vue=accueil] @media (max-width:700px){</style>
 </head>
 <body data-vue="accueil" data-acc="c">
 <div class="scene"><div class="toile ciel"></div><div class="toile duel"></div><div class="brume"></div><div class="halo"></div><div class="voile"></div><canvas id="paillettes"></canvas><div class="grain"></div></div>
@@ -1141,7 +1136,7 @@ body[data-vue=accueil] .selimg,body.face-on .selimg{display:none}
 {
 const MENU=[
  {id:'jouer',t:'Jouer',s:'Solo, duel, 2 contre 2, en ligne',k:'Dernière partie',v:'Solo contre le CPU',d:'Victoire 3 à 1, il y a 2 jours',z:[1.12,'50%','62%']},
- {id:'campagne',t:'Campagne',s:'L’Archipel qui s’éteint, acte I',k:'Progression',v:'Chapitre 2 sur 3',d:'L’exode vers les îles du sud',z:[1.16,'18%','60%']},
+ {id:'campagne',t:'Campagne',s:'L’Archipel qui s’éteint',k:'Progression',v:'Acte II sur IV',d:'Les Feux : rallumer les balises',z:[1.16,'18%','60%']},
  {id:'defis',t:'Défis',s:'Puzzles et boucles',k:'Puzzles',v:'7 énigmes sur 11',d:'Prochaine : La Cascade',z:[1.16,'84%','52%']},
  {id:'rotation',t:'Rotation',s:'Tous les modes, tirés au hasard',k:'Cette semaine',v:'Balises et créatures',d:'Un mélange nouveau chaque lundi',z:[1.1,'50%','40%']},
  {sep:1},
@@ -1281,10 +1276,10 @@ const OK='<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>';
 const H='url(home-bg.webp)',D='url(duel-bg.webp)';
 function portesE(L){return `<div class="modes${L.length===4?'':' trois'}">`+L.map((m,i)=>`<button class="porte entre${m.lock?' verrou':''}" style="--dy:30px;--dx:0px;--i:${i+2}" data-msg="${m.msg||''}">${m.photo?`<span class="img photo" style="--src:url(img/${m.photo})"></span>`:`<span class="img" style="--src:${m.src};--bs:${m.bs};--bp:${m.bp}"></span>`}${m.badge?`<span class="badge">${m.badge}</span>`:''}<span class="big">${m.big}</span><span class="cnt"><span class="num">${m.num}</span><h3>${m.t}</h3><p>${m.p}</p>${m.barre!=null?`<span class="barre"><i style="width:${m.barre}%"></i></span>`:''}<span class="etat">${m.lock?CAD:m.fait?OK:''}${m.e}</span></span></button>`).join('')+`</div>`}
 const ECRANS={
- campagne:{t:'Campagne',s:'Acte I · L’Archipel qui s’éteint',z:[1.08,'20%','60%'],h:()=>portesE([
-  {big:'I',num:'Chapitre 1',t:'L’éveil',p:'Les premières îles reprennent vie.',src:H,bs:'320%',bp:'50% 60%',fait:1,e:'Terminé · 5 missions sur 5',barre:100,msg:'Rejouer le chapitre 1'},
-  {big:'II',num:'Chapitre 2',t:'L’exode',p:'Les gardiens fuient vers les îles du sud.',src:D,bs:'300%',bp:'6% 25%',badge:'EN COURS',e:'Continuer · mission 3 sur 5',barre:40,msg:'La mission 3 du chapitre 2 se lancerait ici.'},
-  {big:'III',num:'Chapitre 3',t:'Le dernier phare',p:'Rallumer la lumière du palais.',src:H,bs:'300%',bp:'95% 40%',lock:1,e:'Termine le chapitre 2',msg:'Chapitre verrouillé : termine d’abord le chapitre 2.'}])},
+ campagne:{t:'Campagne',s:'L’Archipel qui s’éteint · Récit',z:[1.08,'20%','60%'],h:()=>portesE([
+  {big:'I',num:'Acte I',t:'L’Exode',p:'Quittez le village avant que la nuit vous rattrape.',src:H,bs:'320%',bp:'50% 60%',fait:1,e:'Terminé · 3 chapitres sur 3',barre:100,msg:'Rejouer le chapitre 1'},
+  {big:'II',num:'Acte II',t:'Les Feux',p:'Rallumez les vieilles balises avant la nuit.',src:D,bs:'300%',bp:'6% 25%',badge:'EN COURS',e:'Continuer · chapitre 2 sur 3',barre:40,msg:'Le chapitre 2 de l’acte II se lancerait ici.'},
+  {big:'III',num:'Acte III',t:'Le Siège',p:'Tenez les ponts jusqu’à l’aube.',src:H,bs:'300%',bp:'95% 40%',lock:1,e:'Termine l’acte II',msg:'Acte verrouillé : termine d’abord l’acte II.'}])},
  defis:{t:'Défis',s:'Des énigmes pour affûter ton jeu.',z:[1.08,'80%','55%'],h:()=>portesE([
   {big:'I',num:'Puzzles',t:'Énigmes',p:'Une position, un coup gagnant.',photo:'orbit-13.webp',e:'7 sur 11 · prochaine : La Cascade',barre:64,msg:'L’énigme La Cascade se lancerait ici.'},
   {big:'II',num:'Boucles',t:'Sanctuaires',p:'Ton écho rejoue tes ordres.',photo:'serpents-13.webp',e:'Relais, Pivot et Cascade',barre:33,msg:'Le choix du sanctuaire s’ouvrirait ici.'},
@@ -1658,31 +1653,10 @@ aller=function(v){allerAvant(v);if(v==='reglage'&&mode.id==='ligne')setTimeout((
   for(const p of pts){p.y-=p.v*pas;p.x+=Math.sin(t*.00035+p.p)*.07*pas;if(p.y<-8){p.y=h+8;p.x=Math.random()*w}const a=p.a*(.65+.35*Math.sin(t*.002+p.p));cx.beginPath();cx.arc(p.x,p.y,p.r,0,6.28);cx.fillStyle=`rgba(255,215,125,${a})`;cx.fill()}}
  addEventListener('resize',taille);document.addEventListener('fullscreenchange',taille);taille();requestAnimationFrame(dessin)})();
 
-/* images des cartes : A = vraies scènes du jeu, B = portraits KayKit ; ?img=a|b */
-const IMGS={
- 'Solo':[['k-dos'],['heros-knight','foret']],
- 'Duel local':[['k-face2','m-face2'],[['heros-knight','heros-skeleton-mage'],'moulin']],
- '2 contre 2':[['t-large'],[['heros-barbarian','heros-rogue'],'marche']],
- 'En ligne':[['village-or2'],['heros-rogue-hooded','tour']],
- 'L’éveil':[['village-or'],['heros-rogue','puits']],
- 'L’exode':[['m-cote'],['heros-barbarian','moulin']],
- 'Le dernier phare':[['dessous'],['heros-skeleton-warrior','chateau']],
- 'Énigmes':[['vue-haut'],['heros-skeleton-mage','eglise']],
- 'Sanctuaires':[['centre'],['heros-rogue-hooded','arbre']],
- 'La tour':[['rase'],['heros-skeleton-rogue','tour']],
- 'Quick':[['s-k-haut'],['heros-knight','maison']],
- 'Immersion':[['s-k-loin'],['heros-rogue','chateau']],
- 'Découverte libre':[['s-m-dos'],['heros-barbarian','taverne']],
- 'Les règles':[['s-k-profil'],['heros-knight','marche']]};
-let varImg=(new URLSearchParams(location.search).get('img')||localStorage.getItem('maqImg')||'a');
+/* images des cartes : chaque carte montre son mode tel qu'il est dans le jeu (les 4 cartes de Jouer gardent leurs peintures) */
+const IMGS={'L’Exode':'exode','Les Feux':'feux','Le Siège':'siege','Énigmes':'enigmes','Sanctuaires':'sanctuaires','La tour':'tour','Quick':'quick','Immersion':'immersion','Découverte libre':'decouverte','Les règles':'regles'};
 function habiller(){document.querySelectorAll('.porte').forEach(p=>{const t=p.querySelector('h3')?.textContent.trim();const d=IMGS[t];if(!d)return;
- p.querySelectorAll('.img,.fil').forEach(x=>x.remove());let h='';
- if(varImg==='a'){const L=d[0];h=L.length>1?`<span class="img scn moit" style="--src:url(img/sc-${L[0]}.webp)"></span><span class="img scn moit2" style="--src:url(img/sc-${L[1]}.webp)"></span><i class="fil"></i>`:`<span class="img scn" style="--src:url(img/sc-${L[0]}.webp)"></span>`}
- else{const [he,il]=d[1];const hs=Array.isArray(he)?he.map((x,k)=>`<img class="he ${k?'d':'g'}" src="img/${x}.webp" alt="">`).join(''):`<img class="he" src="img/${he}.webp" alt="">`;h=`<span class="img kk"><img class="il" src="img/ilot-${il}.webp" alt="">${hs}</span>`}
- p.insertAdjacentHTML('afterbegin',h)})}
-document.body.insertAdjacentHTML('beforeend',`<div class="selimg"><span>Images</span><button data-v="a">Scènes du jeu</button><button data-v="b">Portraits KayKit</button></div>`);
-const selI=$('.selimg');const majSel=()=>selI.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===varImg));majSel();
-selI.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;varImg=b.dataset.v;localStorage.setItem('maqImg',varImg);majSel();habiller()});
+ p.querySelectorAll('.img,.fil').forEach(x=>x.remove());p.insertAdjacentHTML('afterbegin',`<span class="img scn" style="--src:url(img/md-${d}.webp)"></span>`)})}
 const ouvrirEcranImg=ouvrirEcran;ouvrirEcran=function(id){ouvrirEcranImg(id);habiller()};
 habiller();
 const h=location.hash.slice(1);
