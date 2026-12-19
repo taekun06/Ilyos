@@ -1018,7 +1018,13 @@ body[data-vue=accueil] #paillettes{opacity:1}
 .img.kk .he.g{left:36%}.img.kk .he.d{left:64%}
 .porte.verrou .img.kk .il,.porte.verrou .img.kk .he{filter:grayscale(1) brightness(.4)}
 .porte.verrou .img.scn{filter:grayscale(1) brightness(.45)!important}
-body[data-vue=accueil] @media (max-width:700px){</style>
+body[data-vue=accueil] @media (max-width:700px){.selimg{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:20;display:flex;gap:4px;padding:4px;border-radius:20px;background:rgba(7,11,20,.7);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);font-size:12px;border:1px solid rgba(243,234,214,.14)}
+.selimg span{padding:6px 10px;color:var(--mute)}
+.selimg button{padding:6px 14px;border-radius:16px;color:var(--mute)}.selimg button.on{color:#1d1306;background:linear-gradient(180deg,#f4d48f,#d9a656)}
+body[data-vue=accueil] .selimg,body.face-on .selimg,body[data-vue=modes] .selimg{display:none}
+@media (max-width:700px){.selimg{top:auto;bottom:10px;font-size:11px;white-space:nowrap}.selimg span{display:none}.selimg button{padding:5px 9px}body[data-vue=ecran] .bas{display:none}}
+.porte .img.st{background-size:cover!important;background-position:50% 30%!important}
+</style>
 </head>
 <body data-vue="accueil" data-acc="c">
 <div class="scene"><div class="toile ciel"></div><div class="toile duel"></div><div class="brume"></div><div class="halo"></div><div class="voile"></div><canvas id="paillettes"></canvas><div class="grain"></div></div>
@@ -1655,8 +1661,12 @@ aller=function(v){allerAvant(v);if(v==='reglage'&&mode.id==='ligne')setTimeout((
 
 /* images des cartes : chaque carte montre son mode tel qu'il est dans le jeu (les 4 cartes de Jouer gardent leurs peintures) */
 const IMGS={'L’Exode':'exode','Les Feux':'feux','Le Siège':'siege','Énigmes':'enigmes','Sanctuaires':'sanctuaires','La tour':'tour','Quick':'quick','Immersion':'immersion','Découverte libre':'decouverte','Les règles':'regles'};
+let varImg=(new URLSearchParams(location.search).get('img')||localStorage.getItem('maqStyle')||'a');if(!'abc'.includes(varImg))varImg='a';
 function habiller(){document.querySelectorAll('.porte').forEach(p=>{const t=p.querySelector('h3')?.textContent.trim();const d=IMGS[t];if(!d)return;
- p.querySelectorAll('.img,.fil').forEach(x=>x.remove());p.insertAdjacentHTML('afterbegin',`<span class="img scn" style="--src:url(img/md-${d}.webp)"></span>`)})}
+ p.querySelectorAll('.img,.fil').forEach(x=>x.remove());p.insertAdjacentHTML('afterbegin',`<span class="img scn st" style="--src:url(img/st${varImg}-${d}.webp)"></span>`)})}
+document.body.insertAdjacentHTML('beforeend',`<div class="selimg"><span>Style</span><button data-v="a">A · Emblèmes</button><button data-v="b">B · Peinture</button><button data-v="c">C · Silhouettes</button></div>`);
+const selI=$('.selimg');const majSel=()=>selI.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===varImg));majSel();
+selI.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;varImg=b.dataset.v;localStorage.setItem('maqStyle',varImg);majSel();habiller()});
 const ouvrirEcranImg=ouvrirEcran;ouvrirEcran=function(id){ouvrirEcranImg(id);habiller()};
 habiller();
 const h=location.hash.slice(1);
