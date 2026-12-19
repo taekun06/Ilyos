@@ -44240,6 +44240,7 @@
         if (cp.pierre > 0 && !ilyosSimulationActive) {
           state.rules = { ...state.rules, campagne: { ...cp, pierre: cp.pierre - 1, manche: state.round } };
           if (cp.roguelite) campagneRogueMaj(co => { co.reliques.pierre = Math.max(0, (co.reliques.pierre || 0) - 1); });
+          else if (cp.expedition) campagneExpeditionMaj(campagneChapitre(cp.chapitre)?.acte.id, ex => { ex.reliques.pierre = Math.max(0, (ex.reliques.pierre || 0) - 1); });
           showToast("La Pierre de lune retient la nuit une manche.");
           return;
         }
@@ -44803,7 +44804,7 @@
         // Roguelite : tous les trois chapitres gagnés, la nuit presse d'une manche.
         const ombres = course?.ombres || {};
         // Roguelite : Ombres choisies + chapitre d'élite (une manche de moins).
-        const dur = course ? (ombres.pressee || 0) + (demande.elite ? 1 : 0) : 0;
+        const dur = (ombres.pressee || 0) + (demande.elite ? 1 : 0);
         state.rules = {
           ...(state.rules || {}), disableSecondCrown: true, gardiensPartages: true,
           campagne: {
@@ -45191,7 +45192,115 @@
           .cp-regles i{font-style:normal;color:#ffd879;text-align:center}
           .cp-hud{font:700 13px system-ui;letter-spacing:.04em;color:#ffe9b0;white-space:nowrap}
         `;
+        // La DA du jeu passe après les styles des écrans (carte, roguelite).
+        style.dataset.da = "1";
         document.head.appendChild(style);
+      }
+
+      function campagneStyleDA() {
+        let style = document.getElementById("campagneStyleDA");
+        if (!style) {
+          style = document.createElement("style");
+          style.id = "campagneStyleDA";
+          style.textContent = `
+          /* ---- DA du jeu : écrans de campagne en scène (peinture de l'acte, plein écran) ---- */
+          .cp-voile{--cp-or:#e7bf73;--cp-or2:#ffe2a6;--cp-encre:#f3ead6;--cp-mute:rgba(243,234,214,.62);--cp-filet:rgba(243,234,214,.12);
+            font-family:var(--font-ilyos-info,'Nunito Sans',system-ui,sans-serif)}
+          .cp-voile .cp-titre{font-family:var(--font-ilyos-display,'Cinzel Decorative',Georgia,serif);font-weight:700}
+          .cp-voile .cp-kicker{font:800 11px/1 var(--font-ilyos-info,'Nunito Sans',sans-serif);letter-spacing:.24em;color:var(--cp-or)}
+          /* Carte posée sur le jeu (intro, fin) : cartouche du HUD, double filet or. */
+          .cp-voile:not(.is-scene) .cp-carte{background:linear-gradient(180deg,rgba(16,24,44,.97),rgba(8,12,26,.98));border:1px solid rgba(231,191,115,.75);
+            box-shadow:0 0 0 4px rgba(8,12,26,.9),0 0 0 5px rgba(231,191,115,.35),0 28px 70px rgba(0,0,0,.6);border-radius:16px}
+          .cp-voile .cp-btn{border-radius:0;clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);padding:13px 26px;
+            font:400 15px var(--font-ilyos-action,Almendra,Georgia,serif);letter-spacing:.06em;text-transform:none;
+            background:rgba(243,234,214,.06);color:var(--cp-encre);border:0;box-shadow:inset 0 0 0 1px rgba(231,191,115,.45)}
+          .cp-voile .cp-btn:hover{background:rgba(231,191,115,.14)}
+          .cp-voile .cp-btn.is-or{background:linear-gradient(180deg,#f4d48f,#d9a656);color:#1d1306;box-shadow:0 12px 34px rgba(231,191,115,.25),inset 0 1px 0 rgba(255,255,255,.6);font-size:17px}
+          .cp-voile .cp-regles i,.cp-voile .cp-etat{color:var(--cp-or)}
+          /* Scène : la peinture de l'acte à gauche, la feuille à droite. */
+          .cp-voile.is-scene{display:block;padding:0;overflow:hidden;background:#070b14}
+          .cp-voile.is-scene::before{content:"";position:absolute;inset:0 auto 0 0;width:62%;background:var(--cp-fond-large,var(--cp-fond)) 50% 45%/cover no-repeat;filter:saturate(.85) brightness(.8)}
+          .cp-voile.is-scene::after{content:"";position:absolute;inset:0;pointer-events:none;
+            background:linear-gradient(90deg,rgba(7,11,20,.1) 0%,rgba(7,11,20,.45) 30%,rgba(7,11,20,.94) 52%,#070b14 62%),
+              linear-gradient(0deg,rgba(7,11,20,.7),transparent 30%)}
+          .cp-voile.is-scene .cp-carte{position:relative;z-index:1;margin:0 0 0 auto;width:min(680px,58vw);height:100%;max-height:none;border-radius:0;
+            padding:clamp(22px,4.5vh,52px) clamp(22px,3.6vw,60px) 28px clamp(18px,2vw,30px);background:none;border:0;box-shadow:none;overflow:auto;scrollbar-width:thin}
+          .cp-voile.is-scene .cp-carte.is-large{width:min(720px,60vw)}
+          .cp-voile.is-scene .cp-carte[data-chiffre]::before{content:attr(data-chiffre);position:absolute;right:clamp(16px,3vw,48px);top:6px;
+            font:700 clamp(110px,14vw,210px)/1 var(--font-ilyos-display,'Cinzel Decorative',serif);color:transparent;-webkit-text-stroke:1px rgba(255,226,166,.2);pointer-events:none;z-index:-1}
+          .cp-voile.is-scene .cp-titre{font-size:clamp(30px,3.4vw,50px);line-height:1.02;margin:10px 0 18px}
+          .cp-voile.is-scene .cp-titre::after{content:"";display:block;width:96px;height:1px;margin-top:14px;background:linear-gradient(90deg,var(--cp-or2),transparent)}
+          .cp-voile.is-scene .cp-texte{color:var(--cp-mute);font-size:15px}
+          .cp-voile.is-scene .cp-legende{position:absolute;z-index:1;left:clamp(20px,3vw,48px);bottom:clamp(18px,4vh,40px);max-width:34vw;pointer-events:none}
+          .cp-voile.is-scene .cp-legende b{display:block;font:700 clamp(54px,7vw,104px)/.9 var(--font-ilyos-display,'Cinzel Decorative',serif);color:var(--cp-or2);text-shadow:0 6px 30px rgba(0,0,0,.6)}
+          .cp-voile.is-scene .cp-legende span{display:block;margin-top:8px;font:400 clamp(18px,1.8vw,26px)/1.1 var(--font-ilyos-action,Almendra,serif);color:var(--cp-encre);text-shadow:0 2px 14px rgba(0,0,0,.8)}
+          /* Actes : quatre vignettes peintes. */
+          .cp-voile .cp-actes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 16px}
+          .cp-voile .cp-actes button{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:2px;height:84px;padding:8px 10px;
+            border-radius:10px;overflow:hidden;isolation:isolate;border:0;box-shadow:inset 0 0 0 1px rgba(243,234,214,.16);
+            font:700 18px/1 var(--font-ilyos-display,'Cinzel Decorative',serif);color:var(--cp-or2);background:#10162a}
+          .cp-voile .cp-actes button::before{content:"";position:absolute;inset:0;z-index:-2;background:var(--img) center 40%/cover no-repeat;filter:saturate(.7) brightness(.55);transition:filter .3s,transform .6s}
+          .cp-voile .cp-actes button::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,rgba(6,9,18,.92) 10%,rgba(6,9,18,.1) 75%)}
+          .cp-voile .cp-actes button small{font:400 13px/1.1 var(--font-ilyos-action,Almendra,serif);color:var(--cp-encre);text-align:left}
+          .cp-voile .cp-actes button:hover::before{filter:saturate(.9) brightness(.75);transform:scale(1.04)}
+          .cp-voile .cp-actes button[aria-pressed="true"]{box-shadow:inset 0 0 0 1px var(--cp-or),0 0 0 1px rgba(231,191,115,.4),0 10px 26px rgba(231,191,115,.16);background:#10162a}
+          .cp-voile .cp-actes button[aria-pressed="true"]::before{filter:saturate(1) brightness(.85)}
+          /* Modes et joueurs : sélecteur segmenté du menu. */
+          .cp-voile .cp-onglets{border-radius:12px;padding:4px;background:rgba(243,234,214,.05);border:0;box-shadow:inset 0 0 0 1px rgba(243,234,214,.1);margin-bottom:16px}
+          .cp-voile .cp-onglets button{border-radius:9px;color:var(--cp-mute);font:800 12px var(--font-ilyos-info,'Nunito Sans',sans-serif);letter-spacing:.14em}
+          .cp-voile .cp-onglets button[aria-selected="true"]{position:relative;background:linear-gradient(180deg,rgba(255,226,166,.18),rgba(231,191,115,.06));color:var(--cp-encre);box-shadow:inset 0 0 0 1px rgba(231,191,115,.7)}
+          .cp-voile .cp-onglets button[aria-selected="true"]::after{content:"";position:absolute;left:30%;right:30%;bottom:-1px;height:2px;border-radius:2px;background:var(--cp-or2);box-shadow:0 0 10px var(--cp-or2)}
+          .cp-voile .cp-choix button{border-radius:9px;border:0;box-shadow:inset 0 0 0 1px rgba(243,234,214,.12);background:rgba(243,234,214,.04);color:var(--cp-mute);font:800 13px var(--font-ilyos-info,'Nunito Sans',sans-serif)}
+          .cp-voile .cp-choix button[aria-pressed="true"]{background:linear-gradient(180deg,rgba(255,226,166,.18),rgba(231,191,115,.06));color:var(--cp-encre);box-shadow:inset 0 0 0 1px rgba(231,191,115,.7)}
+          /* Chapitres : lignes à filets, chiffre romain doré. */
+          .cp-voile .cp-liste{gap:0;border-bottom:1px solid var(--cp-filet)}
+          .cp-voile .cp-chap{border-radius:0;border:0;border-top:1px solid var(--cp-filet);background:none;padding:14px 6px}
+          .cp-voile .cp-chap:hover:not(:disabled){background:linear-gradient(90deg,rgba(231,191,115,.12),transparent)}
+          .cp-voile .cp-chap b{font:400 19px/1.1 var(--font-ilyos-action,Almendra,serif);color:var(--cp-encre)}
+          .cp-voile .cp-chap small{color:var(--cp-mute)}
+          .cp-voile .cp-num{border-radius:0;transform:rotate(45deg);width:30px;height:30px;background:none;border:1px solid rgba(231,191,115,.7);font-family:var(--font-ilyos-display,'Cinzel Decorative',serif)}
+          .cp-voile .cp-num>i{font-style:normal;transform:rotate(-45deg)}
+          .cp-voile .cp-chap.is-fin .cp-num{background:linear-gradient(180deg,#f4d48f,#d9a656);border-color:#f4d48f}
+          .cp-voile .cp-map{border:0;border-radius:12px;box-shadow:inset 0 0 0 1px rgba(243,234,214,.1),0 18px 44px rgba(0,0,0,.45)}
+          .cp-voile .cp-relique,.cp-voile .cp-offre button,.cp-voile .cp-evt button{font-family:var(--font-ilyos-info,'Nunito Sans',sans-serif)}
+          .cp-voile .cp-offre b,.cp-voile .cp-evt b{font:400 17px var(--font-ilyos-action,Almendra,serif)}
+          .cp-voile .cp-actions{position:sticky;bottom:-28px;margin:18px -4px 0;padding:14px 4px 0;background:linear-gradient(0deg,#070b14 60%,transparent)}
+          .cp-voile:not(.is-scene) .cp-actions{position:static;background:none;padding:0;margin:0}
+          /* Téléphone debout : la peinture en bandeau, la feuille dessous. */
+          @media (max-width:760px),(max-aspect-ratio:4/5){
+            .cp-voile.is-scene::before{inset:0 0 auto 0;width:auto;height:42vh;background-position:50% 40%}
+            .cp-voile.is-scene::after{background:linear-gradient(180deg,rgba(7,11,20,.15) 0%,rgba(7,11,20,.55) 22vh,#070b14 40vh)}
+            .cp-voile.is-scene .cp-carte,.cp-voile.is-scene .cp-carte.is-large{width:100%;padding:calc(env(safe-area-inset-top,0px) + 18vh) 16px 18px}
+            .cp-voile.is-scene .cp-legende{display:none}
+            .cp-voile.is-scene .cp-carte[data-chiffre]::before{top:calc(18vh - 70px);font-size:120px}
+            .cp-voile.is-scene .cp-titre{font-size:28px;margin:8px 0 14px}
+            .cp-voile .cp-actes{gap:6px}
+            .cp-voile .cp-actes button{height:64px;padding:6px 7px;font-size:15px}
+            .cp-voile .cp-actes button small{font-size:11px}
+            .cp-voile .cp-onglets button{padding:8px 4px;letter-spacing:.08em;font-size:11px}
+            .cp-voile .cp-onglets small{display:none}
+            .cp-voile .cp-choix{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+            .cp-voile .cp-choix button{min-width:0;padding:9px 4px;font-size:12px}
+            .cp-voile .cp-choix button small{display:none}
+            .cp-voile .cp-actions{bottom:-18px}
+          }
+        `;
+        }
+        document.head.appendChild(style);
+      }
+      const CAMPAGNE_CHIFFRES = ["I", "II", "III", "IV"];
+      const campagneImageActe = id => `assets/campagne/acte-${id}.webp`;
+      /** Écran de menu en scène : la peinture de l'acte, son chiffre et son nom. */
+      function campagneEnScene(carte, acteId, legende = null) {
+        const voile = carte.parentElement;
+        const i = CAMPAGNE_ACTES.findIndex(a => a.id === acteId);
+        voile.classList.add("is-scene");
+        voile.style.setProperty("--cp-fond", `url(${campagneImageActe(acteId)})`);
+        voile.style.setProperty("--cp-fond-large", `url(assets/campagne/large-${acteId}.webp)`);
+        if (i >= 0 && !legende) carte.dataset.chiffre = CAMPAGNE_CHIFFRES[i];
+        const titre = legende || (i >= 0 ? [CAMPAGNE_CHIFFRES[i], CAMPAGNE_ACTES[i].titre.split("· ")[1]] : null);
+        if (titre) voile.insertAdjacentHTML("afterbegin", `<div class="cp-legende" aria-hidden="true"><b>${titre[0]}</b><span>${titre[1]}</span></div>`);
+        return carte;
       }
 
       function campagneFermer() {
@@ -45201,6 +45310,7 @@
       function campagneVoile(contenu) {
         campagneStyle();
         campagneFermer();
+        campagneStyleDA();
         const voile = document.createElement("div");
         voile.id = "campagneVoile";
         voile.className = "cp-voile";
@@ -45221,7 +45331,7 @@
          l'expédition. Un gardien perdu : l'expédition est perdue, on repart
          du village avec un nouveau tirage. Tout est sauvegardé sur
          l'appareil (localStorage) : on reprend où on s'était arrêté. */
-      const CAMPAGNE_EXPEDITION = "ilyos-campagne-expedition-v1";
+      const CAMPAGNE_EXPEDITION = "ilyos-campagne-expedition-v2";
       const CAMPAGNE_RELIQUES = {
         lanterne: { nom: "Lanterne", icone: "✺", texte: "Une manche de répit de plus avant la nuit (au Siège : l’aube vient une manche plus tôt), à chaque chapitre. Se cumule." },
         plume: { nom: "Plume", icone: "➶", texte: "La prochaine chute est rattrapée : le gardien est reposé sur la case sûre la plus proche." },
@@ -45243,7 +45353,7 @@
       function campagneExpedition(acteId = campagneActeId) {
         try {
           const ex = JSON.parse(localStorage.getItem(campagneCleExpedition(acteId))) || null;
-          return ex && ex.acte === acteId ? ex : null;
+          return ex && ex.acte === acteId && ex.version === 2 ? ex : null;
         } catch (_) { return null; }
       }
       function campagneExpeditionEcrire(ex) {
@@ -45256,30 +45366,54 @@
         campagneExpeditionEcrire(ex);
         return ex;
       }
+      // Une île de l'expédition : { type: chapitre | elite | evenement, id, variante }.
+      const campagneExNoeud = (id, variante = null, type = "chapitre") => ({ type, id, variante });
+      const campagneExVariante = () => Math.random() < .35 ? (Math.random() < .5 ? "miroir" : "quart") : null;
       function campagneExpeditionNouvelle(acte = campagneActe()) {
-        const reserve = acte.chapitres.filter(ch => !ch.fin).map(ch => ch.id);
-        for (let i = reserve.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [reserve[i], reserve[j]] = [reserve[j], reserve[i]];
-        }
+        const reserve = campagneMelanger(acte.chapitres.filter(ch => !ch.fin).map(ch => ch.id));
         const fin = acte.chapitres.find(ch => ch.fin).id;
+        const etapes = [reserve.splice(0, 2).map(id => campagneExNoeud(id, campagneExVariante()))];
+        // Étape 2 : une île de plus ou une halte (Feu de camp ou Marchand).
+        // Sans île en réserve, c'est l'île laissée à l'étape 1 (remplie plus tard).
+        const halte = campagneExNoeud(campagneMelanger(["feu", "marchand"])[0], null, "evenement");
+        const ile = reserve.length ? campagneExNoeud(reserve.shift(), campagneExVariante()) : { ...campagneExNoeud(null), reste: true };
+        etapes.push(campagneMelanger([ile, halte]));
+        if (reserve.length >= 2) etapes.push(reserve.splice(0, 2).map(id => campagneExNoeud(id, campagneExVariante())));
+        // Le chapitre de fin : la voie sûre, ou la voie ★ (une manche de moins, plus d'éclats).
+        etapes.push([campagneExNoeud(fin), campagneExNoeud(fin, campagneMelanger(["miroir", "quart"])[0], "elite")]);
         const ex = {
-          // Étapes de deux îles au choix, puis le chapitre de fin.
-          acte: acte.id, etapes: [...Array.from({ length: Math.ceil(reserve.length / 2) }, (_, k) => reserve.slice(k * 2, k * 2 + 2)), [fin]],
-          chemin: [], etat: "carte", reliques: { lanterne: 0, plume: 0, talisman: false },
-          offre: null, depart: Date.now()
+          version: 2, acte: acte.id, etapes, chemin: [], etat: "carte", reliques: {}, ombres: {},
+          offre: null, evenement: null, enCours: null, depart: Date.now()
         };
         campagneExpeditionEcrire(ex);
         return ex;
       }
+      // Gain d'éclats de lune d'une expédition gagnée.
+      const campagneExpeditionEclats = (ex, elite) => 2 + (elite ? 2 + (ex.reliques.etoile ? 1 : 0) : 0);
       function campagneExpeditionFinChapitre(id, victoire) {
         campagneExpeditionMaj(campagneChapitre(id)?.acte.id, ex => {
-          if (!victoire) { ex.etat = "perdue"; return; }
-          if (ex.chemin[ex.chemin.length - 1] !== id) ex.chemin.push(id);
-          if (ex.chemin.length >= ex.etapes.length) { ex.etat = "gagnee"; return; }
-          // Trois reliques au plus, sans redonner un talisman déjà porté.
-          ex.offre = ["lanterne", "plume", "talisman"].filter(r => r !== "talisman" || !ex.reliques.talisman);
-          ex.etat = "recompense";
+          if (ex.etat !== "carte") return;
+          const k = ex.chemin.length;
+          const i = ex.enCours ?? ex.etapes[k]?.findIndex(n => n.id === id);
+          ex.enCours = null;
+          if (!victoire) { ex.etat = "perdue"; ex.perdu = id; return; }
+          ex.chemin.push(i);
+          // L'île laissée à l'étape 1 revient plus loin sur la route.
+          if (k === 0) ex.etapes.forEach(et => et.forEach(n => {
+            if (n.reste && !n.id) { n.id = ex.etapes[0][1 - i]?.id || null; n.variante = campagneExVariante(); }
+          }));
+          if (ex.chemin.length >= ex.etapes.length) {
+            const elite = ex.etapes[k][i]?.type === "elite";
+            const meta = campagneMeta();
+            ex.eclats = campagneExpeditionEclats(ex, elite);
+            meta.eclats = (meta.eclats || 0) + ex.eclats;
+            meta.expeditions = { ...(meta.expeditions || {}), [ex.acte]: ((meta.expeditions || {})[ex.acte] || 0) + 1 };
+            campagneMetaEcrire(meta);
+            ex.etat = "gagnee";
+            return;
+          }
+          ex.offre = campagneOffreReliques(ex, false);
+          ex.etat = ex.offre.length ? "recompense" : "carte";
         });
       }
 
@@ -45312,6 +45446,7 @@
             background:rgba(255,216,121,.1);border:1px solid rgba(255,216,121,.38)}
           .cp-relique i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;background:#ffd879;color:#1b1530;font-size:13px}
           .cp-reliques .cp-vide{font-size:12.5px;color:#9c937f}
+          .cp-bilan{margin:-8px 0 14px;font-size:12px;color:#b9b0e0;letter-spacing:.02em}
           .cp-offre{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 18px}
           .cp-offre button{display:grid;justify-items:center;gap:8px;padding:18px 12px 16px;border-radius:16px;cursor:pointer;text-align:center;font:inherit;color:inherit;
             background:linear-gradient(180deg,rgba(255,216,121,.1),rgba(255,255,255,.02));border:1px solid rgba(255,216,121,.3)}
@@ -45335,49 +45470,68 @@
         </g>`;
       }
 
+      // Titre et ligne d'une île de l'expédition sur la carte.
+      function campagneExNoeudTextes(n, ex) {
+        if (n.type === "evenement") return [CAMPAGNE_EVENEMENTS[n.id].nom, n.id === "feu" ? "Halte · Plume ou Lanterne" : "Halte · échange de reliques"];
+        if (!n.id) return ["L'île laissée", "celle que vous n'aurez pas prise"];
+        const ch = campagneChapitre(n.id).chapitre;
+        const variante = n.variante === "miroir" ? " · miroir" : n.variante === "quart" ? " · tourné" : "";
+        const repit = (ch.repit || 1) - (n.type === "elite" ? 1 : 0) + (ex.reliques.lanterne || 0);
+        if (n.type === "elite") return [ch.titre, `★ Voie d'élite · une manche de moins${variante}`];
+        if (ch.fin) return [ch.titre, `Voie sûre · ${ch.aube ? `${ch.vagues.length} assaillants` : `répit ${Math.max(1, repit)}`}${variante}`];
+        return [ch.titre, `${ch.gardiens.length} gardiens${ch.balises ? ` · ${ch.balises.length} feux` : ""}${ch.couronnes ? ` · ${ch.couronnes.length} couronnes` : ""}${ch.aube ? ` · ${ch.vagues.length} assaillants` : ` · répit ${Math.max(1, repit)}`}${variante}`];
+      }
+
       function campagneCarteSvg(ex) {
-        const W = 640, H = 360;
         const n = ex.etapes.length;
-        const X = ex.etapes.map(ids => ids.length === 1 ? [300] : [160, 410]);
-        const Y = ex.etapes.map((_, k) => n === 1 ? 44 : Math.round(238 - k * (194 / (n - 1))));
-        const depart = [300, 326];
+        const W = 640, H = n > 3 ? 400 : 340;
+        const X = ex.etapes.map(et => et.length === 1 ? [300] : [150, 400]);
+        const haut = 48, bas = H - 122;
+        const Y = ex.etapes.map((_, k) => n === 1 ? haut : Math.round(bas - k * ((bas - haut) / (n - 1))));
+        const depart = [300, H - 34];
         const etapeCourante = ex.chemin.length;
         const pos = (k, i) => [X[k][i] ?? X[k][0], Y[k]];
-        const choisi = k => ex.chemin[k] ? ex.etapes[k].indexOf(ex.chemin[k]) : -1;
+        const choisi = k => ex.chemin[k] ?? -1;
         // Chemins : or plein pour la route prise, pointillés pâles sinon.
         let routes = "";
         const relier = (a, b, pris) => {
-          routes += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${pris ? "#ffd879" : "rgba(255,230,170,.28)"}" stroke-width="${pris ? 3.2 : 2}" ${pris ? "" : 'stroke-dasharray="3 8"'} stroke-linecap="round"/>`;
+          const my = (a[1] + b[1]) / 2 + 12;
+          routes += `<path d="M${a[0]} ${a[1] + 12} C ${a[0]} ${my}, ${b[0]} ${my}, ${b[0]} ${b[1] + 12}" fill="none" stroke="${pris ? "#ffd879" : "rgba(255,230,170,.28)"}" stroke-width="${pris ? 3.2 : 2}" ${pris ? "" : 'stroke-dasharray="3 8"'} stroke-linecap="round"/>`;
         };
         ex.etapes[0].forEach((_, i) => relier(depart, pos(0, i), choisi(0) === i));
-        for (let k = 1; k < ex.etapes.length; k++) {
+        for (let k = 1; k < n; k++) {
           ex.etapes[k - 1].forEach((_, i) => ex.etapes[k].forEach((__, j) => {
             const visible = choisi(k - 1) < 0 || choisi(k - 1) === i;
             if (visible) relier(pos(k - 1, i), pos(k, j), choisi(k - 1) === i && choisi(k) === j);
           }));
         }
-        // Nœuds.
         let noeuds = "";
-        ex.etapes.forEach((ids, k) => ids.forEach((id, i) => {
+        ex.etapes.forEach((et, k) => et.forEach((nd, i) => {
           const [x, y] = pos(k, i);
-          const ch = campagneChapitre(id).chapitre;
           const fait = choisi(k) === i;
-          const ouvert = k === etapeCourante && ex.etat === "carte";
+          const ouvert = k === etapeCourante && ex.etat === "carte" && !!nd.id;
           const ecarte = k < etapeCourante && !fait;
-          const fin = !!ch.fin;
-          const teinte = fin ? "url(#cpOr)" : ecarte ? "#3a4a3e" : "url(#cpHerbe)";
-          noeuds += `<g class="cp-noeud ${ouvert ? "is-ouvert" : "is-ferme"}" ${ouvert ? `data-noeud="${id}" role="button" tabindex="0" aria-label="${ch.titre}"` : ""} opacity="${ecarte ? .35 : k > etapeCourante ? .62 : 1}">
+          const ch = nd.type !== "evenement" && nd.id ? campagneChapitre(nd.id).chapitre : null;
+          const fin = !!ch?.fin;
+          const [titre, sous] = campagneExNoeudTextes(nd, ex);
+          const teinte = ecarte ? "#3a4a3e" : nd.type === "evenement" ? "#6a5a8a" : nd.type === "elite" ? "url(#cpOr)" : fin ? "url(#cpOr)" : nd.id ? "url(#cpHerbe)" : "#4a5a52";
+          let marque = "";
+          if (nd.type === "evenement") marque = `<circle cx="${x}" cy="${y - 18}" r="15" fill="#ffd879" stroke="#fff1c4" stroke-width="1.5"/><text x="${x}" y="${y - 12.5}" text-anchor="middle" font-size="16" fill="#1b1530" font-family="system-ui">${CAMPAGNE_EVENEMENTS[nd.id].icone}</text>`;
+          else if (nd.type === "elite") marque = `<path d="M${x} ${y - 44} l5.6 11.4 12.6 1.8 -9.1 8.9 2.2 12.5 -11.3 -5.9 -11.3 5.9 2.2 -12.5 -9.1 -8.9 12.6 -1.8 Z" fill="#ffd879" stroke="#fff1c4" stroke-width="1.2"/>`;
+          else if (fin) marque = `<path d="M${x - 9} ${y - 8} v-20 l9 -9 l9 9 v20 Z" fill="#fff1c4" stroke="#b98a2e" stroke-width="1.5"/><path d="M${x} ${y - 46} l4 7 h-8 Z" fill="#ffd879"/>`;
+          else if (!nd.id) marque = `<text x="${x}" y="${y + 6}" text-anchor="middle" font-size="18" fill="#c9bfa9" font-family="system-ui">?</text>`;
+          noeuds += `<g class="cp-noeud ${ouvert ? "is-ouvert" : "is-ferme"}" ${ouvert ? `data-noeud="${nd.id}" data-etape="${k}" data-index="${i}" role="button" tabindex="0" aria-label="${titre}"` : ""} opacity="${ecarte ? .35 : k > etapeCourante ? .62 : 1}">
             ${ouvert ? `<circle cx="${x}" cy="${y + 6}" r="38" fill="url(#cpHalo)"/>` : ""}
-            ${campagneIleSvg(x, y, fin ? 34 : 28, teinte)}
-            ${fin ? `<path d="M${x - 9} ${y - 8} v-20 l9 -9 l9 9 v20 Z" fill="#fff1c4" stroke="#b98a2e" stroke-width="1.5"/><path d="M${x} ${y - 46} l4 7 h-8 Z" fill="#ffd879"/>` : ""}
-            ${fait ? `<circle cx="${x + 30}" cy="${y - 14}" r="11" fill="#ffd879"/><path d="M${x + 25} ${y - 14} l4 4 l7 -8" fill="none" stroke="#1b1530" stroke-width="2.4" stroke-linecap="round"/>` : ""}
+            ${campagneIleSvg(x, y, fin || nd.type === "elite" ? 32 : 26, teinte)}
+            ${marque}
+            ${fait ? `<circle cx="${x + 28}" cy="${y - 14}" r="11" fill="#ffd879"/><path d="M${x + 23} ${y - 14} l4 4 l7 -8" fill="none" stroke="#1b1530" stroke-width="2.4" stroke-linecap="round"/>` : ""}
             <circle class="cp-anneau" cx="${x}" cy="${y + 6}" r="34" fill="none" stroke="${ouvert ? "#ffd879" : "transparent"}" stroke-width="2.2"/>
-            <text x="${x + 46}" y="${y + 4}" text-anchor="start" fill="${ouvert || fait ? "#fff6df" : "#c9bfa9"}" font-family="'Cinzel Decorative',Cinzel,Georgia,serif" font-weight="700" font-size="15">${ch.titre}</text>
-            <text x="${x + 46}" y="${y + 21}" text-anchor="start" fill="#bfb49c" font-family="system-ui,sans-serif" font-size="11.5">${fin ? "Chapitre de fin · " : ""}${ch.gardiens.length} gardiens${ch.balises ? ` · ${ch.balises.length} feux` : ""}${ch.couronnes ? ` · ${ch.couronnes.length} couronnes` : ""}${ch.aube ? ` · ${ch.vagues.length} assaillants` : ` · répit ${ch.repit + (ex.reliques.lanterne || 0)}`}</text>
+            <text x="${x + 44}" y="${y + 2}" text-anchor="start" stroke="#10142e" stroke-width="5" stroke-linejoin="round" paint-order="stroke" fill="${ouvert || fait ? "#fff6df" : "#c9bfa9"}" font-family="'Cinzel Decorative',Cinzel,Georgia,serif" font-weight="700" font-size="14.5">${titre}</text>
+            <text x="${x + 44}" y="${y + 19}" text-anchor="start" stroke="#10142e" stroke-width="4" stroke-linejoin="round" paint-order="stroke" fill="${nd.type === "elite" ? "#ffd879" : "#bfb49c"}" font-family="system-ui,sans-serif" font-size="11">${sous}</text>
           </g>`;
         }));
         // La nuit monte derrière l'expédition.
-        const nuitY = etapeCourante === 0 ? H - 8 : Y[etapeCourante - 1] + 62;
+        const nuitY = etapeCourante === 0 ? H - 8 : Y[etapeCourante - 1] + 56;
         return `<svg class="cp-map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Carte de l'expédition">
           <defs>
             <radialGradient id="cpCiel" cx="50%" cy="10%" r="90%"><stop offset="0" stop-color="#2a3170"/><stop offset=".55" stop-color="#141a3c"/><stop offset="1" stop-color="#090b1a"/></radialGradient>
@@ -45390,8 +45544,8 @@
           <rect width="${W}" height="${H}" fill="url(#cpCiel)"/>
           ${Array.from({ length: 34 }, (_, i) => `<circle cx="${(i * 197) % W}" cy="${(i * 113) % (H - 120)}" r="${i % 5 === 0 ? 1.4 : .8}" fill="#fff" opacity="${.25 + (i % 4) * .12}"/>`).join("")}
           ${routes}
-          ${campagneIleSvg(depart[0], depart[1], 24, "#5e7a52")}
-          <text x="${depart[0] + 36}" y="${depart[1] + 4}" text-anchor="start" fill="#e4dccb" font-family="system-ui,sans-serif" font-size="11" letter-spacing="2">LE VILLAGE</text>
+          ${campagneIleSvg(depart[0], depart[1], 22, "#5e7a52")}
+          <text x="${depart[0] + 34}" y="${depart[1] + 4}" text-anchor="start" fill="#e4dccb" font-family="system-ui,sans-serif" font-size="11" letter-spacing="2">LE VILLAGE</text>
           ${noeuds}
           <rect x="0" y="${nuitY - 60}" width="${W}" height="${H - nuitY + 60}" fill="url(#cpNuit)" pointer-events="none"/>
           <line x1="0" x2="${W}" y1="${nuitY}" y2="${nuitY}" stroke="#6f86ff" stroke-opacity=".55" stroke-width="1.5" pointer-events="none"/>
@@ -45400,14 +45554,10 @@
       }
 
       function campagneReliquesHtml(ex) {
-        const r = ex.reliques;
-        const liste = [];
-        if (r.lanterne) liste.push(["lanterne", r.lanterne > 1 ? ` ×${r.lanterne}` : ""]);
-        if (r.plume) liste.push(["plume", r.plume > 1 ? ` ×${r.plume}` : ""]);
-        if (r.talisman) liste.push(["talisman", ""]);
-        return `<div class="cp-reliques">${liste.length
-          ? liste.map(([cle, n]) => `<span class="cp-relique" title="${CAMPAGNE_RELIQUES[cle].texte}"><i>${CAMPAGNE_RELIQUES[cle].icone}</i>${CAMPAGNE_RELIQUES[cle].nom}${n}</span>`).join("")
-          : `<span class="cp-vide">Aucune relique pour l'instant : chaque chapitre gagné en offre une.</span>`}</div>`;
+        const meta = campagneMeta();
+        const gagnees = (meta.expeditions || {})[ex.acte] || 0;
+        return `${campagneRogueReliquesHtml(ex)}
+          <div class="cp-bilan">☽ ${meta.eclats || 0} éclat${(meta.eclats || 0) > 1 ? "s" : ""} de lune pour la Veillée${gagnees ? ` · ${gagnees} expédition${gagnees > 1 ? "s" : ""} gagnée${gagnees > 1 ? "s" : ""} dans cet acte` : ""}</div>`;
       }
 
       const campagneChoixJoueursHtml = () => `
@@ -45438,7 +45588,7 @@
             const ouvert = i === 0 || progres[recit[i - 1].id];
             const fait = progres[ch.id];
             return `<button type="button" class="cp-chap${ch.fin ? " is-fin" : ""}" data-chapitre="${ch.id}" ${ouvert ? "" : "disabled"}>
-              <span class="cp-num">${ch.fin ? "★" : i + 1}</span>
+              <span class="cp-num"><i>${ch.fin ? "★" : i + 1}</i></span>
               <span><b>${ch.titre}</b><small>${ch.gardiens.length} gardiens${ch.balises ? ` · ${ch.balises.length} feux` : ""}${ch.couronnes ? ` · ${ch.couronnes.length} couronnes` : ""}${ch.aube ? ` · ${ch.vagues.length} assaillants · l'aube à la manche ${ch.aube}` : ` · répit de ${ch.repit} manche${ch.repit > 1 ? "s" : ""}`}</small></span>
               <span class="cp-etat">${fait ? `✓ en ${fait} manches` : ouvert ? "" : "🔒"}</span>
             </button>`;
@@ -45448,13 +45598,17 @@
           let ex = campagneExpedition();
           if (!ex || ex.acte !== acte.id) ex = campagneExpeditionNouvelle(acte);
           if (ex.etat === "recompense") return campagneEcranRecompense();
+          if (ex.etat === "evenement") return campagneEcranHalte();
+          const finale = ex.chemin.length === ex.etapes.length - 1;
           const message = ex.etat === "perdue"
             ? "La nuit a rattrapé l'expédition. On repart du village, avec un nouveau tirage des îles."
             : ex.etat === "gagnee"
-              ? "L'expédition a franchi l'acte. Une nouvelle expédition tire d'autres îles."
+              ? `L'expédition a franchi l'acte${ex.eclats ? ` et rapporté ☽ ${ex.eclats} éclats de lune` : ""}. Une nouvelle expédition tire d'autres îles.`
               : ex.chemin.length === 0
-                ? "Choisissez votre route. Chaque île gagnée offre une relique, gardée jusqu'au bout de l'expédition. Un gardien perdu, et l'expédition repart du village."
-                : "Choisissez la prochaine île.";
+                ? "Chaque île gagnée offre une relique gardée jusqu'au bout ; une halte (Feu de camp, Marchand) remplace une île. Un gardien perdu, et l'expédition repart du village."
+                : finale
+                  ? "Le chapitre de fin. La voie ★ est plus dure (une manche de moins, plateau changé), mais rapporte deux éclats de lune de plus."
+                  : "Choisissez la prochaine île.";
           corps = `<p class="cp-texte">${message}</p>${campagneCarteSvg(ex)}${campagneReliquesHtml(ex)}${campagneChoixJoueursHtml()}`;
         }
         const ex = campagneExpedition();
@@ -45462,7 +45616,7 @@
         const carte = campagneVoile(`
           <div class="cp-kicker">Campagne coop · L'Archipel qui s'éteint</div>
           <h2 class="cp-titre">${acte.titre}</h2>
-          <div class="cp-actes" role="group" aria-label="Actes">${CAMPAGNE_ACTES.map((a, i) => `<button type="button" data-acte="${a.id}" aria-pressed="${a.id === acte.id}">${["I", "II", "III", "IV"][i]}<small>${a.titre.split("· ")[1]}</small></button>`).join("")}${CAMPAGNE_ACTES_A_VENIR.map((t, i) => `<button type="button" disabled>${["I", "II", "III", "IV"][CAMPAGNE_ACTES.length + i]}<small>${t.split("· ")[1]}</small></button>`).join("")}</div>
+          <div class="cp-actes" role="group" aria-label="Actes">${CAMPAGNE_ACTES.map((a, i) => `<button type="button" data-acte="${a.id}" aria-pressed="${a.id === acte.id}" style="--img:url(${campagneImageActe(a.id)})">${CAMPAGNE_CHIFFRES[i]}<small>${a.titre.split("· ")[1]}</small></button>`).join("")}${CAMPAGNE_ACTES_A_VENIR.map((t, i) => `<button type="button" disabled>${["I", "II", "III", "IV"][CAMPAGNE_ACTES.length + i]}<small>${t.split("· ")[1]}</small></button>`).join("")}</div>
           ${campagneOngletsHtml(onglet)}
           ${corps}
           <div class="cp-actions">
@@ -45471,7 +45625,20 @@
             ${termine ? `<button type="button" class="cp-btn is-or" data-action="nouvelle">Nouvelle expédition</button>` : ""}
           </div>`);
         carte.classList.toggle("is-large", large);
-        const lancerNoeud = el => campagneLancer(el.dataset.noeud, { expedition: true });
+        campagneEnScene(carte, acte.id);
+        const lancerNoeud = el => {
+          const e = campagneExpedition();
+          const k = Number(el.dataset.etape), i = Number(el.dataset.index);
+          const nd = e?.etapes?.[k]?.[i];
+          if (!nd || k !== e.chemin.length) return;
+          if (nd.type === "evenement") {
+            campagneExpeditionMaj(e.acte, x => { x.enCours = i; campagneRogueOuvrirEvenement(x, nd.id); });
+            campagneEcranHalte();
+            return;
+          }
+          campagneExpeditionMaj(e.acte, x => { x.enCours = i; });
+          campagneLancer(nd.id, { expedition: true, elite: nd.type === "elite", variante: nd.variante });
+        };
         carte.addEventListener("keydown", ev => {
           const noeud = ev.target.closest?.("[data-noeud]");
           if (noeud && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); lancerNoeud(noeud); }
@@ -45500,26 +45667,60 @@
       /** Relique au choix après un chapitre gagné de l'expédition. */
       function campagneEcranRecompense() {
         campagneStyleCarte();
+        campagneRogueStyle();
         const ex = campagneExpedition();
         if (!ex || ex.etat !== "recompense") return campagneOuvrir("expedition");
-        const dernier = campagneChapitre(ex.chemin[ex.chemin.length - 1])?.chapitre;
+        const k = ex.chemin.length - 1;
+        const dernier = ex.etapes[k]?.[ex.chemin[k]];
+        const titre = dernier?.id ? campagneChapitre(dernier.id)?.chapitre.titre : "";
         const carte = campagneVoile(`
-          <div class="cp-kicker">Expédition · ${dernier ? dernier.titre : ""} gagné</div>
+          <div class="cp-kicker">Expédition · ${titre} gagné</div>
           <h2 class="cp-titre">Une relique pour la route</h2>
           <p class="cp-texte">Elle reste avec l'équipe jusqu'au bout de l'expédition.</p>
           <div class="cp-offre">${ex.offre.map(cle => {
             const r = CAMPAGNE_RELIQUES[cle];
-            return `<button type="button" data-relique="${cle}"><i>${r.icone}</i><b>${r.nom}</b><small>${r.texte}</small></button>`;
+            return `<button type="button" data-relique="${cle}"><i>${r.icone}</i>${r.rare ? `<small class="cp-rare">Rare</small>` : ""}<b>${r.nom}</b><small>${r.texte}</small></button>`;
           }).join("")}</div>
           ${campagneReliquesHtml(ex)}`);
+        carte.classList.add("is-large");
+        campagneEnScene(carte, ex.acte);
         carte.addEventListener("click", ev => {
           const choix = ev.target.closest("[data-relique]")?.dataset.relique;
           if (!choix) return;
           campagneExpeditionMaj(ex.acte, e => {
-            if (choix === "talisman") e.reliques.talisman = true;
-            else e.reliques[choix] = (e.reliques[choix] || 0) + 1;
+            campagneDonnerRelique(e, choix);
             e.offre = null;
             e.etat = "carte";
+          });
+          playSfx("crownTake");
+          campagneOuvrir("expedition");
+        });
+      }
+
+      /** Halte de l'expédition : Feu de camp ou Marchand. */
+      function campagneEcranHalte() {
+        campagneStyleCarte();
+        campagneRogueStyle();
+        const ex = campagneExpedition();
+        if (!ex || ex.etat !== "evenement" || !ex.evenement) return campagneOuvrir("expedition");
+        const e = CAMPAGNE_EVENEMENTS[ex.evenement.type];
+        const carte = campagneVoile(`
+          <div class="cp-kicker">Expédition · halte</div>
+          <h2 class="cp-titre">${e.icone} ${e.nom}</h2>
+          <p class="cp-texte">${e.texte}</p>
+          <div class="cp-evt">${campagneEvenementChoix(ex).map((ch, i) => `<button type="button" data-choix="${i}" ${ch.desactive ? "disabled" : ""}><i>${ch.icone}</i><span><b>${ch.libelle}</b><small>${ch.detail}</small></span></button>`).join("")}</div>
+          ${campagneReliquesHtml(ex)}`);
+        carte.classList.add("is-large");
+        campagneEnScene(carte, ex.acte);
+        carte.addEventListener("click", ev => {
+          const choix = ev.target.closest("[data-choix]");
+          if (!choix || choix.disabled) return;
+          campagneExpeditionMaj(ex.acte, x => {
+            campagneEvenementChoix(x)[Number(choix.dataset.choix)]?.faire(x);
+            x.chemin.push(x.enCours ?? 0);
+            x.enCours = null;
+            x.evenement = null;
+            x.etat = "carte";
           });
           campagneOuvrir("expedition");
         });
@@ -45533,7 +45734,7 @@
           <div class="cp-kicker">${acte.titre} · Expédition</div>
           <h2 class="cp-titre">${victoire ? "L'acte est gagné" : cp.but === "siege" ? "Le village est tombé" : "La nuit vous a rattrapés"}</h2>
           <p class="cp-texte">${victoire
-            ? `${chapitre.titre} est franchi en ${state.round} manches : l'expédition a gagné ${acte.titre}. ${campagneSuiteTexte(acte)}`
+            ? `${chapitre.titre} est franchi${cp.elite ? " par la voie ★" : ""} en ${state.round} manche${state.round > 1 ? "s" : ""} : l'expédition a gagné ${acte.titre}.${ex?.eclats ? ` ☽ ${ex.eclats} éclats de lune pour la Veillée du Roguelite.` : ""} ${campagneSuiteTexte(acte)}`
             : campagneDefaiteTexte(cp, "L'expédition repart du village, avec un nouveau tirage des îles.")}</p>
           <div class="cp-actions">
             <button type="button" class="cp-btn" data-action="carte">Voir la carte</button>
@@ -45830,6 +46031,8 @@
             faire: c => { c.ombres[k] = Math.max(0, (c.ombres[k] || 0) - 1); }
           }));
           choix.push({ icone: "➶", libelle: "Tailler une Plume", detail: CAMPAGNE_RELIQUES.plume.texte, faire: c => campagneDonnerRelique(c, "plume") });
+          // Expédition : le feu peut aussi raviver une Lanterne.
+          if (co.acte && (co.reliques.lanterne || 0) < 2) choix.push({ icone: "✺", libelle: "Raviver une Lanterne", detail: CAMPAGNE_RELIQUES.lanterne.texte, faire: c => campagneDonnerRelique(c, "lanterne") });
         } else if (e.type === "marchand") {
           (e.trocs || []).forEach(([donne, recoit]) => choix.push({
             icone: CAMPAGNE_RELIQUES[recoit].icone,
@@ -45928,6 +46131,7 @@
           ${corps}
           <div class="cp-actions">${actions}</div>`);
         carte.classList.add("is-large");
+        campagneEnScene(carte, "nuit", ["☾", "La longue nuit"]);
         const choisirNoeud = i => {
           const c = campagneRogue();
           const n = c?.noeuds?.[i];
@@ -46042,7 +46246,7 @@
         const { acte, chapitre, index } = trouve;
         state.inputLocked = true;
         const carte = campagneVoile(`
-          <div class="cp-kicker">${acte.titre} · ${chapitre.fin ? "Chapitre de fin" : `Chapitre ${index + 1}`}</div>
+          <div class="cp-kicker">${acte.titre} · ${chapitre.fin ? "Chapitre de fin" : `Chapitre ${index + 1}`}${cp.elite ? " · ★ élite" : ""}${cp.variante ? (cp.variante === "miroir" ? " · en miroir" : " · tourné") : ""}</div>
           <h2 class="cp-titre">${chapitre.titre}</h2>
           <p class="cp-texte">${chapitre.texte}</p>
           <div class="cp-regles">
