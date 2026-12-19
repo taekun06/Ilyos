@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="theme-color" content="#07090f">
+<title>Ilyos, les îles célestes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700;800;900&family=Cormorant+Garamond:ital,wght@1,500;1,600&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE  : le site officiel d'un jeu : épique, mis en scène, chaque section est une affiche.
+   IDEA   : on traverse l'archipel en descendant : le ciel, les gardiens, les cartes, les arènes, la saison.
+   COLOUR : nuit #07090f, or #e7bf73 → #ffe2a6 en lumière, violet mage #9b7bff en contrepoint.
+   TYPE   : Cinzel (titres gravés), Cormorant italique (citations), Manrope (texte courant). */
+:root{color-scheme:dark;--bg:#07090f;--bg2:#0c1018;--ink:#f3ead6;--mute:rgba(243,234,214,.66);--faint:rgba(243,234,214,.42);--or:#e7bf73;--or2:#ffe2a6;--or3:#b8873f;--mage:#a98bff;--e:cubic-bezier(.16,1,.3,1);--pad:clamp(18px,5vw,64px)}
+*{box-sizing:border-box;margin:0;min-width:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);font:500 15px/1.6 Manrope,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body.fige{overflow:hidden}
+button,a{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;text-decoration:none;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:2px solid var(--or2);outline-offset:3px}
+img{display:block;max-width:100%}
+/* grain léger sur toute la page */
+body::after{content:"";position:fixed;inset:0;z-index:100;pointer-events:none;opacity:.06;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+
+/* ---------- ornements ---------- */
+.orne{display:flex;align-items:center;justify-content:center;gap:14px;color:var(--or)}
+.orne::before,.orne::after{content:"";height:1px;width:clamp(40px,8vw,110px);background:linear-gradient(90deg,transparent,var(--or))}
+.orne::after{transform:scaleX(-1)}
+.orne i{width:9px;height:9px;transform:rotate(45deg);border:1px solid var(--or);position:relative}
+.orne i::after{content:"";position:absolute;inset:2px;background:var(--or)}
+.sur{font:700 12px/1 Manrope;letter-spacing:.34em;text-transform:uppercase;color:var(--or)}
+.titre{font:800 clamp(34px,5.6vw,76px)/.98 Cinzel,serif;letter-spacing:.02em;text-transform:uppercase;background:linear-gradient(180deg,#fff6e0 0%,#f1d39a 55%,#b8873f 100%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 4px 24px rgba(0,0,0,.5))}
+.cite{font:italic 500 clamp(18px,1.8vw,22px)/1.45 "Cormorant Garamond",serif;color:var(--mute)}
+.centre{text-align:center}
+.entete{display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
+
+/* bouton doré gravé */
+.jouer{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:14px;height:64px;padding:0 54px;font:800 17px Cinzel,serif;letter-spacing:.16em;text-transform:uppercase;color:#1c1206;background:linear-gradient(180deg,#ffe8b4 0%,#e9be6c 48%,#c8913f 52%,#e2b061 100%);clip-path:polygon(18px 0,calc(100% - 18px) 0,100% 50%,calc(100% - 18px) 100%,18px 100%,0 50%);transition:filter .3s,transform .4s var(--e)}
+.jouer::before{content:"";position:absolute;inset:3px;clip-path:inherit;border:0;background:linear-gradient(180deg,rgba(255,255,255,.35),transparent 50%);pointer-events:none}
+.jouer::after{content:"";position:absolute;top:0;bottom:0;width:40%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.65),transparent);transform:skewX(-20deg);transition:left .8s var(--e)}
+.jouer:hover{filter:brightness(1.08) drop-shadow(0 0 24px rgba(231,191,115,.55));transform:translateY(-2px)}
+.jouer:hover::after{left:120%}
+.cadre-or{position:relative;padding:5px;background:linear-gradient(180deg,rgba(231,191,115,.7),rgba(184,135,63,.25));clip-path:polygon(22px 0,calc(100% - 22px) 0,100% 50%,calc(100% - 22px) 100%,22px 100%,0 50%);display:inline-block}
+.second{display:inline-flex;align-items:center;gap:10px;height:50px;padding:0 26px;font:700 13px Manrope;letter-spacing:.18em;text-transform:uppercase;color:var(--ink);border:1px solid rgba(231,191,115,.45);background:rgba(7,9,15,.45);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:background .3s,border-color .3s}
+.second:hover{background:rgba(231,191,115,.12);border-color:var(--or)}
+
+/* ---------- barre du haut ---------- */
+.nav{position:fixed;inset:0 0 auto;z-index:30;padding-top:env(safe-area-inset-top);transition:background .4s}
+.nav::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,transparent,rgba(231,191,115,.5),transparent);opacity:0;transition:opacity .4s}
+.nav.plein{background:linear-gradient(180deg,rgba(7,9,15,.95),rgba(7,9,15,.82));backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.nav.plein::after{opacity:1}
+.nav .in{height:72px;display:flex;align-items:center;gap:28px;padding:0 var(--pad)}
+.nav .marque img{height:42px;width:auto;filter:drop-shadow(0 2px 8px rgba(0,0,0,.6))}
+.nav .liens{display:flex;gap:30px;margin:0 auto}
+.nav .liens a{font:700 12.5px Manrope;letter-spacing:.2em;text-transform:uppercase;color:var(--mute);position:relative;padding:8px 0;transition:color .3s}
+.nav .liens a::after{content:"";position:absolute;left:50%;right:50%;bottom:0;height:1px;background:var(--or);transition:left .4s var(--e),right .4s var(--e)}
+.nav .liens a:hover,.nav .liens a.on{color:var(--ink)}
+.nav .liens a.on::after{left:0;right:0}
+.nav .droite{display:flex;align-items:center;gap:12px}
+.mini{height:40px;padding:0 20px;font:800 12.5px Cinzel,serif;letter-spacing:.16em;color:#1c1206;background:linear-gradient(180deg,#ffe2a6,#d9a95a);clip-path:polygon(10px 0,calc(100% - 10px) 0,100% 50%,calc(100% - 10px) 100%,10px 100%,0 50%);display:inline-flex;align-items:center}
+.ic{width:40px;height:40px;display:grid;place-items:center;border:1px solid rgba(231,191,115,.35);transform:rotate(45deg) scale(.82);background:rgba(7,9,15,.4);transition:border-color .3s,background .3s}
+.ic svg{transform:rotate(-45deg);width:18px;height:18px;stroke:var(--ink);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.ic:hover{border-color:var(--or);background:rgba(231,191,115,.12)}
+.profil{display:flex;align-items:center;gap:10px;font-weight:700;font-size:14px}
+.profil .niv{width:36px;height:36px;display:grid;place-items:center;font:800 14px Cinzel,serif;color:var(--or2);background:radial-gradient(circle,#1a1f2c 58%,transparent 60%),conic-gradient(var(--or) 0 62%,rgba(243,234,214,.15) 0);border-radius:50%}
+.burger{display:none}
+
+/* ---------- 1 · le ciel ---------- */
+.ciel{position:relative;height:100svh;min-height:600px;overflow:hidden;display:grid;place-items:center}
+.ciel .fond{position:absolute;inset:-3% -2% -14%;background:url(home-bg.webp) center 45%/cover;transform:translate3d(0,var(--py,0),0) scale(1.05);will-change:transform}
+.ciel::before{content:"";position:absolute;inset:0;z-index:1;background:radial-gradient(ellipse 60% 50% at 50% 44%,transparent,rgba(7,9,15,.5) 90%),linear-gradient(180deg,rgba(7,9,15,.7),transparent 20%,transparent 55%,rgba(7,9,15,.9) 88%,var(--bg))}
+.ciel .dedans{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;text-align:center;padding:70px var(--pad) 0;margin-top:-3vh}
+.ciel .logo{width:min(620px,80vw,56vh);filter:drop-shadow(0 18px 50px rgba(0,0,0,.6))}
+.ciel .accroche{font:700 clamp(13px,1.3vw,15px) Manrope;letter-spacing:.42em;text-transform:uppercase;color:var(--ink);text-shadow:0 2px 14px rgba(0,0,0,.9);margin-top:4px}
+.ciel .boutons{display:flex;flex-direction:column;align-items:center;gap:16px;margin-top:34px}
+.ciel .reprise{font-size:13px;color:var(--mute);text-shadow:0 1px 10px #000}
+.ciel .reprise b{color:var(--or2);font-weight:700}
+.ciel .reprise button{text-decoration:underline;text-underline-offset:4px;text-decoration-color:rgba(231,191,115,.5)}
+.descendre{position:absolute;z-index:2;left:50%;bottom:max(26px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:10px;font:700 10.5px Manrope;letter-spacing:.3em;text-transform:uppercase;color:var(--faint)}
+.descendre i{width:1px;height:46px;background:linear-gradient(180deg,var(--or),transparent);position:relative;overflow:hidden}
+.descendre i::after{content:"";position:absolute;left:0;right:0;top:-40%;height:40%;background:var(--or2);animation:goutte 2.4s var(--e) infinite}
+@keyframes goutte{to{top:110%}}
+.bandeau{position:absolute;z-index:2;left:var(--pad);bottom:max(30px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:12px;font-size:13px;color:var(--mute);text-align:left}
+.bandeau .gem{width:34px;height:34px;transform:rotate(45deg);border:1px solid var(--or);display:grid;place-items:center;background:rgba(231,191,115,.12);box-shadow:0 0 18px rgba(231,191,115,.35)}
+.bandeau .gem::after{content:"";width:10px;height:10px;background:var(--or2)}
+.bandeau b{display:block;color:var(--ink);font-weight:700}
+.saisonchip{position:absolute;z-index:2;right:var(--pad);bottom:max(30px,env(safe-area-inset-bottom));text-align:right;font-size:13px;color:var(--mute)}
+.saisonchip b{display:block;font:700 15px Cinzel,serif;color:var(--ink);letter-spacing:.06em}
+.saisonchip .pist{width:150px;height:3px;margin:8px 0 0 auto;background:rgba(243,234,214,.15)}
+.saisonchip .pist i{display:block;height:100%;width:40%;background:linear-gradient(90deg,var(--or3),var(--or2))}
+
+/* ---------- sections ---------- */
+section.s{position:relative;padding:clamp(80px,11vw,150px) var(--pad)}
+.biais{clip-path:polygon(0 0,100% 4vw,100% 100%,0 calc(100% - 4vw));margin:-4vw 0;padding-top:calc(clamp(80px,11vw,150px) + 4vw)!important;padding-bottom:calc(clamp(80px,11vw,150px) + 4vw)!important}
+
+/* 2 · les gardiens */
+.gardiens{background:#090b14;overflow:hidden;min-height:100svh;display:flex;align-items:center}
+.gardiens .art{position:absolute;inset:0;background:url(duel-bg.webp) no-repeat;background-size:cover;transition:opacity 1s var(--e),transform 1.6s var(--e)}
+.gardiens .art.chevalier{background-position:0% 30%;transform-origin:20% 50%}
+.gardiens .art.mage{background-position:100% 30%;transform-origin:80% 50%;opacity:0}
+.gardiens[data-g=mage] .art.chevalier{opacity:0;transform:scale(1.06)}
+.gardiens[data-g=mage] .art.mage{opacity:1}
+.gardiens[data-g=chevalier] .art.mage{transform:scale(1.06)}
+.gardiens .voile{position:absolute;inset:0;background:linear-gradient(90deg,transparent 30%,rgba(9,11,20,.75) 55%,rgba(9,11,20,.95) 80%);transition:background 1s}
+.gardiens[data-g=mage] .voile{background:linear-gradient(270deg,transparent 30%,rgba(9,11,20,.75) 55%,rgba(9,11,20,.95) 80%)}
+.gardiens .fiche{position:relative;z-index:2;width:min(580px,100%);margin-left:auto;margin-right:4vw;transition:margin 1s var(--e)}
+.gardiens[data-g=mage] .fiche{margin-left:4vw;margin-right:auto}
+.fiche .titre{font-size:clamp(40px,5.2vw,78px);margin:14px 0 6px}
+.gardiens[data-g=mage] .fiche .titre{background-image:linear-gradient(180deg,#f4ecff,#c3aaff 55%,#7d5cdb)}
+.fiche .role{font:700 13px Manrope;letter-spacing:.26em;text-transform:uppercase;color:var(--or2)}
+.gardiens[data-g=mage] .role,.gardiens[data-g=mage] .sur{color:#cdbbff}
+.fiche .cite{margin-top:18px}
+.atouts{display:grid;gap:14px;margin-top:28px}
+.atout{display:grid;grid-template-columns:44px 1fr;gap:14px;align-items:center}
+.atout .losange{width:34px;height:34px;margin:5px;transform:rotate(45deg);border:1px solid rgba(231,191,115,.6);display:grid;place-items:center;background:rgba(231,191,115,.08)}
+.gardiens[data-g=mage] .losange{border-color:rgba(169,139,255,.7);background:rgba(169,139,255,.1)}
+.atout .losange span{transform:rotate(-45deg);font:800 13px Cinzel,serif}
+.atout b{display:block;font-size:15px}.atout small{color:var(--mute);font-size:14px}
+.choixg{display:flex;gap:16px;margin-top:36px}
+.ecu{width:84px;height:120px;position:relative;transition:transform .5s var(--e),filter .4s;filter:grayscale(.7) brightness(.6)}
+.ecu img{width:100%;height:100%;object-fit:contain}
+.ecu.on{filter:none;transform:translateY(-6px)}
+.ecu:hover{filter:none}
+.ecu .nom{position:absolute;left:0;right:0;bottom:-24px;text-align:center;font:700 10.5px Manrope;letter-spacing:.2em;text-transform:uppercase;color:var(--faint)}
+.ecu.on .nom{color:var(--ink)}
+.fiche .contenu{transition:opacity .45s,transform .6s var(--e)}
+.fiche .contenu.sort{opacity:0;transform:translateY(12px)}
+
+/* 3 · le jeu, les cartes */
+.jeu{background:radial-gradient(ellipse 70% 60% at 50% 60%,#16203a 0%,var(--bg) 70%)}
+.jeu .grille{max-width:1200px;margin:0 auto;display:grid;grid-template-columns:1fr 1.1fr;gap:clamp(30px,6vw,90px);align-items:center}
+.etapes{display:grid;gap:26px;margin-top:34px;counter-reset:e}
+.etape{display:grid;grid-template-columns:64px 1fr;gap:18px;align-items:start}
+.etape .n{font:700 30px/1 Cinzel,serif;color:var(--or);text-align:center;padding-top:2px;border-right:1px solid rgba(231,191,115,.3)}
+.etape b{font:700 18px Cinzel,serif;letter-spacing:.04em}
+.etape p{color:var(--mute);margin-top:4px}
+.eventail{position:relative;height:clamp(360px,42vw,520px)}
+.carte{position:absolute;left:50%;bottom:0;width:clamp(170px,18vw,240px);aspect-ratio:416/680;border-radius:12px;overflow:hidden;box-shadow:0 30px 60px -20px rgba(0,0,0,.8),0 0 0 1px rgba(231,191,115,.2);transform-origin:50% 120%;transform:translateX(-50%) rotate(var(--r)) translateY(0);transition:transform .7s var(--e),box-shadow .5s}
+.carte img{width:100%;height:100%;object-fit:cover}
+.carte:nth-child(1){--r:-16deg}.carte:nth-child(2){--r:-5deg}.carte:nth-child(3){--r:6deg}.carte:nth-child(4){--r:17deg}
+.carte:hover{transform:translateX(-50%) rotate(var(--r)) translateY(-34px);box-shadow:0 40px 80px -20px rgba(0,0,0,.9),0 0 30px rgba(231,191,115,.45),0 0 0 1px var(--or);z-index:5}
+.eventail::after{content:"";position:absolute;left:10%;right:10%;bottom:-30px;height:60px;background:radial-gradient(ellipse,rgba(231,191,115,.25),transparent 70%);filter:blur(10px)}
+
+/* 4 · les arènes (panneaux qui s'ouvrent) */
+.arenes{background:var(--bg)}
+.panneaux{display:flex;gap:6px;height:clamp(440px,68vh,640px);margin-top:50px}
+.pan{position:relative;flex:1;overflow:hidden;text-align:left;transition:flex 1s var(--e);clip-path:polygon(8% 0,100% 0,92% 100%,0 100%);margin:0 -1.6%}
+.pan:first-child{clip-path:polygon(0 0,100% 0,92% 100%,0 100%);margin-left:0}
+.pan:last-child{clip-path:polygon(8% 0,100% 0,100% 100%,0 100%);margin-right:0}
+.pan.on{flex:2.6}
+.pan .img{position:absolute;inset:0;background:url(duel-bg.webp) no-repeat;background-size:cover;filter:saturate(.7) brightness(.55);transition:filter .8s,transform 1.4s var(--e)}
+.pan.on .img{filter:none;transform:scale(1.04)}
+.pan::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 40%,rgba(7,9,15,.92))}
+.pan .num{position:absolute;z-index:2;top:22px;left:50%;transform:translateX(-50%);font:800 15px Cinzel,serif;color:var(--or);letter-spacing:.1em}
+.pan .vert{position:absolute;z-index:2;left:50%;bottom:40px;transform:translateX(-50%) rotate(180deg);writing-mode:vertical-rl;font:800 clamp(20px,2vw,28px) Cinzel,serif;letter-spacing:.14em;text-transform:uppercase;transition:opacity .4s;white-space:nowrap}
+.pan.on .vert{opacity:0}
+.pan .info{position:absolute;z-index:2;left:12%;right:12%;bottom:38px;opacity:0;transform:translateY(16px);transition:opacity .5s .15s,transform .7s var(--e) .15s}
+.pan.on .info{opacity:1;transform:none}
+.pan .info h3{font:800 clamp(30px,3.6vw,52px)/1 Cinzel,serif;text-transform:uppercase;letter-spacing:.04em}
+.pan .info p{color:var(--mute);margin-top:10px;max-width:360px}
+.pan .info .tags{display:flex;gap:18px;margin-top:14px;font:700 11.5px Manrope;letter-spacing:.18em;text-transform:uppercase;color:var(--or2)}
+.pan .info .mini{margin-top:22px}
+.p-solo .img{background-size:auto 125%;background-position:4% 10%}
+.p-duel .img{background:none}
+.p-duel .img i{position:absolute;top:0;bottom:0;width:50%;background:url(duel-bg.webp) no-repeat;background-size:auto 115%}
+.p-duel .img::after{content:"";position:absolute;top:0;bottom:0;left:50%;width:1px;background:linear-gradient(180deg,transparent,rgba(255,226,166,.8) 30%,rgba(169,139,255,.8) 70%,transparent)}
+.p-duel .img .g{left:0;background-position:6% 10%}.p-duel .img .d{right:0;background-position:92% 10%}
+.p-2v2 .img{background-image:url(home-bg.webp);background-position:50% 60%}
+.p-ligne .img{background-size:auto 125%;background-position:94% 10%}
+
+/* 5 · captures */
+.captures{background:linear-gradient(180deg,var(--bg),#0b1020)}
+.galerie{max-width:1200px;margin:50px auto 0;display:grid;grid-template-columns:2fr 1fr;grid-template-rows:1fr 1fr;gap:16px}
+.cap{position:relative;overflow:hidden;border:1px solid rgba(231,191,115,.3)}
+.cap img{width:100%;height:100%;object-fit:cover;transition:transform 1.2s var(--e)}
+.cap:hover img{transform:scale(1.05)}
+.cap:first-child{grid-row:span 2}
+.cap::before,.cap::after{content:"";position:absolute;z-index:1;width:22px;height:22px;border:2px solid var(--or)}
+.cap::before{top:8px;left:8px;border-right:0;border-bottom:0}
+.cap::after{bottom:8px;right:8px;border-left:0;border-top:0}
+.cap span{position:absolute;z-index:1;left:16px;bottom:14px;font:700 11px Manrope;letter-spacing:.22em;text-transform:uppercase;text-shadow:0 1px 8px #000}
+
+/* 6 · la saison */
+.saison{background:url(horizon.webp) center/cover;overflow:hidden}
+.saison::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,var(--bg) 0%,rgba(7,9,15,.55) 30%,rgba(7,9,15,.6) 70%,var(--bg) 100%)}
+.saison>*{position:relative}
+.piste{max-width:1100px;margin:56px auto 0;position:relative}
+.piste .ligne{position:absolute;left:0;right:0;top:58px;height:3px;background:rgba(243,234,214,.15)}
+.piste .ligne i{display:block;height:100%;width:41%;background:linear-gradient(90deg,var(--or3),var(--or2));box-shadow:0 0 14px rgba(255,226,166,.6)}
+.recomp{display:flex;justify-content:space-between}
+.r{width:clamp(70px,13vw,140px);display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px}
+.r .vig{width:clamp(70px,10vw,118px);aspect-ratio:1;transform:rotate(45deg);overflow:hidden;border:2px solid rgba(243,234,214,.25);background:#111726;position:relative}
+.r .vig img{width:142%;height:142%;max-width:none;object-fit:cover;transform:rotate(-45deg);margin:-21%}
+.r.ok .vig{border-color:var(--or)}
+.r.prochain .vig{border-color:var(--or2);box-shadow:0 0 30px rgba(255,226,166,.5)}
+.r.ferme .vig img{filter:grayscale(1) brightness(.4)}
+.r .pal{font:800 13px Cinzel,serif;color:var(--or);margin-top:16px}
+.r small{color:var(--mute);font-size:13px;line-height:1.3}
+.saison .bas{display:flex;justify-content:center;gap:16px;margin-top:56px;flex-wrap:wrap}
+
+/* pied */
+footer{padding:60px var(--pad) calc(40px + env(safe-area-inset-bottom));text-align:center;border-top:1px solid rgba(231,191,115,.2);background:#05070c}
+footer img{height:64px;width:auto;margin:0 auto 18px;opacity:.9}
+footer nav{display:flex;justify-content:center;gap:28px;flex-wrap:wrap;font:700 12px Manrope;letter-spacing:.2em;text-transform:uppercase;color:var(--faint)}
+footer nav a:hover{color:var(--ink)}
+
+/* apparitions */
+.rv{opacity:0;transform:translateY(30px);transition:opacity 1s var(--e),transform 1.1s var(--e);transition-delay:calc(var(--d,0) * 90ms)}
+.rv.vu{opacity:1;transform:none}
+.ciel .dedans>*{animation:monte 1.4s var(--e) both}
+.ciel .dedans>*:nth-child(2){animation-delay:.2s}.ciel .dedans>*:nth-child(3){animation-delay:.35s}
+@keyframes monte{from{opacity:0;transform:translateY(24px);filter:blur(8px)}to{opacity:1;transform:none;filter:none}}
+
+/* ---------- fenêtre de réglages ---------- */
+.voile-f{position:fixed;inset:0;z-index:40;background:rgba(3,4,8,.7);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);opacity:0;pointer-events:none;transition:opacity .5s}
+.fen{position:fixed;z-index:41;left:50%;top:50%;width:min(880px,calc(100vw - 32px));max-height:calc(100svh - 32px);transform:translate(-50%,-46%) scale(.97);opacity:0;pointer-events:none;transition:opacity .5s,transform .7s var(--e);display:grid;grid-template-columns:.9fr 1.1fr;background:#0d111b;border:1px solid rgba(231,191,115,.45);box-shadow:0 40px 120px -20px #000,inset 0 0 0 4px #0d111b,inset 0 0 0 5px rgba(231,191,115,.2)}
+body.ouvert .voile-f{opacity:1;pointer-events:auto}
+body.ouvert .fen{opacity:1;transform:translate(-50%,-50%);pointer-events:auto}
+.fen .vis{position:relative;background:url(duel-bg.webp) no-repeat;background-size:cover;min-height:100%}
+.fen .vis::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent 50%,#0d111b)}
+.fen .vis .titre{position:absolute;z-index:1;left:28px;bottom:24px;font-size:clamp(34px,4vw,52px)}
+.fen .corps{padding:34px 34px 28px;overflow-y:auto;display:flex;flex-direction:column}
+.fen .x{position:absolute;top:14px;right:14px;z-index:2}
+.champ{margin-top:20px}
+.champ .lab{font:700 11.5px Manrope;letter-spacing:.22em;text-transform:uppercase;color:var(--faint);margin-bottom:10px;display:flex;justify-content:space-between}
+.champ .lab b{color:var(--or2);letter-spacing:.1em}
+.opts{display:flex;gap:8px;flex-wrap:wrap}
+.opts button{flex:1;min-width:70px;height:44px;border:1px solid rgba(243,234,214,.16);font-weight:700;font-size:14px;color:var(--mute);transition:all .3s;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%)}
+.opts button:hover{color:var(--ink);border-color:rgba(231,191,115,.5)}
+.opts button.on{color:#1c1206;background:linear-gradient(180deg,#ffe2a6,#d9a95a);border-color:transparent}
+.fen .go{margin-top:28px;display:flex;justify-content:flex-end}
+.fen .go .jouer{height:56px;padding:0 44px;font-size:15px}
+
+.toast{position:fixed;z-index:60;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translate(-50%,20px);opacity:0;padding:12px 20px;background:#141a28;border:1px solid rgba(231,191,115,.4);font-size:14px;transition:opacity .35s,transform .45s var(--e);pointer-events:none;max-width:90vw;text-align:center}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.menu-tel{position:fixed;inset:0;z-index:29;background:rgba(7,9,15,.97);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;opacity:0;pointer-events:none;transition:opacity .4s}
+.menu-tel a{font:800 30px/1.5 Cinzel,serif;text-transform:uppercase;letter-spacing:.08em;opacity:0;transform:translateY(14px);transition:opacity .5s,transform .6s var(--e);transition-delay:calc(var(--i) * 60ms)}
+body.menu .menu-tel{opacity:1;pointer-events:auto}
+body.menu .menu-tel a{opacity:1;transform:none}
+.collant{display:none}
+
+/* ---------- tailles ---------- */
+@media (max-width:1000px){
+ .nav .liens{display:none}.burger{display:grid}.profil span{display:none}
+ .jeu .grille{grid-template-columns:1fr}
+ .eventail{order:-1}
+}
+@media (max-width:700px){
+ .nav .in{height:62px;gap:10px}.nav .marque img{height:34px}.nav .mini{display:none}
+ .ciel .dedans{margin-top:-9vh}
+ .ciel .logo{width:min(88vw,46vh)}
+ .ciel .accroche{letter-spacing:.26em;font-size:11.5px}
+ .jouer{height:58px;padding:0 46px;font-size:16px}
+ .bandeau,.saisonchip{display:none}
+ .gardiens{align-items:flex-end;min-height:auto;padding-top:62vh!important}
+ .gardiens .art{background-size:auto 62vh;background-color:#090b14;height:66vh;bottom:auto}
+ .gardiens .art.chevalier{background-position:4% 0}.gardiens .art.mage{background-position:94% 0}
+ .gardiens .voile,.gardiens[data-g=mage] .voile{background:linear-gradient(180deg,transparent 30%,rgba(9,11,20,.9) 58%,#090b14 66%)}
+ .gardiens .fiche,.gardiens[data-g=mage] .fiche{margin:0}
+ .choixg{position:absolute;top:-56vh;right:0;flex-direction:column;gap:30px}
+ .ecu{width:62px;height:90px}
+ .panneaux{flex-direction:column;height:auto;gap:8px}
+ .pan,.pan:first-child,.pan:last-child{clip-path:none;margin:0;flex:none;height:96px;transition:height .8s var(--e)}
+ .pan.on{height:400px}
+ .pan .vert{writing-mode:horizontal-tb;transform:none;left:22px;bottom:auto;top:50%;translate:0 -50%;font-size:22px}
+ .pan .num{left:auto;right:22px;transform:none;top:50%;translate:0 -50%}
+ .pan.on .num{top:22px;translate:none}
+ .pan .info{left:22px;right:22px;bottom:26px}
+ .galerie{grid-template-columns:1fr;grid-template-rows:auto}
+ .cap:first-child{grid-row:auto}.cap{aspect-ratio:16/9}
+ .recomp{display:grid;grid-template-columns:1fr 1fr;gap:40px 10px;justify-items:center}
+ .piste .ligne{display:none}
+ .fen{grid-template-columns:1fr;top:auto;bottom:0;left:0;width:100%;max-height:92svh;transform:translateY(100%);border-width:1px 0 0}
+ body.ouvert .fen{transform:none}
+ .fen .vis{min-height:150px}
+ .fen .vis::after{background:linear-gradient(180deg,transparent 30%,#0d111b)}
+ .fen .corps{padding:4px 20px calc(20px + env(safe-area-inset-bottom))}
+ .fen .go .jouer{width:100%}
+ .collant{display:flex;justify-content:center;position:fixed;z-index:25;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateY(calc(100% + 40px));transition:transform .6s var(--e)}
+ body.defile .collant{transform:none}
+ body.ouvert .collant,body.menu .collant,body.arene .collant{transform:translateY(calc(100% + 40px))}
+ footer{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+}
+@media (max-height:500px) and (orientation:landscape){
+ .ciel{min-height:0}.ciel .dedans{padding-top:56px;margin-top:0}
+ .ciel .logo{width:auto;height:44vh}.ciel .boutons{margin-top:12px;gap:8px}
+ .jouer{height:50px}.descendre,.bandeau,.saisonchip{display:none}
+ .fen{grid-template-columns:.8fr 1.2fr;top:50%;bottom:auto;left:50%;width:calc(100vw - 24px);max-height:calc(100svh - 16px);transform:translate(-50%,-46%);border-width:1px}
+ body.ouvert .fen{transform:translate(-50%,-50%)}
+ .fen .corps{padding:14px 22px}.champ{margin-top:10px}.opts button{height:36px}.fen .go{margin-top:14px}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.rv{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+
+<header class="nav" id="nav"><div class="in">
+ <a class="marque" href="#ciel"><img src="logo.webp" alt="Ilyos"></a>
+ <nav class="liens">
+  <a href="#gardiens">Les gardiens</a><a href="#jeu">Le jeu</a><a href="#arenes">Les arènes</a><a href="#captures">Images</a><a href="#saison">La saison</a>
+ </nav>
+ <div class="droite">
+  <a class="mini" href="#arenes">Jouer</a>
+  <button class="profil" data-note="Le profil s'ouvrirait ici."><span>Taekun</span><i class="niv">7</i></button>
+  <button class="ic" id="plein" aria-label="Plein écran"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  <button class="ic" aria-label="Réglages" data-note="Les réglages s'ouvriraient ici."><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></button>
+  <button class="ic burger" id="burger" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></svg></button>
+ </div>
+</div></header>
+
+<nav class="menu-tel">
+ <a href="#gardiens" style="--i:0">Les gardiens</a><a href="#jeu" style="--i:1">Le jeu</a><a href="#arenes" style="--i:2">Les arènes</a><a href="#captures" style="--i:3">Images</a><a href="#saison" style="--i:4">La saison</a>
+</nav>
+
+<main>
+ <!-- 1 · LE CIEL -->
+ <section class="ciel" id="ciel">
+  <div class="fond" id="fond"></div>
+  <div class="dedans">
+   <img class="logo" src="logo.webp" alt="Ilyos, les îles célestes">
+   <p class="accroche">Trois couronnes · Un seul souverain</p>
+   <div class="boutons">
+    <span class="cadre-or"><a class="jouer" href="#arenes">Jouer</a></span>
+    <p class="reprise">Dernière partie : <b>victoire 3 à 1</b> en Solo · <button data-mode="solo">Rejouer</button></p>
+   </div>
+  </div>
+  <div class="bandeau"><span class="gem"></span><span><b>Offrande du jour</b>Un coffre t'attend</span></div>
+  <div class="saisonchip"><b>Saison des îles</b>Palier 12 sur 30<div class="pist"><i></i></div></div>
+  <a class="descendre" href="#gardiens">Découvrir<i></i></a>
+ </section>
+
+ <!-- 2 · LES GARDIENS -->
+ <section class="s gardiens biais" id="gardiens" data-g="chevalier">
+  <div class="art chevalier"></div><div class="art mage"></div><div class="voile"></div>
+  <div class="fiche">
+   <div class="contenu" id="gContenu">
+    <span class="sur" id="gSur">Les gardiens · I</span>
+    <h2 class="titre" id="gNom">Le Chevalier</h2>
+    <div class="role" id="gRole">Rempart de lumière</div>
+    <p class="cite" id="gCite">« Il ne recule jamais d'une case. C'est le plateau qui recule devant lui. »</p>
+    <div class="atouts" id="gAtouts"></div>
+   </div>
+   <div class="choixg">
+    <button class="ecu on" data-g="chevalier"><img src="ecu-chevalier.webp" alt=""><span class="nom">Chevalier</span></button>
+    <button class="ecu" data-g="mage"><img src="ecu-mage.webp" alt=""><span class="nom">Mage</span></button>
+   </div>
+  </div>
+ </section>
+
+ <!-- 3 · LE JEU -->
+ <section class="s jeu" id="jeu">
+  <div class="grille">
+   <div>
+    <span class="sur rv">Le jeu</span>
+    <h2 class="titre rv" style="margin-top:16px;font-size:clamp(32px,4.2vw,58px)">Ramène les couronnes</h2>
+    <div class="etapes">
+     <div class="etape rv" style="--d:1"><span class="n">I</span><div><b>Joue tes cartes</b><p>Déplacer, pousser, faire tourner une île : chaque carte est une action.</p></div></div>
+     <div class="etape rv" style="--d:2"><span class="n">II</span><div><b>Bâtis l'archipel</b><p>Pose une île par tour pour ouvrir des chemins, ou en fermer.</p></div></div>
+     <div class="etape rv" style="--d:3"><span class="n">III</span><div><b>Conquiers le village</b><p>Ramène les couronnes dans ton village. Trois points, et le ciel est à toi.</p></div></div>
+    </div>
+   </div>
+   <div class="eventail rv">
+    <div class="carte"><img src="carte-dos.webp" alt=""></div>
+    <div class="carte"><img src="carte-deplacer.webp" alt="Carte Déplacer"></div>
+    <div class="carte"><img src="carte-pousser.webp" alt="Carte Pousser"></div>
+    <div class="carte"><img src="carte-magie.webp" alt="Carte Magie"></div>
+   </div>
+  </div>
+ </section>
+
+ <!-- 4 · LES ARÈNES -->
+ <section class="s arenes" id="arenes">
+  <div class="entete">
+   <span class="sur rv">Les arènes</span>
+   <h2 class="titre rv">Choisis ton combat</h2>
+   <div class="orne rv"><i></i></div>
+  </div>
+  <div class="panneaux rv" id="panneaux">
+   <button class="pan p-solo on" data-p="solo"><div class="img"></div><span class="num">I</span><span class="vert">Solo</span>
+    <div class="info"><h3>Solo</h3><p>Affronte le CPU, du premier pas jusqu'à l'Expert.</p><div class="tags"><span>1 joueur</span><span>4 niveaux</span></div><span class="mini" data-mode="solo">Entrer</span></div></button>
+   <button class="pan p-duel" data-p="duel"><div class="img"><i class="g"></i><i class="d"></i></div><span class="num">II</span><span class="vert">Duel</span>
+    <div class="info"><h3>Duel</h3><p>Chevalier contre mage, deux joueurs sur le même écran.</p><div class="tags"><span>2 joueurs</span><span>Local</span></div><span class="mini" data-mode="duel">Entrer</span></div></button>
+   <button class="pan p-2v2" data-p="2v2"><div class="img"></div><span class="num">III</span><span class="vert">2 contre 2</span>
+    <div class="info"><h3>2 contre 2</h3><p>Deux équipes, des gardiens partagés en diagonale.</p><div class="tags"><span>4 joueurs</span><span>Équipes</span></div><span class="mini" data-mode="2v2">Entrer</span></div></button>
+   <button class="pan p-ligne" data-p="ligne"><div class="img"></div><span class="num">IV</span><span class="vert">En ligne</span>
+    <div class="info"><h3>En ligne</h3><p>Ouvre un salon et défie un ami, où qu'il soit.</p><div class="tags"><span>2 joueurs</span><span>Salon privé</span></div><span class="mini" data-mode="ligne">Entrer</span></div></button>
+  </div>
+  <div class="entete" style="margin-top:40px">
+   <p class="cite rv">Et aussi : <a href="#" data-note="La campagne s'ouvrirait ici." style="color:var(--or2)">la Campagne</a>, <a href="#" data-note="Les défis s'ouvriraient ici." style="color:var(--or2)">les Défis</a>, <a href="#" data-note="La rotation du jour s'ouvrirait ici." style="color:var(--or2)">la Rotation du jour</a> et <a href="#" data-note="Quick commencerait ici." style="color:var(--or2)">Quick</a> pour apprendre.</p>
+  </div>
+ </section>
+
+ <!-- 5 · IMAGES -->
+ <section class="s captures" id="captures">
+  <div class="entete"><span class="sur rv">Images du jeu</span><h2 class="titre rv">L'archipel en jeu</h2><div class="orne rv"><i></i></div></div>
+  <div class="galerie">
+   <div class="cap rv"><img src="capture-2.webp" alt="Plateau Citadelles"><span>Duel · Citadelles</span></div>
+   <div class="cap rv" style="--d:1"><img src="capture-1.webp" alt="Plateau Forteresse"><span>Forteresse</span></div>
+   <div class="cap rv" style="--d:2"><img src="capture-3.webp" alt="Plateau Orbite"><span>Orbite</span></div>
+  </div>
+ </section>
+
+ <!-- 6 · LA SAISON -->
+ <section class="s saison biais" id="saison">
+  <div class="entete"><span class="sur rv">Saison des îles · gratuite</span><h2 class="titre rv">Palier 12 sur 30</h2><p class="cite rv">Chaque partie te rapproche de la prochaine récompense.</p></div>
+  <div class="piste rv">
+   <div class="ligne"><i></i></div>
+   <div class="recomp">
+    <div class="r ok"><div class="vig"><img src="r-mousse.webp" alt=""></div><span class="pal">Palier 6</span><small>Roche moussue</small></div>
+    <div class="r prochain"><div class="vig"><img src="r-basalte.webp" alt=""></div><span class="pal">Palier 16</span><small>Roche de basalte<br>340 / 500 XP</small></div>
+    <div class="r ferme"><div class="vig"><img src="r-chateau.webp" alt=""></div><span class="pal">Palier 22</span><small>Îlot du château</small></div>
+    <div class="r ferme"><div class="vig"><img src="r-heros.webp" alt=""></div><span class="pal">Palier 30</span><small>Héros légendaire</small></div>
+   </div>
+  </div>
+  <div class="bas"><a class="second" href="#" data-note="La progression complète s'ouvrirait ici.">Voir la saison</a><a class="second" href="#" data-note="Les quêtes du jour s'ouvriraient ici.">Quêtes du jour · 1 / 3</a></div>
+ </section>
+</main>
+
+<footer>
+ <img src="logo.webp" alt="">
+ <nav><a href="#" data-note="La collection s'ouvrirait ici.">Collection</a><a href="#" data-note="Les règles s'ouvriraient ici.">Règles</a><a href="#" data-note="Les commandes s'ouvriraient ici.">Commandes</a><a href="#" data-note="Les réglages s'ouvriraient ici.">Réglages</a></nav>
+</footer>
+
+<div class="collant"><span class="cadre-or"><a class="jouer" href="#arenes">Jouer</a></span></div>
+
+<div class="voile-f" id="voile"></div>
+<div class="fen" id="fen" role="dialog" aria-modal="true" aria-labelledby="fT">
+ <div class="vis" id="fVis"><h2 class="titre" id="fT">Solo</h2></div>
+ <div class="corps">
+  <span class="sur" id="fS">Arène I</span>
+  <p class="cite" id="fD" style="margin-top:8px">Affronte le CPU.</p>
+  <div id="champs"></div>
+  <div class="go"><span class="cadre-or"><button class="jouer" id="lancer">Entrer dans l'arène</button></span></div>
+ </div>
+ <button class="ic x" id="fermer" aria-label="Fermer"><svg viewBox="0 0 24 24"><path d="M7 7l10 10M17 7L7 17"/></svg></button>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+let tt;function noter(t){const el=$('#toast');el.textContent=t;el.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>el.classList.remove('on'),2600)}
+$$('[data-note]').forEach(b=>b.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();noter(b.dataset.note)}));
+
+/* gardiens */
+const G={
+ chevalier:{sur:'Les gardiens · I',nom:'Le Chevalier',role:'Rempart de lumière',cite:"« Il ne recule jamais d'une case. C'est le plateau qui recule devant lui. »",at:[['P','Pousser','Repousse une file entière de rivaux d\'une seule carte.'],['C','Porter','Ramène la couronne jusqu\'à ton village.'],['D','Défendre','Ferme les cases d\'accès de ton village.']]},
+ mage:{sur:'Les gardiens · II',nom:'Le Mage',role:'Tisseur d\'archipels',cite:"« Pourquoi traverser le ciel, quand on peut le faire tourner ? »",at:[['M','Magie','Fait pivoter une île entière, et tout ce qu\'elle porte.'],['V','Voler','Saute une case pour surprendre l\'adversaire.'],['L','Lancer','Envoie la couronne à un allié d\'un seul geste.']]}
+};
+const sec=$('#gardiens');
+function gardien(k,anim){
+ const g=G[k],c=$('#gContenu');
+ const poser=()=>{$('#gSur').textContent=g.sur;$('#gNom').textContent=g.nom;$('#gRole').textContent=g.role;$('#gCite').textContent=g.cite;
+  $('#gAtouts').innerHTML=g.at.map(a=>`<div class="atout"><span class="losange"><span>${a[0]}</span></span><span><b>${a[1]}</b><small>${a[2]}</small></span></div>`).join('');c.classList.remove('sort')};
+ sec.dataset.g=k;$$('.ecu').forEach(e=>e.classList.toggle('on',e.dataset.g===k));
+ if(anim){c.classList.add('sort');setTimeout(poser,380)}else poser();
+}
+gardien('chevalier');$$('.ecu').forEach(e=>e.onclick=()=>gardien(e.dataset.g,true));
+
+/* arènes */
+$$('.pan').forEach(p=>{
+ const act=()=>{$$('.pan').forEach(x=>x.classList.toggle('on',x===p))};
+ p.addEventListener('mouseenter',()=>{if(matchMedia('(hover:hover)').matches)act()});
+ p.addEventListener('click',e=>{if(!p.classList.contains('on')){act();return}ouvrir(p.dataset.p)});
+});
+
+/* fenêtre de réglages */
+const M={
+ solo:{t:'Solo',s:'Arène I',d:'Affronte le CPU, à ton rythme.',img:['220%','0 30%'],url:'duel-bg.webp',c:[['Plateau',['Classique','Symétrique','Perso']],['Taille',['11×11','13×13']],['Temps par tour',['Libre','1 min','3 min']],['CPU',['Facile','Normal','Difficile','Expert'],1]]},
+ duel:{t:'Duel',s:'Arène II',d:'Chevalier contre mage, sur le même écran.',img:['cover','center'],url:'duel-bg.webp',c:[['Plateau',['Classique','Symétrique','Perso']],['Taille',['11×11','13×13']],['Temps par tour',['Libre','1 min','3 min']],['Qui commence',['Chevalier','Mage','Hasard'],2]]},
+ '2v2':{t:'2 contre 2',s:'Arène III',d:'Deux équipes, des gardiens partagés.',img:['cover','50% 60%'],url:'home-bg.webp',c:[['Équipes',['2 joueurs + 2 CPU','4 joueurs']],['CPU',['Facile','Normal','Difficile'],1]]},
+ ligne:{t:'En ligne',s:'Arène IV',d:'Ouvre un salon et partage le code.',img:['220%','100% 30%'],url:'duel-bg.webp',c:[['Salon',['Créer','Rejoindre']],['Taille',['11×11','13×13']],['Temps par tour',['Libre','1 min','3 min'],1]]}
+};
+let mode='solo',choix={},retour=null;
+function ouvrir(m){
+ mode=m;choix={};retour=document.activeElement;const d=M[m];
+ $('#fT').textContent=d.t;$('#fS').textContent=d.s;$('#fD').textContent=d.d;
+ const v=$('#fVis');v.style.backgroundImage=`url(${d.url})`;v.style.backgroundSize=d.img[0];v.style.backgroundPosition=d.img[1];
+ const c=$('#champs');c.innerHTML='';
+ d.c.forEach(([n,o,s=0])=>{const w=document.createElement('div');w.className='champ';
+  w.innerHTML=`<div class="lab"><span>${n}</span><b>${o[s]}</b></div><div class="opts">${o.map((x,i)=>`<button class="${i==s?'on':''}">${x}</button>`).join('')}</div>`;
+  choix[n]=o[s];w.querySelectorAll('.opts button').forEach((b,i)=>b.onclick=()=>{w.querySelectorAll('.opts button').forEach(x=>x.classList.toggle('on',x===b));w.querySelector('.lab b').textContent=o[i];choix[n]=o[i]});c.appendChild(w)});
+ document.body.classList.add('ouvert','fige');setTimeout(()=>$('#fermer').focus(),60);
+}
+function fermer(){document.body.classList.remove('ouvert','fige');retour&&retour.focus&&retour.focus()}
+$$('[data-mode]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();ouvrir(b.dataset.mode)}));
+$('#fermer').onclick=fermer;$('#voile').onclick=fermer;
+addEventListener('keydown',e=>{if(e.key==='Escape'){fermer();document.body.classList.remove('menu','fige')}});
+$('#lancer').onclick=()=>noter('La partie se lancerait ici : '+M[mode].t+', '+Object.values(choix).join(', ')+'.');
+
+/* défilement */
+const nav=$('#nav'),fond=$('#fond'),red=matchMedia('(prefers-reduced-motion:reduce)').matches;let tic=0;
+function defil(){const y=scrollY,h=innerHeight;nav.classList.toggle('plein',y>30);document.body.classList.toggle('defile',y>h*.8);if(!red&&y<h*1.2)fond.style.setProperty('--py',y*.38+'px');tic=0}
+addEventListener('scroll',()=>{if(!tic){tic=1;requestAnimationFrame(defil)}},{passive:true});defil();
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){e.target.classList.add('vu');io.unobserve(e.target)}}),{threshold:.12});
+$$('.rv').forEach(el=>io.observe(el));
+const liens=$$('.nav .liens a');
+const io2=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)liens.forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+e.target.id))}),{rootMargin:'-45% 0px -50% 0px'});
+$$('main section[id]').forEach(s=>io2.observe(s));
+new IntersectionObserver(es=>es.forEach(e=>document.body.classList.toggle('arene',e.isIntersecting)),{rootMargin:'-10% 0px -10% 0px'}).observe($('#arenes'));
+
+/* menu téléphone */
+$('#burger').onclick=()=>{const o=document.body.classList.toggle('menu');document.body.classList.toggle('fige',o)};
+$$('.menu-tel a').forEach(a=>a.addEventListener('click',()=>document.body.classList.remove('menu','fige')));
+
+/* plein écran */
+const de=document.documentElement,pe=de.requestFullscreen||de.webkitRequestFullscreen;
+if(!pe)$('#plein').style.display='none';
+$('#plein').onclick=()=>{if(document.fullscreenElement||document.webkitFullscreenElement){(document.exitFullscreen||document.webkitExitFullscreen).call(document);return}
+ try{const p=pe.call(de,{navigationUI:'hide'});p&&p.catch&&p.catch(()=>noter('Le plein écran est bloqué ici : ouvre la page dans ton navigateur.'))}catch(e){noter('Le plein écran est bloqué ici : ouvre la page dans ton navigateur.')}};
+</script>
+</body>
+</html>
