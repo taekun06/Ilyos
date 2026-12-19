@@ -45189,7 +45189,115 @@
           .cp-regles i{font-style:normal;color:#ffd879;text-align:center}
           .cp-hud{font:700 13px system-ui;letter-spacing:.04em;color:#ffe9b0;white-space:nowrap}
         `;
+        // La DA du jeu passe après les styles des écrans (carte, roguelite).
+        style.dataset.da = "1";
         document.head.appendChild(style);
+      }
+
+      function campagneStyleDA() {
+        let style = document.getElementById("campagneStyleDA");
+        if (!style) {
+          style = document.createElement("style");
+          style.id = "campagneStyleDA";
+          style.textContent = `
+          /* ---- DA du jeu : écrans de campagne en scène (peinture de l'acte, plein écran) ---- */
+          .cp-voile{--cp-or:#e7bf73;--cp-or2:#ffe2a6;--cp-encre:#f3ead6;--cp-mute:rgba(243,234,214,.62);--cp-filet:rgba(243,234,214,.12);
+            font-family:var(--font-ilyos-info,'Nunito Sans',system-ui,sans-serif)}
+          .cp-voile .cp-titre{font-family:var(--font-ilyos-display,'Cinzel Decorative',Georgia,serif);font-weight:700}
+          .cp-voile .cp-kicker{font:800 11px/1 var(--font-ilyos-info,'Nunito Sans',sans-serif);letter-spacing:.24em;color:var(--cp-or)}
+          /* Carte posée sur le jeu (intro, fin) : cartouche du HUD, double filet or. */
+          .cp-voile:not(.is-scene) .cp-carte{background:linear-gradient(180deg,rgba(16,24,44,.97),rgba(8,12,26,.98));border:1px solid rgba(231,191,115,.75);
+            box-shadow:0 0 0 4px rgba(8,12,26,.9),0 0 0 5px rgba(231,191,115,.35),0 28px 70px rgba(0,0,0,.6);border-radius:16px}
+          .cp-voile .cp-btn{border-radius:0;clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);padding:13px 26px;
+            font:400 15px var(--font-ilyos-action,Almendra,Georgia,serif);letter-spacing:.06em;text-transform:none;
+            background:rgba(243,234,214,.06);color:var(--cp-encre);border:0;box-shadow:inset 0 0 0 1px rgba(231,191,115,.45)}
+          .cp-voile .cp-btn:hover{background:rgba(231,191,115,.14)}
+          .cp-voile .cp-btn.is-or{background:linear-gradient(180deg,#f4d48f,#d9a656);color:#1d1306;box-shadow:0 12px 34px rgba(231,191,115,.25),inset 0 1px 0 rgba(255,255,255,.6);font-size:17px}
+          .cp-voile .cp-regles i,.cp-voile .cp-etat{color:var(--cp-or)}
+          /* Scène : la peinture de l'acte à gauche, la feuille à droite. */
+          .cp-voile.is-scene{display:block;padding:0;overflow:hidden;background:#070b14}
+          .cp-voile.is-scene::before{content:"";position:absolute;inset:0 auto 0 0;width:62%;background:var(--cp-fond-large,var(--cp-fond)) 50% 45%/cover no-repeat;filter:saturate(.85) brightness(.8)}
+          .cp-voile.is-scene::after{content:"";position:absolute;inset:0;pointer-events:none;
+            background:linear-gradient(90deg,rgba(7,11,20,.1) 0%,rgba(7,11,20,.45) 30%,rgba(7,11,20,.94) 52%,#070b14 62%),
+              linear-gradient(0deg,rgba(7,11,20,.7),transparent 30%)}
+          .cp-voile.is-scene .cp-carte{position:relative;z-index:1;margin:0 0 0 auto;width:min(680px,58vw);height:100%;max-height:none;border-radius:0;
+            padding:clamp(22px,4.5vh,52px) clamp(22px,3.6vw,60px) 28px clamp(18px,2vw,30px);background:none;border:0;box-shadow:none;overflow:auto;scrollbar-width:thin}
+          .cp-voile.is-scene .cp-carte.is-large{width:min(720px,60vw)}
+          .cp-voile.is-scene .cp-carte[data-chiffre]::before{content:attr(data-chiffre);position:absolute;right:clamp(16px,3vw,48px);top:6px;
+            font:700 clamp(110px,14vw,210px)/1 var(--font-ilyos-display,'Cinzel Decorative',serif);color:transparent;-webkit-text-stroke:1px rgba(255,226,166,.2);pointer-events:none;z-index:-1}
+          .cp-voile.is-scene .cp-titre{font-size:clamp(30px,3.4vw,50px);line-height:1.02;margin:10px 0 18px}
+          .cp-voile.is-scene .cp-titre::after{content:"";display:block;width:96px;height:1px;margin-top:14px;background:linear-gradient(90deg,var(--cp-or2),transparent)}
+          .cp-voile.is-scene .cp-texte{color:var(--cp-mute);font-size:15px}
+          .cp-voile.is-scene .cp-legende{position:absolute;z-index:1;left:clamp(20px,3vw,48px);bottom:clamp(18px,4vh,40px);max-width:34vw;pointer-events:none}
+          .cp-voile.is-scene .cp-legende b{display:block;font:700 clamp(54px,7vw,104px)/.9 var(--font-ilyos-display,'Cinzel Decorative',serif);color:var(--cp-or2);text-shadow:0 6px 30px rgba(0,0,0,.6)}
+          .cp-voile.is-scene .cp-legende span{display:block;margin-top:8px;font:400 clamp(18px,1.8vw,26px)/1.1 var(--font-ilyos-action,Almendra,serif);color:var(--cp-encre);text-shadow:0 2px 14px rgba(0,0,0,.8)}
+          /* Actes : quatre vignettes peintes. */
+          .cp-voile .cp-actes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 16px}
+          .cp-voile .cp-actes button{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:2px;height:84px;padding:8px 10px;
+            border-radius:10px;overflow:hidden;isolation:isolate;border:0;box-shadow:inset 0 0 0 1px rgba(243,234,214,.16);
+            font:700 18px/1 var(--font-ilyos-display,'Cinzel Decorative',serif);color:var(--cp-or2);background:#10162a}
+          .cp-voile .cp-actes button::before{content:"";position:absolute;inset:0;z-index:-2;background:var(--img) center 40%/cover no-repeat;filter:saturate(.7) brightness(.55);transition:filter .3s,transform .6s}
+          .cp-voile .cp-actes button::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,rgba(6,9,18,.92) 10%,rgba(6,9,18,.1) 75%)}
+          .cp-voile .cp-actes button small{font:400 13px/1.1 var(--font-ilyos-action,Almendra,serif);color:var(--cp-encre);text-align:left}
+          .cp-voile .cp-actes button:hover::before{filter:saturate(.9) brightness(.75);transform:scale(1.04)}
+          .cp-voile .cp-actes button[aria-pressed="true"]{box-shadow:inset 0 0 0 1px var(--cp-or),0 0 0 1px rgba(231,191,115,.4),0 10px 26px rgba(231,191,115,.16);background:#10162a}
+          .cp-voile .cp-actes button[aria-pressed="true"]::before{filter:saturate(1) brightness(.85)}
+          /* Modes et joueurs : sélecteur segmenté du menu. */
+          .cp-voile .cp-onglets{border-radius:12px;padding:4px;background:rgba(243,234,214,.05);border:0;box-shadow:inset 0 0 0 1px rgba(243,234,214,.1);margin-bottom:16px}
+          .cp-voile .cp-onglets button{border-radius:9px;color:var(--cp-mute);font:800 12px var(--font-ilyos-info,'Nunito Sans',sans-serif);letter-spacing:.14em}
+          .cp-voile .cp-onglets button[aria-selected="true"]{position:relative;background:linear-gradient(180deg,rgba(255,226,166,.18),rgba(231,191,115,.06));color:var(--cp-encre);box-shadow:inset 0 0 0 1px rgba(231,191,115,.7)}
+          .cp-voile .cp-onglets button[aria-selected="true"]::after{content:"";position:absolute;left:30%;right:30%;bottom:-1px;height:2px;border-radius:2px;background:var(--cp-or2);box-shadow:0 0 10px var(--cp-or2)}
+          .cp-voile .cp-choix button{border-radius:9px;border:0;box-shadow:inset 0 0 0 1px rgba(243,234,214,.12);background:rgba(243,234,214,.04);color:var(--cp-mute);font:800 13px var(--font-ilyos-info,'Nunito Sans',sans-serif)}
+          .cp-voile .cp-choix button[aria-pressed="true"]{background:linear-gradient(180deg,rgba(255,226,166,.18),rgba(231,191,115,.06));color:var(--cp-encre);box-shadow:inset 0 0 0 1px rgba(231,191,115,.7)}
+          /* Chapitres : lignes à filets, chiffre romain doré. */
+          .cp-voile .cp-liste{gap:0;border-bottom:1px solid var(--cp-filet)}
+          .cp-voile .cp-chap{border-radius:0;border:0;border-top:1px solid var(--cp-filet);background:none;padding:14px 6px}
+          .cp-voile .cp-chap:hover:not(:disabled){background:linear-gradient(90deg,rgba(231,191,115,.12),transparent)}
+          .cp-voile .cp-chap b{font:400 19px/1.1 var(--font-ilyos-action,Almendra,serif);color:var(--cp-encre)}
+          .cp-voile .cp-chap small{color:var(--cp-mute)}
+          .cp-voile .cp-num{border-radius:0;transform:rotate(45deg);width:30px;height:30px;background:none;border:1px solid rgba(231,191,115,.7);font-family:var(--font-ilyos-display,'Cinzel Decorative',serif)}
+          .cp-voile .cp-num>i{font-style:normal;transform:rotate(-45deg)}
+          .cp-voile .cp-chap.is-fin .cp-num{background:linear-gradient(180deg,#f4d48f,#d9a656);border-color:#f4d48f}
+          .cp-voile .cp-map{border:0;border-radius:12px;box-shadow:inset 0 0 0 1px rgba(243,234,214,.1),0 18px 44px rgba(0,0,0,.45)}
+          .cp-voile .cp-relique,.cp-voile .cp-offre button,.cp-voile .cp-evt button{font-family:var(--font-ilyos-info,'Nunito Sans',sans-serif)}
+          .cp-voile .cp-offre b,.cp-voile .cp-evt b{font:400 17px var(--font-ilyos-action,Almendra,serif)}
+          .cp-voile .cp-actions{position:sticky;bottom:-28px;margin:18px -4px 0;padding:14px 4px 0;background:linear-gradient(0deg,#070b14 60%,transparent)}
+          .cp-voile:not(.is-scene) .cp-actions{position:static;background:none;padding:0;margin:0}
+          /* Téléphone debout : la peinture en bandeau, la feuille dessous. */
+          @media (max-width:760px),(max-aspect-ratio:4/5){
+            .cp-voile.is-scene::before{inset:0 0 auto 0;width:auto;height:42vh;background-position:50% 40%}
+            .cp-voile.is-scene::after{background:linear-gradient(180deg,rgba(7,11,20,.15) 0%,rgba(7,11,20,.55) 22vh,#070b14 40vh)}
+            .cp-voile.is-scene .cp-carte,.cp-voile.is-scene .cp-carte.is-large{width:100%;padding:calc(env(safe-area-inset-top,0px) + 18vh) 16px 18px}
+            .cp-voile.is-scene .cp-legende{display:none}
+            .cp-voile.is-scene .cp-carte[data-chiffre]::before{top:calc(18vh - 70px);font-size:120px}
+            .cp-voile.is-scene .cp-titre{font-size:28px;margin:8px 0 14px}
+            .cp-voile .cp-actes{gap:6px}
+            .cp-voile .cp-actes button{height:64px;padding:6px 7px;font-size:15px}
+            .cp-voile .cp-actes button small{font-size:11px}
+            .cp-voile .cp-onglets button{padding:8px 4px;letter-spacing:.08em;font-size:11px}
+            .cp-voile .cp-onglets small{display:none}
+            .cp-voile .cp-choix{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+            .cp-voile .cp-choix button{min-width:0;padding:9px 4px;font-size:12px}
+            .cp-voile .cp-choix button small{display:none}
+            .cp-voile .cp-actions{bottom:-18px}
+          }
+        `;
+        }
+        document.head.appendChild(style);
+      }
+      const CAMPAGNE_CHIFFRES = ["I", "II", "III", "IV"];
+      const campagneImageActe = id => `assets/campagne/acte-${id}.webp`;
+      /** Écran de menu en scène : la peinture de l'acte, son chiffre et son nom. */
+      function campagneEnScene(carte, acteId, legende = null) {
+        const voile = carte.parentElement;
+        const i = CAMPAGNE_ACTES.findIndex(a => a.id === acteId);
+        voile.classList.add("is-scene");
+        voile.style.setProperty("--cp-fond", `url(${campagneImageActe(acteId)})`);
+        voile.style.setProperty("--cp-fond-large", `url(assets/campagne/large-${acteId}.webp)`);
+        if (i >= 0 && !legende) carte.dataset.chiffre = CAMPAGNE_CHIFFRES[i];
+        const titre = legende || (i >= 0 ? [CAMPAGNE_CHIFFRES[i], CAMPAGNE_ACTES[i].titre.split("· ")[1]] : null);
+        if (titre) voile.insertAdjacentHTML("afterbegin", `<div class="cp-legende" aria-hidden="true"><b>${titre[0]}</b><span>${titre[1]}</span></div>`);
+        return carte;
       }
 
       function campagneFermer() {
@@ -45199,6 +45307,7 @@
       function campagneVoile(contenu) {
         campagneStyle();
         campagneFermer();
+        campagneStyleDA();
         const voile = document.createElement("div");
         voile.id = "campagneVoile";
         voile.className = "cp-voile";
@@ -45476,7 +45585,7 @@
             const ouvert = i === 0 || progres[recit[i - 1].id];
             const fait = progres[ch.id];
             return `<button type="button" class="cp-chap${ch.fin ? " is-fin" : ""}" data-chapitre="${ch.id}" ${ouvert ? "" : "disabled"}>
-              <span class="cp-num">${ch.fin ? "★" : i + 1}</span>
+              <span class="cp-num"><i>${ch.fin ? "★" : i + 1}</i></span>
               <span><b>${ch.titre}</b><small>${ch.gardiens.length} gardiens${ch.balises ? ` · ${ch.balises.length} feux` : ""}${ch.couronnes ? ` · ${ch.couronnes.length} couronnes` : ""}${ch.aube ? ` · ${ch.vagues.length} assaillants · l'aube à la manche ${ch.aube}` : ` · répit de ${ch.repit} manche${ch.repit > 1 ? "s" : ""}`}</small></span>
               <span class="cp-etat">${fait ? `✓ en ${fait} manches` : ouvert ? "" : "🔒"}</span>
             </button>`;
@@ -45504,7 +45613,7 @@
         const carte = campagneVoile(`
           <div class="cp-kicker">Campagne coop · L'Archipel qui s'éteint</div>
           <h2 class="cp-titre">${acte.titre}</h2>
-          <div class="cp-actes" role="group" aria-label="Actes">${CAMPAGNE_ACTES.map((a, i) => `<button type="button" data-acte="${a.id}" aria-pressed="${a.id === acte.id}">${["I", "II", "III", "IV"][i]}<small>${a.titre.split("· ")[1]}</small></button>`).join("")}${CAMPAGNE_ACTES_A_VENIR.map((t, i) => `<button type="button" disabled>${["I", "II", "III", "IV"][CAMPAGNE_ACTES.length + i]}<small>${t.split("· ")[1]}</small></button>`).join("")}</div>
+          <div class="cp-actes" role="group" aria-label="Actes">${CAMPAGNE_ACTES.map((a, i) => `<button type="button" data-acte="${a.id}" aria-pressed="${a.id === acte.id}" style="--img:url(${campagneImageActe(a.id)})">${CAMPAGNE_CHIFFRES[i]}<small>${a.titre.split("· ")[1]}</small></button>`).join("")}${CAMPAGNE_ACTES_A_VENIR.map((t, i) => `<button type="button" disabled>${["I", "II", "III", "IV"][CAMPAGNE_ACTES.length + i]}<small>${t.split("· ")[1]}</small></button>`).join("")}</div>
           ${campagneOngletsHtml(onglet)}
           ${corps}
           <div class="cp-actions">
@@ -45513,6 +45622,7 @@
             ${termine ? `<button type="button" class="cp-btn is-or" data-action="nouvelle">Nouvelle expédition</button>` : ""}
           </div>`);
         carte.classList.toggle("is-large", large);
+        campagneEnScene(carte, acte.id);
         const lancerNoeud = el => {
           const e = campagneExpedition();
           const k = Number(el.dataset.etape), i = Number(el.dataset.index);
@@ -45570,6 +45680,7 @@
           }).join("")}</div>
           ${campagneReliquesHtml(ex)}`);
         carte.classList.add("is-large");
+        campagneEnScene(carte, ex.acte);
         carte.addEventListener("click", ev => {
           const choix = ev.target.closest("[data-relique]")?.dataset.relique;
           if (!choix) return;
@@ -45597,6 +45708,7 @@
           <div class="cp-evt">${campagneEvenementChoix(ex).map((ch, i) => `<button type="button" data-choix="${i}" ${ch.desactive ? "disabled" : ""}><i>${ch.icone}</i><span><b>${ch.libelle}</b><small>${ch.detail}</small></span></button>`).join("")}</div>
           ${campagneReliquesHtml(ex)}`);
         carte.classList.add("is-large");
+        campagneEnScene(carte, ex.acte);
         carte.addEventListener("click", ev => {
           const choix = ev.target.closest("[data-choix]");
           if (!choix || choix.disabled) return;
@@ -46016,6 +46128,7 @@
           ${corps}
           <div class="cp-actions">${actions}</div>`);
         carte.classList.add("is-large");
+        campagneEnScene(carte, "nuit", ["☾", "La longue nuit"]);
         const choisirNoeud = i => {
           const c = campagneRogue();
           const n = c?.noeuds?.[i];
