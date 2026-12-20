@@ -75,6 +75,13 @@ if (process.env.ILYOS_SANS_COUPURE === '1') {
   for (const camp of ['A', 'B']) POIDS[camp] = { ...(POIDS[camp] || {}), securiteFacteur: 20 };
 }
 
+/* Mêmes build, poids et budget des deux côtés, sans filet de temps : la
+   partie camps inversés rejouerait coup pour coup la même partie. Une seule
+   partie par graine (banc de RÈGLES, pas de force). */
+const CAMPS_IDENTIQUES = process.env.ILYOS_SANS_COUPURE === '1' && BUNDLES.A === BUNDLES.B
+  && JSON.stringify(POIDS.A) === JSON.stringify(POIDS.B)
+  && JSON.stringify(BUDGETS.A ?? null) === JSON.stringify(BUDGETS.B ?? null);
+
 function ouvrir(bundle) {
   return new Promise((resolve, reject) => {
     const enfant = fork(__filename, ['--ouvrier', bundle]);
@@ -113,9 +120,19 @@ async function jouerPartie(camps, depart, campA, graine) {
   let tour = 0;
   const temps = { A: [], B: [] };
   const coupes = { A: 0, B: 0 };
+  const premier = JSON.parse(depart).currentPlayer;
+  // Îles apparues (posées) et disparues (dissolution) d'un tour à l'autre.
+  let dissolutions = 0;
+  let dernierePose = null;
   for (let i = 0; i < TOURS_MAX; i++) {
-    const qui = JSON.parse(etat).currentPlayer === campA ? 'A' : 'B';
+    const avant = JSON.parse(etat);
+    const joueur = avant.currentPlayer;
+    const qui = joueur === campA ? 'A' : 'B';
     const r = await camps[qui].appeler('tour', etat, { graine: graine * 1000 + i, budget: BUDGETS[qui], poids: POIDS[qui] });
+    const ilesAvant = new Set(avant.islands.map(ile => ile.id));
+    const ilesApres = new Set(JSON.parse(r.etat).islands.map(ile => ile.id));
+    dissolutions += [...ilesAvant].filter(id => !ilesApres.has(id)).length;
+    if ([...ilesApres].some(id => !ilesAvant.has(id))) dernierePose = joueur;
     temps[qui].push(r.dureeMs);
     if (r.coupures && (r.coupures.principale || r.coupures.ripostes || r.coupures.magie)) coupes[qui]++;
     etat = r.etat;
@@ -128,7 +145,7 @@ async function jouerPartie(camps, depart, campA, graine) {
   if (vainqueur === null || vainqueur === undefined || vainqueur === -1 || typeof vainqueur !== 'number') {
     vainqueur = scores[0] === scores[1] ? null : (scores[0] > scores[1] ? 0 : 1);
   }
-  return { vainqueur, tour, scores, temps, coupes };
+  return { vainqueur, tour, scores, temps, coupes, premier, dissolutions, dernierePose };
 }
 
 async function travailleur(file, bilan) {
@@ -139,7 +156,7 @@ async function travailleur(file, bilan) {
       // Toujours le camp A pour le départ : toutes les paires partent du même plateau.
       const departCommun = DEPART.perso ? null
         : await camps.A.appeler('departMelange', graine, 0, DEPART.melange || {});
-      for (const campA of [0, 1]) {
+      for (const campA of (CAMPS_IDENTIQUES ? [0] : [0, 1])) {
         /* Départ perso : le draft fait partie de la partie, chaque joueur le
            joue avec les réglages de son camp. */
         const depart = departCommun || await camps.A.appeler('departPerso', graine, {
@@ -154,13 +171,19 @@ async function travailleur(file, bilan) {
         else if (r.vainqueur !== null) { bilan.B++; issue = 'B'; }
         else bilan.nul++;
         bilan.tours.push(r.tour);
+        const max = Math.max(...r.scores);
+        if (r.vainqueur === r.premier) bilan.premierGagne++;
+        if (max >= 3) bilan.troisCouronnes++;
+        else if (r.vainqueur !== null) bilan.departages++;
+        if (r.vainqueur !== null && r.vainqueur === r.dernierePose && max < 3) bilan.departageDernierePose++;
+        bilan.dissolutions.push(r.dissolutions);
         bilan.coupesA += r.coupes.A;
         bilan.coupesB += r.coupes.B;
         bilan.msA.push(...r.temps.A);
         bilan.msB.push(...r.temps.B);
         const moy = t => (t.length ? Math.round(t.reduce((a, b) => a + b, 0) / t.length) : 0);
         console.log(`graine ${graine} A=J${campA} : ${issue} ${couronnesA}-${couronnesB} `
-          + `(tour ${r.tour}, ms/tour A ${moy(r.temps.A)} B ${moy(r.temps.B)}, coupés A ${r.coupes.A} B ${r.coupes.B})`);
+          + `(tour ${r.tour}, premier J${r.premier}, dissolutions ${r.dissolutions}, dernière île J${r.dernierePose}, ms/tour A ${moy(r.temps.A)} B ${moy(r.temps.B)}, coupés A ${r.coupes.A} B ${r.coupes.B})`);
       }
     }
   } finally {
@@ -172,7 +195,8 @@ async function travailleur(file, bilan) {
 async function main() {
   const debut = Date.now();
   const file = Array.from({ length: PAIRES }, (_, i) => GRAINE + i);
-  const bilan = { A: 0, B: 0, nul: 0, couronnesA: 0, couronnesB: 0, coupesA: 0, coupesB: 0, tours: [], msA: [], msB: [] };
+  const bilan = { A: 0, B: 0, nul: 0, couronnesA: 0, couronnesB: 0, coupesA: 0, coupesB: 0, tours: [], msA: [], msB: [],
+    premierGagne: 0, troisCouronnes: 0, departages: 0, departageDernierePose: 0, dissolutions: [] };
   await Promise.all(Array.from({ length: Math.min(PARALLELE, PAIRES) }, () => travailleur(file, bilan)));
 
   const n = bilan.A + bilan.B + bilan.nul;
@@ -188,6 +212,11 @@ async function main() {
   console.log(`couronnes A ${bilan.couronnesA}, B ${bilan.couronnesB}`);
   console.log(`tours coupés par le temps : A ${bilan.coupesA}/${bilan.msA.length}, B ${bilan.coupesB}/${bilan.msB.length}`);
   console.log(`tours moyens ${moy(bilan.tours)} ; ms/tour A ${moy(bilan.msA)} (p95 ${p95(bilan.msA)}), B ${moy(bilan.msB)} (p95 ${p95(bilan.msB)})`);
+  const pc = k => `${k} (${n ? Math.round(100 * k / n) : 0} %)`;
+  console.log(`premier joueur gagne ${pc(bilan.premierGagne)} ; 3 couronnes ${pc(bilan.troisCouronnes)} ; `
+    + `départage ${pc(bilan.departages)}, dont ${bilan.departageDernierePose} gagnés par la dernière pose ; nuls ${pc(bilan.nul)}`);
+  console.log(`dissolutions par partie ${(bilan.dissolutions.reduce((a, b) => a + b, 0) / Math.max(1, n)).toFixed(1)}`);
+  if (CAMPS_IDENTIQUES) console.log('camps identiques : une seule partie par graine (la partie inversée serait la même)');
   console.log(`durée totale ${Math.round((Date.now() - debut) / 1000)} s`);
 }
 

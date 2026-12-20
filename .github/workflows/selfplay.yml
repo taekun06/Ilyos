@@ -5,7 +5,9 @@
 #
 # Lancement à la main (onglet Actions > « Self-play » > Run workflow). Quatre
 # lots tournent en parallèle, chacun sur ses propres graines ; chaque graine
-# est jouée deux fois, camps inversés. Le bilan de chaque lot est dans le
+# est jouée deux fois, camps inversés (une seule fois quand les deux camps
+# sont identiques : banc de règles, 2 graines par tranche de 2 « parties »
+# devient 1 partie par graine — demander 50 par lot donne 25 graines). Le bilan de chaque lot est dans le
 # résumé du job.
 #
 #   A = le candidat   (le js/game.js de la branche choisie, + budget_a/poids_a)
