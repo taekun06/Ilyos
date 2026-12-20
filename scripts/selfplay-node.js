@@ -21,7 +21,18 @@
    filets de temps : au-delà du nombre de cœurs libres, des tours sont coupés
    et la mesure ne vaut plus rien — sauf avec ILYOS_SANS_COUPURE=1.
 
-   Non repris pour l'instant : le mode personnalisé (ILYOS_PERSO). */
+   Mode de jeu, pour les deux camps :
+     ILYOS_DEPART   JSON, vide = partie classique
+       { "perso": { "iles": 4, "gardiens": 2, "libre": false,
+                    "rotation": { "but": "balises", "couches": ["deckbuilding"] },
+                    "regles": { "armeeTerrain": true } } }
+         → mise en place personnalisée (draft des îles et gardiens, puis choix
+           de départ du deckbuilding), chaque camp avec SES réglages : un
+           camp à { "draftExpert": 0 } fait le draft historique ;
+       { "melange": { "regles": { ... }, "setup": "<duel symétrique>" } }
+         → partie classique avec options ou duel symétrique.
+     Avec un départ perso, le draft est joué par le build A : comparer deux
+     réglages, pas deux builds. */
 
 const path = require('node:path');
 const { fork } = require('node:child_process');
@@ -54,6 +65,7 @@ const TOURS_MAX = Number(process.env.ILYOS_TOURS_MAX) || 120;
 const lireJson = nom => (process.env[nom] ? JSON.parse(process.env[nom]) : undefined);
 const POIDS = { A: lireJson('ILYOS_POIDS_A') || null, B: lireJson('ILYOS_POIDS_B') || null };
 const BUDGETS = { A: lireJson('ILYOS_BUDGET_A'), B: lireJson('ILYOS_BUDGET_B') };
+const DEPART = lireJson('ILYOS_DEPART') || {};
 /* ILYOS_SANS_COUPURE=1 : écarte les filets de temps de l'IA (securiteFacteur).
    Les décisions ne dépendent plus de la charge de la machine : on peut alors
    occuper tous les cœurs, et rejouer une série donne les mêmes parties. À
@@ -125,8 +137,13 @@ async function travailleur(file, bilan) {
     while (file.length) {
       const graine = file.shift();
       // Toujours le camp A pour le départ : toutes les paires partent du même plateau.
-      const depart = await camps.A.appeler('departMelange', graine);
+      const departCommun = DEPART.perso ? null
+        : await camps.A.appeler('departMelange', graine, 0, DEPART.melange || {});
       for (const campA of [0, 1]) {
+        /* Départ perso : le draft fait partie de la partie, chaque joueur le
+           joue avec les réglages de son camp. */
+        const depart = departCommun || await camps.A.appeler('departPerso', graine, {
+          ...DEPART.perso, poids: campA === 0 ? [POIDS.A, POIDS.B] : [POIDS.B, POIDS.A] });
         const r = await jouerPartie(camps, depart, campA, graine);
         const couronnesA = r.scores[campA];
         const couronnesB = r.scores[1 - campA];
@@ -165,6 +182,7 @@ async function main() {
   const p95 = t => { const s = [...t].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length * 0.95)] : 0; };
   console.log('');
   console.log(`SELF-PLAY NODE — A ${path.relative(depot, BUNDLES.A)} contre B ${path.relative(depot, BUNDLES.B)}`);
+  if (process.env.ILYOS_DEPART) console.log(`départ ${process.env.ILYOS_DEPART}`);
   console.log(`parties ${n} : A ${bilan.A}, B ${bilan.B}, nuls ${bilan.nul}`);
   console.log(`score A ${(100 * p).toFixed(1)} % ± ${(100 * ecart).toFixed(1)} (1σ)`);
   console.log(`couronnes A ${bilan.couronnesA}, B ${bilan.couronnesB}`);
