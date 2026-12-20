@@ -4314,6 +4314,12 @@
           puzzleSolve(index, plafond, secondesMax, noeudsMax),
         /* Banc de conception : cherche sur une définition qui n'est pas
            (encore) dans la campagne, puis la retire. N'écrit rien d'autre. */
+        /* Rejoue la solution d'une définition hors catalogue (conception). */
+        essaiVerif: def => {
+          PUZZLES.push(def);
+          try { return puzzleVerify(PUZZLES.length - 1); }
+          finally { PUZZLES.pop(); }
+        },
         essai: (def, plafond, secondesMax, noeudsMax) => {
           PUZZLES.push(def);
           try { return puzzleSolve(PUZZLES.length - 1, plafond, secondesMax, noeudsMax); }
