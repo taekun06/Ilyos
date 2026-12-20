@@ -492,6 +492,7 @@ document.title = "ILYOS — Les îles célestes";
         if (action === 'campagne') window.ILYOS_CAMPAGNE?.ouvrir();
         // DÉFIS › TABLE D'OS : duel contre Ossian, règles découvertes en jouant (js/game/table-os.js).
         if (action === 'table-os') window.dispatchEvent(new CustomEvent('ilyos-table-os-requested'));
+        if (action === 'aventure') window.ILYOS_AVENTURE?.ouvrir();
         if (action === 'boucles') {
           window.dispatchEvent(new CustomEvent('ilyos-boucles-requested'));
           setTimeout(() => syncFrame(frame), 120);
