@@ -3430,8 +3430,6 @@
         if (els.customPaidIslandsCheckbox?.checked) regles.ilesPayantes = true;
         if (document.getElementById("customPortalsCheckbox")?.checked) regles.portails = true;
         if (document.getElementById("customArmyCheckbox")?.checked) regles.armeeTerrain = true;
-        if (document.getElementById("customFreeSummonCheckbox")?.checked) regles.invocationLibre = true;
-        if (document.getElementById("customFirstNoSummonCheckbox")?.checked) regles.premierSansInvocation = true;
         if (els.customScorerLeavesCheckbox?.checked) regles.gardienRetireAuPoint = true;
         if (document.getElementById("customImmediateScoreCheckbox")?.checked) regles.validationImmediate = true;
         if (document.getElementById("customWallsCheckbox")?.checked) regles.murs = true;
@@ -3484,6 +3482,7 @@
         if (setupOverlayIsCustom()) {
           state.rules = {
             allowDissolve: !!els.symmetricAllowDissolveCheckbox?.checked,
+            premierSansInvocation: !!document.getElementById("symmetricFirstNoSummonCheckbox")?.checked,
             islandLimitPerPlayer: 0,
             shapeLimitPerOwner: Number(els.symmetricIslandLimitSelect?.value ?? SHAPE_LIMIT_PER_OWNER_DEFAULT) || 0,
             gardiensPartages: !!state.rules?.gardiensPartages,
@@ -3526,6 +3525,7 @@
         // valeur par défaut posée à la création de state).
         state.rules = {
           allowDissolve: !!els.symmetricAllowDissolveCheckbox?.checked,
+          premierSansInvocation: !!document.getElementById("symmetricFirstNoSummonCheckbox")?.checked,
           /* Le sélecteur du duel symétrique pilote désormais le stock de
               CHAQUE forme, et non plus un total d'îles. islandLimitPerPlayer
               reste à 0 : la règle du plafond total existe toujours dans le
