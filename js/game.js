@@ -18975,6 +18975,8 @@
         if (els.customPaidIslandsCheckbox?.checked) regles.ilesPayantes = true;
         if (document.getElementById("customPortalsCheckbox")?.checked) regles.portails = true;
         if (document.getElementById("customArmyCheckbox")?.checked) regles.armeeTerrain = true;
+        if (document.getElementById("customFreeSummonCheckbox")?.checked) regles.invocationLibre = true;
+        if (document.getElementById("customFirstNoSummonCheckbox")?.checked) regles.premierSansInvocation = true;
         if (els.customScorerLeavesCheckbox?.checked) regles.gardienRetireAuPoint = true;
         if (document.getElementById("customImmediateScoreCheckbox")?.checked) regles.validationImmediate = true;
         if (document.getElementById("customWallsCheckbox")?.checked) regles.murs = true;
@@ -30087,6 +30089,11 @@
          - Une invocation par tour, 6 gardiens au maximum.
          - Le gardien invoqué agit tout de suite (Taekun, 12/12).
          - La pose d'île reste obligatoire et fait toujours naître son gardien.
+         - Option `rules.invocationLibre` (Taekun, 20/12) : plus de majorité,
+           toute case libre de n'importe laquelle de SES îles, celles du draft
+           ou du setup comprises.
+         - Option `rules.premierSansInvocation` : le premier joueur n'invoque
+           pas à son premier tour (le tour 1 de la partie).
 
          Action de moteur : INVOCATION { r, c, paiement? } — paiement : les
          2 types de cartes payés (["PUSH", "MAGIC"]…), sinon l'ordre par défaut.
@@ -30140,6 +30147,7 @@
       /** Îles du joueur qui servent de portail en ce moment. */
       function portailsDuJoueur(playerId) {
         if (!portailsActifs() || !state) return [];
+        if (state.rules?.invocationLibre) return (state.islands || []).filter(ile => ile.owner === playerId);
         return (state.islands || []).filter(ile =>
           ile.owner === playerId && (!ile.fromSetup || armeeTerrain()) && majoriteSurIle(ile, playerId).majoritaire);
       }
@@ -30164,9 +30172,12 @@
         if (!portailsActifs()) return "pas de portails dans cette partie";
         if (playerId !== state.currentPlayer) return "seul le joueur qui a la main invoque";
         if (state.invocationFaiteCeTour) return "une invocation a déjà eu lieu ce tour";
+        if (state.rules?.premierSansInvocation && state.turn === 1) return "pas d’invocation au premier tour";
         if (!canCreateGuardian(playerId)) return `${MAX_GUARDIANS_PER_PLAYER} gardiens au maximum`;
         if (cartesDisponibles(state.players[playerId]) < COUT_PORTAIL) return `il faut ${COUT_PORTAIL} cartes`;
-        if (!casesDePortail(playerId).length) return "aucune île où tu es majoritaire";
+        if (!casesDePortail(playerId).length) {
+          return state.rules?.invocationLibre ? "aucune case libre sur tes îles" : "aucune île où tu es majoritaire";
+        }
         return null;
       }
 
@@ -66247,6 +66258,7 @@
         carte?.querySelectorAll("select[data-pas], select[data-seg], select[data-compteur]").forEach(lierListeMenu);
         [els.customPaidIslandsCheckbox, els.customScorerLeavesCheckbox, document.getElementById("customImmediateScoreCheckbox"),
           document.getElementById("customWallsCheckbox"), document.getElementById("customPortalsCheckbox"), document.getElementById("customArmyCheckbox"),
+          document.getElementById("customFreeSummonCheckbox"), document.getElementById("customFirstNoSummonCheckbox"),
           els.symmetricAllowDissolveCheckbox]
           .forEach(caseACocher => caseACocher?.addEventListener("change", majMenuPerso));
 

@@ -3430,6 +3430,8 @@
         if (els.customPaidIslandsCheckbox?.checked) regles.ilesPayantes = true;
         if (document.getElementById("customPortalsCheckbox")?.checked) regles.portails = true;
         if (document.getElementById("customArmyCheckbox")?.checked) regles.armeeTerrain = true;
+        if (document.getElementById("customFreeSummonCheckbox")?.checked) regles.invocationLibre = true;
+        if (document.getElementById("customFirstNoSummonCheckbox")?.checked) regles.premierSansInvocation = true;
         if (els.customScorerLeavesCheckbox?.checked) regles.gardienRetireAuPoint = true;
         if (document.getElementById("customImmediateScoreCheckbox")?.checked) regles.validationImmediate = true;
         if (document.getElementById("customWallsCheckbox")?.checked) regles.murs = true;
