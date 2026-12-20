@@ -52180,7 +52180,10 @@
         VII: "Acte VII · Les Six Couleurs",
         VIII: "Acte VIII · Les Trônes dispersés",
         IX: "Acte IX · Les Bâtisseurs",
-        X: "Acte X · Les Murs étoilés"
+        X: "Acte X · Les Murs étoilés",
+        XI: "Acte XI · Le Grand Œuvre",
+        XII: "Acte XII · Les Murs mouvants",
+        XIII: "Acte XIII · Les Grands Remparts"
       };
 
       /* Les trois principes anciens ne sont JAMAIS présentés comme des
@@ -59957,6 +59960,169 @@
             {a: "MOVE", who: "H", to: [2, 1]},
             {a: "POUSSER_MUR", who: "H", mur: "VERROU", force: 1},
             {a: "MOVE", who: "H", to: [1, 0]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LA FORTERESSE AUX QUATRE PORTES — Acte XIII, les grands remparts.
+           Le village est muré sur ses quatre côtés, deux rivaux dedans. La
+           couronne part du coin opposé d'un plateau 13×13. Plusieurs pistes
+           se valent presque : faire « marcher » le Quai par trois Magies,
+           lancer la couronne sur la Lance puis faire tourner la Tour, ou
+           marcher. Et quatre portes : la case du coin (1,1) en ouvre deux à
+           la fois, et chaque mur poussé de face balaie le rival qu'il borde.
+
+           12 = MEILLEURE CONNUE, non prouvée (13×13 avec Magie : la recherche
+           exhaustive dépasse la mémoire). Deux lignes différentes à 12, toutes
+           deux rejouées dans le vrai moteur : le Quai qui marche (ci-dessous)
+           et la Lance + la Tour. Faisceau de 60 000 positions sans mieux. */
+        {
+          id: "p52-forteresse",
+          acte: "XIII",
+          principe: "TRACE",
+          verite: "Une seule case ouvre deux portes.",
+          title: "La forteresse aux quatre portes",
+          tagline: "Ton village est muré des quatre côtés. La couronne est à l'autre bout du monde.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 13,
+          sanctuary: false,
+          focus: [5, 5],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 0]],
+            [[0, 1]],
+            [[1, 0]],
+            [[1, 1]],
+            {key: "NORD", cells: [[0, 2], [0, 3], [0, 4], [0, 5]]},
+            {key: "OUEST", cells: [[2, 0], [3, 0], [4, 0], [5, 0]]},
+            {key: "TOUR", cells: [[2, 2], [2, 3], [3, 2]]},
+            {key: "LANCE", cells: [[5, 5], [6, 5], [7, 5], [8, 5], [9, 5]]},
+            {key: "ECHELLE", cells: [[1, 8], [2, 8], [3, 8], [4, 8], [5, 8]]},
+            {key: "QUAI", cells: [[9, 6], [9, 7], [9, 8], [9, 9]]},
+            {key: "DEPART", cells: [[10, 9], [10, 10]]},
+            {key: "PONTON", cells: [[6, 8], [7, 8], [8, 8]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 10, c: 10, crown: 1},
+            {key: "H", p: 0, r: 2, c: 3},
+            {key: "R1", p: 1, r: 0, c: 1},
+            {key: "R2", p: 1, r: 1, c: 0}
+          ],
+          murs: [
+            {key: "HERSE", o: "v", i: 2, j: 3, n: 1},
+            {key: "GRILLE", o: "v", i: 10, j: 10, n: 1},
+            {key: "PORTEN", o: "v", i: 0, j: 2, n: 1},
+            {key: "PORTEO", o: "h", i: 2, j: 0, n: 1},
+            {key: "TOIT", o: "h", i: 1, j: 1, n: 1},
+            {key: "FLANC", o: "v", i: 1, j: 1, n: 1}
+          ],
+          hand: {MOVE: 6, PUSH: 4, MAGIC: 3},
+          par: 12,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Les quatre portes n'ont rien gardé",
+          winLine: "Une île qui marche, une main tendue, deux murs balayés depuis un seul coin.",
+          failLine: "Un rival tient encore une porte.",
+          solution: [
+            {a: "MOVE", who: "G", to: [9, 9]},
+            {a: "MAGIC", island: "QUAI", pivot: [9, 6], turns: 1, direction: -1},
+            {a: "MAGIC", island: "QUAI", pivot: [6, 6], turns: 2, direction: 1},
+            {a: "MAGIC", island: "QUAI", pivot: [3, 6], turns: 1, direction: 1},
+            {a: "TRANSFER", who: "G", to: "H"},
+            {a: "POUSSER_MUR", who: "G", mur: "HERSE", force: 1},
+            {a: "MOVE", who: "H", to: [2, 2]},
+            {a: "MOVE", who: "H", to: [1, 1]},
+            {a: "POUSSER_MUR", who: "H", mur: "TOIT", force: 1},
+            {a: "POUSSER_MUR", who: "H", mur: "FLANC", force: 1},
+            {a: "MOVE", who: "H", to: [0, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           PAR-DESSUS LA DOUVE — Acte XIII, les grands remparts.
+           Une terre de 9×9 trouée d'une douve, sans aucune Magie. Le village
+           est enfermé dans un carré de 3×3 par deux longs remparts, deux
+           rivaux dedans. Trois murs dans la plaine ferment chacune des routes
+           à pied. Les pistes : marcher en poussant un mur de plaine, lancer
+           la couronne par-dessus la douve vers l'aide, puis choisir le balai
+           — le rempart sud poussé vers le nord ou la tour poussée vers
+           l'ouest. Trois crans, et toute la rangée est vidée.
+
+           Optimum 17 PROUVÉ (main exacte : toutes les cartes) par recherche
+           exhaustive par coût croissant hors moteur (règles des murs recopiées,
+           9,6 millions de positions). Exactement 4 lignes optimales, toutes
+           rejouées dans le vrai moteur : le même lancer, puis la tour ou le
+           rempart, poussé de trois crans d'un coup ou en un puis deux. */
+        {
+          id: "p53-douve",
+          acte: "XIII",
+          principe: "CADENCE",
+          verite: "Un mur poussé de trois crans vide toute une rangée.",
+          title: "Par-dessus la douve",
+          tagline: "Deux remparts enferment ton village. Trois murs ferment la plaine. Une douve te sépare de ton aide.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [4, 4],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 0]],
+            [[0, 1]],
+            [[1, 0]],
+            [[0, 2], [0, 3], [0, 4], [0, 5]],
+            [[0, 7], [0, 8]],
+            [[1, 1], [1, 2], [1, 3], [1, 4]],
+            [[1, 5], [1, 6], [1, 7], [1, 8]],
+            [[2, 0], [2, 1], [2, 2], [2, 3]],
+            [[2, 5], [2, 6]],
+            [[2, 8]],
+            [[3, 0], [3, 1], [3, 2], [3, 3]],
+            [[3, 4]],
+            [[3, 7], [3, 8]],
+            [[4, 0]],
+            [[4, 2], [4, 3], [4, 4]],
+            [[4, 6], [4, 7], [4, 8]],
+            [[5, 0]],
+            [[5, 2]],
+            [[5, 6], [5, 7], [5, 8]],
+            [[6, 0], [6, 1], [6, 2], [6, 3]],
+            [[6, 5], [6, 6], [6, 7], [6, 8]],
+            [[7, 0], [7, 1], [7, 2]],
+            [[7, 4], [7, 5], [7, 6]],
+            [[7, 8]],
+            [[8, 0], [8, 1], [8, 2], [8, 3]],
+            [[8, 5], [8, 6], [8, 7], [8, 8]]
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 8, c: 8, crown: 1},
+            {key: "H", p: 0, r: 4, c: 4},
+            {key: "R1", p: 1, r: 0, c: 1},
+            {key: "R2", p: 1, r: 1, c: 0},
+            {key: "R3", p: 1, r: 5, c: 7}
+          ],
+          murs: [
+            {key: "REMPART", o: "h", i: 3, j: 0, n: 3},
+            {key: "TOUR", o: "v", i: 0, j: 3, n: 3},
+            {key: "LONGUE", o: "v", i: 6, j: 6, n: 3},
+            {key: "BARRE", o: "h", i: 6, j: 0, n: 3},
+            {key: "GRILLE", o: "h", i: 2, j: 6, n: 3}
+          ],
+          hand: {MOVE: 12, PUSH: 5, MAGIC: 0},
+          par: 17,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le balai a tout emporté",
+          winLine: "Un lancer par-dessus la douve, puis un rempart qui balaie la rangée entière.",
+          failLine: "Il manque une carte : un rival tient encore le village.",
+          solution: [
+            {a: "MOVE", who: "G", to: [7, 8]},
+            {a: "MOVE", who: "G", to: [6, 8]},
+            {a: "MOVE", who: "G", to: [5, 8]},
+            {a: "MOVE", who: "G", to: [4, 7]},
+            {a: "DROP", who: "G", on: [4, 6]},
+            {a: "MOVE", who: "H", to: [3, 4]},
+            {a: "PUSH", who: "G", on: [4, 6], force: 2},
+            {a: "PICKUP", who: "H", on: [4, 4]},
+            {a: "MOVE", who: "H", to: [2, 3]},
+            {a: "POUSSER_MUR", who: "H", mur: "TOUR", force: 3},
+            {a: "MOVE", who: "H", to: [1, 2]},
+            {a: "MOVE", who: "H", to: [0, 1]}
           ]
         }
       );

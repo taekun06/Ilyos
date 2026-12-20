@@ -39,7 +39,10 @@
         VII: "Acte VII · Les Six Couleurs",
         VIII: "Acte VIII · Les Trônes dispersés",
         IX: "Acte IX · Les Bâtisseurs",
-        X: "Acte X · Les Murs étoilés"
+        X: "Acte X · Les Murs étoilés",
+        XI: "Acte XI · Le Grand Œuvre",
+        XII: "Acte XII · Les Murs mouvants",
+        XIII: "Acte XIII · Les Grands Remparts"
       };
 
       /* Les trois principes anciens ne sont JAMAIS présentés comme des
