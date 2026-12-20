@@ -41876,8 +41876,11 @@
          que l'IA et le planner la voient aussi. */
       const CREATURES_FORCE_FATALE = 3;
       const creaturesResoudrePousseeBase = resoudrePousseeBloc;
-      resoudrePousseeBloc = function resoudrePousseeBlocCreatures(startR, startC, dr, dc, force) {
-        const plan = creaturesResoudrePousseeBase(startR, startC, dr, dc, force);
+      /* Les options (`depuisMur`) passent telles quelles : sans elles, un
+         mur poussé de face ne balayait jamais sa file, car la base croyait
+         qu'on poussait la première pièce à travers ce même mur. */
+      resoudrePousseeBloc = function resoudrePousseeBlocCreatures(startR, startC, dr, dc, force, options) {
+        const plan = creaturesResoudrePousseeBase(startR, startC, dr, dc, force, options);
         if (!plan || Math.floor(force || 1) < CREATURES_FORCE_FATALE || !creaturesActives()) return plan;
         let tues = 0;
         plan.mouvements.forEach(mv => {
@@ -57874,6 +57877,12 @@
           puzzleSolve(index, plafond, secondesMax, noeudsMax),
         /* Banc de conception : cherche sur une définition qui n'est pas
            (encore) dans la campagne, puis la retire. N'écrit rien d'autre. */
+        /* Rejoue la solution d'une définition hors catalogue (conception). */
+        essaiVerif: def => {
+          PUZZLES.push(def);
+          try { return puzzleVerify(PUZZLES.length - 1); }
+          finally { PUZZLES.pop(); }
+        },
         essai: (def, plafond, secondesMax, noeudsMax) => {
           PUZZLES.push(def);
           try { return puzzleSolve(PUZZLES.length - 1, plafond, secondesMax, noeudsMax); }
@@ -61268,6 +61277,108 @@
             {a: "PUSH", who: "H", on: [2, 1], force: 1},
             {a: "PICKUP", who: "N1", on: [1, 1]},
             {a: "PUSH", who: "N1", on: [0, 0], force: 1}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE BALAI — Acte XII, les murs mouvants.
+           Trois rivaux tiennent tout le village. Sous lui, un mur étoilé.
+           Poussé de face, un mur glisse d'une ligne par carte et balaie la
+           file de chaque case qu'il traverse : deux crans, et le village est
+           vide. Encore faut-il atteindre le mur.
+
+           Optimum 8 PROUVÉ par le chercheur du jeu (recherche exhaustive par
+           coût croissant, règles réelles des murs, 334 888 nœuds). */
+        {
+          id: "p50-balai",
+          acte: "XII",
+          principe: "TRACE",
+          verite: "Un mur qui avance emporte tout ce qu'il traverse.",
+          title: "Le balai",
+          tagline: "Trois rivaux dans ton village. Un seul mur pour les chasser tous.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 2],
+          villages: {0: [[0, 0]]},
+          islands: [
+            {key: "NID", cells: [[0, 0], [0, 1], [1, 0], [1, 1]]},
+            {key: "QUAI", cells: [[2, 0], [2, 1], [2, 2]]},
+            {key: "PONT", cells: [[4, 2], [4, 3], [5, 3]]},
+            {key: "ROC", cells: [[6, 4], [6, 5]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 6, c: 5, crown: 1},
+            {key: "R1", p: 1, r: 0, c: 1},
+            {key: "R2", p: 1, r: 1, c: 0},
+            {key: "R3", p: 1, r: 1, c: 1}
+          ],
+          murs: [{key: "BALAI", o: "h", i: 2, j: 0, n: 2}],
+          hand: {MOVE: 4, PUSH: 2, MAGIC: 2},
+          par: 8,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le village est balayé",
+          winLine: "Deux crans de mur, trois rivaux dans le vide.",
+          failLine: "Le mur n'a pas avancé assez loin.",
+          solution: [
+            {a: "MAGIC", island: "ROC", pivot: [6, 4], turns: 2, direction: 1},
+            {a: "MOVE", who: "G", to: [5, 3]},
+            {a: "MAGIC", island: "PONT", pivot: [4, 2], turns: 2, direction: 1},
+            {a: "MOVE", who: "G", to: [2, 1]},
+            {a: "POUSSER_MUR", who: "G", mur: "BALAI", force: 2},
+            {a: "MOVE", who: "G", to: [1, 0]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LA BUTÉE — Acte XII, les murs mouvants.
+           La couronne doit traverser le vide jusqu'au hameau, mais un mur se
+           dresse en travers de la Rive : poussé de face au-dessus du vide, il
+           ne borde plus aucune île et tombe. Lancée, la couronne atterrit au
+           pied de l'autre Gardien. Reste le Verrou qui ferme le village : on
+           ne le traverse pas, on le fait glisser dans sa longueur.
+           Le rival et le Sceau sont là pour qui passe par la porte.
+
+           Optimum 11 PROUVÉ par le chercheur du jeu (recherche exhaustive par
+           coût croissant, règles réelles des murs, 7 002 nœuds). */
+        {
+          id: "p51-butee",
+          acte: "XII",
+          principe: "MESURE",
+          verite: "Un mur qui ne touche plus aucune île tombe.",
+          title: "La butée",
+          tagline: "Un mur arrête la couronne. Un autre ferme le village. Aucun n'est là où il faut.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [2, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 0]],
+            [[0, 1]],
+            [[1, 0]],
+            {key: "HAMEAU", cells: [[2, 0], [2, 1], [3, 1]]},
+            {key: "RIVE", cells: [[2, 4], [2, 5], [2, 6]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 2, c: 6, crown: 1},
+            {key: "H", p: 0, r: 3, c: 1},
+            {key: "R", p: 1, r: 2, c: 0}
+          ],
+          murs: [{key: "SCEAU", o: "h", i: 2, j: 0, n: 1}, {key: "BUTEE", o: "v", i: 1, j: 4, n: 2}, {key: "VERROU", o: "v", i: 1, j: 1, n: 1}],
+          hand: {MOVE: 6, PUSH: 5, MAGIC: 0},
+          par: 11,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "La couronne a franchi le vide",
+          winLine: "Un mur dans le vide, un lancer, un verrou qui glisse.",
+          failLine: "Un mur est resté en travers.",
+          solution: [
+            {a: "MOVE", who: "G", to: [2, 4]},
+            {a: "POUSSER_MUR", who: "G", mur: "BUTEE", force: 1},
+            {a: "MOVE", who: "G", to: [2, 5]},
+            {a: "DROP", who: "G", on: [2, 4]},
+            {a: "PUSH", who: "G", on: [2, 4], force: 3},
+            {a: "MOVE", who: "H", to: [2, 1]},
+            {a: "POUSSER_MUR", who: "H", mur: "VERROU", force: 1},
+            {a: "MOVE", who: "H", to: [1, 0]}
           ]
         }
       );
