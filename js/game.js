@@ -30656,7 +30656,10 @@
         /* Lancer de couronne élargi (plannerCandidatsLancer) : couronne déjà
            au sol, receveur déjà sur place, île posée au vide sans gardien à
            créer. 0 = seulement le lancer du porteur vers un gardien apparu. */
-        lancerElargi: 0
+        lancerElargi: 0,
+        /* Amener une couronne sur une île puis la pivoter vers mon village,
+           en un seul coup proposé (plannerCandidatsTransport). 0 = ignoré. */
+        transportMagie: 0
       };
 
       /** Proximité décroissante et bornée, tirée d'une distance de déplacement
@@ -33505,6 +33508,169 @@
         return options.slice(0, PLAN_LANCER_MAX);
       }
 
+      /* TRANSPORT PAR MAGIE — « amener la couronne sur une île, puis la faire
+         pivoter vers mon village », proposé comme UN coup.
+
+         Cinq victoires de Taekun contre l'Expert, ses tours rejoués par le
+         planner (12/2026) : aux tours qui décident, il amène un porteur ou une
+         couronne sur la bonne case d'une île et la pivote de quatre à six cases
+         d'un coup. L'Expert ne le voyait pas, même avec un faisceau trois fois
+         plus large : l'étape « marcher vers cette case-là » ne sert aucune
+         intention (elle s'éloigne parfois du village), donc elle n'était jamais
+         générée ; et la riposte simulée, qui emploie les mêmes générateurs, ne
+         craignait pas ce coup-là non plus.
+
+         On part donc de la FIN : quelles rotations légales amènent une case X
+         sur une case Y bien plus proche de mon village, et la couronne peut-elle
+         être en X ce tour-ci — portée par un gardien qui y va, ou déposée depuis
+         une case voisine ? Les meilleures sont jouées en simulation ; la
+         recherche continue ensuite depuis l'état obtenu. */
+      const PLAN_TRANSPORT = { max: 4, essais: 14, gainMin: 2, rotationsEnCache: 24 };
+      const plannerCacheRotations = new Map();
+
+      /* Rotations dont l'arrivée est libre de tout autre terrain. Ne dépend que
+         du terrain, donc partagé par tous les nœuds de même forme ; les gardiens
+         sont contrôlés à la simulation. Chaque entrée : trajets [de, vers]. */
+      function plannerRotationsDuTerrain() {
+        const cle = plannerEmpreinteTerrain();
+        const connu = plannerCacheActif(4) ? plannerCacheRotations.get(cle) : null;
+        if (connu) return connu;
+        const rotations = [];
+        const occupe = new Map();
+        state.islands.forEach((ile, i) => ile.cells.forEach(([r, c]) => occupe.set(r * GRID + c, i)));
+        state.islands.forEach((ile, i) => {
+          const vues = new Set();
+          for (const [pr, pc] of ile.cells) {
+            for (const pas of [1, 2, 3]) {
+              const arrivee = ile.cells.map(([r, c]) => {
+                const dr = r - pr, dc = c - pc;
+                return pas === 1 ? [pr + dc, pc - dr] : pas === 2 ? [pr - dr, pc - dc] : [pr - dc, pc + dr];
+              });
+              if (arrivee.some(([r, c]) => !inside(r, c) || villageAt(r, c) || isSanctuary(r, c)
+                || (occupe.get(r * GRID + c) ?? i) !== i)) continue;
+              const signature = arrivee.join("|");
+              if (vues.has(signature)) continue;
+              vues.add(signature);
+              rotations.push({ rang: i, pivot: [pr, pc], direction: pas === 3 ? -1 : 1, turns: pas === 3 ? 1 : pas,
+                trajets: ile.cells.map((de, k) => [de, arrivee[k]]) });
+            }
+          }
+        });
+        if (plannerCacheRotations.size >= PLAN_TRANSPORT.rotationsEnCache) {
+          plannerCacheRotations.delete(plannerCacheRotations.keys().next().value);
+        }
+        plannerCacheRotations.set(cle, rotations);
+        return rotations;
+      }
+
+      function plannerCandidatsTransport(playerId) {
+        if (!PLAN_POIDS.transportMagie || mursActifs()) return [];
+        const moi = state.players[playerId];
+        if (availableActionCount("MAGIC", moi) < 1) return [];
+        const rotations = plannerRotationsDuTerrain();
+        if (!rotations.length) return [];
+        const budgetMove = availableActionCount("MOVE", moi);
+        const validation = crownValidationCellsForPlayer(moi);
+        const versMoi = (r, c) => Math.min(...validation.map(([vr, vc]) => Math.abs(r - vr) + Math.abs(c - vc)));
+        const miens = plannerGardiensDe(playerId);
+
+        /* Où la couronne peut-elle aller, et à quel prix ? `portee` : cases que
+           son porteur atteint (coût en Déplacer), la sienne comprise. */
+        const portees = (gardien, budget) => {
+          const cases = new Map([[key(gardien.r, gardien.c), 0]]);
+          if (budget > 0) {
+            const portee = movementRange(gardien, budget);
+            for (const k of portee) {
+              const cout = portee.costs.get(k);
+              if (Number.isFinite(cout) && cout > 0) cases.set(k, cout);
+            }
+          }
+          return cases;
+        };
+        const sources = [];
+        for (const couronne of activeArtifacts()) {
+          const porteur = couronne.carrierId ? characterById(couronne.carrierId) : null;
+          if (porteur && porteur.player === playerId) {
+            sources.push({ gardien: porteur, prelude: [], cases: portees(porteur, budgetMove),
+              depart: versMoi(porteur.r, porteur.c) });
+            continue;
+          }
+          const [cr, cc] = porteur ? [porteur.r, porteur.c] : [couronne.r, couronne.c];
+          if (!Number.isFinite(cr)) continue;
+          // Prise d'abord : le gardien libre qui arrive à côté au moindre coût.
+          let prise = null;
+          for (const g of miens) {
+            if (characterCarriesCrown(g.id)) continue;
+            for (const [k, cout] of portees(g, budgetMove)) {
+              const [r, c] = k.split(",").map(Number);
+              if (Math.abs(r - cr) + Math.abs(c - cc) !== 1) continue;
+              if (!prise || cout < prise.cout) prise = { g, r, c, cout };
+            }
+          }
+          if (!prise) continue;
+          const prelude = [];
+          if (prise.cout) prelude.push({ type: "MOVE", charId: prise.g.id, r: prise.r, c: prise.c, cost: prise.cout });
+          prelude.push(porteur ? { type: "VOL", charId: prise.g.id, artifactId: couronne.id, deId: porteur.id }
+            : { type: "RAMASSAGE", charId: prise.g.id, artifactId: couronne.id });
+          const cases = withSimulatedState(copieRapide(state), () => {
+            for (const a of prelude) if (!plannerAppliquerAction(a)) return null;
+            return portees(characterById(prise.g.id), budgetMove - prise.cout);
+          });
+          if (cases) sources.push({ gardien: prise.g, prelude, cases, depart: versMoi(cr, cc), pris: prise.cout });
+        }
+        if (!sources.length) return [];
+
+        const essais = [];
+        for (const source of sources) {
+          const ids = new Set([source.gardien.id]);
+          for (const rotation of rotations) {
+            for (const [[xr, xc], [yr, yc]] of rotation.trajets) {
+              if (xr === yr && xc === yc) continue;
+              const gain = source.depart - versMoi(yr, yc);
+              if (gain < PLAN_TRANSPORT.gainMin) continue;
+              const occupant = characterAt(xr, xc);
+              if (occupant && !ids.has(occupant.id)) continue;
+              const cout = source.cases.get(key(xr, xc));
+              if (cout !== undefined) {
+                // Le porteur monte sur l'île et voyage avec la couronne.
+                essais.push({ source, rotation, de: [xr, xc], cout, depot: null, rang: gain * 10 - cout * 3 });
+                continue;
+              }
+              if (!isLand(xr, xc)) continue;
+              // Sinon il la dépose dessus depuis une case voisine.
+              let mieux = null;
+              for (const [r, c] of orthogonalNeighbors(xr, xc)) {
+                const prix = source.cases.get(key(r, c));
+                if (prix !== undefined && (!mieux || prix < mieux.cout)) mieux = { r, c, cout: prix };
+              }
+              if (mieux) {
+                essais.push({ source, rotation, de: [mieux.r, mieux.c], cout: mieux.cout, depot: [xr, xc],
+                  rang: gain * 10 - mieux.cout * 3 - 8 });
+              }
+            }
+          }
+        }
+        essais.sort((a, b) => b.rang - a.rang);
+
+        const options = [];
+        for (const essai of essais.slice(0, PLAN_TRANSPORT.essais)) {
+          const { source, rotation, de, cout, depot } = essai;
+          const actions = [...source.prelude];
+          if (cout) actions.push({ type: "MOVE", charId: source.gardien.id, r: de[0], c: de[1], cost: cout });
+          if (depot) actions.push({ type: "DEPOT", charId: source.gardien.id, r: depot[0], c: depot[1] });
+          actions.push({ type: "MAGIC", islandId: state.islands[rotation.rang].id, pivot: rotation.pivot,
+            direction: rotation.direction, turns: rotation.turns });
+          // Une rotation seule est déjà proposée par plannerCandidatsMagic.
+          const note = withSimulatedState(copieRapide(state), () => {
+            for (const action of actions) if (!plannerAppliquerAction(action)) return null;
+            return evaluateStrategicState(playerId);
+          });
+          if (note !== null) options.push({ type: "SEQUENCE", actions, gain: note });
+        }
+        options.sort((a, b) => b.gain - a.gain);
+        return options.slice(0, PLAN_TRANSPORT.max);
+      }
+
       /* Transitions GRATUITES : elles ne consomment aucune carte et ne comptent
          pas comme une décision coûteuse. Elles ne sont plus des scripts joués
          avant le cerveau mais de vraies arêtes du graphe de recherche, ce qui
@@ -34185,6 +34351,7 @@
                 ...plannerCandidatsMagic(playerId),
                 ...plannerCandidatsPose(playerId),
                 ...plannerCandidatsLancer(playerId),
+                ...plannerCandidatsTransport(playerId),
                 ...plannerCandidatsDissolution(playerId),
                 ...plannerCandidatsInvocation(playerId)
               ];
@@ -67803,7 +67970,8 @@
       /* Clés pointées pour les bornes de recherche, à comparer sans toucher au
          jeu : « PLAN_RIPOSTE.decisionsMax », « PLAN_BUDGET.etatsMax »… */
       // Tables réglables en self-play par « TABLE.champ » (modes de la Rotation compris).
-      const SELFPLAY_TABLES = { PLAN_BUDGET, PLAN_RIPOSTE, PLAN_RIPOSTE_CRITIQUE, PLAN_SECURITE,
+      const SELFPLAY_TABLES = { PLAN_BUDGET, PLAN_TRANSPORT,
+        PLAN_RACINE: PLAN_CANDIDATS.racine, PLAN_PROFOND: PLAN_CANDIDATS.profond, PLAN_RIPOSTE, PLAN_RIPOSTE_CRITIQUE, PLAN_SECURITE,
         ROTATION_POIDS, ROTATION_DRAFT, TERRITOIRE_POIDS, TRAVERSEE_POIDS, EFFONDREMENT_POIDS, CREATURES_POIDS };
       function selfplayAppliquerPoids(poids) {
         if (!poids) return null;

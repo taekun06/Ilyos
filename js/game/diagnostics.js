@@ -1443,7 +1443,8 @@
       /* Clés pointées pour les bornes de recherche, à comparer sans toucher au
          jeu : « PLAN_RIPOSTE.decisionsMax », « PLAN_BUDGET.etatsMax »… */
       // Tables réglables en self-play par « TABLE.champ » (modes de la Rotation compris).
-      const SELFPLAY_TABLES = { PLAN_BUDGET, PLAN_RIPOSTE, PLAN_RIPOSTE_CRITIQUE, PLAN_SECURITE,
+      const SELFPLAY_TABLES = { PLAN_BUDGET, PLAN_TRANSPORT,
+        PLAN_RACINE: PLAN_CANDIDATS.racine, PLAN_PROFOND: PLAN_CANDIDATS.profond, PLAN_RIPOSTE, PLAN_RIPOSTE_CRITIQUE, PLAN_SECURITE,
         ROTATION_POIDS, ROTATION_DRAFT, TERRITOIRE_POIDS, TRAVERSEE_POIDS, EFFONDREMENT_POIDS, CREATURES_POIDS };
       function selfplayAppliquerPoids(poids) {
         if (!poids) return null;
