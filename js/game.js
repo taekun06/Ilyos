@@ -46150,6 +46150,11 @@
            tour, comme au village), ou tous ses gardiens tombent. Perdu : le
            rival ramène la couronne chez lui, ou ton héros tombe. On reprend
            alors juste avant l'arène.
+         — PRÉPARER LE TERRAIN : le rival est visible de loin. Depuis la berge
+           d'en face, tout son terrain est à portée : on y pose les îles
+           trouvées (deux sont hors du chemin) et on fait pivoter deux îles de
+           l'arène, `tours` quarts de tour au total. Entrer = attaquer. Perdu,
+           on revient devant l'arène avec ses tours, pour repenser le terrain.
          — Le rival vaincu te rejoint : il marche derrière toi.
 
          Tout le monde de la région vit dans `AV` (module) et se sauvegarde à
@@ -46213,14 +46218,22 @@
           F5: [[15, 11], [16, 11], [16, 12]],
           F6: [[19, 12], [20, 12], [20, 13]]
         },
-        ponts: { P1: [12, 16], P2: [2, 6] },
+        ponts: { P1: [12, 16], P2: [2, 6], R5: [2, 14], R9: [4, 12] },
+        // La berge d'où l'on prépare, le rectangle façonnable [r0, c0, r1, c1],
+        // le cadrage [r, c, côté] et les quarts de tour permis dans l'arène.
+        preparation: { berge: ["N1", "N2"], zone: [1, 9, 9, 19], cadre: [5.5, 15, 11], tours: 2 },
         arene: ["R1", "R8", "R4", "R2", "RV", "R5", "R7", "R6", "R9", "G"],
         sanctuaire: "S",
-        objets: [{ id: "ile-prairie", r: 17, c: 15, forme: [[0, 0], [1, 0], [1, 1]] }],
+        objets: [
+          { id: "ile-prairie", r: 17, c: 15, forme: [[0, 0], [1, 0], [1, 1]] },
+          // Hors du chemin : on les atteint en se servant de la première île.
+          { id: "ile-est", r: 12, c: 20, forme: [[0, 0], [1, 0], [2, 0]] },
+          { id: "ile-ouest", r: 15, c: 11, forme: [[0, 0], [0, 1], [1, 0], [1, 1]] }
+        ],
         rival: {
           id: "gue", nom: "LE GUÉ", modele: "hero3", secours: "hero2Hooded",
           portrait: "assets/collection/portrait-barbarian.webp",
-          gardiens: [[2, 14], [3, 17]], niveau: "easy",
+          gardiens: [[2, 14], [3, 17]], niveau: "normal",
           porte: [[2, 10], [3, 10], [4, 10]], village: { r: 0, c: 20 }
         },
         decor: [
@@ -46238,7 +46251,7 @@
           ["MP:flag_red", 0, 19, 1.0, 0, -.2, -.2], ["MP:barrel", 2, 18, .32, 0, .25, -.25],
           ["MP:crate_A_big", 4, 18, .38, .5, .25, .25], ["F:Tree_Bare_1_B", 5, 13, 1.2, 2, -.2, .2],
           ["F:Rock_3_D", 1, 12, 0.32, 0, -0.36, -0.36], ["MP:target", 3, 15, .6, 1.2, -.3, -.3],
-          ["F:Bush_1_C", 4, 11, 0.32, 0, -0.36, 0.36],
+          ["F:Bush_1_C", 5, 14, 0.32, 0, -0.36, 0.36],
           // la Porte et l'ouest
           ["MB:neutral/wall_straight_gate", 3, 10, .95, Math.PI / 2],
           ["F:Tree_2_A", 1, 8, 1.0, 2.5, -.2, -.2], ["F:Rock_1_A", 2, 7, 0.32, 0, 0.36, 0.36],
@@ -46273,6 +46286,7 @@
         AV.pos = [heros.r, heros.c];
         AV.iles = state.islands.filter(is => is.avCle).map(is => ({ cle: is.avCle, cells: is.cells.map(([r, c]) => [r, c]), sac: is.avSac || null }));
         AV.compagnons = (state.characters || []).filter(g => g.avRecrue).map(g => ({ modele: g.modele, r: g.r, c: g.c, portrait: g.avPortrait }));
+        AV.rivaux = (state.characters || []).filter(g => g.avRival).map(g => [g.r, g.c]);
         try { localStorage.setItem(AVENTURE_CLE, JSON.stringify(AV)); } catch (_) { }
       }
 
@@ -46391,6 +46405,7 @@
         (AV.compagnons || []).forEach((g, i) => {
           state.characters.push({ id: `av-compagnon-${i}`, player: 0, r: g.r, c: g.c, modele: g.modele, avRecrue: true, avPortrait: g.portrait });
         });
+        if (!AV.vaincus.includes(region.rival.id)) avPlacerRival(AV.rivaux?.length ? AV.rivaux : region.rival.gardiens);
         state.nextCharId = 400;
         state.currentPlayer = 0;
         state.round = 1;
@@ -46404,6 +46419,16 @@
         // Modèles différés (rival, recrues) : chargés dès l'arrivée.
         [region.rival.modele, region.rival.secours, AV.heros, ...(AV.compagnons || []).map(g => g.modele)]
           .forEach(m => { try { ensureKayKitAsset(m); } catch (_) { } });
+      }
+
+      // Le rival attend chez lui, visible de loin : on prépare en le voyant.
+      function avPlacerRival(places) {
+        const rival = avRegion().rival;
+        const modele = AV.heros === rival.modele ? rival.secours : rival.modele;
+        places.forEach(([r, c], i) => {
+          if (characterAt(r, c)) return;
+          state.characters.push({ id: `av-${rival.id}-${i}`, player: 1, r, c, modele, avRival: rival.id });
+        });
       }
 
       const aventureStartBase = startLocalGame;
@@ -46459,6 +46484,31 @@
       function avHeros() { return characterById(AV?.herosId); }
       const avCle = (r, c) => `${r},${c}`;
       const avPortee = (r, c, heros = avHeros()) => !!heros && Math.abs(heros.r - r) + Math.abs(heros.c - c) <= 3;
+
+      /* Préparer le terrain : le héros est sur la berge (ou sur une île qu'il a
+         posée devant l'arène) et le rival tient encore. */
+      function avPrepare(heros = avHeros()) {
+        const region = avRegion();
+        if (!heros || !AV || AV.vaincus.includes(region.rival.id) || avDansArene(heros.r, heros.c)) return false;
+        const ile = islandAt(heros.r, heros.c);
+        return !!ile && (region.preparation.berge.includes(ile.avCle) || (!!ile.avSac && avDansZone(heros.r, heros.c)));
+      }
+      function avDansZone(r, c) {
+        const [r0, c0, r1, c1] = avRegion().preparation.zone;
+        return r >= r0 && r <= r1 && c >= c0 && c <= c1;
+      }
+      const avAtteint = (r, c, heros = avHeros()) => avPortee(r, c, heros) || (avPrepare(heros) && avDansZone(r, c));
+      const avEstArene = ile => avRegion().arene.includes(ile?.avCle) && !AV.vaincus.includes(avRegion().rival.id);
+      // Un pivot de l'arène ne répond que depuis la berge, tant qu'il reste des tours.
+      function avPivotActif(ile, r, c, heros = avHeros()) {
+        if (avEstArene(ile)) return avPrepare(heros) && AV.tours > 0;
+        return avPortee(r, c, heros);
+      }
+      function avCadrer(r, c, duree) {
+        if (!avPrepare()) return avCamera(r, c, { duree });
+        const [cr, cc, cote] = avRegion().preparation.cadre;
+        avCamera(cr, cc, { duree, recul: typeof kaykitReculPourCarre === "function" ? kaykitReculPourCarre(cote) : 12, polaire: .62 });
+      }
 
       // Chemin le plus court sur la terre, à travers les compagnons.
       function avChemin(depart, arrivee) {
@@ -46516,7 +46566,11 @@
         // Pivot doré d'un pont : il tourne
         const pont = avPivotEn(r, c);
         if (pont) {
-          if (!avPortee(r, c)) return refuserAction("Approche-toi du pont.");
+          if (!avPivotActif(pont, r, c)) {
+            // Pivot hors d'atteinte : la case reste une case où marcher.
+            if (avEstArene(pont)) return refuserAction(avPrepare() ? "Plus de tour : le terrain est fixé." : "Prépare le terrain depuis la berge.");
+            return refuserAction("Approche-toi du pont.");
+          }
           return avTournerPont(pont);
         }
         const chemin = avChemin([heros.r, heros.c], [r, c]);
@@ -46535,7 +46589,7 @@
           return;
         }
         const heros = avHeros();
-        const cible = heros && (avPivotEn(r, c) ? (avPortee(r, c) ? [r, c] : null)
+        const cible = heros && (avPivotEn(r, c) ? (avPivotActif(avPivotEn(r, c), r, c) ? [r, c] : null)
           : (avChemin([heros.r, heros.c], [r, c])?.length ? [r, c] : null));
         const avant = AV.survol ? AV.survol.join(",") : "";
         AV.survol = cible;
@@ -46575,7 +46629,7 @@
           renderAll();
           avApresMarche(chemin);
         }, depart);
-        avCamera(heros.r, heros.c, { duree: Math.max(500, duree) });
+        avCadrer(heros.r, heros.c, Math.max(500, duree));
         renderAll();
       }
 
@@ -46607,6 +46661,7 @@
           if (r.valid) { rotation = r; quarts = essai; break; }
         }
         if (!rotation) return refuserAction("Le pont est bloqué.");
+        if (avEstArene(ile)) AV.tours -= 1;
         avOccupe = true;
         const degres = quarts === 3 ? -90 : quarts * 90;
         queueKayKitActionAnimation(AV.herosId, "magic", 1000, { r: pr, c: pc });
@@ -46680,9 +46735,9 @@
       function avPoser(r, c) {
         const piece = AV.sac[AV.pose.i];
         const cells = previewAbsoluteCells(r, c);
-        const libre = cells.length && cells.every(([cr, cc]) => inside(cr, cc) && !isLand(cr, cc));
+        const libre = cells.length && cells.every(([cr, cc]) => inside(cr, cc) && !isLand(cr, cc) && !villageAt(cr, cc));
         if (!libre) return refuserAction("Cette forme ne tient pas ici.");
-        if (!cells.some(([cr, cc]) => avPortee(cr, cc))) return refuserAction("Pose l'île près de toi.");
+        if (!(cells.some(([cr, cc]) => avPortee(cr, cc)) || cells.every(([cr, cc]) => avAtteint(cr, cc)))) return refuserAction("Pose l'île près de toi.");
         const ile = avAjouterIle(`sac-${piece.id}`, cells);
         ile.avSac = piece.id;
         piece.pose = true;
@@ -46720,7 +46775,7 @@
         renderAll();
         const heros = avHeros();
         if (arrivee) avTitreRegion();
-        const cadrer = () => { if (heros) avCamera(heros.r, heros.c, { duree: arrivee ? 1400 : 800 }); avSync3D(); };
+        const cadrer = () => { if (heros) avCadrer(heros.r, heros.c, arrivee ? 1400 : 800); avSync3D(); };
         cadrer();
         // Les couches d'ouverture de partie reprennent la caméra : on recadre après elles.
         if (arrivee) [400, 1200, 2400].forEach(t => setTimeout(() => { if (!avOccupe && aventure() && !aventureDuel()) cadrer(); }, t));
@@ -46750,11 +46805,6 @@
         }
         AV.photoDuel = photo;
         avOccupe = true;
-        const modele = AV.heros === rival.modele ? rival.secours : rival.modele;
-        rival.gardiens.forEach(([r, c], i) => {
-          if (characterAt(r, c)) return;
-          state.characters.push({ id: `av-${rival.id}-${i}`, player: 1, r, c, modele, avRival: rival.id });
-        });
         playSfx("crown");
         kaykitChoc?.(1);
         renderAll();
@@ -46846,7 +46896,7 @@
         state.islands = photo.iles;
         state.characters = photo.characters;
         Object.assign(state.artifact, photo.artifact);
-        AV = { ...photo.AV, photoDuel: null };
+        AV = { ...photo.AV, photoDuel: null, tours: avRegion().preparation.tours };
         state.rules = { ...state.rules, aventure: { ...aventure(), duel: false } };
         state.winner = null;
         state.players.forEach(p => { p.score = 0; p.hand = []; });
@@ -46940,7 +46990,7 @@
         if (kaykit3D.crownCrossGroup) kaykit3D.crownCrossGroup.visible = !av;
         const actuel = kaykit3D.aventureCalque;
         const heros = av ? avHeros() : null;
-        const cle = av && AV ? `${av.duel}|${heros?.r},${heros?.c}|${AV.ramasses.join(";")}|${(AV.survol || []).join(",")}|${state.islands.map(is => `${is.id}:${is.cells.join(";")}`).join("/")}` : null;
+        const cle = av && AV ? `${av.duel}|${heros?.r},${heros?.c}|${AV.tours}|${AV.ramasses.join(";")}|${(AV.survol || []).join(",")}|${state.islands.map(is => `${is.id}:${is.cells.join(";")}`).join("/")}` : null;
         if (actuel && actuel.parent && actuel.userData.cle === cle) return;
         if (actuel) { disposeKayKitObjects([actuel]); kaykit3D.aventureCalque = null; }
         if (!av || !AV) { avDecorRetirer(); return; }
@@ -46951,7 +47001,7 @@
           Object.keys(avRegion().ponts).forEach(k => {
             const ile = avIleDeCle(k);
             const p = ile && avPivotIle(ile);
-            if (p) calque.add(avAnneauPivot(p[0], p[1], avPortee(p[0], p[1], heros)));
+            if (p) calque.add(avAnneauPivot(p[0], p[1], avPivotActif(ile, p[0], p[1], heros)));
           });
           avRegion().objets.forEach(o => { if (!AV.ramasses.includes(o.id)) calque.add(avIlotARamasser(o)); });
           if (AV.survol) {
@@ -47062,6 +47112,9 @@
           #avSac{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:80;display:flex;gap:10px}
           #avSac button{width:58px;height:58px;border-radius:14px;cursor:pointer;display:grid;place-items:center;padding:0;
             background:linear-gradient(180deg,rgba(28,34,64,.92),rgba(14,16,32,.92));border:1px solid rgba(221,182,83,.55);box-shadow:0 6px 14px rgba(0,0,0,.35)}
+          #avSac .av-tours{display:flex;align-items:center;gap:6px;padding:0 14px;border-radius:14px;background:linear-gradient(180deg,rgba(28,34,64,.92),rgba(14,16,32,.92));border:1px solid rgba(221,182,83,.55)}
+          #avSac .av-tours i{display:grid}
+          #avSac .av-tours .is-use{opacity:.25;filter:grayscale(1)}
           #avSac button.is-choisi{border:2px solid #ffd879;box-shadow:0 0 0 3px rgba(255,216,121,.25),0 6px 14px rgba(0,0,0,.35)}
           #avSac button.is-pose{opacity:.55}
           #avSac button.is-pose::after{content:"↺";position:absolute;margin:34px 0 0 34px;color:#ffd879;font:700 15px system-ui}
@@ -47110,6 +47163,7 @@
         return `<svg width="40" height="40" viewBox="0 0 40 40">${forme.map(([r, c]) => `<rect x="${ox + c * (s + 2)}" y="${oy + r * (s + 2)}" width="${s}" height="${s}" rx="2" fill="#7fd9a8" stroke="#2c5e48"/>`).join("")}</svg>`;
       }
       const AV_EPEES_SVG = `<svg class="av-epees" width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="#ffd879" stroke-width="2.2" stroke-linecap="round"><path d="M5 5l15 15M25 5L10 20M17 23l6-6M7 17l6 6M21 21l4 4M9 21l-4 4"/></svg>`;
+      const AV_TOUR_SVG = `<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="#ffc63d" stroke-width="2.6" stroke-linecap="round"><path d="M21 13a8 8 0 1 1-3-6.2"/><path d="M18.6 2.6l-.4 4.6-4.6-.4" stroke-linejoin="round"/></svg>`;
       const AV_COURONNE_SVG = `<svg class="av-cour" viewBox="0 0 30 24"><path d="M3 8l6 5 6-10 6 10 6-5-2 13H5z" fill="#ffcf3f" stroke="#a87a1a" stroke-width="1.2"/><circle cx="15" cy="16" r="2.2" fill="#ff2f4d"/></svg>`;
 
       let avHudCle = "";
@@ -47118,7 +47172,7 @@
         avStyle();
         const exploration = !aventureDuel();
         const compagnons = (state.characters || []).filter(g => g.avRecrue);
-        const cle = `${exploration}|${compagnons.map(g => g.avPortrait).join(",")}|${AV.sac.map(p => `${p.pose}:${p.forme.join(";")}`).join("/")}|${AV.pose?.i}`;
+        const cle = `${exploration}|${compagnons.map(g => g.avPortrait).join(",")}|${AV.sac.map(p => `${p.pose}:${p.forme.join(";")}`).join("/")}|${AV.pose?.i}|${avPrepare()}:${AV.tours}`;
         if (!force && cle === avHudCle && document.getElementById("avHud")) return;
         avHudCle = cle;
         ["avHud", "avSac", "avRegion"].forEach(id => document.getElementById(id)?.remove());
@@ -47135,10 +47189,12 @@
         region.innerHTML = `<span>${avRegion().nom}</span><button type="button" aria-label="Menu" title="Menu">☰</button>`;
         region.querySelector("button").addEventListener("click", () => avMenu());
         document.body.appendChild(region);
-        if (AV.sac.length) {
+        const prepare = avPrepare();
+        if (AV.sac.length || prepare) {
           const sac = document.createElement("div");
           sac.id = "avSac";
-          sac.innerHTML = AV.sac.map((p, i) => `<button type="button" data-i="${i}" class="${p.pose ? "is-pose" : ""}${AV.pose?.i === i ? " is-choisi" : ""}" aria-label="Île du sac">${avFormeSvg(p.forme)}</button>`).join("");
+          sac.innerHTML = AV.sac.map((p, i) => `<button type="button" data-i="${i}" class="${p.pose ? "is-pose" : ""}${AV.pose?.i === i ? " is-choisi" : ""}" aria-label="Île du sac">${avFormeSvg(p.forme)}</button>`).join("")
+            + (prepare ? `<span class="av-tours" role="img" aria-label="Quarts de tour restants : ${AV.tours}">${Array.from({ length: avRegion().preparation.tours }, (_, i) => `<i class="${i < AV.tours ? "" : "is-use"}">${AV_TOUR_SVG}</i>`).join("")}</span>` : "");
           sac.addEventListener("click", ev => {
             const b = ev.target.closest("[data-i]");
             if (b) avChoisirSac(Number(b.dataset.i));
@@ -47260,7 +47316,8 @@
         AV = {
           version: 1, region: AVENTURE_REGIONS[0].id, heros: depart.heros,
           pos: depart.pos || null, iles: depart.iles || [], sac: depart.sac || [], ramasses: depart.ramasses || [],
-          vaincus: depart.vaincus || [], compagnons: depart.compagnons || [], fini: !!depart.fini, piste: []
+          vaincus: depart.vaincus || [], compagnons: depart.compagnons || [], rivaux: depart.rivaux || null,
+          tours: depart.tours ?? AVENTURE_REGIONS[0].preparation.tours, fini: !!depart.fini, piste: []
         };
         const champ = (id, valeur) => { const el = document.getElementById(id); if (el) el.value = valeur; };
         els.playerCount.value = "1";

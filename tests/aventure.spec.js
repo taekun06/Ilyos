@@ -33,6 +33,15 @@ test('aventure solo · traversée du Levant, duel sur place et reprise', async (
   await clic(8, 17);
   expect((await etat()).heros).toEqual([8, 17]);
 
+  // Depuis la berge, on prépare : le rival est déjà là, et un pivot de
+  // l'arène tourne à distance contre un des quarts de tour comptés.
+  expect((await etat()).rivaux).toHaveLength(2);
+  expect((await etat()).tours).toBe(2);
+  const avantTour = (await etat()).iles.find(i => i.cle === 'R9').cells;
+  await clic(4, 12);
+  expect((await etat()).tours).toBe(1);
+  expect((await etat()).iles.find(i => i.cle === 'R9').cells).not.toEqual(avantTour);
+
   // L'île du sac comble le vide jusqu'à l'arène.
   await page.evaluate(() => { ILYOS_AVENTURE.sac(0); ILYOS_AVENTURE.poser(6, 17); });
   expect((await etat()).iles.filter(i => i.sac)).toHaveLength(1);
