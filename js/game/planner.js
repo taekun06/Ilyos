@@ -1180,14 +1180,17 @@
         const m = plannerMemoEval;
         return m !== null && m.etat === state && PLAN_POIDS.memoEvaluation !== 0 ? m.valeurs : null;
       }
-      function evaluateStrategicState(playerId) {
+      function plannerAvecMemoEvaluation(fn) {
         const precedente = plannerMemoEval;
         plannerMemoEval = { etat: state, valeurs: new Map() };
         try {
-          return evaluateStrategicStateSansMemo(playerId);
+          return fn();
         } finally {
           plannerMemoEval = precedente;
         }
+      }
+      function evaluateStrategicState(playerId) {
+        return plannerAvecMemoEvaluation(() => evaluateStrategicStateSansMemo(playerId));
       }
       function evaluateStrategicStateSansMemo(playerId) {
         /* Minion neutre (rules-core.js) : la position s'évalue en fin de

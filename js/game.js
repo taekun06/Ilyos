@@ -31515,14 +31515,17 @@
         const m = plannerMemoEval;
         return m !== null && m.etat === state && PLAN_POIDS.memoEvaluation !== 0 ? m.valeurs : null;
       }
-      function evaluateStrategicState(playerId) {
+      function plannerAvecMemoEvaluation(fn) {
         const precedente = plannerMemoEval;
         plannerMemoEval = { etat: state, valeurs: new Map() };
         try {
-          return evaluateStrategicStateSansMemo(playerId);
+          return fn();
         } finally {
           plannerMemoEval = precedente;
         }
+      }
+      function evaluateStrategicState(playerId) {
+        return plannerAvecMemoEvaluation(() => evaluateStrategicStateSansMemo(playerId));
       }
       function evaluateStrategicStateSansMemo(playerId) {
         /* Minion neutre (rules-core.js) : la position s'évalue en fin de
@@ -41912,10 +41915,14 @@
         // Les loups agissent à chaque fin de tour : on note l'état d'après eux.
         creaturesEvaluationEnCours = true;
         try {
-          return withSimulatedState(cloneStateForSimulation(), () => {
+          /* L'état noté est une copie : la grille de terre et la mémoire de
+             l'évaluation (planner.js), attachées à l'original, n'y servaient
+             pas. Reposées sur la copie — les loups ne touchent pas au terrain —
+             la même décision coûte deux à trois fois moins. */
+          return withSimulatedState(cloneStateForSimulation(), () => avecGrilleTerre(() => {
             loupsSimuler();
-            return creaturesEvaluerBase(playerId);
-          }) + bonus;
+            return plannerAvecMemoEvaluation(() => creaturesEvaluerBase(playerId));
+          })) + bonus;
         } finally {
           creaturesEvaluationEnCours = false;
         }

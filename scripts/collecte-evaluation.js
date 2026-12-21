@@ -13,7 +13,7 @@
 
    Une ligne JSON par partie :
      { graine, vainqueur, scores, tours,
-       positions: [{ t, j, termes, gardiens: [[gravité, force réelle, porteur, perdu]] }] }
+       positions: [{ t, j, termes, couronnes: [[distance à moi, à lui]], gardiens: [[gravité, force réelle, porteur, perdu]] }] }
    Recherche réduite (BUDGET) : on veut beaucoup de parties variées, pas les
    meilleures. Filets de temps écartés : le recueil est reproductible. */
 
@@ -62,8 +62,14 @@ if (process.argv[2] === '--ouvrier') {
       if (precedente) precedente.gardiens.forEach(x => { x[3] = vivants.has(x[4]) ? 0 : 1; x.length = 4; });
       if (!apercu.erreur && !suite.erreur) {
         const termes = {};
-        selfplay.evaluer(apercu.etat, j).termes.forEach(x => { termes[x.terme] = x.montant; });
-        positions.push({ t, j, termes, gardiens: suite.fin ? [] : selfplay.exposes(suite.etat, j)
+        let couronnes = [];
+        selfplay.evaluer(apercu.etat, j).termes.forEach(x => {
+          termes[x.terme] = x.montant;
+          if (x.terme !== 'positionCouronne') return;
+          couronnes = x.notes.map(n => (n.match(/moi (\S+), lui (\S+)/) || []).slice(1)
+            .map(v => (v === 'Infinity' ? 99 : Number(v))));
+        });
+        positions.push({ t, j, termes, couronnes, gardiens: suite.fin ? [] : selfplay.exposes(suite.etat, j)
           .map(x => [Math.round(x.graviteVue * 100) / 100, x.forceReelle, x.porteur ? 1 : 0, 0, x.id]) });
       } else positions.push({ t, j, termes: null, gardiens: [] });
       etat = suite.etat;
