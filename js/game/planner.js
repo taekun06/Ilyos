@@ -195,6 +195,7 @@
         riposteAutresIdees: 2,
         // La riposte jouée remplace l'estimation du péril d'une couronne au sol.
         riposteRemplacePeril: 1,
+        riposteRemplaceExpose: 0,
         /* Caches du planner, en masque (voir plannerCacheActif). 0 les
            contourne tous : calcul lent mais sans mémoire, qui sert de
            référence pour vérifier qu'un cache ne change aucun résultat. */
@@ -4327,8 +4328,14 @@
              la couronne n'a rien risqué. Garder aussi l'estimation compterait
              deux fois le même danger — dans P17, 800 points retenus contre un
              dépôt près de mon village que l'adversaire ne visait pas. */
-          const noteSansEstimation = PLAN_POIDS.riposteRemplacePeril
+          let noteSansEstimation = PLAN_POIDS.riposteRemplacePeril
             ? noeudFinal.note - plannerPerilSolDansNote(playerId) : noeudFinal.note;
+          /* Même double compte pour les gardiens et porteurs « exposés » : la
+             part `riposteRemplaceExpose` de ces menaces estimées est retirée. */
+          if (PLAN_POIDS.riposteRemplaceExpose) {
+            noteSansEstimation += PLAN_POIDS.riposteRemplaceExpose
+              * (plannerNotePotentiel(playerId) - noteSansEstimation);
+          }
 
           const reserveGarantie = Object.assign({ MOVE: 0, PUSH: 0, MAGIC: 0 },
             state.players[adverse.id] && state.players[adverse.id].stash);
