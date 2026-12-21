@@ -1603,7 +1603,8 @@
                   ? `${porteur.id} — blocage ${risques.blocage}, pivot ${Math.round(risques.pivot * 100) / 100}`
                   : `${porteur.id} — garantie`);
             } else {
-              ajouter("validationPreteAdverse", -PLAN_POIDS.validationPrete, porteur.id);
+              ajouter("validationPreteAdverse",
+                -(PLAN_POIDS.validationPreteAdverse ?? PLAN_POIDS.validationPrete), porteur.id);
             }
           }
 
@@ -4610,8 +4611,11 @@
            l'état prévu.
 
          Cas laissés à la page : autopsie active (elle a besoin des états
-         examinés, trop lourds à transférer), mode Rotation (marché, créatures :
-         pas encore vérifié dans le Worker), simulation en cours.
+         examinés, trop lourds à transférer), simulation en cours. Le mode
+         Rotation (marché, créatures) y restait aussi : l'Expert y jouait donc
+         avec la petite recherche de la page. Tout son état voyage dans
+         `state.rotation` ; vérifié plan pour plan sur deux parties réelles de
+         deckbuilding (scripts/verif-moteur-rotation.js).
          ===================================================================== */
       const MOTEUR_ATTENTE_MAX_MS = 30000;
       /* En arrière-plan, la recherche ne coûte plus d'images : l'Expert y
@@ -4631,7 +4635,7 @@
          quand il a tous ses gardiens, couronne éloignée du village adverse).
          Neutre entre deux CPU (19-19-2 sur 40, situations rares en self-play),
          gardé parce qu'il ne doit pas ignorer un coup légal utile. */
-      const MOTEUR_POIDS_ARRIERE_PLAN = { suiteApresRiposte: 0.5, lancerElargi: 1 };
+      const MOTEUR_POIDS_ARRIERE_PLAN = { suiteApresRiposte: 0.5, lancerElargi: 1, transportMagie: 1 };
       const MOTEUR_DANS_WORKER = typeof WorkerGlobalScope !== "undefined"
         && typeof self !== "undefined" && self instanceof WorkerGlobalScope;
       const moteur = {
@@ -4680,7 +4684,7 @@
       function moteurAutorise() {
         if (MOTEUR_DANS_WORKER || moteur.enPanne || ilyosSimulationActive) return false;
         if (typeof Worker !== "function" || !state) return false;
-        if (plannerAutopsieActive() || state.rotation) return false;
+        if (plannerAutopsieActive()) return false;
         try {
           if (/(?:^|[?&])moteur=page(?:&|$)/.test(location.search)) return false;
         } catch (_) { return false; }
