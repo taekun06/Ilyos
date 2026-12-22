@@ -30652,17 +30652,19 @@
         terrainFonctionnel: 270,
         accesCouronne: 750,
 
-        /* Réserve : valeur intrinsèque faible, et UNIQUEMENT pour les cartes
-           réellement conservables après le plafond de 5 par type. Une carte
-           qui sera défaussée en fin de tour ne vaut rien à garder — voir
-           plannerRessourcesConservables. */
-        carteConservee: 450,
+        /* RÉSERVE : ce que vaut une carte gardée pour les tours suivants,
+           UNIQUEMENT si elle survit au plafond de 5 par type (voir
+           plannerRessourcesConservables). Longtemps fixée à 7, donc nulle :
+           l'Expert dépensait tout à chaque tour. Dix parties jouées contre lui
+           (22/12) l'ont perdu 10-0 : il finissait ses tours avec 0,2 MOVE en
+           réserve contre 4,5 en face, et ne pouvait plus répondre à un gros
+           tour. Self-play classique : 300 contre 7 67-11-2, 450 contre 300
+           50-22-8, 700 contre 450 55-21-4, 700 contre 7 72-6-2 (couronnes
+           129-13) ; 1000 contre 450 23-16-1, plus d'écart. Faire décroître la
+           valeur en fin de partie n'apporte rien (25-28-7). */
+        carteConservee: 700,
         // Poids relatif de chaque type de carte gardée.
         carteConserveeParType: { MOVE: 1, PUSH: 1, MAGIC: 1 },
-        /* Une carte gardée ne sert que s'il reste des tours pour la jouer : sa
-           valeur décroît jusqu'à zéro sur les N dernières poses possibles
-           (plannerPosesRestantes). 0 = valeur constante. */
-        carteConserveeFin: 0,
         potentielReserveMax: 400,
         formeConsommee: 90,
 
@@ -32272,10 +32274,7 @@
         const parType = PLAN_POIDS.carteConserveeParType || {};
         const valeurReserve = ["MOVE", "PUSH", "MAGIC"].reduce((total, type) =>
           total + (gardees[type] || 0) * (Number.isFinite(parType[type]) ? parType[type] : 1), 0);
-        const finReserve = adverse && state.players.length === 2 ? PLAN_POIDS.carteConserveeFin : 0;
-        const horizonReserve = finReserve
-          ? Math.min(1, plannerPosesRestantes(playerId, adverse.id) / finReserve) : 1;
-        ajouter("reserve", valeurReserve * PLAN_POIDS.carteConservee * horizonReserve,
+        ajouter("reserve", valeurReserve * PLAN_POIDS.carteConservee,
           cartes === jouables
             ? `${cartes} carte(s) conservable(s)`
             : `${cartes} conservable(s) sur ${jouables} jouable(s)`);
