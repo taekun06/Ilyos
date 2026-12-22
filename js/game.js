@@ -35462,8 +35462,11 @@
           nom: "Combat",
           phrase: "CPU Combat : il chasse tes gardiens.",
           fois: { carteConservee: 0.9 },
+          /* Draft : celui de l'Expert, sans prime au contact. Placer ses
+             gardiens au plus près des adverses (draftContact 500) lui coûtait
+             des parties : 16-22-2 contre Avare, 20-18-2 sans. */
           // cibleAdverse reste bas : trop haut, il préfère menacer que tuer.
-          fixe: { gardienAdverse: 3, cibleAdverse: 300, draftContact: 500, paquetPreference: { BELIER: 4, PUSH: 3 } }
+          fixe: { gardienAdverse: 3, cibleAdverse: 300, paquetPreference: { BELIER: 4, PUSH: 3 } }
         }
       };
 
