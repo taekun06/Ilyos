@@ -27,6 +27,8 @@ const fragmentNames = [
   // Cerveau Expert V2 : s'appuie sur les noyaux de rules-core.js et sur
   // withSimulatedState, donc placé juste après.
   'planner.js',
+  // Styles de l'Expert : réglages de PLAN_POIDS prêtés par joueur.
+  'styles-cpu.js',
   // Moteur de règles, porte d'entrée unique : légalité, application et
   // événements d'une action donnée en DONNÉE, fin de tour réduite à la règle.
   // Après planner.js, dont il réutilise les noyaux des actions gratuites.

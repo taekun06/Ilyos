@@ -1448,6 +1448,7 @@
         ROTATION_POIDS, ROTATION_DRAFT, TERRITOIRE_POIDS, TRAVERSEE_POIDS, EFFONDREMENT_POIDS, CREATURES_POIDS };
       function selfplayAppliquerPoids(poids) {
         if (!poids) return null;
+        poids = cpuDeplierStyle(poids);
         const memoire = {};
         Object.keys(poids).forEach(cle => {
           const [table, champ] = cle.includes(".") ? cle.split(".") : [null, cle];

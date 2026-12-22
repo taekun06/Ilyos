@@ -229,6 +229,8 @@
         apparitionMobilite: 60,
         // Proximité de la couronne pour le choix d'une case de gardien.
         draftAccesGardien: 1200,
+        // Draft au contact des gardiens et îles adverses (style Combat). 0 = ignoré.
+        draftContact: 0,
         // Intention et pré-classement des poussées de couronne vers mon village.
         pousseeCouronne: 1,
         couronnePortee: 75,
@@ -275,6 +277,9 @@
         // Valeur du 1er, 2e… gardien ; au-delà de la table, `gardien`.
         gardienMarginal: [570, 380, 250, 190, 160],
         gardienExpose: 425,
+        /* Gardien adverse que JE peux éjecter (style Combat, styles-cpu.js).
+           0 = ignoré. */
+        cibleAdverse: 0,
         utiliteGardienMax: 1800,
         utiliteRamassage: 170,
         utiliteRelais: 230,
@@ -1831,6 +1836,10 @@
             }
             gardiensExposes += gravite * (1 + (PLAN_POIDS.exposeRole || 0) * role);
           }
+        }
+        if (adverse && PLAN_POIDS.cibleAdverse) {
+          const cibles = siens.reduce((somme, g) => somme + plannerGraviteExpulsion(adverse.id, g.r, g.c, true), 0);
+          ajouter("cibleAdverse", cibles * PLAN_POIDS.cibleAdverse, `${cibles.toFixed(2)} gardien(s) adverse(s) éjectable(s)`);
         }
         ajouter("gardiensExposes", -gardiensExposes * PLAN_POIDS.gardienExpose,
           `${gardiensExposes.toFixed(2)} gardien(s) éjectable(s), pondérés par la force requise`);
@@ -4684,13 +4693,12 @@
            simulées, départages) ; sans graine commune, deux calculs de la même
            position peuvent différer sans qu'aucun ne soit faux. */
         const { graine = null, ...poids } = reglages;
-        const memoire = {};
-        for (const cle of Object.keys(poids)) { memoire[cle] = PLAN_POIDS[cle]; PLAN_POIDS[cle] = poids[cle]; }
+        const memoire = selfplayAppliquerPoids(poids);
         if (graine !== null) setTestRandomSeed(graine);
         try { return fn(); }
         finally {
           if (graine !== null) setTestRandomSeed(null);
-          for (const cle of Object.keys(memoire)) PLAN_POIDS[cle] = memoire[cle];
+          selfplayAppliquerPoids(memoire);
         }
       }
 
@@ -4932,7 +4940,20 @@
         let note = PLAN_POIDS.draftAcces * plannerProximite(dCouronne === undefined ? Infinity : dCouronne);
         note -= PLAN_POIDS.draftVulnerabilite * plannerDraftVulnerabilite(playerId, r, c, champs.adverse);
         if (adverse && isCrownValidationCell(adverse, r, c)) note += PLAN_POIDS.blocageValidation * 0.6;
-        return note;
+        return note + plannerDraftNoteContact(playerId, r, c);
+      }
+
+      /** Proximité à vol d'oiseau d'un gardien adverse, à défaut d'une de ses
+       *  îles (PLAN_POIDS.draftContact, style Combat). */
+      function plannerDraftNoteContact(playerId, r, c) {
+        const adverse = PLAN_POIDS.draftContact ? plannerAdversaire(playerId) : null;
+        if (!adverse) return 0;
+        const gardiens = plannerGardiensDe(adverse.id).map(g => [g.r, g.c]);
+        const cibles = gardiens.length ? gardiens
+          : state.islands.filter(i => i.owner === adverse.id).flatMap(i => i.cells);
+        if (!cibles.length) return 0;
+        return PLAN_POIDS.draftContact
+          * plannerProximite(Math.min(...cibles.map(([tr, tc]) => Math.abs(tr - r) + Math.abs(tc - c))));
       }
 
       function plannerDraftCouronnes() {
@@ -5058,7 +5079,7 @@
             const d = champCouronne.get(key(r, c));
             const course = PLAN_POIDS.draftAccesGardien
               * plannerProximite(d === undefined ? Infinity : d);
-            return evaluation + course - avecGrilleTerre(() => PLAN_POIDS.draftVulnerabilite
+            return evaluation + course + plannerDraftNoteContact(playerId, r, c) - avecGrilleTerre(() => PLAN_POIDS.draftVulnerabilite
               * plannerDraftVulnerabilite(playerId, r, c, plannerDraftChampAdverse(playerId)));
           });
           if (note > meilleureNote) { meilleureNote = note; meilleure = [r, c]; }

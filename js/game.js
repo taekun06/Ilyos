@@ -16587,6 +16587,7 @@
           icon: player.icon || PLAYER_ICONS[index],
           isAI: !!player.isAI,
           aiDifficulty: player.aiDifficulty || null,
+          aiStyle: player.aiStyle || null,
           village: player.village || CORNERS[index] || CORNERS[0],
           villages: Array.isArray(player.villages) && player.villages.length
             ? player.villages
@@ -19424,7 +19425,7 @@
         const pick = draftCurrentPick();
         if (!pick || !state?.players[pick.player]?.isAI) return;
 
-        const decision = decisionDraft();
+        const decision = cpuAvecStyle(pick.player, () => decisionDraft());
         const cree = appliquerDecisionDraft(decision);
         if (cree && decision.kind === "island") {
           playSfx("island");
@@ -21298,9 +21299,13 @@
           const encoreUtile = () => token === aiRunToken && !!state && state.winner === null;
           // En arrière-plan si possible (planner.js, « RÉFLEXION EN
           // ARRIÈRE-PLAN ») ; `undefined` = à faire ici, comme avant.
-          rapport = await moteurReflechir(joueur, encoreUtile, null, MOTEUR_POIDS_ARRIERE_PLAN, MOTEUR_BUDGET_ARRIERE_PLAN);
+          rapport = await moteurReflechir(joueur, encoreUtile, null,
+            { ...MOTEUR_POIDS_ARRIERE_PLAN, ...cpuReglagesJoueur(joueur) }, MOTEUR_BUDGET_ARRIERE_PLAN);
           if (rapport === undefined) {
-            rapport = await plannerExecuterDecoupe(plannerChercherPlanRobusteEtapes(joueur), encoreUtile);
+            const memoireStyle = selfplayAppliquerPoids(cpuReglagesJoueur(joueur));
+            try {
+              rapport = await plannerExecuterDecoupe(plannerChercherPlanRobusteEtapes(joueur), encoreUtile);
+            } finally { selfplayAppliquerPoids(memoireStyle); }
           }
         } catch (erreur) {
           console.error("[ILYOS] planner en échec, repli sur la logique historique", erreur);
@@ -30564,6 +30569,8 @@
         apparitionMobilite: 60,
         // Proximité de la couronne pour le choix d'une case de gardien.
         draftAccesGardien: 1200,
+        // Draft au contact des gardiens et îles adverses (style Combat). 0 = ignoré.
+        draftContact: 0,
         // Intention et pré-classement des poussées de couronne vers mon village.
         pousseeCouronne: 1,
         couronnePortee: 75,
@@ -30610,6 +30617,9 @@
         // Valeur du 1er, 2e… gardien ; au-delà de la table, `gardien`.
         gardienMarginal: [570, 380, 250, 190, 160],
         gardienExpose: 425,
+        /* Gardien adverse que JE peux éjecter (style Combat, styles-cpu.js).
+           0 = ignoré. */
+        cibleAdverse: 0,
         utiliteGardienMax: 1800,
         utiliteRamassage: 170,
         utiliteRelais: 230,
@@ -32166,6 +32176,10 @@
             }
             gardiensExposes += gravite * (1 + (PLAN_POIDS.exposeRole || 0) * role);
           }
+        }
+        if (adverse && PLAN_POIDS.cibleAdverse) {
+          const cibles = siens.reduce((somme, g) => somme + plannerGraviteExpulsion(adverse.id, g.r, g.c, true), 0);
+          ajouter("cibleAdverse", cibles * PLAN_POIDS.cibleAdverse, `${cibles.toFixed(2)} gardien(s) adverse(s) éjectable(s)`);
         }
         ajouter("gardiensExposes", -gardiensExposes * PLAN_POIDS.gardienExpose,
           `${gardiensExposes.toFixed(2)} gardien(s) éjectable(s), pondérés par la force requise`);
@@ -35019,13 +35033,12 @@
            simulées, départages) ; sans graine commune, deux calculs de la même
            position peuvent différer sans qu'aucun ne soit faux. */
         const { graine = null, ...poids } = reglages;
-        const memoire = {};
-        for (const cle of Object.keys(poids)) { memoire[cle] = PLAN_POIDS[cle]; PLAN_POIDS[cle] = poids[cle]; }
+        const memoire = selfplayAppliquerPoids(poids);
         if (graine !== null) setTestRandomSeed(graine);
         try { return fn(); }
         finally {
           if (graine !== null) setTestRandomSeed(null);
-          for (const cle of Object.keys(memoire)) PLAN_POIDS[cle] = memoire[cle];
+          selfplayAppliquerPoids(memoire);
         }
       }
 
@@ -35267,7 +35280,20 @@
         let note = PLAN_POIDS.draftAcces * plannerProximite(dCouronne === undefined ? Infinity : dCouronne);
         note -= PLAN_POIDS.draftVulnerabilite * plannerDraftVulnerabilite(playerId, r, c, champs.adverse);
         if (adverse && isCrownValidationCell(adverse, r, c)) note += PLAN_POIDS.blocageValidation * 0.6;
-        return note;
+        return note + plannerDraftNoteContact(playerId, r, c);
+      }
+
+      /** Proximité à vol d'oiseau d'un gardien adverse, à défaut d'une de ses
+       *  îles (PLAN_POIDS.draftContact, style Combat). */
+      function plannerDraftNoteContact(playerId, r, c) {
+        const adverse = PLAN_POIDS.draftContact ? plannerAdversaire(playerId) : null;
+        if (!adverse) return 0;
+        const gardiens = plannerGardiensDe(adverse.id).map(g => [g.r, g.c]);
+        const cibles = gardiens.length ? gardiens
+          : state.islands.filter(i => i.owner === adverse.id).flatMap(i => i.cells);
+        if (!cibles.length) return 0;
+        return PLAN_POIDS.draftContact
+          * plannerProximite(Math.min(...cibles.map(([tr, tc]) => Math.abs(tr - r) + Math.abs(tc - c))));
       }
 
       function plannerDraftCouronnes() {
@@ -35393,12 +35419,75 @@
             const d = champCouronne.get(key(r, c));
             const course = PLAN_POIDS.draftAccesGardien
               * plannerProximite(d === undefined ? Infinity : d);
-            return evaluation + course - avecGrilleTerre(() => PLAN_POIDS.draftVulnerabilite
+            return evaluation + course + plannerDraftNoteContact(playerId, r, c) - avecGrilleTerre(() => PLAN_POIDS.draftVulnerabilite
               * plannerDraftVulnerabilite(playerId, r, c, plannerDraftChampAdverse(playerId)));
           });
           if (note > meilleureNote) { meilleureNote = note; meilleure = [r, c]; }
         }
         return meilleure;
+      }
+      /* =====================================================================
+         STYLES DU CPU EXPERT (demande de Taekun, 22/12)
+
+         Même moteur de recherche, autres priorités : un style est un jeu de
+         réglages de PLAN_POIDS (et des tables des modes) prêté pendant les
+         décisions de ce joueur — draft, choix de cartes et tours.
+
+         `fois` multiplie le réglage courant : un style suit donc les
+         réajustements du barème. `fixe` le remplace.
+         ===================================================================== */
+      const CPU_STYLES = {
+        // Court après la couronne et marque vite, quitte à s'exposer.
+        rush: {
+          nom: "Rush",
+          fois: { carteConservee: 0.6, courseParCase: 2.5, accesCouronne: 2, couronnePortee: 4,
+            validationPrete: 1.4, gardienExpose: 0.7, porteurExposeRiposte: 0.7,
+            draftRoute: 2.5, draftAcces: 1.6, draftAccesGardien: 2, draftVulnerabilite: 0.6 },
+          fixe: { paquetPreference: { ELAN: 4, BOND: 4 } }
+        },
+        // Garde ses cartes, se protège, puis joue un très gros tour.
+        econome: {
+          nom: "Économe",
+          fois: { draftVulnerabilite: 1.5 },
+          fixe: { paquetPreference: { ARCANE: 4, MAGIC: 2 } }
+        },
+        // Chasse les gardiens adverses.
+        combat: {
+          nom: "Combat",
+          fois: { carteConservee: 0.6, gardienMarginal: 3, utiliteMenace: 2, utiliteMenaceMultiple: 2 },
+          fixe: { cibleAdverse: 900, draftContact: 1500, paquetPreference: { BELIER: 4, PUSH: 3 } }
+        }
+      };
+
+      /** Les réglages d'un style, en clés de PLAN_POIDS. `null` si inconnu. */
+      function cpuStylePoids(nom) {
+        const style = CPU_STYLES[nom];
+        if (!style) return null;
+        const poids = { ...style.fixe };
+        for (const [cle, facteur] of Object.entries(style.fois)) {
+          const base = PLAN_POIDS[cle];
+          poids[cle] = Array.isArray(base) ? base.map(v => v * facteur) : base * facteur;
+        }
+        return poids;
+      }
+
+      /** Déplie `{ style: "rush", … }` en réglages ; les autres clés priment. */
+      function cpuDeplierStyle(poids) {
+        if (!poids || !poids.style) return poids;
+        const { style, ...reste } = poids;
+        return { ...cpuStylePoids(style), ...reste };
+      }
+
+      /** Le style d'un joueur CPU, à joindre aux réglages prêtés. */
+      function cpuReglagesJoueur(playerId) {
+        const style = state?.players?.[playerId]?.aiStyle;
+        return style && CPU_STYLES[style] ? { style } : {};
+      }
+
+      /** Joue `fn` avec le style de ce joueur. */
+      function cpuAvecStyle(playerId, fn) {
+        const memoire = selfplayAppliquerPoids(cpuReglagesJoueur(playerId));
+        try { return fn(); } finally { selfplayAppliquerPoids(memoire); }
       }
       /* =====================================================================
          MOTEUR DE RÈGLES — porte d'entrée unique (refonte, étape 1)
@@ -40945,6 +41034,8 @@
          « jamais d'achat », couronnes 29-56) ; payé seulement avec les cartes
          qui seraient perdues (stratégie 3), il gagne 25-11-4 (couronnes 57-29). */
       PLAN_POIDS.marcheStrategie = 3;
+      // Cartes favorites d'un style (styles-cpu.js), ajoutées à la priorité.
+      PLAN_POIDS.paquetPreference = null;
       const PAQUET_PRIORITE = { BELIER: 6, ELAN: 5, ARCANE: 5, BOND: 4, MAGIC: 3, PUSH: 2, MOVE: 0 };
       function plannerChoisirAchat(playerId) {
         const player = state?.players?.[playerId];
@@ -40977,7 +41068,7 @@
           .reduce((total, k) => total + paquetCompte(player, k) * PAQUET_CARTES[k].valeur, 0);
         visibles.forEach((action, i) => {
           const manque = 6 - Math.min(6, valeurDuType(PAQUET_CARTES[action].type));
-          const n = PAQUET_PRIORITE[action] + manque * .4;
+          const n = PAQUET_PRIORITE[action] + (PLAN_POIDS.paquetPreference?.[action] || 0) + manque * .4;
           if (n > note) { note = n; meilleur = i; }
         });
         if (meilleur < 0) return null;
@@ -41072,7 +41163,7 @@
         }
         choix.cartes.forEach((action, i) => {
           if (choix.pris.some(x => x.index === i)) return;
-          const n = PAQUET_PRIORITE[action] + (6 - Math.min(6, valeurDuType(PAQUET_CARTES[action].type))) * .4;
+          const n = PAQUET_PRIORITE[action] + (PLAN_POIDS.paquetPreference?.[action] || 0) + (6 - Math.min(6, valeurDuType(PAQUET_CARTES[action].type))) * .4;
           if (n > note) { note = n; meilleur = i; }
         });
         return meilleur < 0 ? null : { type: "CHOIX_DEPART", index: meilleur };
@@ -41111,7 +41202,7 @@
       function choixJouerIA(playerId) {
         if (choixJoueurAuTrait()?.id !== playerId) return false;
         let index = null;
-        try { index = plannerChoisirDepart(playerId)?.index ?? null; } catch (erreur) { console.warn("[ILYOS] choix CPU", erreur); }
+        try { index = cpuAvecStyle(playerId, () => plannerChoisirDepart(playerId))?.index ?? null; } catch (erreur) { console.warn("[ILYOS] choix CPU", erreur); }
         const choix = state.rotation.choix;
         if (index === null) index = choix.cartes.findIndex((_, i) => !choix.pris.some(x => x.index === i));
         return index >= 0 && choixPrendre(index);
@@ -41195,7 +41286,7 @@
           return false;
         }
         if (paquetActif() && player?.isAI && state.winner === null) {
-          const achat = plannerChoisirAchat(player.id);
+          const achat = cpuAvecStyle(player.id, () => plannerChoisirAchat(player.id));
           if (achat) paquetAcheter(achat.index, achat.exiler);
         }
         return paquetEndTurnBase(force);
@@ -68023,6 +68114,7 @@
         ROTATION_POIDS, ROTATION_DRAFT, TERRITOIRE_POIDS, TRAVERSEE_POIDS, EFFONDREMENT_POIDS, CREATURES_POIDS };
       function selfplayAppliquerPoids(poids) {
         if (!poids) return null;
+        poids = cpuDeplierStyle(poids);
         const memoire = {};
         Object.keys(poids).forEach(cle => {
           const [table, champ] = cle.includes(".") ? cle.split(".") : [null, cle];

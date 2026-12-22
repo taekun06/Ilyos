@@ -1042,6 +1042,7 @@
           icon: player.icon || PLAYER_ICONS[index],
           isAI: !!player.isAI,
           aiDifficulty: player.aiDifficulty || null,
+          aiStyle: player.aiStyle || null,
           village: player.village || CORNERS[index] || CORNERS[0],
           villages: Array.isArray(player.villages) && player.villages.length
             ? player.villages
@@ -3879,7 +3880,7 @@
         const pick = draftCurrentPick();
         if (!pick || !state?.players[pick.player]?.isAI) return;
 
-        const decision = decisionDraft();
+        const decision = cpuAvecStyle(pick.player, () => decisionDraft());
         const cree = appliquerDecisionDraft(decision);
         if (cree && decision.kind === "island") {
           playSfx("island");
