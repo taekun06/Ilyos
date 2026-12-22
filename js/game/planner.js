@@ -276,6 +276,8 @@
         gardien: 125,
         // Valeur du 1er, 2e… gardien ; au-delà de la table, `gardien`.
         gardienMarginal: [570, 380, 250, 190, 160],
+        // Poids d'un gardien adverse en jeu, relatif à l'un des miens (style Combat : plus).
+        gardienAdverse: 1,
         gardienExpose: 425,
         /* Gardien adverse que JE peux éjecter (style Combat, styles-cpu.js).
            0 = ignoré. */
@@ -1755,7 +1757,8 @@
           for (let i = 0; i < n; i++) total += i < table.length ? table[i] : PLAN_POIDS.gardien;
           return total;
         };
-        ajouter("gardiensPresents", valeurEquipe(miens.length) - valeurEquipe(siens.length),
+        ajouter("gardiensPresents",
+          valeurEquipe(miens.length) - valeurEquipe(siens.length) * PLAN_POIDS.gardienAdverse,
           `${miens.length} contre ${siens.length}`);
 
         const couronnesLibres = activeArtifacts().filter(a => !a.carrierId && Number.isFinite(a.r));

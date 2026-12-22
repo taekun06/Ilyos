@@ -30616,6 +30616,8 @@
         gardien: 125,
         // Valeur du 1er, 2e… gardien ; au-delà de la table, `gardien`.
         gardienMarginal: [570, 380, 250, 190, 160],
+        // Poids d'un gardien adverse en jeu, relatif à l'un des miens (style Combat : plus).
+        gardienAdverse: 1,
         gardienExpose: 425,
         /* Gardien adverse que JE peux éjecter (style Combat, styles-cpu.js).
            0 = ignoré. */
@@ -32095,7 +32097,8 @@
           for (let i = 0; i < n; i++) total += i < table.length ? table[i] : PLAN_POIDS.gardien;
           return total;
         };
-        ajouter("gardiensPresents", valeurEquipe(miens.length) - valeurEquipe(siens.length),
+        ajouter("gardiensPresents",
+          valeurEquipe(miens.length) - valeurEquipe(siens.length) * PLAN_POIDS.gardienAdverse,
           `${miens.length} contre ${siens.length}`);
 
         const couronnesLibres = activeArtifacts().filter(a => !a.carrierId && Number.isFinite(a.r));
@@ -35440,7 +35443,7 @@
         // Court après la couronne et marque vite, quitte à s'exposer.
         rush: {
           nom: "Rush",
-          fois: { carteConservee: 0.85, courseParCase: 2.5, accesCouronne: 1.7, couronnePortee: 4,
+          fois: { courseParCase: 2.5, accesCouronne: 1.7, couronnePortee: 4,
             validationPrete: 1.5, draftRoute: 2.5, draftAcces: 1.6, draftAccesGardien: 1.6, draftVulnerabilite: 0.8 },
           fixe: { paquetPreference: { ELAN: 4, BOND: 4 } }
         },
@@ -35453,8 +35456,9 @@
         // Chasse les gardiens adverses.
         combat: {
           nom: "Combat",
-          fois: { carteConservee: 0.85, gardienMarginal: 2, utiliteMenace: 2, utiliteMenaceMultiple: 2 },
-          fixe: { cibleAdverse: 700, draftContact: 500, paquetPreference: { BELIER: 4, PUSH: 3 } }
+          fois: { carteConservee: 0.9 },
+          // cibleAdverse reste bas : trop haut, il préfère menacer que tuer.
+          fixe: { gardienAdverse: 3, cibleAdverse: 300, draftContact: 500, paquetPreference: { BELIER: 4, PUSH: 3 } }
         }
       };
 
