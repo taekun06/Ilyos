@@ -1,9 +1,8 @@
       /* =====================================================================
          PUZZLES — la collection
 
-         Quarante énigmes, de la leçon de poussée aux Murs étoilés, au-delà
-         des Grands Archipels. Le moteur vit dans js/game/puzzle.js ; ce fragment ne
-         contient que des données, et leur ORDRE est celui de la campagne :
+         Cinquante et une énigmes, de la leçon de poussée aux Gestes rares.
+         Le moteur vit dans js/game/puzzle.js ; ce fragment ne contient que des données, et leur ORDRE est celui de la campagne :
          « Les Voies d'Ilyos » se joue de haut en bas de ce tableau, pas dans
          l'ordre des identifiants, qui ne dit plus que l'ancienneté.
 
@@ -3598,6 +3597,212 @@
             {a: "POUSSER_MUR", who: "H", mur: "TOUR", force: 3},
             {a: "MOVE", who: "H", to: [1, 2]},
             {a: "MOVE", who: "H", to: [0, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LA MOISSON — Acte XIV, les gestes rares.
+           Six rivaux, deux cartes POUSSER : aucune poussée ordinaire ne suffit, un
+           mur poussé de face doit emporter trois rivaux d'un coup, deux fois. Il
+           faut donc aligner les rivaux contre le mur en tournant leurs îles, et le
+           mur doit ensuite servir une seconde fois ailleurs qu'à son départ.
+           Piège : une rotation de trop laisse de la terre derrière un rival, et il
+           recule au lieu de tomber.
+
+           Optimum 10 PROUVÉ (main exacte) par recherche exhaustive par coût
+           croissant hors moteur, avec élagage sûr (rivaux restants > trois par
+           carte POUSSER). Une seule solution trouvée, rejouée dans le vrai moteur. */
+        {
+          id: "p54-moisson",
+          acte: "XIV",
+          principe: "MESURE",
+          verite: "Un mur ne sert pas qu'une fois.",
+          title: "La moisson",
+          tagline: "Six rivaux. Deux cartes Pousser. Compte bien.",
+          brief: "Fais tomber les six rivaux hors du plateau.",
+          focus: [3, 4],
+          board: 11,
+          sanctuary: false,
+          villages: {},
+          islands: [
+            {key: "IA", cells: [[1, 2], [2, 2], [3, 2]]},
+            {key: "IB", cells: [[3, 6], [3, 7], [4, 6]]},
+            {key: "IC", cells: [[2, 5], [3, 5]]},
+            [[6, 6]],
+            [[4, 3]],
+            [[5, 4]],
+            [[5, 5]],
+            [[4, 7]]
+          ],
+          guardians: [
+            {key: "R1", p: 1, r: 2, c: 5},
+            {key: "R2", p: 1, r: 2, c: 2},
+            {key: "R3", p: 1, r: 3, c: 5},
+            {key: "R4", p: 1, r: 3, c: 2},
+            {key: "R5", p: 1, r: 3, c: 7},
+            {key: "A", p: 0, r: 5, c: 5},
+            {key: "R6", p: 1, r: 1, c: 2}
+          ],
+          murs: [
+            {key: "M1", o: "h", i: 4, j: 2, n: 3}
+          ],
+          hand: {MOVE: 4, PUSH: 2, MAGIC: 4},
+          par: 10,
+          goal: {type: "eliminateAll"},
+          winTitle: "Six rivaux, deux gestes",
+          winLine: "Les îles les ont alignés, le mur a fait le reste.",
+          failLine: "Il reste un rival debout, et plus rien pour le pousser.",
+          solution: [
+            {a: "MOVE", who: "A", to: [5, 4]},
+            {a: "MAGIC", island: "IA", pivot: [3, 2], turns: 1, direction: 1},
+            {a: "MAGIC", island: "IC", pivot: [2, 5], turns: 2, direction: 1},
+            {a: "MAGIC", island: "IB", pivot: [4, 6], turns: 1, direction: -1},
+            {a: "MOVE", who: "A", to: [4, 3]},
+            {a: "POUSSER_MUR", who: "A", mur: "M1", force: 1},
+            {a: "MOVE", who: "A", to: [3, 3]},
+            {a: "MAGIC", island: "IA", pivot: [3, 4], turns: 1, direction: 1, mode: "deux"},
+            {a: "POUSSER_MUR", who: "A", mur: "M1", force: 1}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE PASSEUR — Acte XIV, les gestes rares.
+           Trois rives séparées, une seule île mobile. Chacun est presque chez lui,
+           mais porte la couronne d'un autre. Ce ne sont pas les Gardiens qui
+           voyagent : ils posent leur couronne sur la Barque, et c'est elle qui fait
+           la tournée. Trois rotations pour trois livraisons.
+
+           Optimum 10 PROUVÉ avec cette main (exacte) par recherche exhaustive par
+           coût croissant hors moteur (2,2 millions de positions). */
+        {
+          id: "p55-passeur",
+          acte: "XIV",
+          principe: "TRACE",
+          verite: "Celui qui voyage n'est pas celui qui arrive.",
+          title: "Le passeur",
+          tagline: "Trois rives, une seule barque, et chacun porte la couronne d'un autre.",
+          brief: "Assieds chaque Gardien sur le trône de sa couleur, sa propre couronne en tête.",
+          focus: [5, 5],
+          board: 11,
+          sanctuary: false,
+          villages: {},
+          islands: [
+            {key: "I1", cells: [[5, 3], [5, 4], [5, 5]]},
+            [[4, 3]],
+            [[3, 3]],
+            [[6, 5]],
+            [[7, 5]],
+            [[3, 7]],
+            [[4, 7]],
+            [[3, 8]]
+          ],
+          guardians: [
+            {key: "BL", p: 0, r: 3, c: 3, crown: 2, couleur: 1},
+            {key: "RO", p: 0, r: 7, c: 5, crown: 3, couleur: 2},
+            {key: "JA", p: 0, r: 3, c: 7, crown: 1, couleur: 3}
+          ],
+          hand: {MOVE: 7, PUSH: 0, MAGIC: 3},
+          par: 10,
+          goal: {type: "couleursAuTrone", trones: {1: [3, 3], 2: [7, 5], 3: [3, 8]}},
+          winTitle: "La tournée est finie",
+          winLine: "Trois rotations, trois couronnes rendues.",
+          failLine: "Une couronne est restée sur la mauvaise rive.",
+          solution: [
+            {a: "MOVE", who: "BL", to: [4, 3]},
+            {a: "DROP", who: "BL", on: [5, 3]},
+            {a: "MOVE", who: "RO", to: [6, 5]},
+            {a: "DROP", who: "RO", on: [5, 5]},
+            {a: "MAGIC", island: "I1", pivot: [5, 4], turns: 1, direction: -1},
+            {a: "PICKUP", who: "RO", on: [6, 4]},
+            {a: "MOVE", who: "JA", to: [4, 7]},
+            {a: "MAGIC", island: "I1", pivot: [4, 4], turns: 1, direction: -1},
+            {a: "DROP", who: "JA", on: [4, 6]},
+            {a: "MAGIC", island: "I1", pivot: [4, 5], turns: 2, direction: 1},
+            {a: "PICKUP", who: "JA", on: [4, 6]},
+            {a: "PICKUP", who: "BL", on: [4, 4]},
+            {a: "MOVE", who: "BL", to: [3, 3]},
+            {a: "MOVE", who: "RO", to: [7, 5]},
+            {a: "MOVE", who: "JA", to: [3, 8]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LES CINQ EXILÉS — Acte XIV, les gestes rares.
+           Un 13×13, onze îles mobiles, cinq Gardiens rejetés aux bords du monde et
+           quatre rivaux en travers. N'importe quel Gardien peut prendre n'importe
+           quelle case de la croix : qui va où est la première décision, et l'ordre
+           d'arrivée la seconde, car le premier assis gêne les suivants.
+
+           23 = MEILLEURE CONNUE, non prouvée (13×13 avec Magie : la recherche
+           exhaustive est hors de portée). Faisceaux de 10 000 positions sans mieux ;
+           un faisceau de 4 000 ne trouve aucune solution. */
+        {
+          id: "p56-exiles",
+          acte: "XIV",
+          principe: "CADENCE",
+          verite: "Le premier arrivé ferme la porte aux autres.",
+          title: "Les cinq exilés",
+          tagline: "Cinq Gardiens aux cinq bouts du monde, et une croix qui les attend.",
+          brief: "Réunis tes cinq Gardiens sur les cinq cases marquées, au centre.",
+          focus: [6, 6],
+          board: 13,
+          sanctuary: false,
+          villages: {},
+          islands: [
+            {key: "I1", cells: [[12, 7], [11, 8], [11, 7], [11, 6], [10, 7]]},
+            {key: "I2", cells: [[7, 10], [7, 9], [6, 11], [6, 10]]},
+            {key: "I3", cells: [[2, 7], [2, 8], [3, 7], [3, 8]]},
+            {key: "I4", cells: [[5, 3], [4, 3], [6, 4], [5, 4]]},
+            {key: "I5", cells: [[9, 3], [9, 4], [9, 5], [10, 4]]},
+            {key: "I6", cells: [[1, 3], [0, 2], [1, 2], [2, 2], [1, 1]]},
+            {key: "I7", cells: [[3, 4], [4, 5], [3, 5], [2, 5], [3, 6]]},
+            {key: "I8", cells: [[1, 12], [1, 11], [2, 11]]},
+            {key: "I9", cells: [[12, 2], [11, 2], [10, 2]]},
+            {key: "I10", cells: [[5, 7], [6, 8], [5, 8], [4, 8], [5, 9]]},
+            {key: "I11", cells: [[9, 6], [8, 6], [8, 5]]},
+            [[6, 6]],
+            [[5, 6]],
+            [[6, 5]],
+            [[6, 7]],
+            [[7, 6]],
+            [[2, 6]],
+            [[4, 6]]
+          ],
+          guardians: [
+            {key: "A", p: 0, r: 1, c: 3},
+            {key: "B", p: 0, r: 9, c: 3},
+            {key: "C", p: 0, r: 1, c: 12},
+            {key: "D", p: 0, r: 2, c: 11},
+            {key: "E", p: 0, r: 11, c: 2},
+            {key: "R1", p: 1, r: 9, c: 6},
+            {key: "R2", p: 1, r: 2, c: 5},
+            {key: "R3", p: 1, r: 6, c: 5},
+            {key: "R4", p: 1, r: 3, c: 7}
+          ],
+          hand: {MOVE: 12, PUSH: 4, MAGIC: 8},
+          par: 23,
+          goal: {type: "occupyCells", player: 0, cells: [[6, 6], [5, 6], [6, 5], [6, 7], [7, 6]]},
+          winTitle: "Tous rentrés",
+          winLine: "Cinq routes, une seule croix, et personne n'est resté dehors.",
+          failLine: "Une case de la croix est restée vide.",
+          solution: [
+            {a: "MAGIC", island: "I8", pivot: [2, 11], turns: 2, direction: 1},
+            {a: "MAGIC", island: "I8", pivot: [3, 10], turns: 2, direction: 1},
+            {a: "MAGIC", island: "I5", pivot: [9, 4], turns: 2, direction: 1},
+            {a: "MAGIC", island: "I9", pivot: [10, 2], turns: 2, direction: 1},
+            {a: "MOVE", who: "B", to: [8, 5]},
+            {a: "MOVE", who: "E", to: [9, 3]},
+            {a: "MAGIC", island: "I5", pivot: [8, 4], turns: 2, direction: 1},
+            {a: "PUSH", who: "B", on: [7, 5], force: 1},
+            {a: "MOVE", who: "C", to: [3, 9]},
+            {a: "PUSH", who: "C", on: [4, 9], force: 1},
+            {a: "MOVE", who: "C", to: [4, 8]},
+            {a: "MAGIC", island: "I10", pivot: [5, 8], turns: 2, direction: 1},
+            {a: "MAGIC", island: "I6", pivot: [2, 2], turns: 1, direction: 1},
+            {a: "MOVE", who: "A", to: [3, 4]},
+            {a: "MAGIC", island: "I7", pivot: [3, 5], turns: 1, direction: -1},
+            {a: "MOVE", who: "D", to: [6, 7]},
+            {a: "PUSH", who: "C", on: [6, 7], force: 1},
+            {a: "MOVE", who: "C", to: [6, 7]},
+            {a: "MOVE", who: "A", to: [5, 6]},
+            {a: "MOVE", who: "B", to: [7, 6]}
           ]
         }
       );
