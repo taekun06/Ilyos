@@ -23,13 +23,13 @@ const { fork } = require('node:child_process');
 const BUDGET = { largeurFaisceau: 14, etatsMax: 1200 };
 const COMMUNS = { securiteFacteur: 20, transportMagie: 1, lancerElargi: 1,
   'PLAN_RIPOSTE.finalistes': 3, 'PLAN_RIPOSTE.etatsMax': 250, 'PLAN_RIPOSTE.decisionsMax': 5 };
-const POIDS = { validationPrete: 1000, exposeCouronneContestee: 900, exposeCatastrophe: 2400,
-  gardienExpose: 500, utiliteInterception: 600, utiliteMenace: 450, utiliteDefense: 500,
-  blocageValidation: 900, blocageSubi: 1, doubleDeuxCases: 1200, doubleTroisCases: 650,
-  relaisParAction: 300, terrainFonctionnel: 600, accesCouronne: 400, placeIntervention: 800,
-  courseParCase: 60, perilCouronneSol: 1, departageFin: 2000, formeConsommee: 90 };
+const POIDS = { validationPrete: 2000, validationPreteAdverse: 2350, pointValide: 6300, exposeCouronneContestee: 725, exposeCatastrophe: 1935,
+  gardienExpose: 425, utiliteInterception: 345, utiliteMenace: 260, utiliteDefense: 800,
+  blocageValidation: 530, blocageSubi: 1, doubleDeuxCases: 1200, doubleTroisCases: 650,
+  relaisParAction: 180, terrainFonctionnel: 270, accesCouronne: 750, placeIntervention: 580,
+  courseParCase: 66, perilCouronneSol: 0.8, departageFin: 2500, formeConsommee: 90 };
 const TABLES = { couronneParDistance: [2600, 2100, 1700, 1150, 700, 400, 200],
-  gardienMarginal: [900, 600, 400, 300, 250] };
+  gardienMarginal: [570, 380, 250, 190, 160] };
 
 if (process.argv[2] === '--ouvrier') {
   const [sortie, graine, minutes, rang] = [process.argv[3], ...process.argv.slice(4).map(Number)];

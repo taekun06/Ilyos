@@ -30380,8 +30380,18 @@
          sa position, pas par qui la porte ; et un gardien vaut ce qu'il fait,
          pas d'exister. Les bonus forfaitaires ont donc quasiment disparu. */
       const PLAN_POIDS = {
+        /* AJUSTÉ PAR RÉGRESSION (12/2026). 2 178 parties entre Experts aux
+           barèmes tirés au hasard (scripts/collecte-evaluation.js) : quels
+           termes, en fin de tour, annoncent le vainqueur ? Un point et une
+           validation prête étaient très sous-cotés (×2,5 et ×4 à 5,5), la
+           présence des gardiens, leur utilité et la mobilité très sur-cotées.
+           On a fait la MOITIÉ du chemin (racine du multiplicateur) : 53
+           victoires, 22 défaites, 5 nuls contre l'ancien barème sur 80
+           parties, couronnes 121 contre 53 ; le chemin entier gagne moins
+           (48-30-2). Les mesures plus anciennes citées ci-dessous comparent
+           des valeurs d'avant cet ajustement. */
         victoire: 1e6,
-        pointValide: 4000,
+        pointValide: 6300,
 
         /* Position physique d'une couronne, par distance au village. Non
            linéaire à dessein : deux cases valent bien plus que le double de
@@ -30407,7 +30417,7 @@
            81 victoires, 70 défaites, 9 nuls (53 %) ; 4000 fait moins bien
            (18-21-1 sur 40), 1000 ne se voit pas (20-18-2). Gain faible, gardé
            parce que le CPU doit connaître la règle de départage. */
-        departageFin: 2000,
+        departageFin: 2500,
         departageProximite: [1, 1, 0.85, 0.7, 0.55, 0.4, 0.28, 0.18, 0.1],
         departageEcartMax: 3,
         // Voir « QUI JOUE ENSUITE » dans l'évaluateur (0 = ancien calcul).
@@ -30438,7 +30448,7 @@
            gardien quand un porteur vient valider. Valeur par village, selon
            le nombre de poses légales (0, 1, 2, 3+), pondérée par la menace
            sur ce village ; le miroir compte contre moi. 0 = ignorée. */
-        placeIntervention: 800,
+        placeIntervention: 580,
         placeInterventionTable: [0, 0.6, 0.85, 1],
         /* Poussée longue prêtée à l'adversaire selon sa PIOCHE probable
            (plannerGraviteExpulsion). 0 = réserve seule, 1 = gardiens non
@@ -30542,9 +30552,9 @@
            12 contre 10 ; avec la poussée adverse probable et le blocage subi,
            contre la version du 03/10 : 40 parties, 60 % ± 7,7 (15-7-18),
            couronnes 26 contre 13, pertes de gardiens égales. */
-        courseParCase: 60,
+        courseParCase: 66,
         courseHorizon: 16,
-        perilCouronneSol: 1,
+        perilCouronneSol: 0.8,
         perilParPose: 0.5,
         apparitionObjectif: 200,
         apparitionAcces: 400,
@@ -30559,7 +30569,9 @@
         couronnePortee: 75,
         /* Porteur sur une case de validation libre : le point tombera au
            début de son prochain tour. Voir l'évaluateur. */
-        validationPrete: 1000,
+        validationPrete: 2000,
+        // Le même porteur chez l'adversaire : son point tombe avant que je rejoue.
+        validationPreteAdverse: 2350,
         /* Une couronne encore en attente entrera au sanctuaire au prochain
            tour : elle vaut déjà sa position future, à moitié prix. */
         couronneEnAttenteFacteur: 0.5,
@@ -30573,17 +30585,17 @@
         doubleTroisCases: 650,
 
         // Relais : environ 300 par action réellement économisée.
-        relaisParAction: 300,
-        relaisMaxParCouronne: 1000,
+        relaisParAction: 180,
+        relaisMaxParCouronne: 590,
         // Passe par une case commune : part du gain comptée (voir le relais).
         relaisADistance: 0.5,
 
         /* Exposition du porteur, jugée par la position où la couronne
            RESTERAIT. Les règles la font tomber sur la dernière case valide. */
-        exposeCouronneSure: 400,
-        exposeCouronneContestee: 900,
-        exposeCouronneFavorableAdverse: 1600,
-        exposeCatastrophe: 2400,
+        exposeCouronneSure: 320,
+        exposeCouronneContestee: 725,
+        exposeCouronneFavorableAdverse: 1290,
+        exposeCatastrophe: 1935,
         /* Porteur éjectable : c'est l'ADVERSAIRE qui joue, et son pousseur finit
            collé à la couronne tombée — il la ramasse dans la foulée. Le cas
            « sûr » (couronne à une case de mon village, ou sur ma case de
@@ -30594,18 +30606,18 @@
         porteurExposeRiposte: 1,
 
         // Gardien : présence faible, utilité positionnelle décisive.
-        gardien: 200,
+        gardien: 125,
         // Valeur du 1er, 2e… gardien ; au-delà de la table, `gardien`.
-        gardienMarginal: [900, 600, 400, 300, 250],
-        gardienExpose: 500,
+        gardienMarginal: [570, 380, 250, 190, 160],
+        gardienExpose: 425,
         utiliteGardienMax: 1800,
-        utiliteRamassage: 300,
-        utiliteRelais: 400,
-        utiliteDefense: 500,
-        utiliteInterception: 600,
-        utiliteMenace: 450,
-        utiliteMenaceMultiple: 900,
-        blocageValidation: 900,
+        utiliteRamassage: 170,
+        utiliteRelais: 230,
+        utiliteDefense: 800,
+        utiliteInterception: 345,
+        utiliteMenace: 260,
+        utiliteMenaceMultiple: 520,
+        blocageValidation: 530,
         // Gardien adverse sur une case de mes villages : miroir du blocage (0 = ignoré).
         blocageSubi: 1,
         /* Validation prête escomptée des parades blocage et pivot
@@ -30620,10 +30632,10 @@
 
         /* Urgence à deux points. Grands nombres, mais jamais terminaux : une
            menace n'est pas une défaite. */
-        urgenceDefaitePresqueForcee: 20000,
-        urgenceDefaiteForte: 12000,
-        urgenceVictoirePresquePrete: 15000,
-        urgenceVictoireForte: 8000,
+        urgenceDefaitePresqueForcee: 14000,
+        urgenceDefaiteForte: 8500,
+        urgenceVictoirePresquePrete: 10600,
+        urgenceVictoireForte: 5650,
 
         /* TERRAIN FONCTIONNEL. Les anciens critères — route abstraite,
              contrôle de surface, bordure de vide — sont abandonnés : ils ne
@@ -30637,14 +30649,14 @@
              gardien — l'utilité de ce gardien domine — mais devient le critère
              principal quand le plafond de gardiens est atteint, et c'est lui
              qui empêche alors le retour des égalités massives entre poses. */
-        terrainFonctionnel: 600,
-        accesCouronne: 400,
+        terrainFonctionnel: 270,
+        accesCouronne: 750,
 
         /* Réserve : valeur intrinsèque faible, et UNIQUEMENT pour les cartes
            réellement conservables après le plafond de 5 par type. Une carte
            qui sera défaussée en fin de tour ne vaut rien à garder — voir
            plannerRessourcesConservables. */
-        carteConservee: 5,
+        carteConservee: 7,
         potentielReserveMax: 400,
         formeConsommee: 90,
 
