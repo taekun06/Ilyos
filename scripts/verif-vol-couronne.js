@@ -9,7 +9,12 @@
      2. le danger : un porteur qu'un gardien adverse peut rejoindre est
         « volable » (terme porteurVolable) ;
      3. la position de la capture du 29/09, côté jaune (6 MOVE, 3 PUSH,
-        1 MAGIC) : l'IA prend au moins une couronne à violet.                          */
+        1 MAGIC) : l'IA prend au moins une couronne à violet.
+
+   RÉSERVE à bas prix (7) pour le contrôle 3 : il vérifie que le planner CONNAÎT
+   le coup, pas qu'il vaut ses cartes. Au prix normal (PLAN_POIDS.carteConservee),
+   l'Expert préfère ici ne pas voler : violet reprendrait la couronne au tour
+   suivant (4 101 avec le vol, 4 348 sans, riposte comptée).                  */
 
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -28,6 +33,7 @@ const TERRE = [[2,5],[2,6],[3,3],[3,4],[3,5],[3,7],[4,2],[4,3],[4,4],[4,6],[4,7]
       const source = fs.readFileSync(path.join(__dirname, '../js/game.js'), 'utf8');
       const hook = `window.TEST_VOL = (terre, jaune, main) => {
         state = state || {};
+        PLAN_POIDS.carteConservee = 7; // voir RÉSERVE en tête du banc
         benchPoserPosition({ seed: 3, islandPlacedThisTurn: false, aiPlayer: 0,
           islands: terre.map(cell => ({ owner: 0, cells: [cell] })),
           characters: [{ id: 'jaune', player: 0, r: jaune[0], c: jaune[1] },
