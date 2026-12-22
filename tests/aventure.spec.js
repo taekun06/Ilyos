@@ -23,6 +23,20 @@ test('aventure solo · traversée du Levant, duel sur place et reprise', async (
   await clic(17, 15);
   expect((await etat()).sac).toHaveLength(1);
 
+  // La première île mène à deux voyageurs : un seul suit, avec son don.
+  await page.evaluate(() => { ILYOS_AVENTURE.sac(0); ILYOS_AVENTURE.sac(0); ILYOS_AVENTURE.sac(0); ILYOS_AVENTURE.poser(17, 14); });
+  await clic(16, 12);
+  await page.click('#avVoile [data-g="av-etranger-0"]');
+  expect((await etat()).troupe.map(g => g[0])).toEqual(['hero0', 'hero3']);
+  await clic(17, 15);
+  await clic(18, 17);
+  await page.evaluate(() => ILYOS_AVENTURE.sac(0));
+  // Le barbare brise le rocher du hameau, qui cachait une île.
+  await clic(19, 19);
+  await clic(20, 18);
+  await clic(20, 18);
+  expect((await etat()).sac).toHaveLength(2);
+
   // Sans le pont tourné, la berge nord est hors d'atteinte.
   await clic(14, 16);
   await clic(9, 16);
@@ -43,24 +57,39 @@ test('aventure solo · traversée du Levant, duel sur place et reprise', async (
   expect((await etat()).iles.find(i => i.cle === 'R9').cells).not.toEqual(avantTour);
 
   // L'île du sac comble le vide jusqu'à l'arène.
-  await page.evaluate(() => { ILYOS_AVENTURE.sac(0); ILYOS_AVENTURE.poser(6, 17); });
+  await page.evaluate(() => { ILYOS_AVENTURE.sac(0); ILYOS_AVENTURE.poser(7, 17); });
   expect((await etat()).iles.filter(i => i.sac)).toHaveLength(1);
   await page.evaluate(() => ILYOS_AVENTURE.clic(5, 17));
   await page.waitForFunction(() => ILYOS_AVENTURE.etat().duel, null, { timeout: 20000 });
   expect((await etat()).rivaux).toHaveLength(2);
 
-  await page.evaluate(() => ILYOS_AVENTURE.terminerDuel(true));
+  // Le chevalier se rattrape, puis tombe et se relève ; les rivaux aussi, une
+  // seule fois : à leur seconde chute, le duel est gagné.
+  const releve = () => page.evaluate(() => JSON.parse(ILYOS_BENCH.etatComplet()).rules.aventure.releve.map(g => g.id));
+  const chute = id => page.evaluate(id => ILYOS_AVENTURE.chute(id), id);
+  await chute('av-heros');
+  expect(await releve()).toEqual([]);
+  await chute('av-heros');
+  expect(await releve()).toEqual(['av-heros']);
+  await page.evaluate(() => ILYOS_AVENTURE.relever(0));
+  expect((await etat()).troupe).toHaveLength(2);
+  await chute('av-gue-0'); await chute('av-gue-1');
+  expect((await etat()).winner).toBeNull();
+  await page.evaluate(() => ILYOS_AVENTURE.relever(1));
+  expect((await etat()).rivaux).toHaveLength(2);
+  await chute('av-gue-0'); await chute('av-gue-1');
+  await page.waitForFunction(() => !ILYOS_AVENTURE.etat().duel, null, { timeout: 10000 });
   const apres = await etat();
   expect(apres.duel).toBe(false);
   expect(apres.vaincus).toEqual(['gue']);
-  expect(apres.compagnons).toHaveLength(1);
+  expect(apres.compagnons).toHaveLength(2);
   expect(apres.rivaux).toHaveLength(0);
 
   await page.reload();
   await page.waitForFunction(() => window.ILYOS_AVENTURE?.etat()?.heros, null, { timeout: 60000 });
   const reprise = await etat();
   expect(reprise.heros).toEqual(apres.heros);
-  expect(reprise.compagnons).toHaveLength(1);
+  expect(reprise.compagnons).toHaveLength(2);
   expect(reprise.iles.find(i => i.cle === 'P1').cells).toEqual(pont);
   expect(erreurs).toEqual([]);
 });
