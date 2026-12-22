@@ -19735,6 +19735,7 @@
             icon: PLAYER_ICONS[i],
             isAI: estIA(i),
             aiDifficulty: estIA(i) ? aiDifficulty : null,
+            aiStyle: estIA(i) ? cpuTirerStyle(aiDifficulty) : null,
             village: { ...villages[0] },
             villages,
             score: 0,
@@ -19845,6 +19846,7 @@
         els.gameScreen.classList.remove("hidden");
         startAmbient();
         showAlternativeIntro();
+        cpuAnnoncerStyle();
         // Plongée dans les nuages (kaykit3d.js) ; pas sous l'écran de mise en place.
         if (startingBoardMode !== "symmetric" && startingBoardMode !== "custom") kaykitPlongeeOuverture();
 
@@ -23981,7 +23983,7 @@
             }
           }
           if (nameEl) {
-            nameEl.textContent = p ? (p.isAI && !tablee ? "CPU" : p.name) : "";
+            nameEl.textContent = p ? (p.isAI && !tablee ? CPU_STYLES[p.aiStyle]?.nom || "CPU" : p.name) : "";
             nameEl.classList.toggle("hud-v2-player-name-active", !!isActiveTurn);
             nameEl.dataset.titre = p && p.titre ? p.titre : "";
           }
@@ -35443,24 +35445,50 @@
         // Court après la couronne et marque vite, quitte à s'exposer.
         rush: {
           nom: "Rush",
+          phrase: "CPU Rush : il fonce sur la couronne.",
           fois: { courseParCase: 2.5, accesCouronne: 1.7, couronnePortee: 4,
             validationPrete: 1.5, draftRoute: 2.5, draftAcces: 1.6, draftAccesGardien: 1.6, draftVulnerabilite: 0.8 },
           fixe: { paquetPreference: { ELAN: 4, BOND: 4 } }
         },
         // Garde ses cartes, se protège, puis joue un très gros tour.
         econome: {
-          nom: "Économe",
+          nom: "Avare",
+          phrase: "CPU Avare : il garde ses cartes pour un gros tour.",
           fois: { draftVulnerabilite: 1.5 },
           fixe: { paquetPreference: { ARCANE: 4, MAGIC: 2 } }
         },
         // Chasse les gardiens adverses.
         combat: {
           nom: "Combat",
+          phrase: "CPU Combat : il chasse tes gardiens.",
           fois: { carteConservee: 0.9 },
           // cibleAdverse reste bas : trop haut, il préfère menacer que tuer.
           fixe: { gardienAdverse: 3, cibleAdverse: 300, draftContact: 500, paquetPreference: { BELIER: 4, PUSH: 3 } }
         }
       };
+
+      /** Style d'un nouveau CPU, au hasard. Seul l'Expert réfléchit avec le
+       *  planner, donc seul l'Expert a un style. `?style=rush` l'impose. */
+      function cpuTirerStyle(difficulte) {
+        if (difficulte !== "expert") return null;
+        try {
+          const impose = new URLSearchParams(location.search).get("style");
+          if (CPU_STYLES[impose]) return impose;
+        } catch (_) {}
+        const noms = Object.keys(CPU_STYLES);
+        return noms[Math.floor(gameRandom() * noms.length)];
+      }
+
+      /** Annonce le style au début de la partie (au téléphone, le bandeau ne
+       *  montre pas le nom du joueur). */
+      function cpuAnnoncerStyle() {
+        const partie = state;
+        const styles = [...new Set((state?.players || []).map(j => j.aiStyle).filter(s => CPU_STYLES[s]))];
+        if (styles.length !== 1) return;
+        setTimeout(() => {
+          if (state === partie) showToast(CPU_STYLES[styles[0]].phrase);
+        }, 1500);
+      }
 
       /** Les réglages d'un style, en clés de PLAN_POIDS. `null` si inconnu. */
       function cpuStylePoids(nom) {
