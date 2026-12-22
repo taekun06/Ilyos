@@ -62,6 +62,10 @@ const fragmentNames = [
   // But Traversée : enveloppe les noyaux de coups, le passage de tour, le HUD,
   // l'évaluation et la sync 3D.
   'rotation-traversee.js',
+  // But Contrats (maquette 4 joueurs) : enveloppe le passage de tour, les
+  // noyaux de magie et de poussée, le score des couronnes, le HUD et
+  // l'évaluation, après les autres buts de la Rotation.
+  'contrats.js',
   // 2 contre 2, tour d'équipe simultané (essai) : enveloppe beginTurn,
   // endTurn, le passage de tour et renderControls après tous les modes.
   'equipe-simul.js',

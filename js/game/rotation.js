@@ -127,7 +127,7 @@
       /* Une demande valide : un but connu, des couches connues. Couronnes
          sans couche, c'est la partie classique : pas de Rotation. */
       function rotationNormaliser(demande) {
-        const but = ["balises", "effondrement", "territoire", "traversee"].includes(demande?.but) ? demande.but : "couronnes";
+        const but = ["balises", "effondrement", "territoire", "traversee", "contrats"].includes(demande?.but) ? demande.but : "couronnes";
         const couches = (Array.isArray(demande?.couches) ? demande.couches : []).filter(c => ROTATION_COUCHES.includes(c));
         /* Couche Créatures : les œufs (espèces qui en sortent) et les
            personnages neutres sont choisis séparément (Taekun, 2026-11-12).
@@ -161,6 +161,8 @@
         if (voulue.but === "effondrement") effondrementInstaller(voulue.variante);
         if (voulue.but === "territoire") territoireInstaller();
         if (voulue.but === "traversee") traverseeInstaller();
+        // Contrats secrets à 4 joueurs (contrats.js) : les couronnes restent.
+        if (voulue.but === "contrats") contratsInstaller();
         if (voulue.but !== "balises") { rotationIntituleBilan(); return; }
         Object.assign(state.rotation, {
           cible: ROTATION_CIBLE_BALISES,
