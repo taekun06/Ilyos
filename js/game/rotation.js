@@ -341,8 +341,9 @@
         distanceBalise: 45,
         distanceBaliseEteinte: 12,
         gardien: 150,
-        // Carte gardée en réserve pour le tour suivant.
-        carte: 120
+        // Carte gardée en réserve pour le tour suivant. Self-play : 120 contre 0
+        // 31-4-5, 240 contre 120 24-12-4 (22/12).
+        carte: 240
       };
 
       function rotationDistanceAuCamp(playerId, r, c) {

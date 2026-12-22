@@ -328,8 +328,6 @@
            129-13) ; 1000 contre 450 23-16-1, plus d'écart. Faire décroître la
            valeur en fin de partie n'apporte rien (25-28-7). */
         carteConservee: 700,
-        // Poids relatif de chaque type de carte gardée.
-        carteConserveeParType: { MOVE: 1, PUSH: 1, MAGIC: 1 },
         potentielReserveMax: 400,
         formeConsommee: 90,
 
@@ -1922,8 +1920,8 @@
           ajouter("placeIntervention", place, notes.join(" / "));
         }
 
-        /* RESSOURCES : faibles, et à potentiel plafonné. Une carte doit être
-           dépensée dès qu'elle crée plus de valeur que ce potentiel.
+        /* RESSOURCES : une carte doit être dépensée dès qu'elle crée plus de
+           valeur que ce qu'elle vaut gardée (PLAN_POIDS.carteConservee).
 
            On ne compte QUE les cartes réellement conservables après le
            plafond de 5 par type. Une sixième MOVE ne verra jamais le tour
@@ -1935,11 +1933,7 @@
            terminer le tour et la perdre. */
         const cartes = plannerTotalConservable(playerId);
         const jouables = plannerTotalRessources(playerId);
-        const gardees = plannerRessourcesConservables(playerId);
-        const parType = PLAN_POIDS.carteConserveeParType || {};
-        const valeurReserve = ["MOVE", "PUSH", "MAGIC"].reduce((total, type) =>
-          total + (gardees[type] || 0) * (Number.isFinite(parType[type]) ? parType[type] : 1), 0);
-        ajouter("reserve", valeurReserve * PLAN_POIDS.carteConservee,
+        ajouter("reserve", cartes * PLAN_POIDS.carteConservee,
           cartes === jouables
             ? `${cartes} carte(s) conservable(s)`
             : `${cartes} conservable(s) sur ${jouables} jouable(s)`);

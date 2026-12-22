@@ -295,7 +295,8 @@
         contact: 40,
         // Survie : gardien sur l'île qui coulera au tour suivant.
         sursis: 600,
-        // Carte gardée en réserve pour le tour suivant.
+        // Carte gardée en réserve pour le tour suivant. Self-play : 300 contre 0
+        // 32-8 ; 600 contre 300 23-17 (22/12).
         carte: 300
       };
 

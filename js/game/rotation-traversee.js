@@ -230,6 +230,7 @@
       /* ---------- IA ------------------------------------------------------- */
       /* Évaluation provisoire de la maquette : distance qui reste aux deux
          camps, gardiens en jeu, gardiens exposés au vide. */
+      // carte : carte gardée en réserve. Self-play : 130 contre 0 21-9-10 ; 260 moins bien.
       const TRAVERSEE_POIDS = { distance: 260, enRoute: 400, gardien: 220, expose: 380, cible: 220, carte: 130 };
 
       function traverseeEvaluer(playerId) {

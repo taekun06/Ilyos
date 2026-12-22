@@ -30663,8 +30663,6 @@
            129-13) ; 1000 contre 450 23-16-1, plus d'écart. Faire décroître la
            valeur en fin de partie n'apporte rien (25-28-7). */
         carteConservee: 700,
-        // Poids relatif de chaque type de carte gardée.
-        carteConserveeParType: { MOVE: 1, PUSH: 1, MAGIC: 1 },
         potentielReserveMax: 400,
         formeConsommee: 90,
 
@@ -32257,8 +32255,8 @@
           ajouter("placeIntervention", place, notes.join(" / "));
         }
 
-        /* RESSOURCES : faibles, et à potentiel plafonné. Une carte doit être
-           dépensée dès qu'elle crée plus de valeur que ce potentiel.
+        /* RESSOURCES : une carte doit être dépensée dès qu'elle crée plus de
+           valeur que ce qu'elle vaut gardée (PLAN_POIDS.carteConservee).
 
            On ne compte QUE les cartes réellement conservables après le
            plafond de 5 par type. Une sixième MOVE ne verra jamais le tour
@@ -32270,11 +32268,7 @@
            terminer le tour et la perdre. */
         const cartes = plannerTotalConservable(playerId);
         const jouables = plannerTotalRessources(playerId);
-        const gardees = plannerRessourcesConservables(playerId);
-        const parType = PLAN_POIDS.carteConserveeParType || {};
-        const valeurReserve = ["MOVE", "PUSH", "MAGIC"].reduce((total, type) =>
-          total + (gardees[type] || 0) * (Number.isFinite(parType[type]) ? parType[type] : 1), 0);
-        ajouter("reserve", valeurReserve * PLAN_POIDS.carteConservee,
+        ajouter("reserve", cartes * PLAN_POIDS.carteConservee,
           cartes === jouables
             ? `${cartes} carte(s) conservable(s)`
             : `${cartes} conservable(s) sur ${jouables} jouable(s)`);
@@ -39965,8 +39959,9 @@
         distanceBalise: 45,
         distanceBaliseEteinte: 12,
         gardien: 150,
-        // Carte gardée en réserve pour le tour suivant.
-        carte: 120
+        // Carte gardée en réserve pour le tour suivant. Self-play : 120 contre 0
+        // 31-4-5, 240 contre 120 24-12-4 (22/12).
+        carte: 240
       };
 
       function rotationDistanceAuCamp(playerId, r, c) {
@@ -42832,7 +42827,8 @@
         contact: 40,
         // Survie : gardien sur l'île qui coulera au tour suivant.
         sursis: 600,
-        // Carte gardée en réserve pour le tour suivant.
+        // Carte gardée en réserve pour le tour suivant. Self-play : 300 contre 0
+        // 32-8 ; 600 contre 300 23-17 (22/12).
         carte: 300
       };
 
@@ -43225,6 +43221,7 @@
       /* Évaluation provisoire de la maquette : cases reliées, cases coupées,
          gardiens en jeu et gardiens exposés au vide. À régler au banc si le
          mode est validé. */
+      // carte : carte gardée en réserve. Self-play : 130 contre 0 25-15 ; 260 pas mieux.
       const TERRITOIRE_POIDS = { case: 320, coupee: 70, gardien: 260, expose: 380, cible: 220, carte: 130 };
 
       function territoireEvaluer(playerId) {
@@ -43593,6 +43590,7 @@
       /* ---------- IA ------------------------------------------------------- */
       /* Évaluation provisoire de la maquette : distance qui reste aux deux
          camps, gardiens en jeu, gardiens exposés au vide. */
+      // carte : carte gardée en réserve. Self-play : 130 contre 0 21-9-10 ; 260 moins bien.
       const TRAVERSEE_POIDS = { distance: 260, enRoute: 400, gardien: 220, expose: 380, cible: 220, carte: 130 };
 
       function traverseeEvaluer(playerId) {

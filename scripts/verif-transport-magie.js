@@ -8,6 +8,9 @@
    une couronne est dans une case de validation du joueur, quel que soit le
    chemin choisi. */
 
+/* RÉSERVE à bas prix (7) : ce banc vérifie que le planner CONNAÎT le coup, pas
+   qu'il vaut ses cartes. Au prix normal (PLAN_POIDS.carteConservee), l'Expert
+   préfère ici garder ses cartes, et le self-play lui donne raison. */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -33,7 +36,8 @@ assert.equal(couronnesAuVillage(etat, joueur), 0, 'position de départ : aucune 
 const rapport = selfplay.analyser(etat, {
   graine: 7,
   budget: { largeurFaisceau: 96, etatsMax: 24000 },
-  poids: { suiteApresRiposte: 0.5, lancerElargi: 1, transportMagie: 1, securiteFacteur: 20 }
+  // carteConservee 7 : voir RÉSERVE en tête du banc.
+  poids: { carteConservee: 7, suiteApresRiposte: 0.5, lancerElargi: 1, transportMagie: 1, securiteFacteur: 20 }
 });
 const apres = selfplay.jouer(etat, rapport.detail, { apercu: true });
 assert.ok(!apres.erreur, apres.erreur);
