@@ -30656,9 +30656,13 @@
            réellement conservables après le plafond de 5 par type. Une carte
            qui sera défaussée en fin de tour ne vaut rien à garder — voir
            plannerRessourcesConservables. */
-        carteConservee: 7,
+        carteConservee: 450,
         // Poids relatif de chaque type de carte gardée.
         carteConserveeParType: { MOVE: 1, PUSH: 1, MAGIC: 1 },
+        /* Une carte gardée ne sert que s'il reste des tours pour la jouer : sa
+           valeur décroît jusqu'à zéro sur les N dernières poses possibles
+           (plannerPosesRestantes). 0 = valeur constante. */
+        carteConserveeFin: 0,
         potentielReserveMax: 400,
         formeConsommee: 90,
 
@@ -32268,7 +32272,10 @@
         const parType = PLAN_POIDS.carteConserveeParType || {};
         const valeurReserve = ["MOVE", "PUSH", "MAGIC"].reduce((total, type) =>
           total + (gardees[type] || 0) * (Number.isFinite(parType[type]) ? parType[type] : 1), 0);
-        ajouter("reserve", valeurReserve * PLAN_POIDS.carteConservee,
+        const finReserve = adverse && state.players.length === 2 ? PLAN_POIDS.carteConserveeFin : 0;
+        const horizonReserve = finReserve
+          ? Math.min(1, plannerPosesRestantes(playerId, adverse.id) / finReserve) : 1;
+        ajouter("reserve", valeurReserve * PLAN_POIDS.carteConservee * horizonReserve,
           cartes === jouables
             ? `${cartes} carte(s) conservable(s)`
             : `${cartes} conservable(s) sur ${jouables} jouable(s)`);
@@ -39960,7 +39967,7 @@
         distanceBaliseEteinte: 12,
         gardien: 150,
         // Carte gardée en réserve pour le tour suivant.
-        carte: 0
+        carte: 120
       };
 
       function rotationDistanceAuCamp(playerId, r, c) {
@@ -42827,7 +42834,7 @@
         // Survie : gardien sur l'île qui coulera au tour suivant.
         sursis: 600,
         // Carte gardée en réserve pour le tour suivant.
-        carte: 0
+        carte: 300
       };
 
       function effondrementEvaluer(playerId) {
@@ -43219,7 +43226,7 @@
       /* Évaluation provisoire de la maquette : cases reliées, cases coupées,
          gardiens en jeu et gardiens exposés au vide. À régler au banc si le
          mode est validé. */
-      const TERRITOIRE_POIDS = { case: 320, coupee: 70, gardien: 260, expose: 380, cible: 220, carte: 0 };
+      const TERRITOIRE_POIDS = { case: 320, coupee: 70, gardien: 260, expose: 380, cible: 220, carte: 130 };
 
       function territoireEvaluer(playerId) {
         const moi = state.players[playerId];
@@ -43587,7 +43594,7 @@
       /* ---------- IA ------------------------------------------------------- */
       /* Évaluation provisoire de la maquette : distance qui reste aux deux
          camps, gardiens en jeu, gardiens exposés au vide. */
-      const TRAVERSEE_POIDS = { distance: 260, enRoute: 400, gardien: 220, expose: 380, cible: 220, carte: 0 };
+      const TRAVERSEE_POIDS = { distance: 260, enRoute: 400, gardien: 220, expose: 380, cible: 220, carte: 130 };
 
       function traverseeEvaluer(playerId) {
         if (!state.players[playerId]) return 0;

@@ -195,7 +195,7 @@
       /* Évaluation provisoire de la maquette : cases reliées, cases coupées,
          gardiens en jeu et gardiens exposés au vide. À régler au banc si le
          mode est validé. */
-      const TERRITOIRE_POIDS = { case: 320, coupee: 70, gardien: 260, expose: 380, cible: 220, carte: 0 };
+      const TERRITOIRE_POIDS = { case: 320, coupee: 70, gardien: 260, expose: 380, cible: 220, carte: 130 };
 
       function territoireEvaluer(playerId) {
         const moi = state.players[playerId];

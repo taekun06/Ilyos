@@ -342,7 +342,7 @@
         distanceBaliseEteinte: 12,
         gardien: 150,
         // Carte gardée en réserve pour le tour suivant.
-        carte: 0
+        carte: 120
       };
 
       function rotationDistanceAuCamp(playerId, r, c) {

@@ -321,9 +321,13 @@
            réellement conservables après le plafond de 5 par type. Une carte
            qui sera défaussée en fin de tour ne vaut rien à garder — voir
            plannerRessourcesConservables. */
-        carteConservee: 7,
+        carteConservee: 450,
         // Poids relatif de chaque type de carte gardée.
         carteConserveeParType: { MOVE: 1, PUSH: 1, MAGIC: 1 },
+        /* Une carte gardée ne sert que s'il reste des tours pour la jouer : sa
+           valeur décroît jusqu'à zéro sur les N dernières poses possibles
+           (plannerPosesRestantes). 0 = valeur constante. */
+        carteConserveeFin: 0,
         potentielReserveMax: 400,
         formeConsommee: 90,
 
@@ -1933,7 +1937,10 @@
         const parType = PLAN_POIDS.carteConserveeParType || {};
         const valeurReserve = ["MOVE", "PUSH", "MAGIC"].reduce((total, type) =>
           total + (gardees[type] || 0) * (Number.isFinite(parType[type]) ? parType[type] : 1), 0);
-        ajouter("reserve", valeurReserve * PLAN_POIDS.carteConservee,
+        const finReserve = adverse && state.players.length === 2 ? PLAN_POIDS.carteConserveeFin : 0;
+        const horizonReserve = finReserve
+          ? Math.min(1, plannerPosesRestantes(playerId, adverse.id) / finReserve) : 1;
+        ajouter("reserve", valeurReserve * PLAN_POIDS.carteConservee * horizonReserve,
           cartes === jouables
             ? `${cartes} carte(s) conservable(s)`
             : `${cartes} conservable(s) sur ${jouables} jouable(s)`);

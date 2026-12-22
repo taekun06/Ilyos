@@ -296,7 +296,7 @@
         // Survie : gardien sur l'île qui coulera au tour suivant.
         sursis: 600,
         // Carte gardée en réserve pour le tour suivant.
-        carte: 0
+        carte: 300
       };
 
       function effondrementEvaluer(playerId) {

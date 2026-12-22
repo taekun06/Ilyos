@@ -230,7 +230,7 @@
       /* ---------- IA ------------------------------------------------------- */
       /* Évaluation provisoire de la maquette : distance qui reste aux deux
          camps, gardiens en jeu, gardiens exposés au vide. */
-      const TRAVERSEE_POIDS = { distance: 260, enRoute: 400, gardien: 220, expose: 380, cible: 220, carte: 0 };
+      const TRAVERSEE_POIDS = { distance: 260, enRoute: 400, gardien: 220, expose: 380, cible: 220, carte: 130 };
 
       function traverseeEvaluer(playerId) {
         if (!state.players[playerId]) return 0;
