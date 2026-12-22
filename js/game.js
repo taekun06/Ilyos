@@ -30657,6 +30657,8 @@
            qui sera défaussée en fin de tour ne vaut rien à garder — voir
            plannerRessourcesConservables. */
         carteConservee: 7,
+        // Poids relatif de chaque type de carte gardée.
+        carteConserveeParType: { MOVE: 1, PUSH: 1, MAGIC: 1 },
         potentielReserveMax: 400,
         formeConsommee: 90,
 
@@ -32262,7 +32264,11 @@
            terminer le tour et la perdre. */
         const cartes = plannerTotalConservable(playerId);
         const jouables = plannerTotalRessources(playerId);
-        ajouter("reserve", cartes * PLAN_POIDS.carteConservee,
+        const gardees = plannerRessourcesConservables(playerId);
+        const parType = PLAN_POIDS.carteConserveeParType || {};
+        const valeurReserve = ["MOVE", "PUSH", "MAGIC"].reduce((total, type) =>
+          total + (gardees[type] || 0) * (Number.isFinite(parType[type]) ? parType[type] : 1), 0);
+        ajouter("reserve", valeurReserve * PLAN_POIDS.carteConservee,
           cartes === jouables
             ? `${cartes} carte(s) conservable(s)`
             : `${cartes} conservable(s) sur ${jouables} jouable(s)`);
