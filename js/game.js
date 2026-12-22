@@ -39958,7 +39958,9 @@
         baliseExposee: 700,
         distanceBalise: 45,
         distanceBaliseEteinte: 12,
-        gardien: 150
+        gardien: 150,
+        // Carte gardée en réserve pour le tour suivant.
+        carte: 0
       };
 
       function rotationDistanceAuCamp(playerId, r, c) {
@@ -39997,6 +39999,7 @@
         const mesGardiens = (state.characters || []).filter(g => memeEquipe(g.player, playerId)).length;
         const sesGardiens = (state.characters || []).filter(g => !memeEquipe(g.player, playerId)).length;
         valeur += (mesGardiens - sesGardiens) * ROTATION_POIDS.gardien;
+        valeur += plannerTotalConservable(playerId) * ROTATION_POIDS.carte;
         if (plannerTraceEval) plannerTraceEval.push({ terme: "balises", montant: valeur, note: null });
         return valeur;
       }
@@ -42822,7 +42825,9 @@
         // Rapprochement : distance moyenne entre mes gardiens et les siens.
         contact: 40,
         // Survie : gardien sur l'île qui coulera au tour suivant.
-        sursis: 600
+        sursis: 600,
+        // Carte gardée en réserve pour le tour suivant.
+        carte: 0
       };
 
       function effondrementEvaluer(playerId) {
@@ -42866,6 +42871,7 @@
           miens.forEach(a => { total += Math.min(...siens.map(b => Math.abs(a.r - b.r) + Math.abs(a.c - b.c))); });
           valeur -= (total / miens.length) * EFFONDREMENT_POIDS.contact;
         }
+        valeur += plannerTotalConservable(playerId) * EFFONDREMENT_POIDS.carte;
         if (plannerTraceEval) plannerTraceEval.push({ terme: "effondrement", montant: valeur, note: null });
         return valeur;
       }
@@ -43213,7 +43219,7 @@
       /* Évaluation provisoire de la maquette : cases reliées, cases coupées,
          gardiens en jeu et gardiens exposés au vide. À régler au banc si le
          mode est validé. */
-      const TERRITOIRE_POIDS = { case: 320, coupee: 70, gardien: 260, expose: 380, cible: 220 };
+      const TERRITOIRE_POIDS = { case: 320, coupee: 70, gardien: 260, expose: 380, cible: 220, carte: 0 };
 
       function territoireEvaluer(playerId) {
         const moi = state.players[playerId];
@@ -43238,6 +43244,7 @@
           miens.forEach(g => { valeur -= plannerGraviteExpulsion(playerId, g.r, g.c, true) * TERRITOIRE_POIDS.expose; });
           if (adverse) siens.forEach(g => { valeur += plannerGraviteExpulsion(adverse.id, g.r, g.c, true) * TERRITOIRE_POIDS.cible; });
         });
+        valeur += plannerTotalConservable(playerId) * TERRITOIRE_POIDS.carte;
         if (plannerTraceEval) plannerTraceEval.push({ terme: "territoire", montant: valeur, note: null });
         return valeur;
       }
@@ -43580,7 +43587,7 @@
       /* ---------- IA ------------------------------------------------------- */
       /* Évaluation provisoire de la maquette : distance qui reste aux deux
          camps, gardiens en jeu, gardiens exposés au vide. */
-      const TRAVERSEE_POIDS = { distance: 260, enRoute: 400, gardien: 220, expose: 380, cible: 220 };
+      const TRAVERSEE_POIDS = { distance: 260, enRoute: 400, gardien: 220, expose: 380, cible: 220, carte: 0 };
 
       function traverseeEvaluer(playerId) {
         if (!state.players[playerId]) return 0;
@@ -43601,6 +43608,7 @@
           miens.forEach(g => { valeur -= plannerGraviteExpulsion(playerId, g.r, g.c, true) * TRAVERSEE_POIDS.expose; });
           if (adverse) siens.forEach(g => { valeur += plannerGraviteExpulsion(adverse.id, g.r, g.c, true) * TRAVERSEE_POIDS.cible; });
         });
+        valeur += plannerTotalConservable(playerId) * TRAVERSEE_POIDS.carte;
         if (plannerTraceEval) plannerTraceEval.push({ terme: "traversee", montant: valeur, note: null });
         return valeur;
       }

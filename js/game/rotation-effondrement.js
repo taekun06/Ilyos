@@ -294,7 +294,9 @@
         // Rapprochement : distance moyenne entre mes gardiens et les siens.
         contact: 40,
         // Survie : gardien sur l'île qui coulera au tour suivant.
-        sursis: 600
+        sursis: 600,
+        // Carte gardée en réserve pour le tour suivant.
+        carte: 0
       };
 
       function effondrementEvaluer(playerId) {
@@ -338,6 +340,7 @@
           miens.forEach(a => { total += Math.min(...siens.map(b => Math.abs(a.r - b.r) + Math.abs(a.c - b.c))); });
           valeur -= (total / miens.length) * EFFONDREMENT_POIDS.contact;
         }
+        valeur += plannerTotalConservable(playerId) * EFFONDREMENT_POIDS.carte;
         if (plannerTraceEval) plannerTraceEval.push({ terme: "effondrement", montant: valeur, note: null });
         return valeur;
       }

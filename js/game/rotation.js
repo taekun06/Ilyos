@@ -340,7 +340,9 @@
         baliseExposee: 700,
         distanceBalise: 45,
         distanceBaliseEteinte: 12,
-        gardien: 150
+        gardien: 150,
+        // Carte gardée en réserve pour le tour suivant.
+        carte: 0
       };
 
       function rotationDistanceAuCamp(playerId, r, c) {
@@ -379,6 +381,7 @@
         const mesGardiens = (state.characters || []).filter(g => memeEquipe(g.player, playerId)).length;
         const sesGardiens = (state.characters || []).filter(g => !memeEquipe(g.player, playerId)).length;
         valeur += (mesGardiens - sesGardiens) * ROTATION_POIDS.gardien;
+        valeur += plannerTotalConservable(playerId) * ROTATION_POIDS.carte;
         if (plannerTraceEval) plannerTraceEval.push({ terme: "balises", montant: valeur, note: null });
         return valeur;
       }
