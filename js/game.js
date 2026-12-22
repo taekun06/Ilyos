@@ -7447,7 +7447,9 @@
         const ile = ileId ? state.islands?.find(item => item.id === ileId) : null;
         if (!ile?.cells?.length) {
           const centre = new THREE.Vector3(0, hauteur, 0);
-          kaykitAllerSousAngle(centre, kaykitReculPourCarre(GRID), KAYKIT_PLONGEE);
+          // Au téléphone, le bord proche déborde en largeur : recul du plateau entier.
+          const recul = Math.max(kaykitReculPourCarre(GRID), kaykitVueTelephone() ? kaykitTelephoneRecul(true) : 0);
+          kaykitAllerSousAngle(centre, recul, KAYKIT_PLONGEE);
           return centre;
         }
         const rs = ile.cells.map(([r]) => r), cs = ile.cells.map(([, c]) => c);
@@ -7691,7 +7693,7 @@
       }
 
       // Recul du mode courant, à l'échelle du plateau (11 ou 13).
-      function kaykitTelephoneRecul(ensemble = !!kaykit3D?.vueEnsemble) {
+      function kaykitTelephoneRecul(ensemble = !!kaykit3D && !kaykitRapprocheActif()) {
         return (ensemble ? KAYKIT_TELEPHONE.ensemble : KAYKIT_TELEPHONE.rapproche) * (GRID / 11);
       }
       window.ILYOS_reculTelephone = () => kaykitTelephoneRecul();
@@ -7703,7 +7705,18 @@
          rend le cadrage habituel. */
       function kaykitRapprocheActif() {
         if (!kaykit3D) return false;
-        return kaykitVueTelephone() ? !kaykit3D.vueEnsemble : !!kaykit3D.vueRapprochee;
+        if (!kaykitVueTelephone()) return !!kaykit3D.vueRapprochee;
+        return !(kaykit3D.vueEnsemble ?? kaykitOuvertureTelephone());
+      }
+
+      /* OUVERTURE au téléphone : tant qu'aucun joueur humain n'a de gardien, il
+         n'y a personne à suivre et la vue rapprochée laissait les quatre
+         villages hors de l'écran au moment de choisir où poser sa première île.
+         On montre donc le plateau entier jusqu'au premier gardien, sauf si le
+         joueur a déjà choisi sa vue avec le bouton (vueEnsemble défini). */
+      function kaykitOuvertureTelephone() {
+        if (!state?.players?.length || state.tutorial || state.puzzle || state.quick) return false;
+        return !(state.characters || []).some(ch => !state.players[ch.player]?.isAI);
       }
       // Recul du plateau entier hors portrait : celui de la vue habituelle.
       function kaykitReculEnsemble() {

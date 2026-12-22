@@ -53,7 +53,7 @@
   }
   .profil-anneau::before { inset: 3px !important; }
   .profil-anneau b { font-size: 15px !important; }
-  .profil-mot { font-size: 11px !important; }
+  .profil-mot { max-width: 26vw !important; font-size: 11px !important; }
   .profil-xp { font-size: 10px !important; }
   .round {
     width: 40px !important;
@@ -193,4 +193,8 @@
     width: 100% !important;
     min-height: 62px !important;
   }
+  /* 2 contre 2 : noms d'équipe lisibles ; le rappel du bas répétait la taille
+     et l'objectif déjà écrits sur l'écran, en 2 px. */
+  .duel .team-name-title { font-size: 10px !important; }
+  .duel .match-recap { display: none !important; }
 }
