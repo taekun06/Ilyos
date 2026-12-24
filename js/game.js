@@ -17961,13 +17961,23 @@
         if (incoming.currentPlayer !== 0 && incoming.currentPlayer !== 1) return false;
         if (!BOARD_SIZES.includes(Number(incoming.boardSize))) return false;
 
+        /* Plafond du score : 3 couronnes, mais les buts de Rotation
+           (Balises, Effondrement…) comptent jusqu'à leur propre cible, et un
+           tour peut la dépasser de quelques points (plusieurs balises tenues
+           d'un coup). Refuser au-delà de 3 figeait ces parties en ligne dès
+           le 4e point. */
+        let plafondScore = 3;
+        try {
+          const cible = Math.min(99, Number(rotationCible(incoming)) || 3);
+          if (cible > 3) plafondScore = cible + 4;
+        } catch (_) { }
         const heros = valeursCollection("heros", "valeur");
         const titres = valeursCollection("titre", "nom");
         for (let i = 0; i < incoming.players.length; i++) {
           const joueur = incoming.players[i];
           if (!joueur || typeof joueur !== "object" || joueur.id !== i) return false;
           if (typeof joueur.color !== "string" || !ONLINE_COULEUR_VALIDE.test(joueur.color)) return false;
-          if (!Number.isInteger(joueur.score) || joueur.score < 0 || joueur.score > 3) return false;
+          if (!Number.isInteger(joueur.score) || joueur.score < 0 || joueur.score > plafondScore) return false;
           joueur.name = nettoyerNomEnLigne(joueur.name, `JOUEUR ${i + 1}`);
           if (!PLAYER_ICONS.includes(joueur.icon)) joueur.icon = PLAYER_ICONS[i];
           if (joueur.heros != null && !heros.includes(joueur.heros)) delete joueur.heros;
@@ -17992,12 +18002,29 @@
         if (!Number.isInteger(revision) || revision < 0) return false;
         if (onlineRole === "host") {
           if (revision <= (networkRevision || 0)) return false;
-          if (!state?.onlineMode || state.currentPlayer === localPlayerIndex) return false;
+          if (!state?.onlineMode) return false;
+          /* Choix de départ du deckbuilding (rotation-paquet.js) : il se joue
+             avant le premier tour, chacun à son rang, pendant que
+             currentPlayer désigne celui qui ouvrira. La carte de l'invité est
+             acceptée à son rang à lui. */
+          const choixInvite = choixEnCours() && choixJoueurAuTrait()?.id !== localPlayerIndex;
+          if (state.currentPlayer === localPlayerIndex && !choixInvite) return false;
+          if (choixInvite) return applyOnlineState(message.state, revision);
           /* Arbitre (regles.js) : l'hôte rejoue les coups de l'invité et
              compare. En observation pour l'instant : rien n'est refusé. */
           if (validerEtatEnLigne(message.state)) reglesArbitreObserver(message.state, localPlayerIndex);
         } else if (revision < (networkRevision || 0)) {
           return false;
+        } else if (revision === (networkRevision || 0) && revision > 0
+          && state?.onlineMode && state.currentPlayer === localPlayerIndex
+          && message.state?.currentPlayer === localPlayerIndex) {
+          /* Accusé de réception de l'hôte pendant le tour de l'invité : c'est
+             l'état que l'invité vient d'envoyer. L'adopter remplaçait la
+             partie en cours de tour par une copie déjà dépassée (le geste fait
+             entre l'envoi et l'accusé disparaissait), vidait l'historique
+             d'annulation à chaque geste et coupait un tour en cours (CPU,
+             minuteur). Il confirme seulement la révision. */
+          return true;
         }
         return applyOnlineState(message.state, revision);
       }
@@ -18235,6 +18262,17 @@
             return;
           }
 
+          if (message.type === "salon-complet" && onlineRole === "guest") {
+            if (state?.onlineMode) {
+              showToast("Le salon est déjà occupé par un autre appareil : nouvelle tentative…");
+              return;
+            }
+            // Pas encore de partie : inutile d'insister, le salon est pris.
+            setOnlineSetupStatus(`Le salon ${onlineRoomCode} est complet : une partie s’y joue déjà à deux.`, "error");
+            closeOnlineNetwork(false);
+            return;
+          }
+
           if (message.type === "hello" && onlineRole === "host") {
             // Le jeton de l'invité lui garde sa place : à son retour après
             // une coupure, il reprend la connexion même si l'ancienne paraît
@@ -18442,7 +18480,16 @@
           const jeton = connection?.metadata?.jeton;
           const memeInvite = !!onlineJetonInvite && jeton === onlineJetonInvite;
           if (onlineConnected && onlineConnection?.open && onlineConnection !== connection && !memeInvite) {
-            try { connection.close(); } catch (error) { }
+            /* Le refusé est prévenu que le salon est complet : sans ce mot,
+               il lisait « l'hôte est injoignable » et réessayait sans fin. */
+            const fermer = () => { try { connection.close(); } catch (error) { } };
+            try {
+              connection.on("open", () => {
+                try { connection.send({ type: "salon-complet" }); } catch (error) { }
+                setTimeout(fermer, 120);
+              });
+            } catch (error) { }
+            setTimeout(fermer, 2000);
             return;
           }
           attachOnlineConnection(connection);
@@ -19300,6 +19347,12 @@
         if (!state?.draft) return;
         state.draft.index++;
         enterDraftPick();
+        /* En ligne, la pose qui passe la main à l'autre joueur doit partir
+           tout de suite : scheduleOnlineSync() n'émet que pendant le tour du
+           joueur local, et currentPlayer vient de passer à l'autre. Sans cet
+           envoi, la mise en place du Personnalisé se figeait après la
+           première pose. */
+        if (state?.onlineMode && state.draft) forceOnlineSync();
       }
 
       function finishCustomDraft() {
@@ -20674,6 +20727,8 @@
           discardLastUndoSnapshot();
           return false;
         }
+        // Journal des coups (regles.js) : l'arbitre en ligne rejoue le tour.
+        reglesNoter({ type: "RAMASSAGE", charId: option.char.id, artifactId: option.artifact.id });
 
         state.selectedCharId = option.char.id;
         state.phase = "ACTION_SELECT";
@@ -20758,6 +20813,7 @@
             discardLastUndoSnapshot();
             return false;
           }
+          reglesNoter({ type: "TRANSMISSION", deId: option.carrier.id, versId: option.ally.id });
 
           state.selectedCharId = option.ally.id;
           renderAll();
@@ -20778,6 +20834,7 @@
         liveArtifact.carrierId = null;
         liveArtifact.r = option.dropR;
         liveArtifact.c = option.dropC;
+        reglesNoter({ type: "DEPOT", charId: option.carrier.id, r: option.dropR, c: option.dropC });
         renderAll();
         animateCellPulse(option.dropR, option.dropC, "crown-burst");
         showToast(`${nomJoueurIA()} pose la couronne entre deux alliés.`);
@@ -20788,6 +20845,7 @@
           discardLastUndoSnapshot();
           return false;
         }
+        reglesNoter({ type: "RAMASSAGE", charId: option.ally.id, artifactId: liveArtifact.id });
 
         state.selectedCharId = option.ally.id;
         renderAll();
@@ -20939,6 +20997,7 @@
         artifact.carrierId = null;
         artifact.r = option.dropR;
         artifact.c = option.dropC;
+        reglesNoter({ type: "DEPOT", charId: option.carrier.id, r: option.dropR, c: option.dropC });
         state.phase = "ACTION_SELECT";
         renderAll();
         animateCellPulse(option.dropR, option.dropC, "crown-burst");
@@ -20974,8 +21033,8 @@
             [option.carrier.id]
           );
 
-          if (ally) {
-            giveArtifactToCharacter(pushedArtifact, ally);
+          if (ally && giveArtifactToCharacter(pushedArtifact, ally)) {
+            reglesNoter({ type: "RAMASSAGE", charId: ally.id, artifactId: pushedArtifact.id });
             state.selectedCharId = ally.id;
             renderAll();
             animateCellPulse(ally.r, ally.c, "crown-burst");
@@ -41227,6 +41286,15 @@
         return choixEnCours() ? state.players[choix.ordre[choix.pris.length]] : null;
       }
 
+      /* Le joueur de cet écran peut-il prendre la carte en cours ? Pas
+         pendant le tour de choix d'un ordinateur ; en ligne, seulement le sien
+         (sinon l'hôte choisissait aussi à la place de l'invité). */
+      function choixAMoi() {
+        const joueur = choixJoueurAuTrait();
+        if (!joueur || joueur.isAI) return false;
+        return !state.onlineMode || (onlineConnected && joueur.id === localPlayerIndex);
+      }
+
       function choixInstaller() {
         if (!paquetActif() || state.rotation.choix || state.turn !== 1) return;
         const marche = state.rotation.marche;
@@ -41275,6 +41343,10 @@
           }
           renderAll();
           choixProgrammerIA();
+          /* En ligne, la carte prise part tout de suite : le choix se joue
+             hors du tour (currentPlayer ne suit pas l'ordre du choix), donc
+             scheduleOnlineSync() ne l'enverrait pas. */
+          if (state.onlineMode) forceOnlineSync();
         }
         return true;
       }
@@ -41514,26 +41586,27 @@
           choixPanneau.addEventListener("click", evenement => {
             evenement.stopPropagation();
             const bouton = evenement.target.closest("[data-choix]");
-            if (bouton && !choixJoueurAuTrait()?.isAI) choixPrendre(Number(bouton.dataset.choix));
+            if (bouton && choixAMoi()) choixPrendre(Number(bouton.dataset.choix));
           });
           ["pointerdown", "mousedown", "touchstart", "wheel"].forEach(t => choixPanneau.addEventListener(t, e => e.stopPropagation(), { passive: true }));
           ecran.appendChild(choixPanneau);
         }
         const choix = state.rotation.choix;
         const joueur = choixJoueurAuTrait();
-        const empreinte = JSON.stringify([choix.cartes, choix.pris, joueur?.id]);
+        const empreinte = JSON.stringify([choix.cartes, choix.pris, joueur?.id, choixAMoi()]);
         choixPanneau.hidden = false;
         choixVeiller();
         if (empreinte === choixEmpreinte) return;
         choixEmpreinte = empreinte;
         const ia = !!joueur?.isAI;
+        const bloque = !choixAMoi();
         const cartes = choix.cartes.map((action, i) => {
           const def = PAQUET_CARTES[action];
           const forte = def.valeur > 1;
           const prise = choix.pris.find(x => x.index === i);
           const preneur = prise ? state.players[prise.joueur] : null;
           return `<button type="button" class="rt-mcarte rt-ccarte${forte ? " forte" : ""}${prise ? " prise" : ""}" data-choix="${i}"
-              ${ia || prise ? "disabled" : ""} ${preneur ? `style="--pc:${preneur.color}"` : ""}
+              ${bloque || prise ? "disabled" : ""} ${preneur ? `style="--pc:${preneur.color}"` : ""}
               title="${preneur ? `Prise par ${defaitesEchapper(preneur.name)}` : `Prendre ${def.nom} (remplace un Déplacer)`}">
             <span class="rt-mcarte-ico">${paquetIcone(action)}${def.reserve ? "<em>+2</em>" : forte ? "<em>×2</em>" : def.saut ? "<em>↷</em>" : ""}</span>
             <b>${def.nom}</b><i>${def.effet}</i>${preneur ? `<u>${defaitesEchapper(preneur.name)}</u>` : ""}</button>`;

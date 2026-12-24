@@ -222,3 +222,14 @@ empilées du HUD et des cartes ont été mises bout à bout, dans leur ordre, en
 Ce que l'outil ne sait pas dire : une règle dont le nom existe encore mais qui
 perd toujours la cascade. C'est le travail déclaration par déclaration décrit
 plus haut.
+
+## Jeu en ligne
+
+- `tests/reseau-*.spec.js` : deux onglets reliés par le faux PeerJS
+  (`faux-peer.js`) — reconnexion après coupure, messages forgés, modes de
+  l'écran EN LIGNE (mise en place du Personnalisé, Balises, accusé de l'hôte).
+- `node scripts/banc-en-ligne/lancer.js [scénario…|tous|salons]` : parties
+  entières entre appareils simulés (un contexte Playwright chacun), le CPU
+  jouant pour chaque joueur, sur un faux réseau avec coupures, coups hors
+  ligne, rechargements, serveur qui garde l'ancien salon, deux salons en
+  parallèle et un intrus. Long (1 à 8 min par scénario) : sur demande.
