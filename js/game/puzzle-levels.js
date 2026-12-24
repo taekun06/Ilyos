@@ -3107,5 +3107,497 @@
             {a: "MOVE", who: "H", to: [0, 0]},
             {a: "PUSH", who: "H", on: [1, 0], force: 1}
           ]
+        },
+        /* -----------------------------------------------------------------
+           LE GRAND ŒUVRE — Acte XI, toutes les mécaniques d'un seul tour.
+           La Barre tourne pour ouvrir le chemin, le Crochet tourne deux fois
+           pour fermer la brèche du nord ; le Gardien du sud traverse en
+           diagonale, vole la couronne au rival, la lâche, et l'autre Gardien
+           entre au village. Le Crochet tourne encore : la couronne, poussée de
+           trois cases, traverse le vide jusqu'au pied du village, où elle est
+           ramassée ; le rival qui tient la dernière case est chassé.
+
+           Toute la main sert (16 cartes). Optimum 16 PROUVÉ hors moteur
+           (recherche par coût croissant, 289 554 nœuds), solution unique ;
+           conçu par montée de colline sur « magie + vol + passes + lancer ». */
+        {
+          id: "p47-grand-oeuvre",
+          acte: "XI",
+          principe: "TRACE",
+          verite: "Chaque carte de la main a une seule place.",
+          title: "Le grand œuvre",
+          tagline: "Seize cartes, seize gestes. Aucun n'est de trop, aucun n'est évident.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 1]],
+            [[1, 0]],
+            [[2, 0]],
+            [[3, 1]],
+            [[3, 2]],
+            [[3, 3]],
+            [[4, 4]],
+            [[5, 5]],
+            [[6, 6]],
+            {key: "CROCHET", cells: [[1, 3], [1, 4], [0, 4]]},
+            {key: "BARRE", cells: [[2, 4], [2, 5], [2, 6]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 6, c: 6},
+            {key: "H", p: 0, r: 1, c: 0},
+            {key: "R", p: 1, r: 4, c: 4, crown: 1},
+            {key: "T", p: 1, r: 2, c: 5},
+            {key: "S", p: 1, r: 0, c: 1}
+          ],
+          hand: {MOVE: 8, PUSH: 4, MAGIC: 4},
+          par: 16,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le grand œuvre est accompli",
+          winLine: "Deux îles, un vol, un lancer par-dessus le vide : pas une carte de trop.",
+          failLine: "Il restait une carte, ou il en manquait une.",
+          solution: [
+            {a: "MAGIC", island: "BARRE", pivot: [2, 6], turns: 1, direction: -1},
+            {a: "MAGIC", island: "CROCHET", pivot: [1, 4], turns: 1, direction: -1},
+            {a: "MAGIC", island: "CROCHET", pivot: [2, 4], turns: 2, direction: 1},
+            {a: "MOVE", who: "G", to: [5, 5]},
+            {a: "MOVE", who: "G", to: [4, 6]},
+            {a: "MOVE", who: "G", to: [3, 5]},
+            {a: "MOVE", who: "G", to: [3, 4]},
+            {a: "TRANSFER", who: "R", to: "G"},
+            {a: "DROP", who: "G", on: [3, 5]},
+            {a: "MOVE", who: "H", to: [0, 0]},
+            {a: "MAGIC", island: "CROCHET", pivot: [2, 4], turns: 2, direction: 1},
+            {a: "PUSH", who: "G", on: [1, 3], force: 3},
+            {a: "PICKUP", who: "H", on: [1, 0]},
+            {a: "PUSH", who: "H", on: [0, 1], force: 1}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           L'ARCHIPEL DES SEPT FORMES — Acte XI, toutes les mécaniques.
+           Sept îles de sept formes (barre, serpent, domino, équerre, T, carré,
+           croix), une couronne tenue par un rival au cœur d'une forteresse,
+           deux rivaux sur la porte du village, et six Gardiens : l'armée est
+           pleine, la pose d'île ne fait donc naître PERSONNE, elle ne sert que
+           de pont (deux cartes).
+
+           Deux routes connues. Sans pont, le chevalier du sud-est traverse
+           tout l'archipel (29 cartes, toute la main). Avec le pont posé au
+           pied de la forteresse, le Gardien oublié du sud vole la couronne, la
+           lance par-dessus le vide jusqu'au Domino qui tourne, et la Barre la
+           ramène au village : 19 cartes, meilleure connue (recherche en
+           faisceau, plateau trop grand pour une preuve exhaustive). */
+        {
+          id: "p48-sept-formes",
+          acte: "XI",
+          principe: "TRACE",
+          verite: "Le plus court chemin passe par le Gardien qu'on oublie.",
+          title: "L'archipel des sept formes",
+          tagline: "Sept îles, six Gardiens, une forteresse. Et un pont qui n'existe pas encore.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 1]],
+            [[4, 8]],
+            [[5, 8]],
+            [[6, 5]],
+            [[5, 5]],
+            [[6, 7]],
+            [[7, 5]],
+            [[7, 7]],
+            [[8, 6]],
+            [[11, 4]],
+            [[12, 4]],
+            [[8, 7]],
+            [[12, 0]],
+            [[0, 12]],
+            [[12, 9]],
+            {key: "BARRE", cells: [[2, 2], [2, 3], [2, 4]]},
+            {key: "SERPENT", cells: [[6, 10], [6, 11], [7, 9], [7, 10]]},
+            {key: "DOMINO", cells: [[4, 5], [4, 6]]},
+            {key: "EQUERRE", cells: [[4, 0], [5, 0], [5, 1]]},
+            {key: "TE", cells: [[3, 11], [2, 11], [1, 11], [2, 12]]},
+            {key: "CARRE", cells: [[10, 11], [10, 12], [11, 11], [11, 12]]},
+            {key: "CROIX", cells: [[8, 9], [9, 8], [9, 9], [9, 10], [10, 9]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 11, c: 12},
+            {key: "H", p: 0, r: 2, c: 2},
+            {key: "K", p: 0, r: 12, c: 4},
+            {key: "R", p: 1, r: 8, c: 6, crown: 1},
+            {key: "U", p: 1, r: 4, c: 5},
+            {key: "V", p: 1, r: 5, c: 5},
+            {key: "X", p: 1, r: 4, c: 8},
+            {key: "S", p: 1, r: 0, c: 1},
+            {key: "T", p: 1, r: 2, c: 3},
+            {key: "A", p: 0, r: 12, c: 0},
+            {key: "B", p: 0, r: 0, c: 12},
+            {key: "C", p: 0, r: 12, c: 9}
+          ],
+          hand: {MOVE: 14, PUSH: 8, MAGIC: 7},
+          placement: {formes: {l3: 1}, payante: true},
+          par: 19,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Les sept formes ont parlé",
+          winLine: "Un pont, un vol, un lancer, trois îles qui tournent : la couronne est rentrée.",
+          failLine: "La couronne n'est pas rentrée, ou la main n'a pas suffi.",
+          solution: [
+            {a: "MAGIC", island: "BARRE", pivot: [2, 2], turns: 2, direction: 1},
+            {a: "MAGIC", island: "BARRE", pivot: [2, 1], turns: 1, direction: -1},
+            {a: "PUSH", who: "H", on: [0, 1], force: 1},
+            {a: "MOVE", who: "K", to: [11, 4]},
+            {a: "POSE", forme: "l3", cells: [[9, 5], [9, 6], [10, 5]], ile: "PONT"},
+            {a: "MOVE", who: "K", to: [10, 5]},
+            {a: "MOVE", who: "K", to: [9, 6]},
+            {a: "TRANSFER", who: "R", to: "K"},
+            {a: "MAGIC", island: "PONT", pivot: [9, 5], turns: 1, direction: -1},
+            {a: "MOVE", who: "K", to: [7, 5]},
+            {a: "DROP", who: "K", on: [6, 5]},
+            {a: "MAGIC", island: "DOMINO", pivot: [4, 5], turns: 2, direction: 1},
+            {a: "PUSH", who: "K", on: [6, 5], force: 2},
+            {a: "MAGIC", island: "DOMINO", pivot: [4, 4], turns: 2, direction: 1},
+            {a: "MAGIC", island: "BARRE", pivot: [3, 1], turns: 1, direction: 1},
+            {a: "PICKUP", who: "H", on: [4, 3]},
+            {a: "MAGIC", island: "BARRE", pivot: [3, 1], turns: 1, direction: -1},
+            {a: "MOVE", who: "H", to: [0, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE VILLAGE ASSIÉGÉ — Acte XI, l'invocation et la file.
+           Trois rivaux tiennent le village lui-même. La couronne, volée au
+           sud-est, voyage sur le Mât qui tourne, est poussée par-dessus le
+           vide jusqu'au Crochet ; une île posée fait naître un Gardien DANS
+           le siège, et la file des rivaux est repoussée jusqu'à libérer la
+           place.
+
+           10 cartes : meilleure connue (recherche en faisceau, 20 000 états
+           par couche). La recherche exhaustive dépasse la mémoire dès 4 cartes
+           (la pose multiplie les états) : le minimum n'est pas prouvé.
+           Conçue par montée de colline en exigeant magie sur 2 îles, vol,
+           lancer, poussée de file, pose ET invocation utilisée. */
+        {
+          id: "p49-village-assiege",
+          acte: "XI",
+          principe: "TRACE",
+          verite: "On ne reprend pas un village : on y fait naître quelqu'un.",
+          title: "Le village assiégé",
+          tagline: "Ton village est occupé. Ta couronne est à l'autre bout. Ta main est petite.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [4, 4],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[1, 0]],
+            [[3, 2]],
+            [[3, 4]],
+            [[3, 1]],
+            [[3, 3]],
+            [[0, 1]],
+            {key: "CROCHET", cells: [[5, 2], [5, 1], [6, 1]]},
+            {key: "MAT", cells: [[5, 7], [6, 7], [7, 7]]}
+          ],
+          guardians: [
+            {key: "R", p: 1, r: 7, c: 7, crown: 1},
+            {key: "T", p: 1, r: 5, c: 2},
+            {key: "H", p: 0, r: 3, c: 1},
+            {key: "S", p: 1, r: 0, c: 1},
+            {key: "U", p: 1, r: 1, c: 0},
+            {key: "W", p: 1, r: 0, c: 0},
+            {key: "G", p: 0, r: 5, c: 7}
+          ],
+          hand: {MOVE: 10, PUSH: 6, MAGIC: 5},
+          placement: {formes: {l3: 1}, payante: true},
+          par: 10,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le siège est levé",
+          winLine: "Un vol, un lancer, une île posée au milieu des assiégeants.",
+          failLine: "Le village est encore tenu.",
+          solution: [
+            {a: "MOVE", who: "G", to: [6, 7]},
+            {a: "TRANSFER", who: "R", to: "G"},
+            {a: "DROP", who: "G", on: [5, 7]},
+            {a: "MAGIC", island: "MAT", pivot: [5, 7], turns: 1, direction: 1},
+            {a: "MAGIC", island: "MAT", pivot: [5, 5], turns: 2, direction: 1},
+            {a: "PUSH", who: "G", on: [5, 3], force: 1},
+            {a: "MAGIC", island: "CROCHET", pivot: [5, 1], turns: 1, direction: -1},
+            {a: "PICKUP", who: "H", on: [4, 1]},
+            {a: "POSE", forme: "l3", cells: [[1, 1], [1, 2], [2, 1]], spawn: [1, 1], key: "N1", ile: "POSEE"},
+            {a: "DROP", who: "H", on: [2, 1]},
+            {a: "PUSH", who: "N1", on: [1, 0], force: 1},
+            {a: "PUSH", who: "H", on: [2, 1], force: 1},
+            {a: "PICKUP", who: "N1", on: [1, 1]},
+            {a: "PUSH", who: "N1", on: [0, 0], force: 1}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE BALAI — Acte XII, les murs mouvants.
+           Trois rivaux tiennent tout le village. Sous lui, un mur étoilé.
+           Poussé de face, un mur glisse d'une ligne par carte et balaie la
+           file de chaque case qu'il traverse : deux crans, et le village est
+           vide. Encore faut-il atteindre le mur.
+
+           Optimum 8 PROUVÉ par le chercheur du jeu (recherche exhaustive par
+           coût croissant, règles réelles des murs, 334 888 nœuds). */
+        {
+          id: "p50-balai",
+          acte: "XII",
+          principe: "TRACE",
+          verite: "Un mur qui avance emporte tout ce qu'il traverse.",
+          title: "Le balai",
+          tagline: "Trois rivaux dans ton village. Un seul mur pour les chasser tous.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 2],
+          villages: {0: [[0, 0]]},
+          islands: [
+            {key: "NID", cells: [[0, 0], [0, 1], [1, 0], [1, 1]]},
+            {key: "QUAI", cells: [[2, 0], [2, 1], [2, 2]]},
+            {key: "PONT", cells: [[4, 2], [4, 3], [5, 3]]},
+            {key: "ROC", cells: [[6, 4], [6, 5]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 6, c: 5, crown: 1},
+            {key: "R1", p: 1, r: 0, c: 1},
+            {key: "R2", p: 1, r: 1, c: 0},
+            {key: "R3", p: 1, r: 1, c: 1}
+          ],
+          murs: [{key: "BALAI", o: "h", i: 2, j: 0, n: 2}],
+          hand: {MOVE: 4, PUSH: 2, MAGIC: 2},
+          par: 8,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le village est balayé",
+          winLine: "Deux crans de mur, trois rivaux dans le vide.",
+          failLine: "Le mur n'a pas avancé assez loin.",
+          solution: [
+            {a: "MAGIC", island: "ROC", pivot: [6, 4], turns: 2, direction: 1},
+            {a: "MOVE", who: "G", to: [5, 3]},
+            {a: "MAGIC", island: "PONT", pivot: [4, 2], turns: 2, direction: 1},
+            {a: "MOVE", who: "G", to: [2, 1]},
+            {a: "POUSSER_MUR", who: "G", mur: "BALAI", force: 2},
+            {a: "MOVE", who: "G", to: [1, 0]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LA BUTÉE — Acte XII, les murs mouvants.
+           La couronne doit traverser le vide jusqu'au hameau, mais un mur se
+           dresse en travers de la Rive : poussé de face au-dessus du vide, il
+           ne borde plus aucune île et tombe. Lancée, la couronne atterrit au
+           pied de l'autre Gardien. Reste le Verrou qui ferme le village : on
+           ne le traverse pas, on le fait glisser dans sa longueur.
+           Le rival et le Sceau sont là pour qui passe par la porte.
+
+           Optimum 11 PROUVÉ par le chercheur du jeu (recherche exhaustive par
+           coût croissant, règles réelles des murs, 7 002 nœuds). */
+        {
+          id: "p51-butee",
+          acte: "XII",
+          principe: "MESURE",
+          verite: "Un mur qui ne touche plus aucune île tombe.",
+          title: "La butée",
+          tagline: "Un mur arrête la couronne. Un autre ferme le village. Aucun n'est là où il faut.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [2, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 0]],
+            [[0, 1]],
+            [[1, 0]],
+            {key: "HAMEAU", cells: [[2, 0], [2, 1], [3, 1]]},
+            {key: "RIVE", cells: [[2, 4], [2, 5], [2, 6]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 2, c: 6, crown: 1},
+            {key: "H", p: 0, r: 3, c: 1},
+            {key: "R", p: 1, r: 2, c: 0}
+          ],
+          murs: [{key: "SCEAU", o: "h", i: 2, j: 0, n: 1}, {key: "BUTEE", o: "v", i: 1, j: 4, n: 2}, {key: "VERROU", o: "v", i: 1, j: 1, n: 1}],
+          hand: {MOVE: 6, PUSH: 5, MAGIC: 0},
+          par: 11,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "La couronne a franchi le vide",
+          winLine: "Un mur dans le vide, un lancer, un verrou qui glisse.",
+          failLine: "Un mur est resté en travers.",
+          solution: [
+            {a: "MOVE", who: "G", to: [2, 4]},
+            {a: "POUSSER_MUR", who: "G", mur: "BUTEE", force: 1},
+            {a: "MOVE", who: "G", to: [2, 5]},
+            {a: "DROP", who: "G", on: [2, 4]},
+            {a: "PUSH", who: "G", on: [2, 4], force: 3},
+            {a: "MOVE", who: "H", to: [2, 1]},
+            {a: "POUSSER_MUR", who: "H", mur: "VERROU", force: 1},
+            {a: "MOVE", who: "H", to: [1, 0]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LA FORTERESSE AUX QUATRE PORTES — Acte XIII, les grands remparts.
+           Le village est muré sur ses quatre côtés, deux rivaux dedans. La
+           couronne part du coin opposé d'un plateau 13×13. Plusieurs pistes
+           se valent presque : faire « marcher » le Quai par trois Magies,
+           lancer la couronne sur la Lance puis faire tourner la Tour, ou
+           marcher. Et quatre portes : la case du coin (1,1) en ouvre deux à
+           la fois, et chaque mur poussé de face balaie le rival qu'il borde.
+
+           12 = MEILLEURE CONNUE, non prouvée (13×13 avec Magie : la recherche
+           exhaustive dépasse la mémoire). Deux lignes différentes à 12, toutes
+           deux rejouées dans le vrai moteur : le Quai qui marche (ci-dessous)
+           et la Lance + la Tour. Faisceau de 60 000 positions sans mieux. */
+        {
+          id: "p52-forteresse",
+          acte: "XIII",
+          principe: "TRACE",
+          verite: "Une seule case ouvre deux portes.",
+          title: "La forteresse aux quatre portes",
+          tagline: "Ton village est muré des quatre côtés. La couronne est à l'autre bout du monde.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 13,
+          sanctuary: false,
+          focus: [5, 5],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 0]],
+            [[0, 1]],
+            [[1, 0]],
+            [[1, 1]],
+            {key: "NORD", cells: [[0, 2], [0, 3], [0, 4], [0, 5]]},
+            {key: "OUEST", cells: [[2, 0], [3, 0], [4, 0], [5, 0]]},
+            {key: "TOUR", cells: [[2, 2], [2, 3], [3, 2]]},
+            {key: "LANCE", cells: [[5, 5], [6, 5], [7, 5], [8, 5], [9, 5]]},
+            {key: "ECHELLE", cells: [[1, 8], [2, 8], [3, 8], [4, 8], [5, 8]]},
+            {key: "QUAI", cells: [[9, 6], [9, 7], [9, 8], [9, 9]]},
+            {key: "DEPART", cells: [[10, 9], [10, 10]]},
+            {key: "PONTON", cells: [[6, 8], [7, 8], [8, 8]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 10, c: 10, crown: 1},
+            {key: "H", p: 0, r: 2, c: 3},
+            {key: "R1", p: 1, r: 0, c: 1},
+            {key: "R2", p: 1, r: 1, c: 0}
+          ],
+          murs: [
+            {key: "HERSE", o: "v", i: 2, j: 3, n: 1},
+            {key: "GRILLE", o: "v", i: 10, j: 10, n: 1},
+            {key: "PORTEN", o: "v", i: 0, j: 2, n: 1},
+            {key: "PORTEO", o: "h", i: 2, j: 0, n: 1},
+            {key: "TOIT", o: "h", i: 1, j: 1, n: 1},
+            {key: "FLANC", o: "v", i: 1, j: 1, n: 1}
+          ],
+          hand: {MOVE: 6, PUSH: 4, MAGIC: 3},
+          par: 12,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Les quatre portes n'ont rien gardé",
+          winLine: "Une île qui marche, une main tendue, deux murs balayés depuis un seul coin.",
+          failLine: "Un rival tient encore une porte.",
+          solution: [
+            {a: "MOVE", who: "G", to: [9, 9]},
+            {a: "MAGIC", island: "QUAI", pivot: [9, 6], turns: 1, direction: -1},
+            {a: "MAGIC", island: "QUAI", pivot: [6, 6], turns: 2, direction: 1},
+            {a: "MAGIC", island: "QUAI", pivot: [3, 6], turns: 1, direction: 1},
+            {a: "TRANSFER", who: "G", to: "H"},
+            {a: "POUSSER_MUR", who: "G", mur: "HERSE", force: 1},
+            {a: "MOVE", who: "H", to: [2, 2]},
+            {a: "MOVE", who: "H", to: [1, 1]},
+            {a: "POUSSER_MUR", who: "H", mur: "TOIT", force: 1},
+            {a: "POUSSER_MUR", who: "H", mur: "FLANC", force: 1},
+            {a: "MOVE", who: "H", to: [0, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           PAR-DESSUS LA DOUVE — Acte XIII, les grands remparts.
+           Une terre de 9×9 trouée d'une douve, sans aucune Magie. Le village
+           est enfermé dans un carré de 3×3 par deux longs remparts, deux
+           rivaux dedans. Trois murs dans la plaine ferment chacune des routes
+           à pied. Les pistes : marcher en poussant un mur de plaine, lancer
+           la couronne par-dessus la douve vers l'aide, puis choisir le balai
+           — le rempart sud poussé vers le nord ou la tour poussée vers
+           l'ouest. Trois crans, et toute la rangée est vidée.
+
+           Optimum 17 PROUVÉ (main exacte : toutes les cartes) par recherche
+           exhaustive par coût croissant hors moteur (règles des murs recopiées,
+           9,6 millions de positions). Exactement 4 lignes optimales, toutes
+           rejouées dans le vrai moteur : le même lancer, puis la tour ou le
+           rempart, poussé de trois crans d'un coup ou en un puis deux. */
+        {
+          id: "p53-douve",
+          acte: "XIII",
+          principe: "CADENCE",
+          verite: "Un mur poussé de trois crans vide toute une rangée.",
+          title: "Par-dessus la douve",
+          tagline: "Deux remparts enferment ton village. Trois murs ferment la plaine. Une douve te sépare de ton aide.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [4, 4],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 0]],
+            [[0, 1]],
+            [[1, 0]],
+            [[0, 2], [0, 3], [0, 4], [0, 5]],
+            [[0, 7], [0, 8]],
+            [[1, 1], [1, 2], [1, 3], [1, 4]],
+            [[1, 5], [1, 6], [1, 7], [1, 8]],
+            [[2, 0], [2, 1], [2, 2], [2, 3]],
+            [[2, 5], [2, 6]],
+            [[2, 8]],
+            [[3, 0], [3, 1], [3, 2], [3, 3]],
+            [[3, 4]],
+            [[3, 7], [3, 8]],
+            [[4, 0]],
+            [[4, 2], [4, 3], [4, 4]],
+            [[4, 6], [4, 7], [4, 8]],
+            [[5, 0]],
+            [[5, 2]],
+            [[5, 6], [5, 7], [5, 8]],
+            [[6, 0], [6, 1], [6, 2], [6, 3]],
+            [[6, 5], [6, 6], [6, 7], [6, 8]],
+            [[7, 0], [7, 1], [7, 2]],
+            [[7, 4], [7, 5], [7, 6]],
+            [[7, 8]],
+            [[8, 0], [8, 1], [8, 2], [8, 3]],
+            [[8, 5], [8, 6], [8, 7], [8, 8]]
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 8, c: 8, crown: 1},
+            {key: "H", p: 0, r: 4, c: 4},
+            {key: "R1", p: 1, r: 0, c: 1},
+            {key: "R2", p: 1, r: 1, c: 0},
+            {key: "R3", p: 1, r: 5, c: 7}
+          ],
+          murs: [
+            {key: "REMPART", o: "h", i: 3, j: 0, n: 3},
+            {key: "TOUR", o: "v", i: 0, j: 3, n: 3},
+            {key: "LONGUE", o: "v", i: 6, j: 6, n: 3},
+            {key: "BARRE", o: "h", i: 6, j: 0, n: 3},
+            {key: "GRILLE", o: "h", i: 2, j: 6, n: 3}
+          ],
+          hand: {MOVE: 12, PUSH: 5, MAGIC: 0},
+          par: 17,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le balai a tout emporté",
+          winLine: "Un lancer par-dessus la douve, puis un rempart qui balaie la rangée entière.",
+          failLine: "Il manque une carte : un rival tient encore le village.",
+          solution: [
+            {a: "MOVE", who: "G", to: [7, 8]},
+            {a: "MOVE", who: "G", to: [6, 8]},
+            {a: "MOVE", who: "G", to: [5, 8]},
+            {a: "MOVE", who: "G", to: [4, 7]},
+            {a: "DROP", who: "G", on: [4, 6]},
+            {a: "MOVE", who: "H", to: [3, 4]},
+            {a: "PUSH", who: "G", on: [4, 6], force: 2},
+            {a: "PICKUP", who: "H", on: [4, 4]},
+            {a: "MOVE", who: "H", to: [2, 3]},
+            {a: "POUSSER_MUR", who: "H", mur: "TOUR", force: 3},
+            {a: "MOVE", who: "H", to: [1, 2]},
+            {a: "MOVE", who: "H", to: [0, 1]}
+          ]
         }
       );
