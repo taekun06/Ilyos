@@ -879,10 +879,10 @@
           .tos-eclat-4 { --dx: 10px; --dy: -120px; --rot: 30deg }
           .tos-frise-voile { position: fixed; inset: 0; z-index: 2147483100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 42px;
             background: radial-gradient(ellipse at 50% 55%, rgba(8,6,14,.35), rgba(8,6,14,.86)); }
-          .tos-frise { display: flex; gap: clamp(10px, 2.2vw, 28px); align-items: flex-end; }
+          .tos-frise { display: flex; gap: clamp(6px, 2.2vw, 28px); max-width: 100vw; align-items: flex-end; }
           .tos-case { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-          .tos-case .tos-tab { width: clamp(72px, 10vw, 134px); aspect-ratio: 100 / 112; filter: drop-shadow(0 8px 14px #000); }
-          .tos-case.tos-eveil .tos-tab { width: clamp(92px, 13vw, 170px); filter: drop-shadow(0 0 22px rgba(240,226,190,.85)) drop-shadow(0 8px 14px #000); }
+          .tos-case .tos-tab { width: min(clamp(72px, 10vw, 134px), 15.5vw); aspect-ratio: 100 / 112; filter: drop-shadow(0 8px 14px #000); }
+          .tos-case.tos-eveil .tos-tab { width: min(clamp(92px, 13vw, 170px), 20vw); filter: drop-shadow(0 0 22px rgba(240,226,190,.85)) drop-shadow(0 8px 14px #000); }
           .tos-case b { font: 600 clamp(15px, 1.6vw, 22px)/1 'Cinzel', Georgia, serif; color: #e9dcc0; letter-spacing: .12em; text-shadow: 0 2px 6px #000; }
           .tos-case.tos-fermee b { color: rgba(233,220,192,.35); }
           .tos-case[data-tos-manche] { cursor: pointer; }
