@@ -302,7 +302,7 @@
       /* Évaluation provisoire de la maquette : où sera le pèlerin après son
          pas, qui est posté pour le pousser vers chez soi, gardiens en jeu et
          exposés au vide. À régler au banc si le mode est retenu. */
-      const PELERIN_POIDS = { distance: 600, poste: 260, posteAdverse: 380, approche: 150, gardien: 220, expose: 380, cible: 220, carte: 130 };
+      const PELERIN_POIDS = { distance: 300, poste: 260, posteAdverse: 380, approche: 150, gardien: 220, expose: 380, cible: 220, carte: 130 };
 
       function pelerinEvaluer(playerId) {
         const moi = state.players[playerId];
@@ -316,8 +316,12 @@
         let valeur = 0;
         if (p && adverse) {
           const pas = pelerinArrivee() || [p.r, p.c];
-          const dm = pelerinDistance(moi, pas[0], pas[1]);
-          const da = pelerinDistance(adverse, pas[0], pas[1]);
+          /* Distance par la terre (une case vide coûte 3, comme dans la
+             Traversée) : le pèlerin ne franchit pas le vide, il faut lui
+             bâtir le chemin. À vol d'oiseau, le CPU ne posait jamais l'île
+             qui l'aurait fait sortir du sanctuaire. */
+          const dm = Math.min(40, traverseeDistance(pas[0], pas[1], pelerinCasesVillages(moi)));
+          const da = Math.min(40, traverseeDistance(pas[0], pas[1], pelerinCasesVillages(adverse)));
           valeur += (da - dm) * PELERIN_POIDS.distance;
           // Gardiens collés au pèlerin, prêts à le pousser vers leur village.
           (state.characters || []).forEach(g => {
