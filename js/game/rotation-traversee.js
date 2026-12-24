@@ -230,7 +230,8 @@
       /* ---------- IA ------------------------------------------------------- */
       /* Évaluation provisoire de la maquette : distance qui reste aux deux
          camps, gardiens en jeu, gardiens exposés au vide. */
-      const TRAVERSEE_POIDS = { distance: 260, enRoute: 400, gardien: 220, expose: 380, cible: 220 };
+      // carte : carte gardée en réserve. Self-play : 130 contre 0 21-9-10 ; 260 moins bien.
+      const TRAVERSEE_POIDS = { distance: 260, enRoute: 400, gardien: 220, expose: 380, cible: 220, carte: 130 };
 
       function traverseeEvaluer(playerId) {
         if (!state.players[playerId]) return 0;
@@ -251,6 +252,7 @@
           miens.forEach(g => { valeur -= plannerGraviteExpulsion(playerId, g.r, g.c, true) * TRAVERSEE_POIDS.expose; });
           if (adverse) siens.forEach(g => { valeur += plannerGraviteExpulsion(adverse.id, g.r, g.c, true) * TRAVERSEE_POIDS.cible; });
         });
+        valeur += plannerTotalConservable(playerId) * TRAVERSEE_POIDS.carte;
         if (plannerTraceEval) plannerTraceEval.push({ terme: "traversee", montant: valeur, note: null });
         return valeur;
       }
