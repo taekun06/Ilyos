@@ -956,6 +956,15 @@ body[data-visual-mode="alternative"] .hud-v2-island-drawer #islandSelector {
   padding: 4px 2px;
 }
 
+/* Formes d'îles à l'essai (plus de 9 formes) : deux rangées centrées au lieu
+   d'une rangée qui déborde de l'écran : les 9 habituelles, puis les nouvelles. */
+body[data-visual-mode="alternative"] .hud-v2-island-drawer #islandSelector.tiroir-deux-rangees {
+  display: grid !important;
+  grid-template-columns: repeat(9, auto) !important;
+  justify-content: center;
+  overflow-x: visible;
+}
+
 body[data-visual-mode="alternative"] .hud-v2-drawer-rotate {
   display: flex;
   align-items: center;

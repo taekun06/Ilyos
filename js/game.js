@@ -24437,6 +24437,8 @@
       const PHASES_CHOIX_ILE = ["ACTION_SELECT", "CHOOSE_ISLAND_SHAPE", "PLACE_ISLAND", "SMART_CHAR", "ACTION"];
       function renderIslandSelector() {
         els.islandSelector.innerHTML = "";
+        // Formes d'îles à l'essai : au-delà des 9 habituelles, deux rangées.
+        els.islandSelector.classList.toggle("tiroir-deux-rangees", Object.keys(SHAPES).length > 9);
         const available = !state.islandPlacedThisTurn && PHASES_CHOIX_ILE.includes(state.phase)
           && (!!state.draft || peutPayerIle(currentPlayer()));
         const emphasize = !state.islandPlacedThisTurn;
