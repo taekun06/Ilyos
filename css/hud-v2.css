@@ -326,6 +326,30 @@ body[data-visual-mode="alternative"] .hud-v2-balise-icone i.vide {
   box-shadow: none;
 }
 
+/* Le Trône (js/game/trone.js) : un petit trône doré ; plein et lumineux
+   pour le joueur dont un gardien est assis dessus. */
+body[data-visual-mode="alternative"] .hud-v2-trone-icone {
+  align-self: center;
+  width: 14px;
+  height: 14px;
+  margin-right: 4px;
+}
+
+body[data-visual-mode="alternative"] .hud-v2-trone-icone svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: rgba(242, 193, 78, .22);
+  stroke: rgba(242, 193, 78, .7);
+  stroke-width: 1;
+}
+
+body[data-visual-mode="alternative"] .hud-v2-trone-score.regne .hud-v2-trone-icone svg {
+  fill: #f2c14e;
+  stroke: #fff1c4;
+  filter: drop-shadow(0 0 4px rgba(242, 193, 78, .7));
+}
+
 /* Mode Rotation · Territoire : une petite île à la couleur du camp, puis
    le nombre de cases reliées au château (js/game/rotation-territoire.js). */
 body[data-visual-mode="alternative"] .hud-v2-territoire-icone {
