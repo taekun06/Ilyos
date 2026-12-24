@@ -1,5 +1,5 @@
       /* =====================================================================
-         AVENTURE SOLO — « La Grande Traversée » (région I : les Îles du Levant)
+         AVENTURE SOLO — « La Grande Traversée » (régions : AVENTURE_REGIONS)
 
          Choix de Taekun (doc « Campagne solo : aventure continue », 15/11) :
          forme A (monde ouvert, ponts qu'on fait pivoter, îles trouvées qu'on
@@ -32,7 +32,14 @@
            l'arène (toi) ou devant son village (le rival). La seconde chute
            est définitive : héros perdu = duel perdu, rivaux tous perdus =
            duel gagné.
-         — Le rival vaincu te rejoint : il marche derrière toi.
+         — Le rival vaincu te rejoint : il marche derrière toi. Deux défaites
+           de suite devant le même rival : il baisse d'un niveau.
+         — LES BRISANTS (région II) : une île fissurée tombe dès que plus
+           personne ne s'y tient après y être passé. En duel, elle tombe à
+           l'ouverture du tour qui suit. Trois routes mènent à la berge ; aux
+           haltes, on peut toujours revenir (↺) si le chemin s'est effondré.
+           L'arène gagnée se ressoude : le sanctuaire reste toujours atteignable.
+         — Au sanctuaire, la troupe passe d'elle-même à la région suivante.
 
          Tout le monde de la région vit dans `AV` (module) et se sauvegarde à
          chaque pas sur l'appareil (AVENTURE_CLE). `state.rules.aventure` ne
@@ -41,7 +48,9 @@
 
          Lancement : bouton ☼ AVENTURE du menu, ou ?aventure dans l'adresse.
          ===================================================================== */
-      const AVENTURE_CLE = "ilyos-aventure-v1";
+      // ?aventure=brisants ouvre directement une région, avec sa sauvegarde à elle.
+      const AVENTURE_DIRECTE = new URLSearchParams(location.search).get("aventure") || "";
+      const AVENTURE_CLE = "ilyos-aventure-v1" + (AVENTURE_DIRECTE ? `-${AVENTURE_DIRECTE}` : "");
       const AVENTURE_GRID = 21;
 
       const AVENTURE_HEROS = [
@@ -58,7 +67,8 @@
         hero1: { nom: "Mage", portrait: "assets/hud/mage-portrait.png", carte: "MAGIC", texte: "Un quart de tour de plus avant le duel" },
         hero2: { nom: "Rôdeuse", portrait: "assets/collection/portrait-rogue.webp", carte: "MOVE", texte: "Saute par-dessus une case de vide" },
         hero2Hooded: { nom: "Éclaireur du Gué", portrait: "assets/collection/portrait-rogue-hooded.webp", carte: "MOVE", texte: "Saute par-dessus une case de vide" },
-        hero3: { nom: "Barbare", portrait: "assets/collection/portrait-barbarian.webp", carte: "PUSH", texte: "Brise les rochers" }
+        hero3: { nom: "Barbare", portrait: "assets/collection/portrait-barbarian.webp", carte: "PUSH", texte: "Brise les rochers" },
+        heroSkeletonWarrior: { nom: "Naufragé", portrait: "assets/collection/portrait-skeleton-warrior.webp", carte: "PUSH", texte: "Fidèle depuis sa défaite" }
       };
       const AV_CARTES = { MOVE: "assets/cartes/kaykit/deplacer-face.webp", PUSH: "assets/cartes/kaykit/pousser-gazon.webp", MAGIC: "assets/cartes/kaykit/magie-gazon.webp" };
 
@@ -155,6 +165,104 @@
           ["F:Tree_1_B", 13, 5, 1.0, .3], ["F:Tree_Bare_1_A", 17, 10, 1.3, .8], ["F:Rock_1_D", 9, 3, .5, .3],
           ["F:Tree_3_B", 12, 19, .95, 1.1], ["F:Bush_2_C", 16, 12, .32, 0, .34, .34], ["F:Tree_4_B", 20, 12, 1.0, 2]
         ]
+      }, {
+        /* Région II. Tu arrives à l'est ; trois routes partent du carrefour A2
+           et se rejoignent sur la berge (B1-B3) : au nord, courte et fissurée ;
+           au centre, derrière un rocher ; au sud, longue et sûre, par deux
+           ponts, avec deux voyageurs. */
+        id: "brisants",
+        nom: "Les Brisants",
+        phrase: "Les îles fendues tombent derrière toi",
+        depart: [10, 19],
+        village: { r: 20, c: 20 },
+        iles: {
+          A1: [[9, 19], [10, 19], [10, 20], [11, 19]],
+          A2: [[10, 18], [10, 17], [11, 17]],
+          // Route du nord
+          NF1: [[9, 17], [8, 17], [8, 16]],
+          NF2: [[7, 16], [6, 16], [6, 15]],
+          NF3: [[6, 14], [5, 14], [5, 13]],
+          // Route du centre
+          C1: [[10, 16], [10, 15], [11, 15]],
+          C2: [[10, 14], [9, 14], [9, 13], [10, 13]],
+          C3: [[10, 12]],
+          // Route du sud
+          S1: [[12, 17], [13, 17], [13, 16]],
+          PA: [[15, 15], [15, 16], [15, 17]],
+          S2: [[17, 16], [17, 15], [18, 15]],
+          S3: [[17, 14], [17, 13], [18, 13]],
+          S4: [[16, 13], [16, 12], [16, 11]],
+          PB: [[14, 10], [14, 11], [14, 12]],
+          S5: [[12, 11], [12, 10], [11, 10]],
+          // La berge
+          B1: [[10, 11], [10, 10], [9, 10]],
+          B2: [[8, 10], [7, 10], [7, 11]],
+          B3: [[6, 11], [5, 11], [6, 10]],
+          // L'arène des Naufragés
+          E1: [[7, 8], [7, 7], [6, 8]],
+          E2: [[8, 7], [9, 7], [9, 6]],
+          // Tournée, elle ouvre la voie de la Porte.
+          E3: [[10, 4], [10, 5], [10, 6]],
+          U1: [[6, 7], [5, 7], [5, 6]],
+          U2: [[4, 6], [4, 5], [3, 5]],
+          U3: [[3, 4], [3, 3], [2, 3]],
+          U4: [[2, 2], [1, 2], [2, 1]],
+          RV: [[0, 1], [1, 1], [1, 0]],
+          M1: [[8, 5], [8, 4], [7, 4]],
+          M0: [[5, 3], [5, 4], [6, 3]],
+          M2: [[9, 3], [9, 2], [10, 2]],
+          M3: [[11, 2], [11, 3]],
+          G: [[12, 3], [12, 4], [12, 5]],
+          // Le sanctuaire
+          W1: [[13, 4], [14, 4], [14, 3]],
+          S: [[16, 3], [15, 3], [16, 2], [16, 4], [17, 3]],
+          // Îles lointaines
+          F1: [[2, 18], [2, 19], [3, 19]],
+          F2: [[19, 19], [18, 19], [18, 20]],
+          F3: [[19, 7], [19, 8], [18, 8]],
+          F4: [[2, 11], [2, 12], [1, 12]],
+          F5: [[14, 7], [15, 7]]
+        },
+        fissurees: ["NF1", "NF2", "NF3", "C3", "E2", "M1", "M3"],
+        haltes: ["A1", "B1", "B2", "B3"],
+        ponts: { PA: [15, 16], PB: [14, 11], E3: [10, 5], M1: [8, 5], M0: [5, 4] },
+        preparation: { berge: ["B1", "B2", "B3"], zone: [1, 0, 13, 9], cadre: [7, 5.5, 14], tours: 2 },
+        arene: ["E1", "E2", "E3", "U1", "U2", "U3", "U4", "RV", "M0", "M1", "M2", "M3", "G"],
+        sanctuaire: "S",
+        // Plus la route est longue ou gardée, plus l'île trouvée sert au duel.
+        objets: [
+          { id: "ile-nord", r: 5, c: 13, forme: [[0, 0], [1, 0]] },
+          { id: "ile-coeur", r: 9, c: 13, forme: [[0, 1], [1, 1], [2, 1], [2, 0]] },
+          { id: "ile-sud", r: 12, c: 10, forme: [[0, 0], [0, 1], [1, 1]] }
+        ],
+        rochers: [{ id: "rocher-brisants", r: 10, c: 15 }],
+        rencontre: { places: [[18, 15], [18, 13]], modeles: ["hero1", "hero2", "hero0", "hero3"] },
+        rival: {
+          id: "naufrages", nom: "LES NAUFRAGÉS", modele: "heroSkeletonWarrior",
+          portrait: "assets/collection/portrait-skeleton-warrior.webp",
+          gardiens: [[5, 6], [3, 4], [9, 6]], niveau: "hard", commence: true,
+          porte: [[12, 3], [12, 4], [12, 5]], village: { r: 0, c: 0 }
+        },
+        // Rien sur les îles fissurées : le décor ne tombe pas avec elles.
+        decor: [
+          ["F:Tree_Bare_1_A", 9, 19, 1.25, .4, -.2, -.2], ["MP:crate_long_empty", 11, 19, .3, .5, .1, .1],
+          ["MP:barrel", 10, 20, .32, 0, .25, -.25], ["F:Rock_2_A", 11, 17, .34, .6, .32, .32],
+          ["F:Tree_Bare_1_C", 11, 15, 1.2, 1.4], ["F:Rock_1_C", 9, 14, .34, 1, .3, -.32], ["F:Grass_1_A", 10, 13, .25, 0, -.34, .34],
+          ["F:Tree_1_A", 13, 17, 1.05, .3, .22, .2], ["F:Bush_1_A", 12, 17, .32, 0, .34, -.34],
+          ["F:Tree_2_B", 17, 16, 1.0, 1.2, .24, .22], ["F:Grass_2_A", 17, 14, .25, 1, .34, .34],
+          ["F:Tree_3_A", 16, 13, .95, 2.1, .25, .25], ["F:Bush_2_B", 16, 11, .32, 2, -.34, .34],
+          ["F:Rock_3_D", 12, 10, .34, .3, -.32, .32],
+          ["F:Tree_4_A", 7, 11, 1.1, .5, .24, .2], ["MP:target", 5, 11, .55, 2.6, .2, -.2], ["F:Bush_3_A", 9, 10, .3, 1, .36, .36],
+          ["MB:neutral/building_destroyed", 1, 1, .8, .6, 0, 0], ["MP:tent", 2, 3, .8, .4],
+          ["MP:flag_green", 1, 0, 1.0, 0, -.2, -.2], ["MP:crate_open", 4, 6, .36, .5, .25, -.25],
+          ["F:Tree_Bare_2_B", 5, 7, 1.15, 2, .24, -.2], ["F:Tree_Bare_1_B", 9, 2, 1.25, .9, -.2, .2], ["MP:barrel", 3, 5, .3, 0, .28, -.28],
+          ["F:Rock_3_B", 6, 3, .34, .2, -.3, .3],
+          ["MB:neutral/wall_straight_gate", 12, 4, .95, 0],
+          ["F:Tree_2_A", 14, 3, 1.0, 2.5, -.2, .2], ["MB:yellow/building_tower_A_yellow", 17, 3, 1.35, 0],
+          ["F:Bush_3_B", 16, 2, .32, 0, -.36, .36], ["F:Rock_1_A", 16, 4, .32, 0, .36, .36],
+          ["F:Tree_1_B", 2, 19, 1.0, .3], ["F:Tree_Bare_2_A", 18, 19, 1.3, .8], ["F:Tree_3_B", 19, 8, .95, 1.1],
+          ["F:Tree_4_B", 2, 12, 1.0, 2], ["F:Tree_Bare_1_A", 14, 7, 1.2, 1]
+        ]
       }];
 
       let aventurePreparation = false;
@@ -165,7 +273,10 @@
         return source?.rules?.aventure || null;
       }
       const aventureDuel = (source = state) => !!aventure(source)?.duel;
-      const avRegion = () => AVENTURE_REGIONS.find(r => r.id === AV?.region) || AVENTURE_REGIONS[0];
+      const avRegionDe = id => AVENTURE_REGIONS.find(r => r.id === id) || AVENTURE_REGIONS[0];
+      const avRegion = () => avRegionDe(AV?.region);
+      const avRegionSuivante = id => AVENTURE_REGIONS[AVENTURE_REGIONS.indexOf(avRegionDe(id)) + 1] || null;
+      const avNumero = () => ["I", "II", "III", "IV"][AVENTURE_REGIONS.indexOf(avRegion())];
 
       /* ---------- Sauvegarde continue --------------------------------------- */
       function avLire() {
@@ -249,6 +360,12 @@
         }
         return aventureHerosAssetBase(character, index);
       };
+      // Le portrait du HUD est celui du héros choisi et du rival de la région.
+      const aventurePortraitBase = progressionPortraitDuJoueur;
+      progressionPortraitDuJoueur = function progressionPortraitDuJoueurAventure(joueur) {
+        if (!aventure() || !AV || !joueur) return aventurePortraitBase(joueur);
+        return joueur.id === 0 ? avPortraitHeros() : avRegion().rival.portrait;
+      };
       // Pas de plongeon d'ouverture : on arrive déjà auprès du héros.
       const aventurePlongeeBase = kaykitPlongeeOuverture;
       kaykitPlongeeOuverture = function kaykitPlongeeOuvertureAventure(...args) {
@@ -283,6 +400,7 @@
         state.players[0].name = "VOYAGEUR";
         state.players[1].name = region.rival.nom;
         state.players[1].isAI = true;
+        state.players[1].nomPropre = true;
         state.players[1].aiDifficulty = region.rival.niveau;
         state.players[0].villages = [{ ...region.village }];
         state.players[0].village = { ...region.village };
@@ -292,7 +410,7 @@
         state.islands = [];
         state.characters = [];
         const sauvees = new Map((AV.iles || []).filter(i => !i.sac).map(i => [i.cle, i.cells]));
-        Object.entries(region.iles).forEach(([cle, cells]) => avAjouterIle(cle, sauvees.get(cle) || cells));
+        Object.entries(region.iles).filter(([cle]) => !AV.tombees.includes(cle)).forEach(([cle, cells]) => avAjouterIle(cle, sauvees.get(cle) || cells));
         (AV.iles || []).filter(i => i.sac).forEach(i => {
           const ile = avAjouterIle(i.cle, i.cells);
           ile.avSac = i.sac;
@@ -301,7 +419,9 @@
         state.characters.push({ id: "av-heros", player: 0, r: hr, c: hc, modele: AV.heros, avHeros: true });
         AV.herosId = "av-heros";
         (AV.compagnons || []).forEach((g, i) => {
-          state.characters.push({ id: `av-compagnon-${i}`, player: 0, r: g.r, c: g.c, modele: g.modele, avRecrue: true, avPortrait: g.portrait });
+          // Arrivée dans une région : la troupe se range autour du héros.
+          const [r, c] = g.r == null ? avCaseLibreProche(hr, hc) : [g.r, g.c];
+          state.characters.push({ id: `av-compagnon-${i}`, player: 0, r, c, modele: g.modele, avRecrue: true, avPortrait: g.portrait });
         });
         if (!AV.vaincus.includes(region.rival.id)) avPlacerRival(AV.rivaux?.length ? AV.rivaux : region.rival.gardiens);
         avPlacerEtrangers();
@@ -332,7 +452,8 @@
 
       // Les deux voyageurs croisés : jamais le même personnage que le héros.
       function avModelesRencontre() {
-        return AV.rencontre ? [] : avRegion().rencontre.modeles.filter(m => m !== AV.heros).slice(0, 2);
+        const deja = [AV.heros, ...(state?.characters || []).filter(g => g.avRecrue).map(g => g.modele)];
+        return AV.rencontre ? [] : avRegion().rencontre.modeles.filter(m => !deja.includes(m)).slice(0, 2);
       }
       function avPlacerEtrangers() {
         const places = avRegion().rencontre.places;
@@ -341,6 +462,68 @@
           if (characterAt(r, c)) return;
           state.characters.push({ id: `av-etranger-${i}`, player: 0, r, c, modele, avEtranger: true });
         });
+      }
+
+      /* ---------- Îles fissurées --------------------------------------------- */
+      // L'arène gagnée se ressoude : plus rien n'y tombe.
+      const avFissuree = ile => !!ile && (avRegion().fissurees || []).includes(ile.avCle)
+        && !(avRegion().arene.includes(ile.avCle) && AV.vaincus.includes(avRegion().rival.id));
+      const avOccupee = ile => (state.characters || []).some(g => ile.cells.some(([r, c]) => r === g.r && c === g.c));
+
+      function avFaireTomber(ile) {
+        if (!ilyosSimulationActive) effondrementAnimerChute(ile);
+        state.islands = state.islands.filter(is => is.id !== ile.id);
+        if (state.selectedIslandId === ile.id) state.selectedIslandId = null;
+        const couronne = state.artifact;
+        if (couronne?.active && !couronne.carrierId && ile.cells.some(([r, c]) => r === couronne.r && c === couronne.c)) resetArtifactObject(couronne);
+      }
+      // En voyage : `cases` = celles que la troupe vient de fouler.
+      function avEffondrer(cases) {
+        if (!avRegion().fissurees) return;
+        state.islands.filter(avFissuree).forEach(ile => {
+          const foulee = AV.foulees.includes(ile.avCle)
+            || ile.cells.some(([r, c]) => cases.some(p => p[0] === r && p[1] === c));
+          if (!foulee) return;
+          if (!AV.foulees.includes(ile.avCle)) AV.foulees.push(ile.avCle);
+          if (avOccupee(ile)) return;
+          AV.tombees.push(ile.avCle);
+          avFaireTomber(ile);
+        });
+      }
+      // En duel, à l'ouverture d'un tour. Tout est dans les règles : le CPU le voit.
+      function avEffondrerDuel() {
+        const av = aventure();
+        if (!av.fissures?.length) return;
+        const foulees = new Set(av.foulees || []);
+        state.islands.filter(is => av.fissures.includes(is.id)).forEach(ile => {
+          if (avOccupee(ile)) foulees.add(ile.id);
+          else if (foulees.has(ile.id)) { foulees.delete(ile.id); avFaireTomber(ile); }
+        });
+        avMajRegle({ foulees: [...foulees] });
+      }
+      // Après la victoire, la Porte doit rester atteignable : l'arène reprend sa
+      // forme d'avant le duel, à défaut sa forme d'origine.
+      function avRouvrirArene(photo) {
+        const region = avRegion();
+        const heros = avHeros();
+        if (!heros) return;
+        const ouverte = () => region.rival.porte.some(([r, c]) => (heros.r === r && heros.c === c) || avChemin([heros.r, heros.c], [r, c]));
+        const poser = iles => {
+          state.islands = iles;
+          state.characters.forEach(g => {
+            const seul = !state.characters.some(o => o !== g && o.r === g.r && o.c === g.c);
+            if (isLand(g.r, g.c) && seul) return;
+            const place = avCaseLibreProche(g.r, g.c, g);
+            if (place) [g.r, g.c] = place;
+          });
+          if (kaykit3D) kaykit3D.islandsSignature = null;
+        };
+        if (photo?.iles) poser(photo.iles);
+        if (ouverte()) return;
+        AV.sac.forEach(p => { p.pose = false; });
+        poser(state.islands.filter(is => !is.avSac && !region.arene.includes(is.avCle)));
+        region.arene.forEach(cle => avAjouterIle(cle, region.iles[cle]));
+        poser(state.islands);
       }
 
       /* ---------- Dons et relève --------------------------------------------- */
@@ -414,7 +597,7 @@
           joueur.deck = joueur.deck.filter(propre);
           joueur.discard = joueur.discard.filter(propre);
         }
-        if (aventureDuel() && joueur) avRelever(joueur.id);
+        if (aventureDuel() && joueur) { avEffondrerDuel(); avRelever(joueur.id); }
         const ouverture = aventureOuvertureBase(options);
         if (concerne && ouverture?.continuer) {
           state.characters.filter(g => g.player === 0 && AVENTURE_DONS[g.modele]?.carte).forEach(g => {
@@ -454,6 +637,20 @@
         }
         if (aventure() && !aventureDuel()) avMajHud();
         return r;
+      };
+
+      // Le niveau du rival est celui de sa région (le menu n'en règle qu'un pour
+      // toute la partie), et un duel à un point ne se gagne pas en épargnant.
+      const aventureConfigBase = aiConfig;
+      aiConfig = function aiConfigAventure() {
+        const niveau = aventureDuel() && state.players[state.currentPlayer]?.aiDifficulty;
+        return AI_LEVELS[niveau] || aventureConfigBase();
+      };
+      const AV_CARTE_GARDEE = 60;
+      const aventureReglagesBase = cpuReglagesJoueur;
+      cpuReglagesJoueur = function cpuReglagesJoueurAventure(playerId) {
+        const base = aventureReglagesBase(playerId);
+        return aventureDuel() ? { ...base, carteConservee: AV_CARTE_GARDEE } : base;
       };
 
       /* ---------- Exploration : clics et survol ------------------------------ */
@@ -647,6 +844,18 @@
         renderAll();
       }
 
+      const avEstHalte = heros => !!heros && (avRegion().haltes || []).includes(islandAt(heros.r, heros.c)?.avCle);
+      function avRetourHalte() {
+        if (avOccupe || !AV?.halte || aventureDuel()) return;
+        avAnnulerPose();
+        // Une halte sert autant de fois qu'il faut.
+        const halte = JSON.parse(JSON.stringify(AV.halte));
+        playSfx("magic");
+        avRestaurer(AV.halte);
+        AV.halte = halte;
+        avEcrire();
+      }
+
       function avApresMarche(chemin) {
         const heros = avHeros();
         // Îles trouvées sur le chemin
@@ -659,6 +868,9 @@
           playSfx("card");
           kaykitApresRamassage?.(heros.id, () => {});
         });
+        avEffondrer(chemin);
+        renderAll();
+        if (avEstHalte(heros)) AV.halte = avPhoto();
         avEcrire();
         avSync3D();
         if (avDansArene(heros.r, heros.c)) return avDefi();
@@ -694,7 +906,7 @@
         AV.rencontre = recrue.modele;
         state.characters = state.characters.filter(g => !g.avEtranger || g === recrue);
         delete recrue.avEtranger;
-        recrue.id = "av-compagnon-0";
+        recrue.id = `av-compagnon-${state.characters.filter(g => g.avRecrue).length}`;
         recrue.avRecrue = true;
         recrue.avPortrait = AVENTURE_DONS[recrue.modele].portrait;
         AV.tours = avToursPermis();
@@ -830,6 +1042,8 @@
         renderAll();
         const heros = avHeros();
         if (arrivee) avTitreRegion();
+        if (!AV.halte && avEstHalte(heros)) AV.halte = avPhoto();
+        if (arrivee) avEcrire();
         const cadrer = () => { if (heros) avCadrer(heros.r, heros.c, arrivee ? 1400 : 800); avSync3D(); };
         cadrer();
         // Les couches d'ouverture de partie reprennent la caméra : on recadre après elles.
@@ -842,7 +1056,7 @@
           iles: state.islands.map(is => ({ ...is, cells: is.cells.map(p => [...p]), relCells: (is.relCells || []).map(p => [...p]), anchor: { ...is.anchor } })),
           characters: state.characters.map(g => ({ ...g })),
           artifact: { ...state.artifact },
-          AV: JSON.parse(JSON.stringify({ ...AV, pose: null }))
+          AV: JSON.parse(JSON.stringify({ ...AV, pose: null, halte: null, photoDuel: null }))
         };
       }
 
@@ -876,10 +1090,11 @@
         // Les voyageurs non recrutés ne se battent pas ; ils attendent hors du duel.
         state.characters = state.characters.filter(g => !g.avEtranger);
         const heros = avHeros();
-        avMajRegle({ duel: true, releve: [], tombes: [], rattrape: false, entree: [heros.r, heros.c] });
+        state.players[1].aiDifficulty = AV.defaites >= 2 ? "easy" : avRegion().rival.niveau;
+        avMajRegle({ fissures: state.islands.filter(avFissuree).map(is => is.id), foulees: [], duel: true, releve: [], tombes: [], rattrape: false, entree: [heros.r, heros.c] });
         state.players.forEach(p => { p.score = 0; p.hand = []; p.discard = []; p.deck = createDeck(p.id); p.stash = { MOVE: 0, PUSH: 0, MAGIC: 0 }; });
         state.winner = null;
-        state.currentPlayer = 0;
+        state.currentPlayer = avRegion().rival.commence ? 1 : 0;
         state.turn = 1;
         state.round = 1;
         avMajHud(true);
@@ -907,6 +1122,7 @@
         avMajRegle({ duel: false });
         if (!victoire) {
           avOccupe = true;
+          AV.defaites += 1;
           const carte = avVoile(`
             <div class="av-rival" style="background-image:url(${region.rival.portrait})"></div>
             <h2 class="av-titre">${region.rival.nom}</h2>
@@ -947,6 +1163,10 @@
         state.winner = null;
         state.players.forEach(p => { p.score = 0; p.hand = []; });
         state.currentPlayer = 0;
+        avRouvrirArene(AV.photoDuel);
+        if (heros) { state.artifact.r = heros.r; state.artifact.c = heros.c; }
+        AV.defaites = 0;
+        AV.halte = null;
         AV.photoDuel = null;
         AV.piste = [];
         avPlacerEtrangers();
@@ -963,7 +1183,7 @@
         state.islands = photo.iles;
         state.characters = photo.characters;
         Object.assign(state.artifact, photo.artifact);
-        AV = { ...photo.AV, photoDuel: null };
+        AV = { ...photo.AV, photoDuel: null, halte: AV.halte, defaites: AV.defaites };
         AV.tours = avToursPermis();
         state.rules = { ...state.rules, aventure: { ...aventure(), duel: false } };
         state.winner = null;
@@ -982,9 +1202,10 @@
         const heros = avHeros();
         if (heros) queueKayKitActionAnimation(heros.id, "victory", 1600);
         playSfx("crown");
+        if (avRegionSuivante(AV.region)) { avOccupe = true; setTimeout(avPasserRegion, 1700); return; }
         setTimeout(() => {
           const carte = avVoile(`
-            <div class="av-kicker">Région I</div>
+            <div class="av-kicker">Région ${avNumero()}</div>
             <h2 class="av-titre">${avRegion().nom}</h2>
             <div class="av-troupe">${[avPortraitHeros(), ...state.characters.filter(g => g.avRecrue).map(g => g.avPortrait)].map(src => `<span class="av-pt" style="background-image:url(${src})"></span>`).join("")}<span class="av-cour">♛</span></div>
             <p class="av-texte">La couronne veille sur le sanctuaire. La suite du voyage arrive bientôt.</p>
@@ -998,6 +1219,35 @@
             if (a === "menu") avQuitter();
           });
         }, 1500);
+      }
+
+      // Le monde de la région suivante : même héros, même troupe, sac neuf.
+      function avMondeSuivant(monde) {
+        return { version: 1, heros: monde.heros, region: avRegionSuivante(monde.region).id, vaincus: monde.vaincus,
+          compagnons: (monde.compagnons || []).map(g => ({ modele: g.modele, portrait: g.portrait, r: null, c: null })) };
+      }
+      // Sans écran de partie : la brume se referme sur la troupe et s'ouvre plus loin.
+      function avPasserRegion() {
+        const brume = document.createElement("div");
+        brume.id = "avBrume";
+        document.body.appendChild(brume);
+        requestAnimationFrame(() => brume.classList.add("is-la"));
+        setTimeout(() => {
+          AV = avMonde(avMondeSuivant(AV));
+          avDecorRetirer();
+          // Les villages 3D ne se bâtissent qu'une fois par case : ceux d'avant s'en vont.
+          [kaykit3D?.villageRegistry, kaykit3D?.hameauRegistry].forEach(registre => {
+            if (!registre) return;
+            disposeKayKitObjects([...registre.values()].filter(Boolean));
+            registre.clear();
+          });
+          avInstaller();
+          if (kaykit3D) kaykit3D.islandsSignature = null;
+          avOccupe = false;
+          avEntrerExploration({ arrivee: true });
+          setTimeout(() => brume.classList.remove("is-la"), 700);
+          setTimeout(() => brume.remove(), 1700);
+        }, 800);
       }
 
       /* ---------- 3D : pivots, îles à ramasser, survol, décor ---------------- */
@@ -1025,6 +1275,41 @@
         g.add(coeur);
         g.position.set(p.x, p.y, p.z);
         return g;
+      }
+
+      /* Fentes peintes sur une case fissurée : une seule texture pour toutes,
+         tournée d'un quart selon la case. Rougeoyante = quelqu'un y est passé. */
+      let avFentesTexture = null;
+      function avFentes(r, c, quart, brulante) {
+        if (!avFentesTexture) {
+          const toile = document.createElement("canvas");
+          toile.width = toile.height = 256;
+          const x = toile.getContext("2d");
+          const branches = [
+            [[0, 92], [48, 104], [82, 86], [120, 122], [150, 118], [186, 150], [256, 142]],
+            [[120, 122], [108, 164], [132, 196], [122, 256]],
+            [[150, 118], [162, 74], [148, 44], [170, 0]],
+            [[186, 150], [206, 190], [238, 206]], [[82, 86], [70, 48], [40, 30]], [[108, 164], [66, 188], [44, 226]]
+          ];
+          [[34, "rgba(255,120,50,.38)"], [21, "rgba(255,196,120,.95)"], [13, "rgba(30,12,38,1)"]].forEach(([l, couleur]) => {
+            x.strokeStyle = couleur; x.lineJoin = x.lineCap = "round";
+            branches.forEach((points, i) => {
+              x.lineWidth = i < 3 ? l : l * .7;
+              x.beginPath();
+              points.forEach(([px, py], k) => k ? x.lineTo(px, py) : x.moveTo(px, py));
+              x.stroke();
+            });
+          });
+          avFentesTexture = new THREE.CanvasTexture(toile);
+        }
+        const s = KAYKIT_CELL_SPACING * .94;
+        const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c) + .05);
+        const mat = new THREE.MeshBasicMaterial({ map: avFentesTexture, transparent: true, depthWrite: false, toneMapped: false,
+          color: brulante ? 0xffffff : 0xc9b4c8, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+        const dalle = new THREE.Mesh(new THREE.PlaneGeometry(s, s), mat);
+        dalle.rotation.set(-Math.PI / 2, 0, quart * Math.PI / 2);
+        dalle.position.set(p.x, p.y, p.z);
+        return dalle;
       }
 
       function avIlotARamasser(o) {
@@ -1058,13 +1343,17 @@
         if (kaykit3D.crownCrossGroup) kaykit3D.crownCrossGroup.visible = !av;
         const actuel = kaykit3D.aventureCalque;
         const heros = av ? avHeros() : null;
-        const cle = av && AV ? `${av.duel}|${heros?.r},${heros?.c}|${AV.tours}|${AV.ramasses.join(";")}|${(AV.survol || []).join(",")}|${state.islands.map(is => `${is.id}:${is.cells.join(";")}`).join("/")}` : null;
+        const cle = av && AV ? `${av.duel}|${AV.region}|${(av.foulees || []).join()}|${AV.foulees.join()}|${AV.vaincus.length}|${heros?.r},${heros?.c}|${AV.tours}|${AV.ramasses.join(";")}|${(AV.survol || []).join(",")}|${state.islands.map(is => `${is.id}:${is.cells.join(";")}`).join("/")}` : null;
         if (actuel && actuel.parent && actuel.userData.cle === cle) return;
         if (actuel) { disposeKayKitObjects([actuel]); kaykit3D.aventureCalque = null; }
         if (!av || !AV) { avDecorRetirer(); return; }
         avDecor();
         const calque = new THREE.Group();
         calque.userData.cle = cle;
+        state.islands.filter(is => av.duel ? av.fissures?.includes(is.id) : avFissuree(is)).forEach(is => {
+          const brulante = av.duel ? av.foulees?.includes(is.id) : AV.foulees.includes(is.avCle);
+          is.cells.forEach(([r, c], i) => calque.add(avFentes(r, c, (is.id + i) % 4, brulante)));
+        });
         if (!av.duel) {
           Object.keys(avRegion().ponts).forEach(k => {
             const ile = avIleDeCle(k);
@@ -1192,7 +1481,10 @@
           #avTitre{position:fixed;left:0;right:0;top:13%;z-index:85;pointer-events:none;text-align:center;color:#fff3d6;
             font:400 44px/1.1 Cinzel,Georgia,serif;letter-spacing:.12em;text-shadow:0 3px 18px rgba(0,0,0,.65),0 0 30px rgba(255,200,110,.35);transition:opacity 1s ease}
           #avTitre small{display:block;margin-bottom:10px;font:700 12px/1 system-ui;letter-spacing:.34em;color:#ffd879;text-transform:uppercase}
+          #avTitre em{display:block;margin-top:14px;font:400 17px/1.3 Cinzel,Georgia,serif;letter-spacing:.06em;color:#f6e7c1}
           #avTitre.is-parti{opacity:0}
+          #avBrume{position:fixed;inset:0;z-index:84;pointer-events:none;opacity:0;transition:opacity .75s ease;background:radial-gradient(ellipse at 50% 45%,#2a2f5c,#0b0d1e 75%)}
+          #avBrume.is-la{opacity:1}
           #avBandeau{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:90;pointer-events:none;display:flex;align-items:center;gap:16px;
             padding:12px 34px 12px 14px;border-radius:999px;color:#f6e7c1;font:400 24px/1 Cinzel,Georgia,serif;letter-spacing:.18em;
             background:linear-gradient(90deg,rgba(40,18,60,0),rgba(40,18,60,.9) 16%,rgba(40,18,60,.9) 84%,rgba(40,18,60,0));text-shadow:0 2px 5px rgba(0,0,0,.6)}
@@ -1248,22 +1540,23 @@
         avStyle();
         const exploration = !aventureDuel();
         const compagnons = (state.characters || []).filter(g => g.avRecrue);
-        const cle = `${exploration}|${compagnons.map(g => g.avPortrait).join(",")}|${AV.sac.map(p => `${p.pose}:${p.forme.join(";")}`).join("/")}|${AV.pose?.i}|${avPrepare()}:${AV.tours}`;
+        const cle = `${exploration}|${AV.region}|${!!AV.halte}|${compagnons.map(g => g.avPortrait).join(",")}|${AV.sac.map(p => `${p.pose}:${p.forme.join(";")}`).join("/")}|${AV.pose?.i}|${avPrepare()}:${AV.tours}`;
         if (!force && cle === avHudCle && document.getElementById("avHud")) return;
         avHudCle = cle;
         ["avHud", "avSac", "avRegion"].forEach(id => document.getElementById(id)?.remove());
         if (!exploration) return;
         const hud = document.createElement("div");
         hud.id = "avHud";
-        const slots = [0, 1, 2].map(i => compagnons[i]
+        const slots = Array.from({ length: Math.max(3, compagnons.length) }, (_, i) => compagnons[i]
           ? `<span class="av-slot plein" style="background-image:url(${compagnons[i].avPortrait})"></span>`
           : `<span class="av-slot"></span>`).join("");
         hud.innerHTML = `<span class="av-pt" style="background-image:url(${avPortraitHeros()})"></span><div class="av-col"><div class="av-nom">VOYAGEUR</div><div class="av-troupe">${AV_COURONNE_SVG}${slots}</div></div>`;
         document.body.appendChild(hud);
         const region = document.createElement("div");
         region.id = "avRegion";
-        region.innerHTML = `<span>${avRegion().nom}</span><button type="button" aria-label="Menu" title="Menu">☰</button>`;
-        region.querySelector("button").addEventListener("click", () => avMenu());
+        region.innerHTML = `<span>${avRegion().nom}</span>${AV.halte ? `<button type="button" data-halte aria-label="Revenir à la dernière halte" title="Revenir à la dernière halte">↺</button>` : ""}<button type="button" data-menu aria-label="Menu" title="Menu">☰</button>`;
+        region.querySelector("[data-menu]").addEventListener("click", () => avMenu());
+        region.querySelector("[data-halte]")?.addEventListener("click", () => avRetourHalte());
         document.body.appendChild(region);
         const prepare = avPrepare();
         if (AV.sac.length || prepare) {
@@ -1285,7 +1578,7 @@
         document.getElementById("avTitre")?.remove();
         const t = document.createElement("div");
         t.id = "avTitre";
-        t.innerHTML = `<small>Région I</small>${avRegion().nom}`;
+        t.innerHTML = `<small>Région ${avNumero()}</small>${avRegion().nom}${avRegion().phrase ? `<em>${avRegion().phrase}</em>` : ""}`;
         // Laisse la scène se poser avant d'annoncer la région.
         t.classList.add("is-parti");
         document.body.appendChild(t);
@@ -1378,8 +1671,18 @@
           const b = ev.target.closest("[data-h]");
           if (!b) return;
           avFermerVoile();
-          avLancer({ heros: AVENTURE_HEROS[Number(b.dataset.h)].modele });
+          const heros = AVENTURE_HEROS[Number(b.dataset.h)].modele;
+          avLancer({ heros, ...avTroupeDirecte(heros) });
         });
+      }
+
+      // Entrée directe dans une région (?aventure=…) : la troupe qu'on y amènerait.
+      function avTroupeDirecte(heros) {
+        const region = AVENTURE_REGIONS.find(r => r.id === AVENTURE_DIRECTE);
+        if (!region || region === AVENTURE_REGIONS[0]) return {};
+        const troupe = [AVENTURE_REGIONS[0].rencontre.modeles.find(m => m !== heros), AVENTURE_REGIONS[0].rival.modele];
+        return { region: region.id, vaincus: [AVENTURE_REGIONS[0].rival.id],
+          compagnons: troupe.map(modele => ({ modele, portrait: AVENTURE_DONS[modele].portrait, r: null, c: null })) };
       }
 
       function avOuvrir() {
@@ -1388,14 +1691,21 @@
         avChoisirHeros();
       }
 
-      function avLancer(depart) {
-        AV = {
-          version: 1, region: AVENTURE_REGIONS[0].id, heros: depart.heros,
+      function avMonde(depart) {
+        const region = avRegionDe(depart.region);
+        return {
+          version: 1, region: region.id, heros: depart.heros,
           pos: depart.pos || null, iles: depart.iles || [], sac: depart.sac || [], ramasses: depart.ramasses || [],
           vaincus: depart.vaincus || [], compagnons: depart.compagnons || [], rivaux: depart.rivaux || null,
-          rencontre: depart.rencontre || null, brises: depart.brises || [],
-          tours: depart.tours ?? AVENTURE_REGIONS[0].preparation.tours + (depart.heros === "hero1" ? 1 : 0), fini: !!depart.fini, piste: []
+          rencontre: depart.rencontre || null, brises: depart.brises || [], tombees: depart.tombees || [], foulees: depart.foulees || [],
+          tours: depart.tours ?? region.preparation.tours + ([depart.heros, ...(depart.compagnons || []).map(g => g.modele)].includes("hero1") ? 1 : 0),
+          defaites: depart.defaites || 0, halte: depart.halte || null, fini: !!depart.fini, piste: []
         };
+      }
+
+      function avLancer(depart) {
+        // Une région finie avant que la suivante n'existe : on y passe à la reprise.
+        AV = avMonde(depart.fini && avRegionSuivante(depart.region) ? avMondeSuivant(depart) : depart);
         const champ = (id, valeur) => { const el = document.getElementById(id); if (el) el.value = valeur; };
         els.playerCount.value = "1";
         renderSetupFields();
@@ -1423,7 +1733,7 @@
         chute: id => { const g = characterById(id); if (g) { removeCharacterFromGame(g, g.r, g.c); renderAll(); } },
         relever: camp => { avRelever(camp); renderAll(); },
         etat: () => AV ? {
-          ...JSON.parse(JSON.stringify({ ...AV, photoDuel: null })), duel: aventureDuel(), occupe: avOccupe,
+          ...JSON.parse(JSON.stringify({ ...AV, photoDuel: null, halte: !!AV.halte })), duel: aventureDuel(), occupe: avOccupe,
           heros: (h => h ? [h.r, h.c] : null)(avHeros()), winner: state?.winner ?? null,
           rivaux: (state?.characters || []).filter(g => g.player === 1).map(g => [g.r, g.c]),
           troupe: (state?.characters || []).filter(g => g.player === 0 && !g.avEtranger).map(g => [g.modele, g.r, g.c])
@@ -1433,12 +1743,14 @@
         sac: i => avChoisirSac(i),
         poser: (r, c) => { if (AV?.pose) { state.hoverAnchor = [r, c]; avPoser(r, c); } },
         survol: (r, c) => avSurvol(r, c),
+        halte: () => avRetourHalte(),
         camera: (r, c, o) => avCamera(r, c, o || {}),
         /* Banc : le duel en cours joué par le CPU des deux côtés. */
-        toutCPU: () => {
+        toutCPU: (voyageur = "normal", rival = null) => {
           if (!aventureDuel()) return false;
           state.players[0].isAI = true;
-          state.players[0].aiDifficulty = "normal";
+          state.players[0].aiDifficulty = voyageur;
+          if (rival) state.players[1].aiDifficulty = rival;
           const token = ++aiRunToken;
           setTimeout(() => runAITurn(token), 50);
           return true;
