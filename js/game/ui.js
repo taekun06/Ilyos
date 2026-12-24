@@ -754,7 +754,7 @@
         if (els.activePortrait) { els.activePortrait.textContent = p.icon; els.activePortrait.style.color = p.color; }
         if (els.activeName) els.activeName.textContent = p.name;
         if (els.phaseLabel) els.phaseLabel.textContent = info.label;
-        els.turnLabel.textContent = `Tour ${state.turn}${p.isAI ? ` · CPU ${AI_LEVELS[state.aiDifficulty || "normal"].label}` : ""}`;
+        els.turnLabel.textContent = `Tour ${quickNumeroTour() || state.turn}${p.isAI ? ` · CPU ${AI_LEVELS[state.aiDifficulty || "normal"].label}` : ""}`;
         updateTurnTimerDisplay();
         updateOnlineBadge();
         if (els.instruction) els.instruction.textContent = info.instruction;
