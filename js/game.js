@@ -54846,7 +54846,8 @@
         XI: "Acte XI · Le Grand Œuvre",
         XII: "Acte XII · Les Murs mouvants",
         XIII: "Acte XIII · Les Grands Remparts",
-        XIV: "Acte XIV · Les Gestes rares"
+        XIV: "Acte XIV · Les Gestes rares",
+        XV: "Acte XV · Les Couronnes lancées"
       };
 
       /* Les trois principes anciens ne sont JAMAIS présentés comme des
@@ -59189,7 +59190,7 @@
       /* =====================================================================
          PUZZLES — la collection
 
-         Cinquante et une énigmes, de la leçon de poussée aux Gestes rares.
+         Cinquante-quatre énigmes, de la leçon de poussée aux Couronnes lancées.
          Le moteur vit dans js/game/puzzle.js ; ce fragment ne contient que des données, et leur ORDRE est celui de la campagne :
          « Les Voies d'Ilyos » se joue de haut en bas de ce tableau, pas dans
          l'ordre des identifiants, qui ne dit plus que l'ancienneté.
@@ -62990,6 +62991,185 @@
             {a: "MOVE", who: "C", to: [6, 7]},
             {a: "MOVE", who: "A", to: [5, 6]},
             {a: "MOVE", who: "B", to: [7, 6]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LES TROIS PHARES — Acte XV, les couronnes lancées.
+           Trois îlots perdus dans le vide, qu'aucun Gardien ne peut atteindre à
+           pied. Une couronne au sol poussée par une carte POUSSER vole au-dessus du
+           vide et se pose sur la terre la plus lointaine à sa portée : la force de
+           la poussée est donc une distance de tir. Un seul Gardien, trois couronnes,
+           et deux îles à tourner pour mettre chaque couronne en face de son phare.
+           
+           Optimum 15 PROUVÉ (main exacte) par recherche exhaustive par coût
+           croissant hors moteur (2,7 millions de positions). Deux lignes optimales,
+           qui ne diffèrent que par le dernier tir. Rejouée dans le vrai moteur. */
+        {
+          id: "p57-phares",
+          acte: "XV",
+          principe: "MESURE",
+          verite: "La force d'une poussée est une distance.",
+          title: "Les trois phares",
+          tagline: "Trois îlots que nul ne peut atteindre. Trois couronnes à y lancer.",
+          brief: "Pose une couronne sur chacun des trois îlots isolés.",
+          focus: [5, 5],
+          board: 11,
+          sanctuary: false,
+          villages: {},
+          islands: [
+            {key: "IA", cells: [[3, 6], [3, 7], [2, 7], [1, 7]]},
+            {key: "IC", cells: [[5, 7], [6, 7], [6, 6], [5, 6]]},
+            [[6, 5]],
+            [[5, 5]],
+            [[3, 1]],
+            [[1, 4]],
+            [[9, 5]]
+          ],
+          guardians: [
+            {key: "B", p: 0, r: 6, c: 6}
+          ],
+          crowns: [
+            {r: 3, c: 6, slot: 1},
+            {r: 3, c: 7, slot: 2},
+            {r: 5, c: 7, slot: 3}
+          ],
+          hand: {MOVE: 5, PUSH: 7, MAGIC: 3},
+          par: 15,
+          goal: {type: "crownsAtCells", cells: [[3, 1], [1, 4], [9, 5]]},
+          winTitle: "Les trois phares brillent",
+          winLine: "Trois tirs par-dessus le vide, et pas un de trop.",
+          failLine: "Une couronne a manqué son phare, et la main est vide.",
+          solution: [
+            {a: "MOVE", who: "B", to: [5, 6]},
+            {a: "PICKUP", who: "B", on: [5, 7]},
+            {a: "MOVE", who: "B", to: [5, 5]},
+            {a: "DROP", who: "B", on: [6, 5]},
+            {a: "MAGIC", island: "IA", pivot: [3, 6], turns: 1, direction: -1},
+            {a: "MAGIC", island: "IA", pivot: [2, 4], turns: 1, direction: 1},
+            {a: "PUSH", who: "B", on: [6, 5], force: 3},
+            {a: "MOVE", who: "B", to: [4, 4]},
+            {a: "DROP", who: "B", on: [3, 4]},
+            {a: "PICKUP", who: "B", on: [4, 3]},
+            {a: "PUSH", who: "B", on: [3, 4], force: 1},
+            {a: "DROP", who: "B", on: [3, 4]},
+            {a: "PUSH", who: "B", on: [3, 4], force: 1},
+            {a: "MOVE", who: "B", to: [3, 4]},
+            {a: "MAGIC", island: "IA", pivot: [3, 4], turns: 1, direction: -1},
+            {a: "PUSH", who: "B", on: [3, 3], force: 2}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           L'AIGUILLAGE — Acte XV, les couronnes lancées.
+           Un pont d'une seule case de large. Trois Gardiens doivent chacun prendre la
+           place du suivant ; personne ne peut doubler personne. Au milieu, une île de
+           trois cases tourne sur elle-même : un demi-tour échange ses deux bouts, et
+           une poussée sur son propre Gardien fait glisser toute la file. Une petite
+           île au bout du pont comble le dernier trou.
+           
+           Optimum 16 PROUVÉ (main exacte) par recherche exhaustive par coût
+           croissant hors moteur (1,5 million de positions). Solution unique.
+           Rejouée dans le vrai moteur. */
+        {
+          id: "p58-aiguillage",
+          acte: "XV",
+          principe: "TRACE",
+          verite: "Un demi-tour échange les deux bouts.",
+          title: "L'aiguillage",
+          tagline: "Un pont trop étroit pour se croiser, et une île qui tourne au milieu.",
+          brief: "Amène chaque Gardien sur la case de sa couleur.",
+          focus: [5, 5],
+          board: 11,
+          sanctuary: false,
+          villages: {},
+          islands: [
+            {key: "T1", cells: [[5, 4], [5, 5], [5, 6]]},
+            [[5, 1]],
+            [[5, 2]],
+            [[5, 3]],
+            [[5, 7]],
+            [[5, 9]],
+            {key: "T3", cells: [[4, 8], [3, 8]]}
+          ],
+          guardians: [
+            {key: "A", p: 0, r: 5, c: 1},
+            {key: "B", p: 0, r: 5, c: 5},
+            {key: "C", p: 0, r: 5, c: 9}
+          ],
+          hand: {MOVE: 10, PUSH: 3, MAGIC: 3},
+          par: 16,
+          goal: {type: "assignedCells", pairs: {A: [5, 5], B: [5, 9], C: [5, 1]}},
+          winTitle: "Chacun à sa place",
+          winLine: "Personne ne s'est croisé : c'est le pont qui a tourné.",
+          failLine: "Deux Gardiens se font face sur le pont, et aucun ne peut passer.",
+          solution: [
+            {a: "MOVE", who: "A", to: [5, 2]},
+            {a: "MOVE", who: "A", to: [5, 3]},
+            {a: "MOVE", who: "A", to: [5, 4]},
+            {a: "MAGIC", island: "T1", pivot: [5, 5], turns: 2, direction: 1},
+            {a: "MAGIC", island: "T3", pivot: [4, 8], turns: 2, direction: 1},
+            {a: "MOVE", who: "C", to: [5, 8]},
+            {a: "MOVE", who: "C", to: [5, 7]},
+            {a: "PUSH", who: "C", on: [5, 6], force: 1},
+            {a: "MOVE", who: "C", to: [5, 6]},
+            {a: "MAGIC", island: "T1", pivot: [5, 5], turns: 2, direction: 1},
+            {a: "MOVE", who: "B", to: [5, 7]},
+            {a: "MOVE", who: "B", to: [5, 8]},
+            {a: "MOVE", who: "B", to: [5, 9]},
+            {a: "PUSH", who: "A", on: [5, 4], force: 2},
+            {a: "MOVE", who: "C", to: [5, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           SANS UN PAS — Acte XV, les couronnes lancées.
+           Aucune carte DÉPLACER. Les Gardiens ne marchent pas : ils sont portés par
+           les îles qui tournent, poussés par leurs alliés, et la couronne passe de
+           main en main (passe gratuite). Il faut faire remonter la couronne du coin
+           sud-est jusqu'au village.
+           
+           Optimum 8 PROUVÉ par recherche exhaustive par coût croissant hors moteur
+           (tous les coûts inférieurs épuisés). Plusieurs lignes optimales : l'ordre
+           des rotations et l'île qui sert de relais varient. Rejouée dans le vrai
+           moteur. */
+        {
+          id: "p59-sans-un-pas",
+          acte: "XV",
+          principe: "CADENCE",
+          verite: "On peut voyager loin sans faire un pas.",
+          title: "Sans un pas",
+          tagline: "Pas une seule carte Déplacer. La couronne doit pourtant traverser le monde.",
+          brief: "Ramène la couronne au village, sans jamais marcher.",
+          focus: [4, 4],
+          board: 11,
+          sanctuary: false,
+          villages: {0: [[0, 0]]},
+          islands: [
+            {key: "I1", cells: [[1, 2], [2, 2], [3, 2]]},
+            {key: "I2", cells: [[4, 2], [4, 3], [4, 4]]},
+            {key: "I3", cells: [[5, 5], [6, 5], [6, 6]]},
+            {key: "I4", cells: [[7, 7], [8, 7], [8, 8]]},
+            [[5, 6]]
+          ],
+          guardians: [
+            {key: "B", p: 0, r: 4, c: 3},
+            {key: "C", p: 0, r: 5, c: 6},
+            {key: "D", p: 0, r: 8, c: 8, crown: 1}
+          ],
+          hand: {MOVE: 0, PUSH: 2, MAGIC: 6},
+          par: 8,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Arrivée sans avoir marché",
+          winLine: "Les îles ont porté, les alliés ont poussé, la couronne a passé.",
+          failLine: "La couronne est restée loin du village.",
+          solution: [
+            {a: "MAGIC", island: "I3", pivot: [5, 5], turns: 1, direction: 1},
+            {a: "MAGIC", island: "I4", pivot: [7, 7], turns: 2, direction: 1},
+            {a: "TRANSFER", who: "D", to: "C"},
+            {a: "MAGIC", island: "I2", pivot: [4, 4], turns: 2, direction: 1},
+            {a: "PUSH", who: "D", on: [5, 6], force: 1},
+            {a: "MAGIC", island: "I2", pivot: [4, 4], turns: 2, direction: 1},
+            {a: "MAGIC", island: "I2", pivot: [4, 2], turns: 1, direction: 1},
+            {a: "PUSH", who: "B", on: [4, 2], force: 1},
+            {a: "MAGIC", island: "I1", pivot: [1, 2], turns: 1, direction: 1}
           ]
         }
       );
