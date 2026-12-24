@@ -6374,6 +6374,78 @@
        font: 600 12px/1.3 var(--duel-info);
    }
 
+   /* Formes d'îles à l'essai : une tuile par forme, son dessin et son nom ;
+      cochée, la tuile prend le liseré doré des réglages actifs. */
+   #symmetricSetupOverlay .perso-formes {
+       display: grid;
+       grid-template-columns: repeat(4, minmax(0, 1fr));
+       gap: 8px;
+   }
+
+   #symmetricSetupOverlay .perso-forme {
+       position: relative;
+       display: grid;
+       grid-template-rows: 58px auto;
+       justify-items: center;
+       align-items: center;
+       gap: 4px;
+       padding: 8px 4px 7px;
+       border: 1px solid rgba(255, 255, 255, .1);
+       border-radius: 10px;
+       background: rgba(255, 255, 255, .04);
+       cursor: pointer;
+       transition: border-color .15s ease, background .15s ease;
+   }
+
+   #symmetricSetupOverlay .perso-forme input {
+       position: absolute;
+       inset: 0;
+       margin: 0;
+       opacity: 0;
+       cursor: pointer;
+   }
+
+   #symmetricSetupOverlay .perso-forme .island-mini {
+       grid-template-columns: repeat(var(--mini-cols), 13px);
+       grid-template-rows: repeat(var(--mini-rows), 13px);
+       opacity: .55;
+       filter: saturate(.4) drop-shadow(0 3px 2px rgba(0, 0, 0, .4));
+       transition: opacity .15s ease, filter .15s ease;
+   }
+
+   #symmetricSetupOverlay .perso-forme b {
+       color: var(--duel-doux);
+       font: 700 11px/1.15 var(--duel-info);
+       text-align: center;
+   }
+
+   #symmetricSetupOverlay .perso-forme:has(input:checked) {
+       border-color: var(--duel-or);
+       background: rgba(232, 196, 106, .1);
+   }
+
+   #symmetricSetupOverlay .perso-forme:has(input:checked) .island-mini {
+       opacity: 1;
+       filter: drop-shadow(0 3px 2px rgba(0, 0, 0, .46));
+   }
+
+   #symmetricSetupOverlay .perso-forme:has(input:checked) b {
+       color: var(--duel-creme);
+   }
+
+   #symmetricSetupOverlay .perso-forme:has(input:focus-visible) {
+       outline: 2px solid var(--duel-or);
+       outline-offset: 2px;
+   }
+
+   #symmetricSetupOverlay .perso-bloc h3 small {
+       margin-left: 6px;
+       color: var(--duel-doux);
+       font: 600 11px/1 var(--duel-info);
+       letter-spacing: .04em;
+       text-transform: none;
+   }
+
    /* Pied : résumé, réglages classiques, bouton de lancement. */
    #symmetricSetupOverlay .symmetric-board-actions {
        display: flex;

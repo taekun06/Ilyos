@@ -322,6 +322,33 @@
     ctx.restore();
   }
 
+  /* Cristal de la Moisson : une pointe violette et un éclat, liseré clair. */
+  function dessinerCristal(x, y, t) {
+    ctx.save();
+    ctx.shadowColor = "#b98cff";
+    ctx.shadowBlur = t * 0.35;
+    const pointe = (cx, base, l, h) => {
+      ctx.beginPath();
+      ctx.moveTo(cx, base - h);
+      ctx.lineTo(cx + l / 2, base - h * 0.45);
+      ctx.lineTo(cx, base);
+      ctx.lineTo(cx - l / 2, base - h * 0.45);
+      ctx.closePath();
+      const d = ctx.createLinearGradient(cx - l / 2, base - h, cx + l / 2, base);
+      d.addColorStop(0, "#f2e8ff");
+      d.addColorStop(0.5, "#9a63ff");
+      d.addColorStop(1, "#4a2596");
+      ctx.fillStyle = d;
+      ctx.fill();
+      ctx.lineWidth = Math.max(1, t * 0.04);
+      ctx.strokeStyle = "rgba(255,255,255,.75)";
+      ctx.stroke();
+    };
+    pointe(x + t * 0.2, y - t * 0.02, t * 0.24, t * 0.42);
+    pointe(x - t * 0.04, y, t * 0.36, t * 0.78);
+    ctx.restore();
+  }
+
   function chiffre(x, y, texte, taille, couleur) {
     ctx.save();
     ctx.font = `600 ${Math.round(taille)}px Georgia, serif`;
@@ -880,7 +907,7 @@
 
   function dessinerGardien(m, g, options) {
     const s = m.cote;
-    const couleur = couleurJoueur(g.player);
+    const couleur = g.creature === "pelerin" ? "#ffd36b" : couleurJoueur(g.player);
     const [x, pied] = piedCase(m, g.r, g.c);
     const fantome = !!options.fantome;
     ctx.save();
@@ -1175,6 +1202,18 @@
       dessinerCouronne(ctx, x, y + s * 0.02, s * 0.62, 0.9);
     });
 
+    /* 4 bis. MODE ROTATION : cristaux de la Moisson au sol, pas du Pèlerin
+       (une flèche sombre, lisible sur la pierre claire, vers la case où il ira en fin de tour). Le pas
+       est demandé au moteur (ILYOS_PELERIN.prochainPas), jamais recalculé. */
+    const rot = etat.rotation || {};
+    const cristauxPortes = new Set();
+    if (rot.but === "moisson") {
+      (rot.cristaux || []).forEach(x => {
+        if (x.porteur !== null && x.porteur !== undefined) { cristauxPortes.add(x.porteur); return; }
+        const [x0, y0] = centreCase(m, x.r, x.c);
+        dessinerCristal(x0, y0 + s * 0.12, s * 0.5);
+      });
+    }
     /* 5. LES GARDIENS, du fond vers l'avant : un gardien ne doit jamais
        passer derrière celui de la rangée du dessus. */
     const choisi = (etat.characters || []).find(g => g.id === etat.selectedCharId)
@@ -1190,6 +1229,10 @@
          c'est ce second geste qui déclenche vol, transmission et dépôt. Elle
          est dessinée au-dessus de la tête, et on la touche là où on la voit
          (voir `couronneSousPoint`). */
+      if (cristauxPortes.has(g.id)) {
+        const [x] = piedCase(m, g.r, g.c);
+        dessinerCristal(x, sommet - s * 0.04, s * 0.36);
+      }
       const info = cellules.get(cle(g.r, g.c));
       if (info && info.badgeCouronne) {
         const [x] = piedCase(m, g.r, g.c);
@@ -1210,6 +1253,18 @@
         couronnesPortees.push({ r: g.r, c: g.c, x, y, rayon: s * 0.36 });
       }
     });
+
+    // Pas du pèlerin, par-dessus les gardiens (son halo le cachait).
+    if (rot.but === "pelerin" && window.ILYOS_PELERIN) {
+      const pel = window.ILYOS_PELERIN.position();
+      const pas = window.ILYOS_PELERIN.prochainPas();
+      if (pel && pas) {
+        const [ax, ay] = centreCase(m, pel.r, pel.c);
+        const [bx, by] = centreCase(m, pas[0], pas[1]);
+        const dx = bx - ax, dy = by - ay;
+        fleche(ax + dx * 0.5, ay + dy * 0.5, ax + dx * 1.05, ay + dy * 1.05, "#24305e", Math.max(2, s * 0.06), s * 0.22);
+      }
+    }
 
     /* 6. LES FANTÔMES : où ira le gardien choisi (case survolée), où ira le
        gardien poussé, et le gardien qui tombe. */

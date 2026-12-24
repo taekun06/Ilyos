@@ -25,6 +25,7 @@
            (magie). Les deux autres restent sur leur case.
          ===================================================================== */
       const ROTATION_CIBLE_BALISES = 10;
+      const TRONE_CIBLE = 4;
       let rotationDemande = null;
       let rotationEnPreparation = null;
       /* Demande de la dernière partie lancée : « Rejouer » la redépose
@@ -36,6 +37,15 @@
         return source?.rotation?.but === "balises";
       }
 
+      /* Le TRÔNE (maquette 4 joueurs, trone.js) est une variante des
+         Balises : une seule balise, fixe, sur la case centrale du
+         sanctuaire ; 4 points pour gagner, et le premier à 4 gagne aussitôt
+         (pas de fin de manche). Tout le reste (décompte au début du tour,
+         trône où le gardien s'assoit, évaluation de l'IA) est partagé. */
+      function butTrone(source = state) {
+        return butBalises(source) && source.rotation.variante === "trone";
+      }
+
       function rotationCible(source = state) {
         if (butEffondrement(source)) return source.rotation.cible || EFFONDREMENT_CIBLE;
         return butBalises(source) ? (source.rotation.cible || ROTATION_CIBLE_BALISES) : 3;
@@ -44,7 +54,8 @@
       /* Buts sans couronnes (Balises, Effondrement) : les deux couronnes
          restent hors du terrain toute la partie. */
       function butSansCouronnes(source = state) {
-        return butBalises(source) || butEffondrement(source) || butTerritoire(source) || butTraversee(source);
+        return butBalises(source) || butEffondrement(source) || butTerritoire(source) || butTraversee(source)
+          || butPelerin(source) || butMoisson(source);
       }
 
       /* Les balises sont des CASES du plateau, fixées à la mise en place. */
@@ -57,7 +68,8 @@
       }
 
       function baliseAllumee(r, c) {
-        return !!islandAt(r, c);
+        // Le Trône est sur le sanctuaire, terre fixe qui n'est pas une île.
+        return !!islandAt(r, c) || (butTrone() && isLand(r, c));
       }
 
       /** Gardien posé sur la balise, ou null. */
@@ -127,7 +139,7 @@
       /* Une demande valide : un but connu, des couches connues. Couronnes
          sans couche, c'est la partie classique : pas de Rotation. */
       function rotationNormaliser(demande) {
-        const but = ["balises", "effondrement", "territoire", "traversee"].includes(demande?.but) ? demande.but : "couronnes";
+        const but = ["balises", "effondrement", "territoire", "traversee", "contrats", "pelerin", "moisson"].includes(demande?.but) ? demande.but : "couronnes";
         const couches = (Array.isArray(demande?.couches) ? demande.couches : []).filter(c => ROTATION_COUCHES.includes(c));
         /* Couche Créatures : les œufs (espèces qui en sortent) et les
            personnages neutres sont choisis séparément (Taekun, 2026-11-12).
@@ -139,6 +151,11 @@
         const demandeNette = couches.includes("creatures") ? { but, couches, creatures: choixCreatures } : { but, couches };
         // Effondrement · Survie (rotation-effondrement.js).
         if (but === "effondrement" && demande?.variante === "survie") demandeNette.variante = "survie";
+        if (but === "balises" && demande?.variante === "trone") {
+          demandeNette.variante = "trone";
+          // Règle « doc » : point au début du tour, poussée de force 1.
+          if (demande.regle === "doc") demandeNette.regle = "doc";
+        }
         return demandeNette;
       }
 
@@ -161,8 +178,21 @@
         if (voulue.but === "effondrement") effondrementInstaller(voulue.variante);
         if (voulue.but === "territoire") territoireInstaller();
         if (voulue.but === "traversee") traverseeInstaller();
+        // Contrats secrets à 4 joueurs (contrats.js) : les couronnes restent.
+        if (voulue.but === "contrats") contratsInstaller();
+        if (voulue.but === "pelerin") pelerinInstaller();
+        if (voulue.but === "moisson") moissonInstaller();
         if (voulue.but !== "balises") { rotationIntituleBilan(); return; }
-        Object.assign(state.rotation, {
+        Object.assign(state.rotation, voulue.variante === "trone" ? {
+          variante: "trone",
+          regle: voulue.regle === "doc" ? "doc" : "survie",
+          // Plus de place pour poser : l'île vide la plus ancienne coule (trone.js).
+          coule: voulue.regle !== "doc",
+          cible: TRONE_CIBLE,
+          balises: [[CENTER.r, CENTER.c]],
+          mobiles: [],
+          dernierDecompte: 0
+        } : {
           cible: ROTATION_CIBLE_BALISES,
           balises: rotationCasesBalises(),
           mobiles: shuffle([0, 1, 2, 3]).slice(0, 2).sort(),
@@ -206,8 +236,9 @@
 
       /* Le bilan de fin compte des points, plus des couronnes. */
       function rotationIntituleBilan() {
-        const colonne = BILAN_COLONNES.find(col => ["Couronnes", "Points", "Éjectés", "Cases", "Traversées"].includes(col.titre));
-        if (colonne) colonne.titre = butBalises() ? "Points" : butEffondrement() ? "Éjectés" : butTerritoire() ? "Cases" : butTraversee() ? "Traversées" : "Couronnes";
+        const colonne = BILAN_COLONNES.find(col => ["Couronnes", "Points", "Éjectés", "Cases", "Traversées", "Pèlerin", "Cristaux"].includes(col.titre));
+        if (colonne) colonne.titre = butBalises() ? "Points" : butEffondrement() ? "Éjectés" : butTerritoire() ? "Cases" : butTraversee() ? "Traversées"
+          : butPelerin() ? "Pèlerin" : butMoisson() ? "Cristaux" : "Couronnes";
       }
 
       /* Décompte AU DÉBUT DU TOUR (Taekun, 2026-11-08) : le joueur qui prend
@@ -218,6 +249,8 @@
          une égalité est un match nul. Rend true si la partie est finie. */
       function rotationDecompterBalises() {
         if (!butBalises() || state.winner !== null || state.turn <= 1) return false;
+        // Le Trône marque à la fin des tours adverses (trone.js), sauf règle « doc ».
+        if (butTrone() && state.rotation.regle !== "doc") return false;
         if (state.rotation.dernierDecompte === state.turn) return false;
         rotationEcrire().dernierDecompte = state.turn;
         const joueur = state.players[state.currentPlayer];
@@ -238,7 +271,9 @@
             });
             triggerScoreAnimation(joueur.id);
             playSfx("crownTake");
-            showToast(`${joueur.name} tient ${gagnes > 1 ? `${gagnes} balises` : "une balise"} : +${gagnes} (${joueur.score}/${rotationCible()})`);
+            showToast(butTrone()
+              ? `${joueur.name} règne sur le Trône : +1 (${joueur.score}/${rotationCible()})`
+              : `${joueur.name} tient ${gagnes > 1 ? `${gagnes} balises` : "une balise"} : +${gagnes} (${joueur.score}/${rotationCible()})`);
           }
         }
         const meilleur = Math.max(...state.players.map(p => p.score || 0));
@@ -246,7 +281,8 @@
         // Le tour n vient de s'ouvrir : la manche est complète quand chaque
         // joueur a eu autant de tours (n multiple du nombre de joueurs).
         const n = state.players.length;
-        if (state.turn % n !== 0) {
+        // Le Trône : le premier à 4 gagne aussitôt.
+        if (state.turn % n !== 0 && !butTrone()) {
           if (!ilyosSimulationActive && !state.rotation.derniereManche) {
             state.rotation.derniereManche = true;
             setTimeout(() => showToast(`${rotationCible()} points atteints : dernière manche, chacun rejoue jusqu’au bout du tour de table.`), 1600);
@@ -263,8 +299,9 @@
             setTimeout(() => showEgalite(scores), 900);
           } else {
             playVictoryCelebration(tete[0].id);
-            setTimeout(() => showVictory(tete[0],
-              `${tete[0].name} a tenu les balises jusqu’à ${meilleur} points et prend le contrôle d’ILYOS.`), 900);
+            setTimeout(() => showVictory(tete[0], butTrone()
+              ? `${tete[0].name} a régné ${meilleur} fois sur le Trône et prend le contrôle d’ILYOS.`
+              : `${tete[0].name} a tenu les balises jusqu’à ${meilleur} points et prend le contrôle d’ILYOS.`), 900);
           }
         }
         return true;
@@ -303,7 +340,9 @@
         if (rotationOuvertureBalises()) renderAll();
         if (premierTour && !ilyosSimulationActive) {
           state.rotation.annonce = true;
-          setTimeout(() => showToast(`Rotation · Balises : tiens une balise allumée jusqu’à ton tour suivant pour marquer. ${rotationCible()} points pour gagner.`), 1400);
+          setTimeout(() => showToast(butTrone()
+            ? `Le Trône : commence ton tour assis sur le Trône doré du centre pour marquer 1 point. Assis sur le Trône doré, tu marques 1 point chaque fois qu’un rival finit son tour sans t’en chasser. Le roi ne se pousse que vers une case libre ; le chasser fait piocher 1 carte. Plus de place pour poser : l’île vide la plus ancienne coule. ${rotationCible()} points pour gagner.`
+            : `Rotation · Balises : tiens une balise allumée jusqu’à ton tour suivant pour marquer. ${rotationCible()} points pour gagner.`), 1400);
         }
       };
 
@@ -565,6 +604,8 @@
          animation (rien ne tourne en continu). */
       const ROTATION_BALISE_CLAIRE = 0x35c6f2;
       const ROTATION_BALISE_CONTOUR = 0x0d1b26;
+      // Trône libre : ivoire, pour ne pas se confondre avec un camp doré.
+      const TRONE_DORE = 0xf4e6c4;
 
       /* Balise CARRÉE et opaque (Taekun, 2026-11-03) : un cadre qui longe
          les bords de sa case et quatre bornes aux coins. Plus de colonne de
@@ -634,7 +675,8 @@
       let rotationStyleBalises = (() => {
         try { return localStorage.getItem(ROTATION_STYLE_CLE) === "balise" ? "balise" : "trone"; } catch (_) { return "trone"; }
       })();
-      const rotationTrones = () => rotationStyleBalises === "trone";
+      // Le mode Trône garde toujours son trône, quel que soit le réglage.
+      const rotationTrones = () => rotationStyleBalises === "trone" || butTrone();
       // Hauteur de l'estrade et de l'assise (mesurée sur les personnages KayKit :
       // le bassin de la pose assise est à 0,105 au-dessus des pieds).
       const ROTATION_TRONE_ECHELLE = .8;
@@ -725,7 +767,7 @@
 
       function rotationSyncBalises3D() {
         if (!kaykit3D?.dynamicGroup) return;
-        const voulu = rotationStyleBalises;
+        const voulu = rotationTrones() ? "trone" : "balise";
         if (!butBalises() || (kaykit3D.rotationBalises && kaykit3D.rotationBalises.userData.style !== voulu)) {
           if (kaykit3D.rotationBalises) {
             disposeKayKitObjects([kaykit3D.rotationBalises]);
@@ -748,8 +790,10 @@
           const g = allumee ? gardienSurBalise(r, c) : null;
           /* Éteinte (au-dessus du vide) : cadre gris-bleu, sans bornes, posé
              sur la grille. Allumée libre : cyan. Tenue : couleur du camp. */
-          const couleur = g ? new THREE.Color(state.players[g.player]?.color || ROTATION_BALISE_CLAIRE).getHex()
-            : allumee ? ROTATION_BALISE_CLAIRE : 0x5d7a8c;
+          // Le Trône libre est ivoire, sur la croix dorée du sanctuaire.
+          const libre = butTrone() ? TRONE_DORE : ROTATION_BALISE_CLAIRE;
+          const couleur = g ? new THREE.Color(state.players[g.player]?.color || libre).getHex()
+            : allumee ? libre : 0x5d7a8c;
           const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c));
           balise.position.set(p.x, allumee ? p.y + .005 : KAYKIT_LEVELS.islandTop + .01, p.z);
           const { cadreMat, bornes, trone } = balise.userData.rotationParties;

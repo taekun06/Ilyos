@@ -379,13 +379,28 @@
         majMenuPerso();
       }
 
+      /* Une case par forme d'île à l'essai : son dessin et son nom. Cochée,
+         la forme s'ajoute aux 9 de la partie (rules.formesEnPlus). */
+      function remplirFormesEnPlusPerso() {
+        const boite = document.getElementById("customFormesEnPlus");
+        if (!boite || boite.childElementCount) return;
+        Object.entries(FORMES_EN_PLUS).forEach(([cle, forme]) => {
+          const etiquette = document.createElement("label");
+          etiquette.className = "perso-forme";
+          etiquette.title = forme.exemplaires ? `${forme.name} (${forme.exemplaires} seul exemplaire)` : forme.name;
+          etiquette.innerHTML = `<input type="checkbox" data-forme="${cle}"><span class="perso-forme-dessin">${shapeMiniHTML(forme.cells)}</span><b>${forme.name}</b>`;
+          boite.appendChild(etiquette);
+        });
+      }
+
       function brancherMenuDuel() {
         if (MENU_DUEL.branche || !els.symmetricSetupOverlay) return;
         MENU_DUEL.branche = true;
+        remplirFormesEnPlusPerso();
         const carte = menuDuelCarte();
         carte?.querySelectorAll("select[data-pas], select[data-seg], select[data-compteur]").forEach(lierListeMenu);
         [els.customPaidIslandsCheckbox, els.customScorerLeavesCheckbox, document.getElementById("customImmediateScoreCheckbox"),
-          document.getElementById("customWallsCheckbox"), document.getElementById("customPortalsCheckbox"), document.getElementById("customArmyCheckbox"),
+          document.getElementById("customWallsCheckbox"), document.getElementById("customCatapultCheckbox"), document.getElementById("customPortalsCheckbox"), document.getElementById("customArmyCheckbox"),
           document.getElementById("symmetricFirstNoSummonCheckbox"),
           els.symmetricAllowDissolveCheckbox]
           .forEach(caseACocher => caseACocher?.addEventListener("change", majMenuPerso));

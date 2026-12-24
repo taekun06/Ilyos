@@ -43,7 +43,8 @@
         XI: "Acte XI · Le Grand Œuvre",
         XII: "Acte XII · Les Murs mouvants",
         XIII: "Acte XIII · Les Grands Remparts",
-        XIV: "Acte XIV · Les Gestes rares"
+        XIV: "Acte XIV · Les Gestes rares",
+        XV: "Acte XV · Les Couronnes lancées"
       };
 
       /* Les trois principes anciens ne sont JAMAIS présentés comme des
@@ -1210,7 +1211,25 @@
              largeur du bas, la bascule passe juste au-dessus, a droite. */
           @media (orientation:portrait) and (max-width:820px){
             body.puzzle-mode #plateauTactiqueBtn,
-            body.puzzle-mode.puzzle-multi #plateauTactiqueBtn{bottom:112px !important;right:12px !important;}}
+            body.puzzle-mode.puzzle-multi #plateauTactiqueBtn{bottom:112px !important;right:12px !important;}
+            /* L'interface téléphone (css/portrait-mobile.css) range la bascule
+               en haut : son « top » l'emportait sur le « top:auto » d'ici, et
+               le bouton s'étirait du haut jusqu'à 112 px du bas. */
+            html:root body.puzzle-mode #plateauTactiqueBtn{
+              top:auto !important;left:auto !important;transform-origin:bottom right !important;}}
+          /* Même conflit pour la rangée d'actions : l'interface téléphone la
+             cale entre Annuler et FIN, et le translateX(-50%) d'ici la
+             poussait alors à moitié hors de l'écran. */
+          html[data-interface-tel="on"] body.puzzle-mode[data-visual-mode] #gameScreen.puzzle-on #ilyosHudOrganicV2 .ov2-dock{
+            transform:none !important;}
+          /* Téléphone à l'horizontale : l'interface téléphone réduit les ronds
+             à 28 px et range la bascule 2D en haut à gauche. Les 12 px de
+             marge d'ici ne laissaient alors plus aucune place au pictogramme,
+             et le « bottom » de la bascule l'étirait sur toute la hauteur. */
+          @media (orientation:landscape) and (max-height:500px){
+            html[data-interface-tel="on"] body.puzzle-mode #gameScreen.puzzle-on #ilyosHudOrganicV2 .ov2-action .ov2-ico{
+              padding:4px !important;}
+            html[data-interface-tel="on"] body.puzzle-mode #plateauTactiqueBtn{bottom:auto !important;}}
           /* Les barres de rotation se rangent en bas à droite (voir
              css/hud-consolidation-v12.css), juste au-dessus de la bascule 2D —
              et de « Fin du tour » quand l'énigme dure plusieurs tours. */

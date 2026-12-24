@@ -1412,6 +1412,10 @@
          d'actions appliquées — zéro signifie que le cerveau n'a rien trouvé. */
       function selfplayJouerTour(playerId, budget) {
         let rapport = null;
+        // Cartes à pouvoir (Rotation) : jouées en début de tour, comme runAITurn.
+        const pouvoirs = typeof pouvoirsJouerSimule === "function" && paquetActif();
+        if (pouvoirs) pouvoirsJouerSimule(playerId, "debut");
+        if (state.winner !== null) return 0;
         try {
           rapport = plannerChercherPlanRobuste(playerId, budget);
         } catch (erreur) {
@@ -1434,6 +1438,8 @@
             appliquees++;
           }
         }
+        // Ancre : en fin de tour, comme endTurn.
+        if (pouvoirs && state.winner === null) pouvoirsJouerSimule(playerId, "fin");
         return appliquees;
       }
 

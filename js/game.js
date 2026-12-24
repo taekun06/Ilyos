@@ -181,6 +181,50 @@
         crossHollow: { name: "Croix creuse", cells: [[0, 1], [1, 0], [1, 2], [2, 1]] },
         v3: { name: "V", cells: [[0, 0], [1, 1], [0, 2]] }
       };
+      /* FORMES À L'ESSAI (planche du 2026-12-20) : absentes par défaut. Une
+         partie les active par rules.formesEnPlus (liste de clés), choisie dans
+         le Personnalisé, ou pour toute partie par l'adresse ?formes=toutes /
+         ?formes=ilot,gue. Elles sont alors AJOUTÉES à SHAPES, que la pose,
+         la limite de stock, l'IA et le planner parcourent déjà de façon
+         générique ; sans option, SHAPES reste exactement les 9 formes.
+         `exemplaires` : stock propre à la forme (plus petit que la limite
+         générale), l'Atoll n'existe qu'en un exemplaire par équipe. */
+      const FORMES_EN_PLUS = {
+        ilot: { name: "Îlot", cells: [[0, 0]] },
+        gue: { name: "Gué", cells: [[0, 0], [0, 2]] },
+        echelle: { name: "Échelle", cells: [[0, 0], [1, 1], [2, 2]] },
+        grandePasserelle: { name: "Grande passerelle", cells: [[0, 0], [0, 1], [0, 2], [0, 3]] },
+        crochet: { name: "Crochet", cells: [[0, 0], [1, 0], [2, 0], [2, 1]], flippable: true },
+        sautoir: { name: "Sautoir", cells: [[0, 0], [0, 2], [1, 1], [2, 0], [2, 2]] },
+        port: { name: "Port", cells: [[0, 0], [0, 2], [1, 0], [1, 1], [1, 2]] },
+        atoll: { name: "Atoll", cells: [[0, 0], [0, 1], [0, 2], [1, 0], [1, 2], [2, 0], [2, 1], [2, 2]], exemplaires: 1 }
+      };
+      let formesEnPlusAppliquees = "";
+      /** Liste valide de formes à l'essai, depuis une liste ou un texte. */
+      function formesEnPlusValides(liste) {
+        if (typeof liste === "string") {
+          liste = liste.trim() === "toutes" ? Object.keys(FORMES_EN_PLUS) : liste.split(",");
+        }
+        if (!Array.isArray(liste)) return [];
+        return [...new Set(liste.map(cle => String(cle).trim()))].filter(cle => FORMES_EN_PLUS[cle]);
+      }
+      /** Formes à l'essai demandées par l'adresse de la page (?formes=…). */
+      function formesEnPlusDeLAdresse() {
+        try {
+          const valeur = new URLSearchParams(globalThis.location?.search || "").get("formes");
+          return valeur ? formesEnPlusValides(valeur) : [];
+        } catch (_) { return []; }
+      }
+      /** Met SHAPES en accord avec les règles d'une partie : les 9 formes,
+       *  plus celles de rules.formesEnPlus. Sans effet si rien ne change. */
+      function appliquerFormesEnPlus(regles = state?.rules) {
+        const liste = formesEnPlusValides(regles?.formesEnPlus);
+        const signature = liste.join(",");
+        if (signature === formesEnPlusAppliquees) return;
+        Object.keys(FORMES_EN_PLUS).forEach(cle => { delete SHAPES[cle]; });
+        liste.forEach(cle => { SHAPES[cle] = FORMES_EN_PLUS[cle]; });
+        formesEnPlusAppliquees = signature;
+      }
       /* Nombre d'exemplaires de CHAQUE forme dont dispose une équipe sur toute
          la partie. Ce n'est pas un plafond du nombre d'îles possédées : c'est un
          stock de pièces, forme par forme. 0 = illimité.
@@ -192,6 +236,14 @@
       function shapeLimitPerOwner() {
         const limite = state?.rules?.shapeLimitPerOwner;
         return Number.isFinite(limite) ? limite : SHAPE_LIMIT_PER_OWNER_DEFAULT;
+      }
+      /** Stock d'UNE forme pour une équipe (0 = illimité) : la limite générale,
+       *  réduite au stock propre de la forme quand elle en a un (Atoll). */
+      function limiteDeForme(shapeKey) {
+        const generale = shapeLimitPerOwner();
+        const propre = SHAPES[shapeKey]?.exemplaires;
+        if (!propre) return generale;
+        return generale ? Math.min(generale, propre) : propre;
       }
       const ACTIONS = {
         MOVE: { name: "Déplacement", icon: "🥾", desc: "1 action = 1 case. 2 actions permettent une diagonale.", bg: "#0d84c9" },
@@ -10431,7 +10483,9 @@
              joueur à l'autre — les cases éclairées du précédent resteraient
              affichées pour le suivant. */
           draftPick: state.draft ? [state.draft.index, state.currentPlayer] : null,
-          dropHover: state.phase === "DROP_TREASURE" && kaykit3D.hoverCell ? [kaykit3D.hoverCell.r, kaykit3D.hoverCell.c] : null
+          dropHover: state.phase === "DROP_TREASURE" && kaykit3D.hoverCell ? [kaykit3D.hoverCell.r, kaykit3D.hoverCell.c] : null,
+          // Carte à pouvoir en cours (rotation-pouvoirs.js) : carte, gardien, survol.
+          pouvoir: pouvoirCleApercu()
         });
         if (previewKey === kaykit3D.actionPreviewKey) return;
         kaykit3D.actionPreviewKey = previewKey;
@@ -10440,6 +10494,12 @@
         kaykit3D.interactiveMeshes = (kaykit3D.interactiveMeshes || []).filter(object => !!object?.parent);
         kaykit3D.animatedObjects = kaykit3D.animatedObjects.filter(object => object?.parent);
 
+        if (pouvoirPlateauEnCours()) {
+          /* Carte à pouvoir du marché (rotation-pouvoirs.js) : anneaux au
+             repos, résultat final au survol. */
+          pouvoirDessinerApercu();
+          return;
+        }
         if (invocationPortailEnCours()) {
           /* Portails (portails.js) : toutes les cases où l'on peut invoquer. */
           const hoverKey = state.hoverAnchor ? key(state.hoverAnchor[0], state.hoverAnchor[1]) : null;
@@ -13321,13 +13381,16 @@
             // désormais glisser : c'est court, mais c'est ce qui rend la poussée
             // lisible. Seuil sur la distance pour ne pas déclencher un glissement
             // sur un simple recalage de surface.
+            const vol = movedLogically ? kaykitPrendreVolCatapulte(id) : 0;
             if (movedLogically && delta > .05 && !kaykitReducedMotion()) {
               visual.shove = {
                 // Glisse au contact (après l'arrêt bref s'il y en a un).
                 startedAt: performance.now() + kaykitAvantDepart(),
-                duration: 240,
+                duration: vol ? 300 + vol * 90 : 240,
                 from: visual.wrapper.position.clone(),
-                to: new THREE.Vector3(p.x, p.y, p.z)
+                to: new THREE.Vector3(p.x, p.y, p.z),
+                // Catapulte : un arc au-dessus du vide, plus haut quand il va loin.
+                arc: vol ? .7 + vol * .22 : 0
               };
             } else if (!visual.shove) {
               visual.wrapper.position.set(p.x, p.y, p.z);
@@ -13582,6 +13645,21 @@
         emitVisualEvent("magicCast", { id: visual.id, target });
       }
 
+      /* Catapulte (rules-core.js) : le noyau annonce le vol AVANT de déplacer
+         le gardien ; la synchronisation suivante (glissade ou chute) le lit
+         une fois et dessine un arc au lieu d'une glissade. */
+      function kaykitMarquerVolCatapulte(id, cases) {
+        if (ilyosSimulationActive || !kaykit3D) return;
+        (kaykit3D.volsCatapulte ||= new Map()).set(String(id), { cases, at: performance.now() });
+      }
+      function kaykitPrendreVolCatapulte(id) {
+        const vols = kaykit3D?.volsCatapulte;
+        const vol = vols?.get(String(id));
+        if (!vol) return 0;
+        vols.delete(String(id));
+        return performance.now() - vol.at < 3000 ? vol.cases : 0;
+      }
+
       /** Chute dans le vide : trajectoire courte vers la couche nuageuse. */
       function playCharacterFall(visual, direction = null) {
         if (ilyosSimulationActive) return;
@@ -13610,6 +13688,8 @@
         }
 
         const reduced = kaykitReducedMotion();
+        // Catapulte qui finit dans le vide : le vol garde son arc.
+        const vol = kaykitPrendreVolCatapulte(visual.id);
         // Poussée : la chute commence quand le coup a touché.
         const contact = kaykitAvantContact();
         const depart = kaykitAvantDepart();
@@ -13617,8 +13697,9 @@
           startedAt: performance.now() + depart,
           // `ejectRatio` : part du temps total consacrée au trajet horizontal
           // au-dessus du plateau, avant que la gravité ne prenne le dessus.
-          ejectRatio: to ? .26 : 0,
-          duration: reduced ? 260 : 820,
+          ejectRatio: to ? (vol ? .45 : .26) : 0,
+          arc: vol && to ? .7 + vol * .22 : .12,
+          duration: reduced ? 260 : vol ? 1100 : 820,
           from,
           to,
           fromY: from.y,
@@ -14454,8 +14535,10 @@
             const t = THREE.MathUtils.clamp((now - shove.startedAt) / Math.max(1, shove.duration), 0, 1);
             // Départ vif puis freinage : un corps poussé part d'un coup et
             // ralentit, il n'accélère pas progressivement.
-            const eased = 1 - Math.pow(1 - t, 3);
+            // Un vol de Catapulte avance régulièrement et décrit une cloche.
+            const eased = shove.arc ? t * t * (3 - 2 * t) : 1 - Math.pow(1 - t, 3);
             visual.wrapper.position.lerpVectors(shove.from, shove.to, eased);
+            if (shove.arc) visual.wrapper.position.y += Math.sin(eased * Math.PI) * shove.arc;
             if (t >= 1) {
               visual.wrapper.position.copy(shove.to);
               visual.shove = null;
@@ -14476,7 +14559,7 @@
               const k = t / eject;
               visual.wrapper.position.lerpVectors(fall.from, fall.to, k * (2 - k));
               // Petit soulèvement : le corps est projeté, il ne glisse pas.
-              visual.wrapper.position.y = fall.fromY + Math.sin(k * Math.PI) * .12;
+              visual.wrapper.position.y = fall.fromY + Math.sin(k * Math.PI) * (fall.arc ?? .12);
             } else {
               if (fall.to) visual.wrapper.position.x = fall.to.x, visual.wrapper.position.z = fall.to.z;
               const g = eject >= 1 ? 0 : (t - eject) / (1 - eject);
@@ -17961,13 +18044,23 @@
         if (incoming.currentPlayer !== 0 && incoming.currentPlayer !== 1) return false;
         if (!BOARD_SIZES.includes(Number(incoming.boardSize))) return false;
 
+        /* Plafond du score : 3 couronnes, mais les buts de Rotation
+           (Balises, Effondrement…) comptent jusqu'à leur propre cible, et un
+           tour peut la dépasser de quelques points (plusieurs balises tenues
+           d'un coup). Refuser au-delà de 3 figeait ces parties en ligne dès
+           le 4e point. */
+        let plafondScore = 3;
+        try {
+          const cible = Math.min(99, Number(rotationCible(incoming)) || 3);
+          if (cible > 3) plafondScore = cible + 4;
+        } catch (_) { }
         const heros = valeursCollection("heros", "valeur");
         const titres = valeursCollection("titre", "nom");
         for (let i = 0; i < incoming.players.length; i++) {
           const joueur = incoming.players[i];
           if (!joueur || typeof joueur !== "object" || joueur.id !== i) return false;
           if (typeof joueur.color !== "string" || !ONLINE_COULEUR_VALIDE.test(joueur.color)) return false;
-          if (!Number.isInteger(joueur.score) || joueur.score < 0 || joueur.score > 3) return false;
+          if (!Number.isInteger(joueur.score) || joueur.score < 0 || joueur.score > plafondScore) return false;
           joueur.name = nettoyerNomEnLigne(joueur.name, `JOUEUR ${i + 1}`);
           if (!PLAYER_ICONS.includes(joueur.icon)) joueur.icon = PLAYER_ICONS[i];
           if (joueur.heros != null && !heros.includes(joueur.heros)) delete joueur.heros;
@@ -17992,12 +18085,29 @@
         if (!Number.isInteger(revision) || revision < 0) return false;
         if (onlineRole === "host") {
           if (revision <= (networkRevision || 0)) return false;
-          if (!state?.onlineMode || state.currentPlayer === localPlayerIndex) return false;
+          if (!state?.onlineMode) return false;
+          /* Choix de départ du deckbuilding (rotation-paquet.js) : il se joue
+             avant le premier tour, chacun à son rang, pendant que
+             currentPlayer désigne celui qui ouvrira. La carte de l'invité est
+             acceptée à son rang à lui. */
+          const choixInvite = choixEnCours() && choixJoueurAuTrait()?.id !== localPlayerIndex;
+          if (state.currentPlayer === localPlayerIndex && !choixInvite) return false;
+          if (choixInvite) return applyOnlineState(message.state, revision);
           /* Arbitre (regles.js) : l'hôte rejoue les coups de l'invité et
              compare. En observation pour l'instant : rien n'est refusé. */
           if (validerEtatEnLigne(message.state)) reglesArbitreObserver(message.state, localPlayerIndex);
         } else if (revision < (networkRevision || 0)) {
           return false;
+        } else if (revision === (networkRevision || 0) && revision > 0
+          && state?.onlineMode && state.currentPlayer === localPlayerIndex
+          && message.state?.currentPlayer === localPlayerIndex) {
+          /* Accusé de réception de l'hôte pendant le tour de l'invité : c'est
+             l'état que l'invité vient d'envoyer. L'adopter remplaçait la
+             partie en cours de tour par une copie déjà dépassée (le geste fait
+             entre l'envoi et l'accusé disparaissait), vidait l'historique
+             d'annulation à chaque geste et coupait un tour en cours (CPU,
+             minuteur). Il confirme seulement la révision. */
+          return true;
         }
         return applyOnlineState(message.state, revision);
       }
@@ -18120,7 +18230,7 @@
             try { connexion?.close(); } catch (error) { }
             return;
           }
-          sendOnlineMessage({ type: "pouls" });
+          sendOnlineMessage({ type: "pouls", revision: networkRevision });
         }, ONLINE_POULS_MS);
       }
 
@@ -18147,7 +18257,7 @@
         if (onlineConnected) {
           // Laisse au pair le temps de répondre avant de juger le silence.
           onlineDernierSigne = Math.max(onlineDernierSigne, Date.now() - ONLINE_SILENCE_MS + 5000);
-          sendOnlineMessage({ type: "pouls" });
+          sendOnlineMessage({ type: "pouls", revision: networkRevision });
           if (onlinePeer?.disconnected && !onlinePeer.destroyed) planifierRetablissementPeer(0);
           return;
         }
@@ -18167,6 +18277,23 @@
           if (!document.hidden && state?.onlineMode) verifierEnLigneAuRetour();
         });
       } catch (_) { }
+
+      /* Le pouls porte la révision de chacun. Une coupure plus courte que
+         le silence toléré ne ferme rien, mais les coups envoyés pendant ce
+         temps ont pu se perdre : sans rattrapage, l'un attendait un tour que
+         l'autre croyait parti, et la partie restait figée. Celui qui a de
+         l'avance renvoie son état ; les règles de recevoirEtatEnLigne
+         départagent comme d'habitude. Un pair d'une ancienne version
+         n'envoie pas de révision : rien ne change pour lui. */
+      let onlineDernierRattrapage = 0;
+      function rattraperPair(revisionPair) {
+        if (!Number.isInteger(revisionPair) || !state?.onlineMode || !onlineConnected) return;
+        if (revisionPair >= networkRevision || Date.now() - onlineDernierRattrapage < ONLINE_POULS_MS) return;
+        // L'invité ne renvoie que ce que l'hôte n'a pas confirmé.
+        if (onlineRole === "guest" && networkRevision <= onlineRevisionConfirmee) return;
+        onlineDernierRattrapage = Date.now();
+        sendOnlineMessage({ type: "state", revision: networkRevision, state: serializeOnlineState() });
+      }
 
       function attachOnlineConnection(connection) {
         if (onlineConnection && onlineConnection !== connection) {
@@ -18227,11 +18354,24 @@
 
           if (message.type === "pouls") {
             onlinePairPouls = true;
-            sendOnlineMessage({ type: "pouls-retour" });
+            sendOnlineMessage({ type: "pouls-retour", revision: networkRevision });
+            rattraperPair(message.revision);
             return;
           }
           if (message.type === "pouls-retour") {
             onlinePairPouls = true;
+            rattraperPair(message.revision);
+            return;
+          }
+
+          if (message.type === "salon-complet" && onlineRole === "guest") {
+            if (state?.onlineMode) {
+              showToast("Le salon est déjà occupé par un autre appareil : nouvelle tentative…");
+              return;
+            }
+            // Pas encore de partie : inutile d'insister, le salon est pris.
+            setOnlineSetupStatus(`Le salon ${onlineRoomCode} est complet : une partie s’y joue déjà à deux.`, "error");
+            closeOnlineNetwork(false);
             return;
           }
 
@@ -18442,7 +18582,16 @@
           const jeton = connection?.metadata?.jeton;
           const memeInvite = !!onlineJetonInvite && jeton === onlineJetonInvite;
           if (onlineConnected && onlineConnection?.open && onlineConnection !== connection && !memeInvite) {
-            try { connection.close(); } catch (error) { }
+            /* Le refusé est prévenu que le salon est complet : sans ce mot,
+               il lisait « l'hôte est injoignable » et réessayait sans fin. */
+            const fermer = () => { try { connection.close(); } catch (error) { } };
+            try {
+              connection.on("open", () => {
+                try { connection.send({ type: "salon-complet" }); } catch (error) { }
+                setTimeout(fermer, 120);
+              });
+            } catch (error) { }
+            setTimeout(fermer, 2000);
             return;
           }
           attachOnlineConnection(connection);
@@ -19030,7 +19179,11 @@
         if (els.customScorerLeavesCheckbox?.checked) regles.gardienRetireAuPoint = true;
         if (document.getElementById("customImmediateScoreCheckbox")?.checked) regles.validationImmediate = true;
         if (document.getElementById("customWallsCheckbox")?.checked) regles.murs = true;
+        if (document.getElementById("customCatapultCheckbox")?.checked) regles.catapulte = true;
         if (els.customGuardianPlacementSelect?.value === "libre") regles.placementGardiensLibre = true;
+        // Formes d'îles à l'essai cochées (bootstrap.js, FORMES_EN_PLUS).
+        const formes = [...document.querySelectorAll("#customFormesEnPlus input[data-forme]:checked")].map(c => c.dataset.forme);
+        if (formes.length) regles.formesEnPlus = formes;
         return regles;
       }
 
@@ -19300,6 +19453,12 @@
         if (!state?.draft) return;
         state.draft.index++;
         enterDraftPick();
+        /* En ligne, la pose qui passe la main à l'autre joueur doit partir
+           tout de suite : scheduleOnlineSync() n'émet que pendant le tour du
+           joueur local, et currentPlayer vient de passer à l'autre. Sans cet
+           envoi, la mise en place du Personnalisé se figeait après la
+           première pose. */
+        if (state?.onlineMode && state.draft) forceOnlineSync();
       }
 
       function finishCustomDraft() {
@@ -19971,11 +20130,34 @@
           return;
         }
 
-        requestAnimationFrame(() => {
+        requestAnimationFrame(() => kaykitApresMenu(() => {
           initKayKit3D();
           resizeKayKit3D(true);
           scheduleKayKitSync();
-        });
+        }));
+      }
+
+      /* CHARGEMENT SUR TÉLÉPHONE (2026-12-24). Au démarrage, la scène 3D
+         lançait tout de suite ses téléchargements (personnages, ciel, hameaux :
+         près de 6 Mo) pendant que le menu chargeait les siens : sur un réseau de
+         téléphone, le menu n'apparaissait qu'après une dizaine de secondes. Tant
+         qu'aucune partie n'existe, la scène attend donc que le cadre du menu ait
+         fini de charger (au plus 8 s). Toute partie lancée avant (renderBoard ->
+         scheduleKayKitSync) crée la scène sur-le-champ, comme avant. */
+      function kaykitApresMenu(fn) {
+        let fait = false;
+        const lancer = () => { if (!fait) { fait = true; fn(); } };
+        if (kaykit3D || state) return lancer();
+        const attendreCadre = () => {
+          const cadre = document.getElementById("ilyos-menu-v11-frame");
+          let pret = !cadre;
+          try { pret = pret || cadre.contentDocument?.readyState === "complete" && !/^about:/.test(cadre.contentDocument.URL); } catch (_) { pret = true; }
+          if (pret) return lancer();
+          cadre.addEventListener("load", () => setTimeout(lancer, 0), { once: true });
+          setTimeout(lancer, 8000);
+        };
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => setTimeout(attendreCadre, 0), { once: true });
+        else attendreCadre();
       }
 
       function showAlternativeIntro() {
@@ -20295,7 +20477,7 @@
           // Stock par forme (voir shapeLimitPerOwner, js/game/bootstrap.js) : l'IA
           // respecte la même limite que le joueur humain, sinon elle
           // continuerait à spammer sa forme préférée sans restriction.
-          const limiteForme = shapeLimitPerOwner();
+          const limiteForme = limiteDeForme(shapeKey);
           if (limiteForme && shapeUsageCountForOwner(playerId, shapeKey) >= limiteForme) return;
           /* Mêmes orientations que la pose humaine : rotations, et miroir
              d'une forme retournable (voir formeTientSurPlateau). Sans le
@@ -20674,6 +20856,8 @@
           discardLastUndoSnapshot();
           return false;
         }
+        // Journal des coups (regles.js) : l'arbitre en ligne rejoue le tour.
+        reglesNoter({ type: "RAMASSAGE", charId: option.char.id, artifactId: option.artifact.id });
 
         state.selectedCharId = option.char.id;
         state.phase = "ACTION_SELECT";
@@ -20758,6 +20942,7 @@
             discardLastUndoSnapshot();
             return false;
           }
+          reglesNoter({ type: "TRANSMISSION", deId: option.carrier.id, versId: option.ally.id });
 
           state.selectedCharId = option.ally.id;
           renderAll();
@@ -20778,6 +20963,7 @@
         liveArtifact.carrierId = null;
         liveArtifact.r = option.dropR;
         liveArtifact.c = option.dropC;
+        reglesNoter({ type: "DEPOT", charId: option.carrier.id, r: option.dropR, c: option.dropC });
         renderAll();
         animateCellPulse(option.dropR, option.dropC, "crown-burst");
         showToast(`${nomJoueurIA()} pose la couronne entre deux alliés.`);
@@ -20788,6 +20974,7 @@
           discardLastUndoSnapshot();
           return false;
         }
+        reglesNoter({ type: "RAMASSAGE", charId: option.ally.id, artifactId: liveArtifact.id });
 
         state.selectedCharId = option.ally.id;
         renderAll();
@@ -20939,6 +21126,7 @@
         artifact.carrierId = null;
         artifact.r = option.dropR;
         artifact.c = option.dropC;
+        reglesNoter({ type: "DEPOT", charId: option.carrier.id, r: option.dropR, c: option.dropC });
         state.phase = "ACTION_SELECT";
         renderAll();
         animateCellPulse(option.dropR, option.dropC, "crown-burst");
@@ -20974,8 +21162,8 @@
             [option.carrier.id]
           );
 
-          if (ally) {
-            giveArtifactToCharacter(pushedArtifact, ally);
+          if (ally && giveArtifactToCharacter(pushedArtifact, ally)) {
+            reglesNoter({ type: "RAMASSAGE", charId: ally.id, artifactId: pushedArtifact.id });
             state.selectedCharId = ally.id;
             renderAll();
             animateCellPulse(ally.r, ally.c, "crown-burst");
@@ -21801,6 +21989,13 @@
       }
 
       function beginTurn() {
+        /* Formes d'îles à l'essai : l'adresse ?formes=… vaut pour toute
+           partie qui n'en a pas choisi (bootstrap.js). */
+        if (state.rules && state.rules.formesEnPlus === undefined && !ilyosSimulationActive) {
+          const formesAdresse = formesEnPlusDeLAdresse();
+          if (formesAdresse.length) state.rules.formesEnPlus = formesAdresse;
+        }
+        if (!ilyosSimulationActive) appliquerFormesEnPlus(state.rules);
         const p = currentPlayer();
         // Murs étoilés (murs.js) : posés une fois, au premier tour, quand les
         // îles de départ sont en place.
@@ -21918,6 +22113,7 @@
           phase: state.phase,
           islandPlacedThisTurn: state.islandPlacedThisTurn,
           centerCrownTakenThisTurn: !!state.centerCrownTakenThisTurn,
+          catapulteCeTour: state.catapulteCeTour || null,
           treasureDropFromId: state.treasureDropFromId,
           crownPickupCell: state.crownPickupCell,
           selectedIslandShape: state.selectedIslandShape,
@@ -22019,6 +22215,7 @@
         state.phase = snap.phase;
         state.islandPlacedThisTurn = !!snap.islandPlacedThisTurn;
         state.centerCrownTakenThisTurn = !!snap.centerCrownTakenThisTurn;
+        state.catapulteCeTour = snap.catapulteCeTour || null;
         state.treasureDropFromId = snap.treasureDropFromId || null;
         state.crownPickupCell = snap.crownPickupCell || null;
         state.selectedIslandShape = snap.selectedIslandShape;
@@ -23896,6 +24093,8 @@
 
       function renderAll() {
         if (ilyosSimulationActive) return;
+        // Formes d'îles à l'essai de la partie affichée (reprise, en ligne…).
+        appliquerFormesEnPlus(state?.rules);
         ensureArtifactState();
         validerCouronnesImmediates();
         // Retour au clic : un petit son quand le joueur prend un gardien en main.
@@ -24296,7 +24495,7 @@
         if (els.activePortrait) { els.activePortrait.textContent = p.icon; els.activePortrait.style.color = p.color; }
         if (els.activeName) els.activeName.textContent = p.name;
         if (els.phaseLabel) els.phaseLabel.textContent = info.label;
-        els.turnLabel.textContent = `Tour ${state.turn}${p.isAI ? ` · CPU ${AI_LEVELS[state.aiDifficulty || "normal"].label}` : ""}`;
+        els.turnLabel.textContent = `Tour ${quickNumeroTour() || state.turn}${p.isAI ? ` · CPU ${AI_LEVELS[state.aiDifficulty || "normal"].label}` : ""}`;
         updateTurnTimerDisplay();
         updateOnlineBadge();
         if (els.instruction) els.instruction.textContent = info.instruction;
@@ -24362,7 +24561,7 @@
       }
 
       function shapeLimitReached(shapeKey) {
-        const limite = shapeLimitPerOwner();
+        const limite = limiteDeForme(shapeKey);
         if (!limite) return false;
         return shapeUsageCountForOwner(state.currentPlayer, shapeKey) >= limite;
       }
@@ -24373,6 +24572,8 @@
       const PHASES_CHOIX_ILE = ["ACTION_SELECT", "CHOOSE_ISLAND_SHAPE", "PLACE_ISLAND", "SMART_CHAR", "ACTION"];
       function renderIslandSelector() {
         els.islandSelector.innerHTML = "";
+        // Formes d'îles à l'essai : au-delà des 9 habituelles, deux rangées.
+        els.islandSelector.classList.toggle("tiroir-deux-rangees", Object.keys(SHAPES).length > 9);
         const available = !state.islandPlacedThisTurn && PHASES_CHOIX_ILE.includes(state.phase)
           && (!!state.draft || peutPayerIle(currentPlayer()));
         const emphasize = !state.islandPlacedThisTurn;
@@ -24390,7 +24591,7 @@
           const flipBadge = shape.flippable
             ? `<span class="island-choice-flip" aria-hidden="true" title="Peut être retournée (miroir)">⇄</span>`
             : "";
-          const limite = shapeLimitPerOwner();
+          const limite = limiteDeForme(shapeKey);
           const limitBadge = limite
             ? `<span class="island-choice-limit"${maxedOut ? ' data-maxed="true"' : ""} aria-label="${Math.max(0, limite - used)} restante(s)">${Math.max(0, limite - used)}</span>`
             : "";
@@ -24414,7 +24615,7 @@
         }
         if ((state.phase === "SMART_CHAR" || state.phase === "ACTION") && !prepareActionSwitch()) return;
         if (shapeLimitReached(shapeKey)) {
-          showToast(`Limite atteinte : ${shapeLimitPerOwner()} île${shapeLimitPerOwner() > 1 ? "s" : ""} « ${SHAPES[shapeKey].name} » maximum.`);
+          showToast(`Limite atteinte : ${limiteDeForme(shapeKey)} île${limiteDeForme(shapeKey) > 1 ? "s" : ""} « ${SHAPES[shapeKey].name} » maximum.`);
           return;
         }
         state.selectedIslandShape = shapeKey;
@@ -24632,6 +24833,8 @@
                  qui ne lit que ces classes, garde la zone par cette marque. */
               classes.push(hideReachableAfterCharacterChoice ? "reachable-zone" : "reachable");
             }
+            // Carte à pouvoir en cours (rotation-pouvoirs.js) : gardiens et cibles.
+            classes.push(...pouvoirClassesCase(r, c));
             if (state.selectedCharId && char?.id === state.selectedCharId) classes.push("selected-character");
             if (
               char
@@ -26158,6 +26361,7 @@
             char
             && char.player === state.currentPlayer
             && (targetsCrown || char.id !== target.id)
+            && !gardienLanceCeTour(char)
           );
         const maxForce = availableActionCount("PUSH");
         const options = [];
@@ -26394,7 +26598,7 @@
         if (!occupantPoussable(r, c)) return [];
         return orthogonalNeighbors(r, c)
           .map(([nr, nc]) => characterAt(nr, nc))
-          .filter(char => char && char.player === state.currentPlayer)
+          .filter(char => char && char.player === state.currentPlayer && !gardienLanceCeTour(char))
           .sort((a, b) => String(a.id).localeCompare(String(b.id)));
       }
 
@@ -26554,6 +26758,12 @@
       }
 
       function movementRange(char, maxCost) {
+        // Catapulte : le gardien lancé ne bouge plus ce tour-ci.
+        if (gardienLanceCeTour(char)) {
+          const aucune = new Set();
+          aucune.costs = new Map([[key(char.r, char.c), 0]]);
+          return aucune;
+        }
         const startKey = key(char.r, char.c);
         const distances = new Map([[startKey, 0]]);
         const result = new Set();
@@ -26673,7 +26883,7 @@
 
         // L'aperçu lit exactement le même résolveur que l'exécution : la règle
         // de poussée n'est jamais dupliquée ici.
-        const plan = resoudrePousseeBloc(targetR, targetC, dr, dc, force);
+        const plan = resoudrePousseeDe(pusher, targetR, targetC, dr, dc, force);
         const impacts = [];
         // resoudrePousseeBloc() ordonne de la tête vers la queue ; l'aperçu
         // attend la pièce visée — la queue du bloc — en premier.
@@ -26811,10 +27021,12 @@
         /* Instant du contact, AVANT de lancer les gestes : la réaction du
            poussé, son glissement, sa chute, le son et la secousse l'attendent.
            Une chute ou une poussée de force 3 marquent un arrêt bref. */
-        const chutePrevue = (resoudrePousseeBloc(r, c, dr, dc, force)?.chutes || 0) > 0;
+        const planPrevu = resoudrePousseeDe(pusher, r, c, dr, dc, force);
+        const chutePrevue = (planPrevu?.chutes || 0) > 0;
         const avantContact = kaykitPreparerImpact(pusher.id, force, { gros: chutePrevue || force >= 3 });
         queueKayKitActionAnimation(pusher.id, "attack", 900, { r, c, force });
-        if (targetChar) queueKayKitActionAnimation(targetChar.id, "hurt", 850, { r: pusher.r, c: pusher.c, force });
+        // Catapulte : le gardien lancé s'envole, il n'encaisse pas un coup.
+        if (targetChar && !planPrevu?.catapulte) queueKayKitActionAnimation(targetChar.id, "hurt", 850, { r: pusher.r, c: pusher.c, force });
         /* Toute la conséquence de règle — ligne poussée, chutes, couronnes
            déplacées ET carte consommée — est appliquée ici, avant que quoi que
            ce soit ne soit raconté. La consommation traînait auparavant dans le
@@ -26921,8 +27133,9 @@
       /* Exécute la poussée unifiée (V67) et renvoie la charge utile d'animation
          attendue par les appelants : la pièce de tête, sa destination, et si
          elle est tombée. Toute la règle vit dans resoudrePousseeBloc(). */
-      function appliquerPousseeDepuis(startR, startC, dr, dc, force) {
-        const plan = resoudrePousseeBloc(startR, startC, dr, dc, force);
+      function appliquerPousseeDepuis(startR, startC, dr, dc, force, planImpose = null) {
+        // planImpose : le vol d'une Catapulte (resoudreCatapulte, rules-core.js).
+        const plan = planImpose || resoudrePousseeBloc(startR, startC, dr, dc, force);
         if (!plan) {
           showToast("La poussée est bloquée.");
           return false;
@@ -26941,11 +27154,19 @@
           return false;
         });
 
+        // Le visuel du gardien lancé suivra un arc (kaykit3d.js), pas une glissade.
+        if (plan.catapulte && typeof kaykitMarquerVolCatapulte === "function") kaykitMarquerVolCatapulte(plan.lanceId, plan.distance);
         appliquerPousseeBloc(plan, dr, dc);
 
         const chutes = plan.chutes;
         const deplaces = plan.deplaces;
-        if (chutes && deplaces) {
+        if (plan.catapulte) {
+          showToast(menee?.chute
+            ? "Catapulte : le gardien s’envole et tombe dans le vide."
+            : plan.chasse
+              ? `Catapulte : le gardien vole de ${plan.distance} cases et chasse ${chutes ? "dans le vide " : ""}la pièce où il atterrit.`
+              : `Catapulte : le gardien vole de ${plan.distance} cases.`);
+        } else if (chutes && deplaces) {
           showToast(`${deplaces + chutes} pièces déplacées, dont ${chutes} gardien${chutes > 1 ? "s" : ""} retiré${chutes > 1 ? "s" : ""} du jeu.`);
         } else if (chutes) {
           showToast(`${chutes} gardien${chutes > 1 ? "s" : ""} retiré${chutes > 1 ? "s" : ""} du jeu.`);
@@ -28707,20 +28928,35 @@
         const dc = c - pousseur.c;
         if (Math.abs(dr) + Math.abs(dc) !== 1) return null;
 
+        // Catapulte : le gardien lancé reprend son équilibre jusqu'à la fin du tour.
+        if (gardienLanceCeTour(pousseur)) return null;
+
         const cible = characterAt(r, c);
         const couronne = cible ? null : looseArtifactAt(r, c);
         const piece = cible || couronne ? null : poussableDuModeAt(r, c);
         if (!cible && !couronne && !piece) return null;
 
-        const resultat = cible
-          ? pushCharacter(cible, dr, dc, force, r, c)
-          : couronne
-            ? pushLooseArtifact(couronne, dr, dc, force, r, c)
-            : appliquerPousseeDepuis(r, c, dr, dc, force);
+        // Catapulte (option) : pousser son propre gardien le fait voler.
+        const vol = cible ? resoudreCatapulte(pousseur, r, c, dr, dc, force) : undefined;
+        if (vol === null) return null;
+
+        const resultat = vol
+          ? appliquerPousseeDepuis(r, c, dr, dc, force, vol)
+          : cible
+            ? pushCharacter(cible, dr, dc, force, r, c)
+            : couronne
+              ? pushLooseArtifact(couronne, dr, dc, force, r, c)
+              : appliquerPousseeDepuis(r, c, dr, dc, force);
         if (!resultat) return null;
+        if (vol) {
+          state.catapulteCeTour = { lanceurId: pousseur.id, lanceId: vol.lanceId };
+          // Compte des Catapultes jouées, lu par les bancs de self-play.
+          const joueur = state.players?.[state.currentPlayer];
+          if (joueur) joueur.catapultes = (joueur.catapultes || 0) + 1;
+        }
 
         const depense = consumeSelectedActionCore("PUSH", force);
-        return { type: "PUSH", pusherId, vers: [r, c], force: depense, resultat };
+        return { type: "PUSH", pusherId, vers: [r, c], force: depense, resultat, catapulte: !!vol };
       }
 
       function applyFreeDropCore(charId, r, c) {
@@ -28886,6 +29122,7 @@
           vainqueur: source.winner ?? null,
           ilePoseeCeTour: !!source.islandPlacedThisTurn,
           couronneCentreePriseCeTour: !!source.centerCrownTakenThisTurn,
+          catapulteCeTour: source.catapulteCeTour ? { ...source.catapulteCeTour } : null,
           couronnesEnAttente: [...(source.couronnesEnAttente || [])].sort(),
           regles: {
             allowDissolve: !!source.rules?.allowDissolve,
@@ -29021,6 +29258,7 @@
           phase: source.phase,
           islandPlacedThisTurn: !!source.islandPlacedThisTurn,
           centerCrownTakenThisTurn: !!source.centerCrownTakenThisTurn,
+          catapulteCeTour: source.catapulteCeTour || null,
           rules: source.rules || {},
           nextIslandId: source.nextIslandId,
           nextCharId: source.nextCharId,
@@ -29051,6 +29289,11 @@
       function withSimulatedState(clone, fn) {
         const etatReel = state;
         const simulationPrecedente = ilyosSimulationActive;
+        /* Formes d'îles à l'essai (bootstrap.js) : une position venue
+           d'ailleurs (Worker, self-play) apporte ses règles. Seulement au
+           premier niveau : la recherche imbriquée garde les formes en place. */
+        const formesAvant = simulationPrecedente ? null : formesEnPlusAppliquees;
+        if (!simulationPrecedente) appliquerFormesEnPlus(clone?.rules);
         state = clone;
         ilyosSimulationActive = true;
         try {
@@ -29058,6 +29301,7 @@
         } finally {
           ilyosSimulationActive = simulationPrecedente;
           state = etatReel;
+          if (formesAvant !== null) appliquerFormesEnPlus({ formesEnPlus: formesAvant });
         }
       }
 
@@ -29269,6 +29513,83 @@
         };
       }
 
+      /* ---------------------------------------------------------------------
+         CATAPULTE — option du mode Personnalisé (rules.catapulte), maquette
+         du 24/12 à juger en jouant (doc « La Catapulte et les idées des
+         deckbuildings à plateau »).
+
+         Une phrase de règle : pousser son propre gardien le fait VOLER, en
+         ligne droite, de force + 1 cases, par-dessus tout (vide, gardiens,
+         couronnes, murs). À l'arrivée :
+           — case d'île libre : il atterrit debout ;
+           — vide ou hors du plateau : il tombe (sa couronne reste sur sa
+             case de départ, la dernière terre qu'il a touchée) ;
+           — gardien ou pièce : il atterrit et la CHASSE d'une case dans le
+             sens du vol, comme une poussée de force 1 (sinon, interdit) ;
+           — couronne au sol : il la ramasse (un porteur ne peut pas s'y
+             poser, règle du 23/10).
+         Une seule Catapulte par tour ; le gardien lancé ne bouge plus et ne
+         pousse plus ce tour-ci. Les autres poussées d'un allié, une fois la
+         Catapulte jouée, redeviennent des poussées ordinaires.
+
+         Le plan rendu a la forme de celui de resoudrePousseeBloc() : aperçu,
+         exécution et planner le lisent sans rien savoir de plus.
+         ------------------------------------------------------------------- */
+      function catapulteActive(source = state) {
+        return !!source?.rules?.catapulte;
+      }
+
+      function gardienLanceCeTour(gardien) {
+        const lance = state?.catapulteCeTour?.lanceId;
+        return lance != null && !!gardien && String(gardien.id) === String(lance);
+      }
+
+      /** undefined : ce n'est pas une Catapulte (poussée ordinaire).
+       *  null : Catapulte impossible. Sinon le plan du vol. */
+      function resoudreCatapulte(pousseur, startR, startC, dr, dc, force) {
+        if (!pousseur || !catapulteActive() || state.catapulteCeTour) return undefined;
+        const lance = characterAt(startR, startC);
+        if (!lance || lance.neutre || lance.creature || lance.id === pousseur.id
+          || lance.player == null || lance.player < 0 || !memeEquipe(lance.player, pousseur.player)) return undefined;
+
+        // Portée : force + 1 (proposée) ; rules.catapultePortee = "exacte" la ramène à la force (banc).
+        const portee = Math.max(1, Math.floor(force || 1)) + (state.rules?.catapultePortee === "exacte" ? 0 : 1);
+        const ar = startR + dr * portee;
+        const ac = startC + dc * portee;
+        const depart = [startR, startC];
+        const base = { distance: portee, catapulte: true, lanceId: lance.id, depart, arrivee: [ar, ac] };
+
+        if (!inside(ar, ac) || !isLand(ar, ac)) {
+          return { ...base, chutes: 1, deplaces: 0,
+            mouvements: [{ kind: "char", id: lance.id, from: depart, to: depart, chute: true, vide: [ar, ac], vol: true }] };
+        }
+        if (porteurBloqueParCouronne(lance, ar, ac)) return null;
+
+        let chasse = null;
+        const occupant = occupantPoussable(ar, ac);
+        if (occupant && occupant.kind !== "crown") {
+          // Le vol passe par-dessus les murs : seul compte ce qui est devant l'arrivée.
+          chasse = resoudrePousseeBloc(ar, ac, dr, dc, 1, { depuisMur: "catapulte" });
+          const libere = chasse && chasse.mouvements.some(mv => mv.from[0] === ar && mv.from[1] === ac
+            && (mv.chute || mv.to[0] !== ar || mv.to[1] !== ac));
+          if (!libere) return null;
+        }
+
+        const mouvements = [...(chasse ? chasse.mouvements : []),
+          { kind: "char", id: lance.id, from: depart, to: [ar, ac], chute: false, vol: true }];
+        return { ...base, mouvements,
+          chutes: mouvements.filter(mv => mv.chute).length,
+          deplaces: mouvements.filter(mv => !mv.chute).length,
+          chasse: !!chasse };
+      }
+
+      /** Poussée vue depuis le pousseur : Catapulte si elle s'applique,
+       *  sinon la poussée ordinaire. Pour l'aperçu et le planner. */
+      function resoudrePousseeDe(pousseur, startR, startC, dr, dc, force) {
+        const vol = resoudreCatapulte(pousseur, startR, startC, dr, dc, force);
+        return vol === undefined ? resoudrePousseeBloc(startR, startC, dr, dc, force) : vol;
+      }
+
       /** Nombre de pas possibles avant le premier mur (plafonné). */
       function pasAvantMur(r, c, dr, dc, plafond) {
         if (!mursActifs()) return plafond;
@@ -29468,7 +29789,7 @@
         if (!state) return false;
         const limite = shapeLimitPerOwner();
         return avecGrilleTerre(() => !Object.keys(SHAPES).some(shapeKey =>
-          (!limite || shapeUsageCountForOwner(playerId, shapeKey) < limite)
+          (!limite || shapeUsageCountForOwner(playerId, shapeKey) < limiteDeForme(shapeKey))
           && formeTientSurPlateau(shapeKey)
         ));
       }
@@ -30682,7 +31003,7 @@
         // Valeur du 1er, 2e… gardien ; au-delà de la table, `gardien`.
         gardienMarginal: [570, 380, 250, 190, 160],
         // Poids d'un gardien adverse en jeu, relatif à l'un des miens (style Combat : plus).
-        gardienAdverse: 1,
+        gardienAdverse: 2,
         gardienExpose: 425,
         /* Gardien adverse que JE peux éjecter (style Combat, styles-cpu.js).
            0 = ignoré. */
@@ -30740,13 +31061,16 @@
            129-13) ; 1000 contre 450 23-16-1, plus d'écart. Faire décroître la
            valeur en fin de partie n'apporte rien (25-28-7). */
         carteConservee: 700,
-        /* Valeur relative de la 1re, 2e… 5e carte gardée d'un même type.
+        /* Valeur relative de la 1re, 2e… 5e carte gardée d'un même type : la
+           première sert presque à coup sûr, la cinquième rarement.
            Vide = toutes pareilles. */
-        carteConserveeRang: null,
+        carteConserveeRang: [1.3, 1.15, 1, 0.85, 0.7],
         /* RIPOSTE PAYANTE. Part de carteConservee créditée pour chaque carte
            que l'adversaire dépense dans sa riposte : une menace qui lui vide la
-           main n'est pas gratuite. 0 = la riposte ne coûte rien, comme avant. */
-        riposteCout: 0,
+           main n'est pas gratuite. 0 = la riposte ne coûte rien, comme avant.
+           Avec carteConserveeRang et gardienAdverse 2, contre les trois
+           réglages d'avant (0, vide, 1) : 47-29-4 en classique. */
+        riposteCout: 0.5,
         potentielReserveMax: 400,
         formeConsommee: 90,
 
@@ -30865,13 +31189,12 @@
       /** Coût d'opportunité des formes déjà consommées. Nul quand le stock est
        *  illimité — shapeLimitPerOwner() fait autorité, 0 signifiant illimité. */
       function plannerCoutFormes(playerId) {
-        const limite = shapeLimitPerOwner();
-        if (!limite) return 0;
+        if (!shapeLimitPerOwner()) return 0;
         let cout = 0;
         Object.keys(SHAPES).forEach(forme => {
           const utilisees = state.islands.filter(i =>
             i.owner === playerId && i.shapeKey === forme && !i.fromSetup).length;
-          if (utilisees > 0) cout += PLAN_POIDS.formeConsommee * (utilisees / limite);
+          if (utilisees > 0) cout += PLAN_POIDS.formeConsommee * (utilisees / limiteDeForme(forme));
         });
         return cout;
       }
@@ -31159,6 +31482,8 @@
             const def = PLAN_TYPES_CARTES.includes(c.action) ? null : PAQUET_CARTES[c.action];
             const type = def ? def.type : c.action;
             if (n[type] === undefined) return;
+            // Une carte à pouvoir (Échange, Grappin…) ne vaut aucune action de base.
+            if (def?.pouvoir) { n.cartes++; return; }
             n[type] += def ? def.valeur || 1 : 1;
             n.nb[type]++;
             n.cartes++;
@@ -31721,7 +32046,7 @@
            l'exiger aurait payé l'IA pour perdre des gardiens. */
         if (islandLimitReachedForPlayer(joueurId)) return 0;
         const limite = shapeLimitPerOwner();
-        const cle = plannerEmpreinteTerrain() + ":" + joueurId + ":" + limite + ":"
+        const cle = plannerEmpreinteTerrain() + ":" + joueurId + ":" + limite + ":" + formesEnPlusAppliquees + ":"
           + state.islands.filter(i => i.owner === joueurId).map(i => i.shapeKey).sort().join(",")
           + ":" + casesVillage.map(([r, c]) => r + "," + c).join("|") + ":" + plafond;
         const connu = plannerCacheActif(8) ? plannerCachePlaceIntervention.get(cle) : undefined;
@@ -31733,7 +32058,7 @@
         let n = 0;
         for (const [shapeKey, shape] of Object.entries(SHAPES)) {
           if (n >= plafond) break;
-          if (limite && shapeUsageCountForOwner(joueurId, shapeKey) >= limite) continue;
+          if (limite && shapeUsageCountForOwner(joueurId, shapeKey) >= limiteDeForme(shapeKey)) continue;
           const depart = normalizeShape(shape.cells);
           const orientations = shape.flippable ? [depart, normalizeShape(depart.map(([r, c]) => [r, -c]))] : [depart];
           for (const base of orientations) {
@@ -31775,7 +32100,7 @@
         const limite = shapeLimitPerOwner();
         if (limite) {
           const reste = joueurId => Object.keys(SHAPES).reduce((somme, forme) =>
-            somme + Math.max(0, limite - shapeUsageCountForOwner(joueurId, forme)), 0);
+            somme + Math.max(0, limiteDeForme(forme) - shapeUsageCountForOwner(joueurId, forme)), 0);
           n = Math.min(n, 2 * Math.min(reste(joueurA), reste(joueurB)));
         }
         return n;
@@ -32785,17 +33110,49 @@
         return [[CENTER.r, CENTER.c]];
       }
 
+      /* Catapulte (option, rules-core.js) : lancer un allié collé. Une option
+         par force qui fait atterrir debout ; jamais un vol dans le vide. Le
+         pré-classement ne fait que trier : le résultat est jugé par la
+         recherche, qui applique le même noyau (applyPushCore). */
+      function plannerCandidatsCatapulte(playerId, pousseur, cible, budget, options) {
+        if (!catapulteActive() || state.catapulteCeTour) return;
+        const dr = cible.r - pousseur.r;
+        const dc = cible.c - pousseur.c;
+        const porteur = characterCarriesCrown(cible.id);
+        const villages = crownValidationCellsForPlayer(state.players[playerId]);
+        const versVillage = (vr, vc) => Math.min(...villages.map(([a, b]) => Math.abs(a - vr) + Math.abs(b - vc)));
+        for (let force = 1; force <= budget; force++) {
+          const plan = resoudreCatapulte(pousseur, cible.r, cible.c, dr, dc, force);
+          if (!plan || plan.mouvements.some(mv => mv.chute && String(mv.id) === String(cible.id))) continue;
+          let indice = 6 - force;
+          const [ar, ac] = plan.arrivee;
+          const gain = versVillage(cible.r, cible.c) - versVillage(ar, ac);
+          if (porteur) indice += 20 * gain;
+          if (!porteur && looseArtifactAt(ar, ac)) indice += 50;
+          plan.mouvements.forEach(mv => {
+            const g = mv.kind === "char" && mv.chute ? characterById(mv.id) : null;
+            if (g) indice += memeEquipe(g.player, playerId) ? -120 : 90;
+          });
+          options.push({ type: "PUSH", pusherId: pousseur.id, r: cible.r, c: cible.c, force, indice,
+            catapulte: true, ejection: plan.chutes > 0 });
+        }
+      }
+
       function plannerCandidatsPush(playerId) {
         const budget = availableActionCount("PUSH", state.players[playerId]);
         if (budget < 1) return [];
         const options = [];
 
         for (const pousseur of plannerGardiensDe(playerId)) {
+          if (gardienLanceCeTour(pousseur)) continue;
           for (const [r, c] of orthogonalNeighbors(pousseur.r, pousseur.c)) {
             const cible = characterAt(r, c);
             const couronne = cible ? null : looseArtifactAt(r, c);
             if (!cible && !couronne) continue;
-            if (cible && cible.player === playerId) continue;
+            if (cible && cible.player === playerId) {
+              plannerCandidatsCatapulte(playerId, pousseur, cible, budget, options);
+              continue;
+            }
 
             /* Règle V67 : aucune force n'est refusée, elle règle seulement la
                distance parcourue par le bloc. Toutes les forces ne produisent
@@ -34840,7 +35197,8 @@
 
           const avantRiposte = evaluateStrategicState(playerId);
           const ressourcesAvant = plannerRessources(adverse.id);
-          const prixCarte = PLAN_POIDS.riposteCout * PLAN_POIDS.carteConservee;
+          // Les buts sans couronne ont leur propre barème : non mesuré, donc nul.
+          const prixCarte = butSansCouronnes() ? 0 : PLAN_POIDS.riposteCout * PLAN_POIDS.carteConservee;
           const gardeesAvant = prixCarte ? plannerTotalConservable(adverse.id) : 0;
 
           const reponse = yield* plannerChercherPlanEtapes(adverse.id, {
@@ -35742,6 +36100,7 @@
             if (!reglesCase(action.r, action.c)) return "case hors du plateau";
             if (Math.abs(gardien.r - action.r) + Math.abs(gardien.c - action.c) !== 1) return "la cible doit être adjacente";
             if (!occupantPoussable(action.r, action.c)) return "rien à pousser sur cette case";
+            if (gardienLanceCeTour(gardien)) return "ce gardien vient d'être lancé par une Catapulte";
             const dispo = availableActionCount("PUSH");
             if (!reglesEntier(action.force, 1, Math.max(1, dispo)) || action.force > dispo) return "pas assez de cartes Pousser";
             return null;
@@ -35774,7 +36133,7 @@
             if (action.owner !== state.currentPlayer) return "seul le joueur qui a la main pose une île";
             if (state.islandPlacedThisTurn) return "une île a déjà été posée ce tour";
             if (!SHAPES[action.shapeKey]) return "forme inconnue";
-            const limite = shapeLimitPerOwner();
+            const limite = limiteDeForme(action.shapeKey);
             if (limite && shapeUsageCountForOwner(action.owner, action.shapeKey) >= limite) return "plus aucune île de cette forme";
             if (!peutPayerIle(state.players[action.owner])) return "pas assez de cartes pour payer l'île";
             const cells = action.cells;
@@ -36017,6 +36376,7 @@
         }
         state.islandPlacedThisTurn = islandLimitReachedForPlayer(entrant.id) || poseImpossiblePour(entrant.id);
         state.centerCrownTakenThisTurn = false;
+        state.catapulteCeTour = null;
         faireEntrerCouronnesEnAttente();
         state.phase = "ACTION_SELECT";
         state.selectedActionType = null;
@@ -39864,6 +40224,7 @@
            (magie). Les deux autres restent sur leur case.
          ===================================================================== */
       const ROTATION_CIBLE_BALISES = 10;
+      const TRONE_CIBLE = 4;
       let rotationDemande = null;
       let rotationEnPreparation = null;
       /* Demande de la dernière partie lancée : « Rejouer » la redépose
@@ -39875,6 +40236,15 @@
         return source?.rotation?.but === "balises";
       }
 
+      /* Le TRÔNE (maquette 4 joueurs, trone.js) est une variante des
+         Balises : une seule balise, fixe, sur la case centrale du
+         sanctuaire ; 4 points pour gagner, et le premier à 4 gagne aussitôt
+         (pas de fin de manche). Tout le reste (décompte au début du tour,
+         trône où le gardien s'assoit, évaluation de l'IA) est partagé. */
+      function butTrone(source = state) {
+        return butBalises(source) && source.rotation.variante === "trone";
+      }
+
       function rotationCible(source = state) {
         if (butEffondrement(source)) return source.rotation.cible || EFFONDREMENT_CIBLE;
         return butBalises(source) ? (source.rotation.cible || ROTATION_CIBLE_BALISES) : 3;
@@ -39883,7 +40253,8 @@
       /* Buts sans couronnes (Balises, Effondrement) : les deux couronnes
          restent hors du terrain toute la partie. */
       function butSansCouronnes(source = state) {
-        return butBalises(source) || butEffondrement(source) || butTerritoire(source) || butTraversee(source);
+        return butBalises(source) || butEffondrement(source) || butTerritoire(source) || butTraversee(source)
+          || butPelerin(source) || butMoisson(source);
       }
 
       /* Les balises sont des CASES du plateau, fixées à la mise en place. */
@@ -39896,7 +40267,8 @@
       }
 
       function baliseAllumee(r, c) {
-        return !!islandAt(r, c);
+        // Le Trône est sur le sanctuaire, terre fixe qui n'est pas une île.
+        return !!islandAt(r, c) || (butTrone() && isLand(r, c));
       }
 
       /** Gardien posé sur la balise, ou null. */
@@ -39966,7 +40338,7 @@
       /* Une demande valide : un but connu, des couches connues. Couronnes
          sans couche, c'est la partie classique : pas de Rotation. */
       function rotationNormaliser(demande) {
-        const but = ["balises", "effondrement", "territoire", "traversee"].includes(demande?.but) ? demande.but : "couronnes";
+        const but = ["balises", "effondrement", "territoire", "traversee", "contrats", "pelerin", "moisson"].includes(demande?.but) ? demande.but : "couronnes";
         const couches = (Array.isArray(demande?.couches) ? demande.couches : []).filter(c => ROTATION_COUCHES.includes(c));
         /* Couche Créatures : les œufs (espèces qui en sortent) et les
            personnages neutres sont choisis séparément (Taekun, 2026-11-12).
@@ -39978,6 +40350,11 @@
         const demandeNette = couches.includes("creatures") ? { but, couches, creatures: choixCreatures } : { but, couches };
         // Effondrement · Survie (rotation-effondrement.js).
         if (but === "effondrement" && demande?.variante === "survie") demandeNette.variante = "survie";
+        if (but === "balises" && demande?.variante === "trone") {
+          demandeNette.variante = "trone";
+          // Règle « doc » : point au début du tour, poussée de force 1.
+          if (demande.regle === "doc") demandeNette.regle = "doc";
+        }
         return demandeNette;
       }
 
@@ -40000,8 +40377,21 @@
         if (voulue.but === "effondrement") effondrementInstaller(voulue.variante);
         if (voulue.but === "territoire") territoireInstaller();
         if (voulue.but === "traversee") traverseeInstaller();
+        // Contrats secrets à 4 joueurs (contrats.js) : les couronnes restent.
+        if (voulue.but === "contrats") contratsInstaller();
+        if (voulue.but === "pelerin") pelerinInstaller();
+        if (voulue.but === "moisson") moissonInstaller();
         if (voulue.but !== "balises") { rotationIntituleBilan(); return; }
-        Object.assign(state.rotation, {
+        Object.assign(state.rotation, voulue.variante === "trone" ? {
+          variante: "trone",
+          regle: voulue.regle === "doc" ? "doc" : "survie",
+          // Plus de place pour poser : l'île vide la plus ancienne coule (trone.js).
+          coule: voulue.regle !== "doc",
+          cible: TRONE_CIBLE,
+          balises: [[CENTER.r, CENTER.c]],
+          mobiles: [],
+          dernierDecompte: 0
+        } : {
           cible: ROTATION_CIBLE_BALISES,
           balises: rotationCasesBalises(),
           mobiles: shuffle([0, 1, 2, 3]).slice(0, 2).sort(),
@@ -40045,8 +40435,9 @@
 
       /* Le bilan de fin compte des points, plus des couronnes. */
       function rotationIntituleBilan() {
-        const colonne = BILAN_COLONNES.find(col => ["Couronnes", "Points", "Éjectés", "Cases", "Traversées"].includes(col.titre));
-        if (colonne) colonne.titre = butBalises() ? "Points" : butEffondrement() ? "Éjectés" : butTerritoire() ? "Cases" : butTraversee() ? "Traversées" : "Couronnes";
+        const colonne = BILAN_COLONNES.find(col => ["Couronnes", "Points", "Éjectés", "Cases", "Traversées", "Pèlerin", "Cristaux"].includes(col.titre));
+        if (colonne) colonne.titre = butBalises() ? "Points" : butEffondrement() ? "Éjectés" : butTerritoire() ? "Cases" : butTraversee() ? "Traversées"
+          : butPelerin() ? "Pèlerin" : butMoisson() ? "Cristaux" : "Couronnes";
       }
 
       /* Décompte AU DÉBUT DU TOUR (Taekun, 2026-11-08) : le joueur qui prend
@@ -40057,6 +40448,8 @@
          une égalité est un match nul. Rend true si la partie est finie. */
       function rotationDecompterBalises() {
         if (!butBalises() || state.winner !== null || state.turn <= 1) return false;
+        // Le Trône marque à la fin des tours adverses (trone.js), sauf règle « doc ».
+        if (butTrone() && state.rotation.regle !== "doc") return false;
         if (state.rotation.dernierDecompte === state.turn) return false;
         rotationEcrire().dernierDecompte = state.turn;
         const joueur = state.players[state.currentPlayer];
@@ -40077,7 +40470,9 @@
             });
             triggerScoreAnimation(joueur.id);
             playSfx("crownTake");
-            showToast(`${joueur.name} tient ${gagnes > 1 ? `${gagnes} balises` : "une balise"} : +${gagnes} (${joueur.score}/${rotationCible()})`);
+            showToast(butTrone()
+              ? `${joueur.name} règne sur le Trône : +1 (${joueur.score}/${rotationCible()})`
+              : `${joueur.name} tient ${gagnes > 1 ? `${gagnes} balises` : "une balise"} : +${gagnes} (${joueur.score}/${rotationCible()})`);
           }
         }
         const meilleur = Math.max(...state.players.map(p => p.score || 0));
@@ -40085,7 +40480,8 @@
         // Le tour n vient de s'ouvrir : la manche est complète quand chaque
         // joueur a eu autant de tours (n multiple du nombre de joueurs).
         const n = state.players.length;
-        if (state.turn % n !== 0) {
+        // Le Trône : le premier à 4 gagne aussitôt.
+        if (state.turn % n !== 0 && !butTrone()) {
           if (!ilyosSimulationActive && !state.rotation.derniereManche) {
             state.rotation.derniereManche = true;
             setTimeout(() => showToast(`${rotationCible()} points atteints : dernière manche, chacun rejoue jusqu’au bout du tour de table.`), 1600);
@@ -40102,8 +40498,9 @@
             setTimeout(() => showEgalite(scores), 900);
           } else {
             playVictoryCelebration(tete[0].id);
-            setTimeout(() => showVictory(tete[0],
-              `${tete[0].name} a tenu les balises jusqu’à ${meilleur} points et prend le contrôle d’ILYOS.`), 900);
+            setTimeout(() => showVictory(tete[0], butTrone()
+              ? `${tete[0].name} a régné ${meilleur} fois sur le Trône et prend le contrôle d’ILYOS.`
+              : `${tete[0].name} a tenu les balises jusqu’à ${meilleur} points et prend le contrôle d’ILYOS.`), 900);
           }
         }
         return true;
@@ -40142,7 +40539,9 @@
         if (rotationOuvertureBalises()) renderAll();
         if (premierTour && !ilyosSimulationActive) {
           state.rotation.annonce = true;
-          setTimeout(() => showToast(`Rotation · Balises : tiens une balise allumée jusqu’à ton tour suivant pour marquer. ${rotationCible()} points pour gagner.`), 1400);
+          setTimeout(() => showToast(butTrone()
+            ? `Le Trône : commence ton tour assis sur le Trône doré du centre pour marquer 1 point. Assis sur le Trône doré, tu marques 1 point chaque fois qu’un rival finit son tour sans t’en chasser. Le roi ne se pousse que vers une case libre ; le chasser fait piocher 1 carte. Plus de place pour poser : l’île vide la plus ancienne coule. ${rotationCible()} points pour gagner.`
+            : `Rotation · Balises : tiens une balise allumée jusqu’à ton tour suivant pour marquer. ${rotationCible()} points pour gagner.`), 1400);
         }
       };
 
@@ -40404,6 +40803,8 @@
          animation (rien ne tourne en continu). */
       const ROTATION_BALISE_CLAIRE = 0x35c6f2;
       const ROTATION_BALISE_CONTOUR = 0x0d1b26;
+      // Trône libre : ivoire, pour ne pas se confondre avec un camp doré.
+      const TRONE_DORE = 0xf4e6c4;
 
       /* Balise CARRÉE et opaque (Taekun, 2026-11-03) : un cadre qui longe
          les bords de sa case et quatre bornes aux coins. Plus de colonne de
@@ -40473,7 +40874,8 @@
       let rotationStyleBalises = (() => {
         try { return localStorage.getItem(ROTATION_STYLE_CLE) === "balise" ? "balise" : "trone"; } catch (_) { return "trone"; }
       })();
-      const rotationTrones = () => rotationStyleBalises === "trone";
+      // Le mode Trône garde toujours son trône, quel que soit le réglage.
+      const rotationTrones = () => rotationStyleBalises === "trone" || butTrone();
       // Hauteur de l'estrade et de l'assise (mesurée sur les personnages KayKit :
       // le bassin de la pose assise est à 0,105 au-dessus des pieds).
       const ROTATION_TRONE_ECHELLE = .8;
@@ -40564,7 +40966,7 @@
 
       function rotationSyncBalises3D() {
         if (!kaykit3D?.dynamicGroup) return;
-        const voulu = rotationStyleBalises;
+        const voulu = rotationTrones() ? "trone" : "balise";
         if (!butBalises() || (kaykit3D.rotationBalises && kaykit3D.rotationBalises.userData.style !== voulu)) {
           if (kaykit3D.rotationBalises) {
             disposeKayKitObjects([kaykit3D.rotationBalises]);
@@ -40587,8 +40989,10 @@
           const g = allumee ? gardienSurBalise(r, c) : null;
           /* Éteinte (au-dessus du vide) : cadre gris-bleu, sans bornes, posé
              sur la grille. Allumée libre : cyan. Tenue : couleur du camp. */
-          const couleur = g ? new THREE.Color(state.players[g.player]?.color || ROTATION_BALISE_CLAIRE).getHex()
-            : allumee ? ROTATION_BALISE_CLAIRE : 0x5d7a8c;
+          // Le Trône libre est ivoire, sur la croix dorée du sanctuaire.
+          const libre = butTrone() ? TRONE_DORE : ROTATION_BALISE_CLAIRE;
+          const couleur = g ? new THREE.Color(state.players[g.player]?.color || libre).getHex()
+            : allumee ? libre : 0x5d7a8c;
           const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c));
           balise.position.set(p.x, allumee ? p.y + .005 : KAYKIT_LEVELS.islandTop + .01, p.z);
           const { cadreMat, bornes, trone } = balise.userData.rotationParties;
@@ -40721,6 +41125,20 @@
            Déplacer, ou un SAUT par-dessus une case (gardien, œuf ou vide)
            vers la case juste derrière, sur une île libre. */
         BOND: { type: "MOVE", valeur: 1, saut: true, nom: "Bond", effet: "Saute par-dessus une case", texte: "Saute par-dessus une case." },
+        /* Cartes à POUVOIR (doc des nouvelles cartes, cochées par Taekun le
+           2026-11-02) : elles ne valent aucune action de base, seulement leur
+           effet (rotation-pouvoirs.js). `pouvoir` dit comment elles se jouent :
+           « cible » (un gardien puis une case), « gardien » (un gardien),
+           « instant » (au clic) ou « choix » (une carte à désigner). */
+        ECHANGE: { type: "MOVE", valeur: 1, pouvoir: "cible", marque: "⇄", nom: "Échange", effet: "Échange avec un adversaire collé", texte: "Échange ta place avec un gardien adverse collé au tien." },
+        CHARGE: { type: "PUSH", valeur: 1, pouvoir: "cible", marque: "»", nom: "Charge", effet: "Avance puis pousse", texte: "Avance d’une case, puis pousse en force 1." },
+        FILEE: { type: "MOVE", valeur: 1, pouvoir: "cible", marque: "⇥", nom: "Filée", effet: "File tout droit", texte: "Avance en ligne droite jusqu’à être bloqué." },
+        GRAPPIN: { type: "PUSH", valeur: 1, pouvoir: "cible", marque: "↩", nom: "Grappin", effet: "Tire un gardien aligné", texte: "Tire d’une case vers toi un gardien aligné, jusqu’à 3 cases." },
+        SOUFFLE: { type: "PUSH", valeur: 1, pouvoir: "gardien", marque: "✱", nom: "Souffle", effet: "Repousse tous les voisins", texte: "Pousse d’une case tous les gardiens collés au tien." },
+        ANCRE: { type: "PUSH", valeur: 1, pouvoir: "gardien", marque: "⚓\uFE0E", nom: "Ancre", effet: "Résiste à la force 1", texte: "Jusqu’à ton prochain tour, ce gardien résiste aux poussées de force 1." },
+        INSPIRATION: { type: "MAGIC", valeur: 1, pouvoir: "instant", marque: "✦", nom: "Inspiration", effet: "Pioche 2 cartes", texte: "Pioche 2 cartes." },
+        RAPPEL: { type: "MAGIC", valeur: 1, pouvoir: "choix", marque: "↺", nom: "Rappel", effet: "Reprend une carte défaussée", texte: "Reprends en main une carte de ta défausse." },
+        OFFRANDE: { type: "MAGIC", valeur: 1, pouvoir: "choix", marque: "⇅", nom: "Offrande", effet: "Exile une carte, pioche-en une", texte: "Exile une carte de ta main, puis pioche-en une." },
         MOVE: { type: "MOVE", valeur: 1, nom: "Déplacer", effet: "1 case" },
         PUSH: { type: "PUSH", valeur: 1, nom: "Pousser", effet: "Force 1" },
         MAGIC: { type: "MAGIC", valeur: 1, nom: "Magie", effet: "Tourne une île" }
@@ -40728,18 +41146,27 @@
       /* Nom et type affichés des cartes fortes (pioche, défausse, infobulles). */
       /* Carte du marché à part (forte ou à pouvoir) : nom d'action propre. */
       function defSpeciale(def) {
-        return !!def && (def.valeur > 1 || !!def.saut);
+        return !!def && (def.valeur > 1 || !!def.saut || !!def.pouvoir);
+      }
+      /** Petit signe du logo d'une carte du marché (+2, ×2, ↷, ⇄…). */
+      function paquetMarque(def) {
+        if (!def) return "";
+        return def.reserve ? `+${def.valeur}` : def.marque ? def.marque : def.valeur > 1 ? `×${def.valeur}` : def.saut ? "↷" : "";
       }
       Object.entries(PAQUET_CARTES).forEach(([cle, def]) => {
         if (defSpeciale(def)) ACTIONS[cle] = { ...ACTIONS[def.type], name: def.nom, desc: def.effet, type: def.type };
       });
       ACTIONS.BOUE = { name: "Boue", icon: "🟫", desc: "Ne fait rien : affine ton paquet pour t’en débarrasser.", bg: "#5a4a32" };
-      /* 22 cartes : 3 au marché et 9 révélées au choix de départ, dont 3
+      /* 40 cartes : 3 au marché et 9 révélées au choix de départ, dont 3
          reviennent sous la pile en duel. */
       const PAQUET_PILE_MARCHE = [
         "ELAN", "ELAN", "ELAN", "ELAN", "BELIER", "BELIER", "BELIER", "BELIER",
         "ARCANE", "ARCANE", "ARCANE", "BOND", "BOND", "BOND",
-        "PUSH", "PUSH", "PUSH", "PUSH", "MAGIC", "MAGIC", "MAGIC", "MAGIC"
+        "PUSH", "PUSH", "PUSH", "PUSH", "MAGIC", "MAGIC", "MAGIC", "MAGIC",
+        // Cartes à pouvoir : deux de chaque.
+        "ECHANGE", "ECHANGE", "CHARGE", "CHARGE", "FILEE", "FILEE",
+        "GRAPPIN", "GRAPPIN", "SOUFFLE", "SOUFFLE", "ANCRE", "ANCRE",
+        "INSPIRATION", "INSPIRATION", "RAPPEL", "RAPPEL", "OFFRANDE", "OFFRANDE"
       ];
       const PAQUET_PRIX = 2;
       const PAQUET_MINIMUM = 8;
@@ -40753,9 +41180,10 @@
         return !!carte && carte.action in PAQUET_CARTES && defSpeciale(PAQUET_CARTES[carte.action]);
       }
 
-      /** Cartes fortes de ce type encore chargées dans la main. */
+      /** Cartes fortes de ce type encore chargées dans la main. Les cartes
+       *  à pouvoir n'en sont pas : elles ne valent aucune action de base. */
       function paquetCartesFortes(type, player) {
-        return (player?.hand || []).filter(c => carteForte(c) && PAQUET_CARTES[c.action].type === type
+        return (player?.hand || []).filter(c => carteForte(c) && !PAQUET_CARTES[c.action].pouvoir && PAQUET_CARTES[c.action].type === type
           && (c.restant ?? PAQUET_CARTES[c.action].valeur) > 0);
       }
 
@@ -40922,6 +41350,8 @@
           else choisirPaiementPortail(type);
           return;
         }
+        // Carte à pouvoir : elle a son propre geste (rotation-pouvoirs.js).
+        if (PAQUET_CARTES[action]?.pouvoir) { pouvoirJouerCarte(action); return; }
         const joueur = currentPlayer();
         const carte = carteForte({ action }) ? (joueur.hand || []).find(c => c.action === action && carteForte(c)) : null;
         if (carte && PAQUET_CARTES[action].reserve) {
@@ -41168,12 +41598,14 @@
       PLAN_POIDS.marcheStrategie = 3;
       // Cartes favorites d'un style (styles-cpu.js), ajoutées à la priorité.
       PLAN_POIDS.paquetPreference = null;
-      const PAQUET_PRIORITE = { BELIER: 6, ELAN: 5, ARCANE: 5, BOND: 4, MAGIC: 3, PUSH: 2, MOVE: 0 };
+      const PAQUET_PRIORITE = { BELIER: 6, ELAN: 5, ARCANE: 5, BOND: 4, MAGIC: 3, PUSH: 2, MOVE: 0,
+        // Cartes à pouvoir : le CPU sait les jouer (rotation-pouvoirs.js).
+        GRAPPIN: 4.5, CHARGE: 4.5, INSPIRATION: 4.5, ECHANGE: 4, SOUFFLE: 3.5, ANCRE: 3.5, FILEE: 3, RAPPEL: 3, OFFRANDE: 2.5 };
       function plannerChoisirAchat(playerId) {
         const player = state?.players?.[playerId];
         if (paquetRefusAchat(player)) return null;
         const reste = (player.hand || []).reduce((total, c) =>
-          total + (c.used || !(c.action in PAQUET_CARTES) ? 0 : carteForte(c) ? (c.restant ?? 0) : 1), 0);
+          total + (c.used || !(c.action in PAQUET_CARTES) || PAQUET_CARTES[c.action].pouvoir ? 0 : carteForte(c) ? (c.restant ?? 0) : 1), 0);
         if (reste < PAQUET_PRIX) return null;
         const visibles = state.rotation.marche.visibles;
         /* Bancs : PLAN_POIDS.marcheStrategie 1 = ne jamais acheter, 2 = carte
@@ -41227,6 +41659,15 @@
         return choixEnCours() ? state.players[choix.ordre[choix.pris.length]] : null;
       }
 
+      /* Le joueur de cet écran peut-il prendre la carte en cours ? Pas
+         pendant le tour de choix d'un ordinateur ; en ligne, seulement le sien
+         (sinon l'hôte choisissait aussi à la place de l'invité). */
+      function choixAMoi() {
+        const joueur = choixJoueurAuTrait();
+        if (!joueur || joueur.isAI) return false;
+        return !state.onlineMode || (onlineConnected && joueur.id === localPlayerIndex);
+      }
+
       function choixInstaller() {
         if (!paquetActif() || state.rotation.choix || state.turn !== 1) return;
         const marche = state.rotation.marche;
@@ -41275,6 +41716,10 @@
           }
           renderAll();
           choixProgrammerIA();
+          /* En ligne, la carte prise part tout de suite : le choix se joue
+             hors du tour (currentPlayer ne suit pas l'ordre du choix), donc
+             scheduleOnlineSync() ne l'enverrait pas. */
+          if (state.onlineMode) forceOnlineSync();
         }
         return true;
       }
@@ -41480,7 +41925,7 @@
           const forte = def.valeur > 1;
           return `<button type="button" class="rt-mcarte rt-mcarte-${def.type.toLowerCase()}${forte ? " forte" : ""}" data-marche="${i}"
               ${refus ? "disabled" : ""} title="${refus || (butin ? `Prendre ${def.nom} gratuitement (butin)` : `Acheter ${def.nom} pour 2 cartes`)}">
-            <span class="rt-mcarte-ico">${paquetIcone(action)}${def.reserve ? "<em>+2</em>" : forte ? "<em>×2</em>" : def.saut ? "<em>↷</em>" : ""}</span>
+            <span class="rt-mcarte-ico">${paquetIcone(action)}${paquetMarque(def) ? `<em>${paquetMarque(def)}</em>` : ""}</span>
             <b>${def.nom}</b><i>${def.effet}</i></button>`;
         }).join("");
         paquetPanneau.classList.toggle("butin", !!butin);
@@ -41514,28 +41959,29 @@
           choixPanneau.addEventListener("click", evenement => {
             evenement.stopPropagation();
             const bouton = evenement.target.closest("[data-choix]");
-            if (bouton && !choixJoueurAuTrait()?.isAI) choixPrendre(Number(bouton.dataset.choix));
+            if (bouton && choixAMoi()) choixPrendre(Number(bouton.dataset.choix));
           });
           ["pointerdown", "mousedown", "touchstart", "wheel"].forEach(t => choixPanneau.addEventListener(t, e => e.stopPropagation(), { passive: true }));
           ecran.appendChild(choixPanneau);
         }
         const choix = state.rotation.choix;
         const joueur = choixJoueurAuTrait();
-        const empreinte = JSON.stringify([choix.cartes, choix.pris, joueur?.id]);
+        const empreinte = JSON.stringify([choix.cartes, choix.pris, joueur?.id, choixAMoi()]);
         choixPanneau.hidden = false;
         choixVeiller();
         if (empreinte === choixEmpreinte) return;
         choixEmpreinte = empreinte;
         const ia = !!joueur?.isAI;
+        const bloque = !choixAMoi();
         const cartes = choix.cartes.map((action, i) => {
           const def = PAQUET_CARTES[action];
           const forte = def.valeur > 1;
           const prise = choix.pris.find(x => x.index === i);
           const preneur = prise ? state.players[prise.joueur] : null;
           return `<button type="button" class="rt-mcarte rt-ccarte${forte ? " forte" : ""}${prise ? " prise" : ""}" data-choix="${i}"
-              ${ia || prise ? "disabled" : ""} ${preneur ? `style="--pc:${preneur.color}"` : ""}
+              ${bloque || prise ? "disabled" : ""} ${preneur ? `style="--pc:${preneur.color}"` : ""}
               title="${preneur ? `Prise par ${defaitesEchapper(preneur.name)}` : `Prendre ${def.nom} (remplace un Déplacer)`}">
-            <span class="rt-mcarte-ico">${paquetIcone(action)}${def.reserve ? "<em>+2</em>" : forte ? "<em>×2</em>" : def.saut ? "<em>↷</em>" : ""}</span>
+            <span class="rt-mcarte-ico">${paquetIcone(action)}${paquetMarque(def) ? `<em>${paquetMarque(def)}</em>` : ""}</span>
             <b>${def.nom}</b><i>${def.effet}</i>${preneur ? `<u>${defaitesEchapper(preneur.name)}</u>` : ""}</button>`;
         }).join("");
         const pris = state.players.map(p => {
@@ -41600,7 +42046,7 @@
       function paquetFaceSpeciale(action) {
         const def = PAQUET_CARTES[action];
         if (!def) return "";
-        const marque = def.reserve ? `+${def.valeur}` : def.valeur > 1 ? `×${def.valeur}` : def.saut ? "↷" : "";
+        const marque = paquetMarque(def);
         return `<span class="cc-logo"><span class="cc-logo-rond">${paquetIcone(action)}${marque ? `<em>${marque}</em>` : ""}</span></span>`
           + `<span class="cc-texte"><b>${def.nom}</b><i>${def.texte || def.effet}</i></span>`;
       }
@@ -41647,6 +42093,8 @@
           if (g.forte ? !aMoi : (!bouton || bouton.disabled)) classes.push("rt-main-off");
           const active = state.selectedActionType === g.type && (state.phase === "ACTION" || state.phase === "SMART_CHAR");
           if (active && (g.forte ? armee?.action === g.action : !armee)) classes.push("rt-main-actif");
+          // Carte à pouvoir en cours de geste (rotation-pouvoirs.js).
+          if (pouvoirActionEnCours() === g.action) classes.push("rt-main-actif");
           /* Portails : la carte de base qui paie l'invocation en cours. */
           const paye = g.forte ? 0 : (paiementPortailParType()[g.type] || 0);
           if (paye) classes.push("rt-main-paye");
@@ -41696,7 +42144,7 @@
          (js/deck-discard-viewer-v2.js), qui ne lisent que l'état sauvegardé. */
       window.ILYOS_CARTES_SPECIALES = Object.fromEntries([
         ...Object.entries(PAQUET_CARTES).filter(([, def]) => defSpeciale(def))
-          .map(([cle, def]) => [cle, { nom: def.nom, type: def.type, valeur: def.valeur, marque: def.reserve ? `+${def.valeur}` : def.valeur > 1 ? `×${def.valeur}` : def.saut ? "↷" : "", effet: def.effet, texte: def.texte || def.effet, get face() { return paquetFaceSpeciale(cle); } }]),
+          .map(([cle, def]) => [cle, { nom: def.nom, type: def.type, valeur: def.valeur, marque: paquetMarque(def), effet: def.effet, texte: def.texte || def.effet, get face() { return paquetFaceSpeciale(cle); } }]),
         ["BOUE", { nom: "Boue", type: null, valeur: 0, effet: "Ne fait rien" }]
       ]);
 
@@ -41740,6 +42188,814 @@
           const joueur = state?.players?.[playerId ?? state?.currentPlayer];
           return joueur ? { taille: paquetTaille(joueur), cartes: ["deck", "hand", "discard", "reserveCards", "mainGardee"].flatMap(z => (joueur[z] || []).map(c => c.action)) } : null;
         }
+      };
+      /* =====================================================================
+         MODE ROTATION — cartes à POUVOIR du marché.
+
+         Doc « Ilyos — nouvelles cartes du mode Rotation », cases cochées par
+         Taekun le 2026-11-02 (Bond est déjà dans rotation-paquet.js). Une
+         ligne chacune, jouables telles quelles en jeu de plateau :
+
+         — Échange : ton gardien échange sa place avec un gardien adverse
+           collé à lui.
+         — Charge : ton gardien avance d'une case, puis pousse en force 1 dans
+           la même direction.
+         — Filée : ton gardien avance en ligne droite jusqu'à être bloqué.
+         — Grappin : tire d'une case vers ton gardien un gardien aligné, à 3
+           cases au plus, sans rien entre eux.
+         — Souffle : pousse d'une case tous les gardiens collés au tien,
+           alliés compris.
+         — Ancre : jusqu'à ton prochain tour, ce gardien résiste aux poussées
+           de force 1 (il cède à une force 2 ou plus).
+         — Inspiration : pioche 2 cartes.
+         — Rappel : reprends en main une carte de ta défausse.
+         — Offrande : exile une carte de ta main, puis pioche-en une.
+
+         Comme toute carte du marché, elles ne vont jamais en réserve : jouées,
+         elles partent à la défausse ; non jouées, elles restent en main. Elles
+         ne valent AUCUNE action de base (paquetCartesFortes les écarte) : le
+         planner, qui ne lit les cartes que par les comptes, ne les dépense
+         donc jamais par erreur.
+
+         Une action est une DONNÉE, comme pour le moteur de règles :
+           POUVOIR { action, charId, r, c }   (Échange, Charge, Filée, Grappin,
+                                               Souffle, Ancre)
+           POUVOIR { action, choix }          (Rappel, Offrande : la carte visée)
+           POUVOIR { action }                 (Inspiration)
+         pouvoirAppliquer() la joue, en partie réelle comme en simulation ;
+         seule pouvoirJouer() y ajoute la présentation (annulation, gestes,
+         sons). Le CPU les choisit en comparant l'évaluation du planner avant
+         et après (plannerChoisirPouvoir), au début et à la fin de son tour.
+         ===================================================================== */
+
+      const POUVOIR_DIRECTIONS = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+      const POUVOIR_PORTEE_GRAPPIN = 3;
+
+      function pouvoirDef(action) {
+        const def = PAQUET_CARTES[action];
+        return def?.pouvoir ? def : null;
+      }
+
+      function pouvoirCarteEnMain(player, action) {
+        return (player?.hand || []).find(c => c && !c.used && c.action === action) || null;
+      }
+
+      /** Case où un gardien peut se tenir : terre libre, sans œuf ni pièce. */
+      function pouvoirCaseLibre(r, c) {
+        return inside(r, c) && isLand(r, c) && !characterAt(r, c) && !poussableDuModeAt(r, c);
+      }
+
+      function pouvoirAdversaire(gardien, autre) {
+        return !!autre && !autre.creature && autre.player !== gardien.player;
+      }
+
+      /* ---------- Cibles : où le pouvoir de ce gardien peut s'appliquer --- */
+      function pouvoirCibles(action, gardien) {
+        const def = pouvoirDef(action);
+        if (!def || !gardien || gardien.creature) return [];
+        const cibles = [];
+        switch (action) {
+          case "ECHANGE":
+            POUVOIR_DIRECTIONS.forEach(([dr, dc]) => {
+              const r = gardien.r + dr, c = gardien.c + dc;
+              if (passageBloque(gardien.r, gardien.c, r, c)) return;
+              if (pouvoirAdversaire(gardien, characterAt(r, c))) cibles.push([r, c]);
+            });
+            break;
+          case "CHARGE":
+            // La cible est la pièce chargée, deux cases plus loin.
+            POUVOIR_DIRECTIONS.forEach(([dr, dc]) => {
+              const r1 = gardien.r + dr, c1 = gardien.c + dc;
+              const r2 = r1 + dr, c2 = c1 + dc;
+              if (!pouvoirCaseLibre(r1, c1) || passageBloque(gardien.r, gardien.c, r1, c1)) return;
+              if (porteurBloqueParCouronne(gardien, r1, c1)) return;
+              if (!inside(r2, c2) || !occupantPoussable(r2, c2)) return;
+              if (pouvoirApresPas(gardien, r1, c1, () => resoudrePousseeBloc(r2, c2, dr, dc, 1))) cibles.push([r2, c2]);
+            });
+            break;
+          case "FILEE":
+            POUVOIR_DIRECTIONS.forEach(([dr, dc]) => {
+              const chemin = pouvoirCheminFilee(gardien, dr, dc);
+              if (chemin.length) cibles.push(chemin[chemin.length - 1]);
+            });
+            break;
+          case "GRAPPIN":
+            POUVOIR_DIRECTIONS.forEach(([dr, dc]) => {
+              for (let k = 1; k <= POUVOIR_PORTEE_GRAPPIN; k++) {
+                const r = gardien.r + dr * k, c = gardien.c + dc * k;
+                if (!inside(r, c) || passageBloque(r - dr, c - dc, r, c)) return;
+                const occupant = occupantPoussable(r, c);
+                if (!occupant) continue;
+                // La première pièce de la ligne arrête le câble : un gardien
+                // au-delà de la case collée se tire, rien d'autre.
+                if (k >= 2 && occupant.kind === "char" && resoudrePousseeBloc(r, c, -dr, -dc, 1)) cibles.push([r, c]);
+                return;
+              }
+            });
+            break;
+          case "SOUFFLE":
+            if (POUVOIR_DIRECTIONS.some(([dr, dc]) => {
+              const r = gardien.r + dr, c = gardien.c + dc;
+              return !!characterAt(r, c) && !passageBloque(gardien.r, gardien.c, r, c) && !!resoudrePousseeBloc(r, c, dr, dc, 1);
+            })) cibles.push([gardien.r, gardien.c]);
+            break;
+          case "ANCRE":
+            if (gardien.ancre == null) cibles.push([gardien.r, gardien.c]);
+            break;
+          default:
+            break;
+        }
+        return cibles;
+      }
+
+      /** Évalue `fn` comme si le gardien était déjà en (r, c). */
+      function pouvoirApresPas(gardien, r, c, fn) {
+        const de = [gardien.r, gardien.c];
+        gardien.r = r; gardien.c = c;
+        try { return fn(); } finally { gardien.r = de[0]; gardien.c = de[1]; }
+      }
+
+      /** Filée : les cases traversées, jusqu'à la dernière où il s'arrête. */
+      function pouvoirCheminFilee(gardien, dr, dc) {
+        const chemin = [];
+        let r = gardien.r, c = gardien.c;
+        while (pouvoirCaseLibre(r + dr, c + dc) && !passageBloque(r, c, r + dr, c + dc)) {
+          r += dr; c += dc;
+          chemin.push([r, c]);
+        }
+        // Un porteur ne s'arrête jamais sur une couronne au sol : il recule.
+        while (chemin.length && porteurBloqueParCouronne(gardien, ...chemin[chemin.length - 1])) chemin.pop();
+        return chemin;
+      }
+
+      /** Gardiens du joueur au trait qui ont au moins une cible. */
+      function pouvoirGardiensPossibles(action, playerId = state?.currentPlayer) {
+        return (state?.characters || []).filter(g => !g.creature && g.player === playerId && pouvoirCibles(action, g).length);
+      }
+
+      /* ---------- Exécution (règle seule, aussi en simulation) ----------- */
+      function pouvoirPas(etapes, gardien, vers, chemin = null) {
+        const de = [gardien.r, gardien.c];
+        gardien.r = vers[0];
+        gardien.c = vers[1];
+        resolveArtifactCore(gardien);
+        etapes.push({ kind: "pas", id: gardien.id, de, vers: [vers[0], vers[1]], chemin: chemin || [[vers[0], vers[1]]] });
+      }
+
+      function pouvoirPoussee(etapes, pousseur, r, c, dr, dc) {
+        const plan = resoudrePousseeBloc(r, c, dr, dc, 1);
+        if (!plan) return false;
+        appliquerPousseeBloc(plan, dr, dc);
+        etapes.push({ kind: "poussee", pousseurId: pousseur.id, de: [pousseur.r, pousseur.c], cible: [r, c], mouvements: plan.mouvements });
+        compterStatistique(state.currentPlayer, "poussees");
+        return true;
+      }
+
+      /** Joue l'effet d'une carte sur le plateau. Rend les étapes, ou null. */
+      function pouvoirExecuterPlateau(action, gardien, r, c) {
+        if (!pouvoirCibles(action, gardien).some(([cr, cc]) => cr === r && cc === c)) return null;
+        const etapes = [];
+        const dr = Math.sign(r - gardien.r), dc = Math.sign(c - gardien.c);
+        switch (action) {
+          case "ECHANGE": {
+            const autre = characterAt(r, c);
+            const ici = [gardien.r, gardien.c];
+            autre.r = ici[0]; autre.c = ici[1];
+            etapes.push({ kind: "pas", id: autre.id, de: [r, c], vers: ici, chemin: [ici] });
+            gardien.r = r; gardien.c = c;
+            etapes.push({ kind: "pas", id: gardien.id, de: ici, vers: [r, c], chemin: [[r, c]] });
+            break;
+          }
+          case "CHARGE":
+            pouvoirPas(etapes, gardien, [gardien.r + dr, gardien.c + dc]);
+            if (!pouvoirPoussee(etapes, gardien, r, c, dr, dc)) return null;
+            break;
+          case "FILEE": {
+            const chemin = pouvoirCheminFilee(gardien, dr, dc);
+            pouvoirPas(etapes, gardien, [r, c], chemin);
+            break;
+          }
+          case "GRAPPIN":
+            if (!pouvoirPoussee(etapes, gardien, r, c, -dr, -dc)) return null;
+            break;
+          case "SOUFFLE": {
+            // Chaque voisin, l'un après l'autre : une file déjà poussée ne
+            // l'est pas deux fois (la case collée s'est vidée).
+            POUVOIR_DIRECTIONS.forEach(([vr, vc]) => {
+              const nr = gardien.r + vr, nc = gardien.c + vc;
+              if (characterAt(nr, nc) && !passageBloque(gardien.r, gardien.c, nr, nc)) pouvoirPoussee(etapes, gardien, nr, nc, vr, vc);
+            });
+            if (!etapes.length) return null;
+            break;
+          }
+          case "ANCRE":
+            gardien.ancre = gardien.player;
+            etapes.push({ kind: "ancre", id: gardien.id });
+            break;
+          default:
+            return null;
+        }
+        return etapes;
+      }
+
+      /** Cartes que Rappel / Offrande peuvent désigner (une par sorte). */
+      function pouvoirChoixPossibles(action, player = currentPlayer()) {
+        if (!player) return [];
+        const sortes = new Set();
+        if (action === "RAPPEL") {
+          /* Pas de Rappel par un Rappel : rejouée en boucle, la paire ne
+             faisait rien d'autre (mesuré en self-play, 12 rappels pour rien). */
+          (player.discard || []).forEach(c => { if (c && !c.temporaire && c.action !== "RAPPEL") sortes.add(c.action); });
+        } else if (action === "OFFRANDE") {
+          if (paquetTaille(player) - 1 <= PAQUET_MINIMUM) return [];
+          let offrandes = 0;
+          (player.hand || []).forEach(c => {
+            if (!c || c.used) return;
+            if (c.action === "OFFRANDE" && !offrandes++) return; // la carte jouée elle-même
+            sortes.add(c.action);
+          });
+        }
+        return [...sortes];
+      }
+
+      /** Pourquoi ce pouvoir ne peut pas se jouer maintenant ; null s'il peut. */
+      function pouvoirRefus(action, player = currentPlayer()) {
+        const def = pouvoirDef(action);
+        if (!def || !paquetActif()) return "Carte inconnue.";
+        if (!player || player !== currentPlayer()) return "Ce n’est pas ton tour.";
+        if (state.winner !== null && state.winner !== undefined) return "La partie est finie.";
+        if (!pouvoirCarteEnMain(player, action)) return `${def.nom} n’est pas dans ta main.`;
+        if (def.pouvoir === "cible" || def.pouvoir === "gardien") {
+          if (!pouvoirGardiensPossibles(action, player.id).length) return `${def.nom} : aucun gardien ne peut s’en servir ici.`;
+        }
+        /* Une Inspiration par tour : sur un petit paquet, elle se repiochait et
+           se rejouait jusqu'à 4 fois par tour (+3 cartes, 5 victoires sur 6). */
+        if (action === "INSPIRATION" && player.inspirationTour === state.turn) return "Une seule Inspiration par tour.";
+        if (def.pouvoir === "choix" && !pouvoirChoixPossibles(action, player).length) {
+          return action === "RAPPEL" ? "Rappel : rien à reprendre dans ta défausse." : "Offrande : rien à exiler (paquet minimum atteint).";
+        }
+        return null;
+      }
+
+      /** Joue une action POUVOIR dans `state`. Rend { etapes } ou null. */
+      function pouvoirAppliquer(action) {
+        const player = currentPlayer();
+        const def = pouvoirDef(action?.action);
+        if (!def || pouvoirRefus(action.action, player)) return null;
+        const carte = pouvoirCarteEnMain(player, action.action);
+        let etapes = [];
+        if (def.pouvoir === "cible" || def.pouvoir === "gardien") {
+          const gardien = characterById(action.charId);
+          if (!gardien || gardien.player !== player.id || gardien.creature) return null;
+          const r = def.pouvoir === "gardien" ? gardien.r : action.r;
+          const c = def.pouvoir === "gardien" ? gardien.c : action.c;
+          etapes = pouvoirExecuterPlateau(action.action, gardien, r, c);
+          if (!etapes) return null;
+          paquetDefausserForte(player, carte);
+        } else if (action.action === "INSPIRATION") {
+          // Pioche d'abord : la carte, encore en main, ne peut pas se repiocher.
+          drawCards(player, (player.hand || []).length + 2);
+          player.inspirationTour = state.turn;
+          paquetDefausserForte(player, carte);
+          etapes.push({ kind: "pioche", n: 2 });
+        } else if (action.action === "RAPPEL") {
+          if (!pouvoirChoixPossibles("RAPPEL", player).includes(action.choix)) return null;
+          const i = (player.discard || []).findIndex(c => c && !c.temporaire && c.action === action.choix);
+          const [reprise] = player.discard.splice(i, 1);
+          const enMain = { ...reprise, used: false, fromStash: false };
+          if (carteForte(enMain)) enMain.restant = PAQUET_CARTES[enMain.action].valeur;
+          paquetDefausserForte(player, carte);
+          player.hand.push(enMain);
+          etapes.push({ kind: "rappel", carte: action.choix });
+        } else if (action.action === "OFFRANDE") {
+          if (!pouvoirChoixPossibles("OFFRANDE", player).includes(action.choix)) return null;
+          paquetDefausserForte(player, carte);
+          const i = player.hand.findIndex(c => c && !c.used && c.action === action.choix);
+          if (i < 0) return null;
+          player.hand.splice(i, 1);
+          const marche = state.rotation?.marche;
+          if (marche) marche.exils[player.id] = (marche.exils[player.id] || 0) + 1;
+          drawCards(player, player.hand.length + 1);
+          etapes.push({ kind: "offrande", carte: action.choix });
+        } else {
+          return null;
+        }
+        return { etapes };
+      }
+
+      /* ---------- Ancre : la poussée de force 1 ne la déplace pas -------- */
+      const pouvoirResoudreBase = resoudrePousseeBloc;
+      resoudrePousseeBloc = function resoudrePousseeBlocAncre(startR, startC, dr, dc, force, options) {
+        const plan = pouvoirResoudreBase(startR, startC, dr, dc, force, options);
+        if (!plan || Math.max(1, Math.floor(force || 1)) > 1) return plan;
+        const ancre = plan.mouvements.some(mv => mv.kind === "char" && characterById(mv.id)?.ancre != null);
+        return ancre ? null : plan;
+      };
+
+      // L'ancre tient jusqu'au début du prochain tour de son joueur.
+      const pouvoirBeginTurnBase = beginTurn;
+      beginTurn = function beginTurnPouvoirs(...args) {
+        const resultat = pouvoirBeginTurnBase.apply(this, args);
+        pouvoirLeverAncres();
+        return resultat;
+      };
+      function pouvoirLeverAncres() {
+        if (!state?.characters || state.rotation?.choix?.ouvertureEnAttente) return;
+        state.characters.forEach(g => { if (g.ancre != null && g.ancre === state.currentPlayer) delete g.ancre; });
+      }
+
+      /* ---------- Aperçu : ce que le pouvoir produirait ----------------- */
+      /** Les pièces déplacées, au format des aperçus de poussée (kaykit3d). */
+      function pouvoirImpacts(etapes) {
+        const parId = new Map();
+        const ajouter = impact => {
+          const cle = `${impact.type}:${impact.id}`;
+          const avant = parId.get(cle);
+          parId.set(cle, avant ? { ...impact, from: avant.from } : impact);
+        };
+        (etapes || []).forEach(e => {
+          if (e.kind === "pas") ajouter({ type: "character", id: e.id, from: e.de, to: e.vers, fell: false });
+          if (e.kind !== "poussee") return;
+          e.mouvements.forEach(mv => ajouter({
+            type: mv.kind === "char" ? "character" : mv.kind, id: mv.id, from: mv.from,
+            to: mv.chute ? null : mv.to, fell: !!mv.chute, vide: mv.chute ? mv.vide || null : null, lastLand: mv.to
+          }));
+        });
+        return [...parId.values()].map(impact => ({
+          ...impact, carrying: impact.type === "character" && characterCarriesCrown(impact.id)
+        }));
+      }
+
+      /** Simule le pouvoir sur une copie et rend ses impacts (sans rien toucher). */
+      function pouvoirSimulerImpacts(action, charId, r, c) {
+        try {
+          return withSimulatedState(cloneStateForSimulation(), () => {
+            const resultat = pouvoirAppliquer({ type: "POUVOIR", action, charId, r, c });
+            return resultat ? pouvoirImpacts(resultat.etapes) : null;
+          });
+        } catch (erreur) {
+          return null;
+        }
+      }
+
+      /* ---------- Geste du joueur ---------------------------------------- */
+      /* Carte de plateau jouée : le plateau entre en « mode pouvoir ». Au
+         repos, des anneaux fins montrent les gardiens qui peuvent s'en servir,
+         puis les cases visées ; au survol, le résultat final (pièces à leur
+         place d'arrivée, chute en rouge), comme pour la poussée. Un nouveau
+         clic sur la carte, ou ailleurs, abandonne. */
+      let pouvoirMode = null; // { action, charId }
+
+      function pouvoirPlateauEnCours() {
+        if (!pouvoirMode || !state || ilyosSimulationActive) return false;
+        if (state.phase !== "ACTION_SELECT" || !pouvoirCarteEnMain(currentPlayer(), pouvoirMode.action)) {
+          pouvoirMode = null;
+          return false;
+        }
+        return true;
+      }
+      function pouvoirActionEnCours() {
+        return pouvoirPlateauEnCours() ? pouvoirMode.action : (pouvoirChoixOuvert?.action || null);
+      }
+      function pouvoirQuitter(rendre = true) {
+        pouvoirMode = null;
+        pouvoirFermerChoix();
+        if (rendre && state) renderAll();
+      }
+
+      function pouvoirJouerCarte(action) {
+        if (!state || state.inputLocked || !canLocalPlayerAct()) return;
+        if (!["ACTION_SELECT", "ACTION", "SMART_CHAR"].includes(state.phase)) return;
+        const def = pouvoirDef(action);
+        if (!def) return;
+        if (pouvoirActionEnCours() === action) { pouvoirQuitter(); return; }
+        pouvoirQuitter(false);
+        const refus = pouvoirRefus(action);
+        if (refus) { refuserAction(refus); renderAll(); return; }
+        if (state.phase !== "ACTION_SELECT") cancelSelectedCard();
+        if (def.pouvoir === "instant") { pouvoirJouer({ type: "POUVOIR", action }); return; }
+        if (def.pouvoir === "choix") { pouvoirOuvrirChoix(action); return; }
+        const gardiens = pouvoirGardiensPossibles(action);
+        pouvoirMode = { action, charId: def.pouvoir === "cible" && gardiens.length === 1 ? gardiens[0].id : null };
+        playSfx("card");
+        renderAll();
+        refreshKayKitHoverPreviews();
+      }
+
+      function pouvoirClicCase(r, c) {
+        const { action } = pouvoirMode;
+        const def = pouvoirDef(action);
+        const clique = characterAt(r, c);
+        const eligible = clique && !clique.creature && clique.player === state.currentPlayer && pouvoirCibles(action, clique).length > 0;
+        if (def.pouvoir === "gardien") {
+          if (eligible) pouvoirJouer({ type: "POUVOIR", action, charId: clique.id, r, c });
+          else pouvoirQuitter();
+          return;
+        }
+        const gardien = pouvoirMode.charId ? characterById(pouvoirMode.charId) : null;
+        if (gardien && pouvoirCibles(action, gardien).some(([cr, cc]) => cr === r && cc === c)) {
+          pouvoirJouer({ type: "POUVOIR", action, charId: gardien.id, r, c });
+          return;
+        }
+        if (eligible && clique.id !== pouvoirMode.charId) {
+          pouvoirMode = { action, charId: clique.id };
+          playSfx("card");
+          renderAll();
+          refreshKayKitHoverPreviews();
+          return;
+        }
+        pouvoirQuitter();
+      }
+
+      const pouvoirClicBase = onCellClick;
+      onCellClick = function onCellClickPouvoirs(event) {
+        if (!pouvoirPlateauEnCours()) return pouvoirClicBase(event);
+        if (!state || state.winner !== null || state.inputLocked || !canLocalPlayerAct()) return;
+        pouvoirClicCase(Number(event.currentTarget.dataset.r), Number(event.currentTarget.dataset.c));
+      };
+
+      /** Joue le pouvoir pour de vrai : annulation, règle, puis mise en scène. */
+      function pouvoirJouer(action) {
+        const def = pouvoirDef(action.action);
+        const joueur = currentPlayer();
+        const acteur = action.charId ? characterById(action.charId) : null;
+        const releve = typeof tourAdverseReleve === "function" && tourAdverseReleve();
+        const avant = releve ? snapshotState() : null;
+        if (!joueur?.isAI) saveUndoSnapshot();
+        const resultat = pouvoirAppliquer(action);
+        pouvoirMode = null;
+        pouvoirFermerChoix();
+        if (!resultat) {
+          if (!joueur?.isAI) discardLastUndoSnapshot();
+          if (!joueur?.isAI) refuserAction(`${def?.nom || "Carte"} : impossible ici.`);
+          renderAll();
+          return false;
+        }
+        carteJoueeEnvol(def.type, joueur);
+        try { pouvoirPresenter(resultat.etapes, acteur, action); } catch (erreur) { console.warn("[ILYOS] pouvoir", erreur); }
+        if (releve) {
+          try { pouvoirRelever(resultat.etapes, acteur, avant); } catch (erreur) { /* le rejeu n'est qu'un plus */ }
+        }
+        resetKayKitPointerFeedback();
+        renderAll();
+        scheduleKayKitSync();
+        return true;
+      }
+
+      /** Gestes, sons et message court. Rien ici ne touche à la règle. */
+      function pouvoirPresenter(etapes, acteur, action) {
+        const def = pouvoirDef(action.action);
+        const anime = isKayKitBoardActive() && !kaykitReducedMotion();
+        const pas = etapes.filter(e => e.kind === "pas");
+        const poussees = etapes.filter(e => e.kind === "poussee");
+        if (anime) {
+          pas.forEach(e => {
+            const duree = Math.min(1400, 160 + e.chemin.length * 300);
+            queueKayKitActionAnimation(e.id, "move", duree, { r: e.vers[0], c: e.vers[1] }, e.chemin, null, e.de);
+          });
+          // La poussée suit le pas de la Charge ; elle part tout de suite sinon.
+          const delai = pas.length && poussees.length ? 380 : 0;
+          if (poussees.length) {
+            setTimeout(() => {
+              const premier = poussees[0];
+              queueKayKitActionAnimation(premier.pousseurId, "attack", 900, { r: premier.cible[0], c: premier.cible[1], force: 1 });
+              poussees.forEach(e => e.mouvements
+                .filter(mv => mv.kind === "char" && !mv.chute && characterById(mv.id))
+                .forEach(mv => queueKayKitActionAnimation(mv.id, "hurt", 850, { r: e.de[0], c: e.de[1], force: 1 })));
+              kaykitAuContact(() => kaykitChoc(1));
+            }, delai);
+          }
+        }
+        const tombes = poussees.reduce((n, e) => n + e.mouvements.filter(mv => mv.chute).length, 0);
+        if (poussees.length && !tombes) playSfx("push");
+        else if (!poussees.length) playSfx(def.pouvoir === "instant" || def.pouvoir === "choix" ? "card" : "crownTake");
+        if (acteur && etapes.some(e => e.kind === "ancre")) animateCellPulse(acteur.r, acteur.c, "spawn-arrival");
+        const detail = action.choix ? ` (${PAQUET_CARTES[action.choix]?.nom || ACTIONS[action.choix]?.name || action.choix})` : "";
+        showToast(`${currentPlayer().name} joue ${def.nom}${detail}${tombes ? ` : ${tombes} gardien${tombes > 1 ? "s" : ""} tombe${tombes > 1 ? "nt" : ""}` : ""}.`);
+      }
+
+      /** Rejeu du tour adverse (tour-adverse.js) : pas et chutes du pouvoir. */
+      function pouvoirRelever(etapes, acteur, avant) {
+        const pas = etapes.filter(e => e.kind === "pas").map(e => ({ id: e.id, de: e.de, vers: e.vers }));
+        const poussees = etapes.filter(e => e.kind === "poussee");
+        poussees.forEach(e => e.mouvements.forEach(mv => {
+          if (mv.kind === "char" && !mv.chute) pas.push({ id: mv.id, de: mv.from, vers: mv.to });
+        }));
+        const chutes = [];
+        poussees.forEach(e => e.mouvements.forEach(mv => {
+          if (mv.kind === "char" && mv.chute) chutes.push({ id: mv.id, direction: [Math.sign(mv.vide[0] - mv.from[0]), Math.sign(mv.vide[1] - mv.from[1])] });
+        }));
+        if (chutes.length && acteur) {
+          const e = poussees[0];
+          tourAdverseAjouter({ type: "push", pusherId: acteur.id, cible: e.cible, de: e.de, chutes, touches: pas.map(p => p.id), force: 1 }, avant);
+        } else if (pas.length) {
+          tourAdverseAjouter({ type: "loups-pas", pas }, avant);
+        }
+      }
+
+      /* ---------- Rappel et Offrande : désigner une carte --------------- */
+      let pouvoirChoixOuvert = null; // { action, panneau }
+      function pouvoirFermerChoix() {
+        if (!pouvoirChoixOuvert) return;
+        pouvoirChoixOuvert.panneau?.remove();
+        pouvoirChoixOuvert = null;
+      }
+      function pouvoirOuvrirChoix(action) {
+        if (typeof document === "undefined" || !els?.gameScreen) return;
+        const def = pouvoirDef(action);
+        const sortes = pouvoirChoixPossibles(action);
+        const panneau = document.createElement("div");
+        panneau.className = "rt-pouvoir-choix";
+        panneau.setAttribute("role", "dialog");
+        panneau.setAttribute("aria-label", def.nom);
+        const cartes = sortes.map(sorte => {
+          const forte = PAQUET_CARTES[sorte] && carteForte({ action: sorte });
+          const type = PAQUET_CARTES[sorte]?.type || sorte;
+          const nom = PAQUET_CARTES[sorte]?.nom || ACTIONS[sorte]?.name || sorte;
+          const marque = forte ? paquetMarque(PAQUET_CARTES[sorte]) : "";
+          return `<button type="button" class="rt-mcarte rt-ccarte rt-mcarte-${String(type).toLowerCase()}" data-pouvoir-choix="${sorte}" title="${nom}">
+            <span class="rt-mcarte-ico">${HUD_V2_ICONS[type] || ""}${marque ? `<em>${marque}</em>` : ""}</span><b>${nom}</b></button>`;
+        }).join("");
+        panneau.innerHTML = `<div class="rt-choix-boite rt-pouvoir-boite">
+          <div class="rt-marche-tete"><span>${def.nom.toUpperCase()}</span><small>${def.texte}</small></div>
+          <div class="rt-choix-cartes">${cartes}</div></div>`;
+        panneau.addEventListener("click", evenement => {
+          evenement.stopPropagation();
+          const bouton = evenement.target.closest("[data-pouvoir-choix]");
+          if (bouton) pouvoirJouer({ type: "POUVOIR", action, choix: bouton.dataset.pouvoirChoix });
+          else if (!evenement.target.closest(".rt-pouvoir-boite")) pouvoirQuitter();
+        });
+        ["pointerdown", "mousedown", "touchstart", "wheel"].forEach(t => panneau.addEventListener(t, e => e.stopPropagation(), { passive: true }));
+        els.gameScreen.appendChild(panneau);
+        pouvoirChoixOuvert = { action, panneau };
+        playSfx("card");
+        renderAll();
+      }
+
+      /* Le mode s'efface dès qu'une autre action commence ou que le tour
+         passe ; la carte en cours garde sa lueur dans la main. */
+      const pouvoirRenderAllBase = renderAll;
+      renderAll = function renderAllPouvoirs(...args) {
+        if (pouvoirChoixOuvert && (!state || state.phase !== "ACTION_SELECT" || !pouvoirCarteEnMain(currentPlayer(), pouvoirChoixOuvert.action))) pouvoirFermerChoix();
+        pouvoirPlateauEnCours();
+        return pouvoirRenderAllBase.apply(this, args);
+      };
+
+      /** Classes du plateau tactique 2D (qui ne lit que les classes). */
+      function pouvoirClassesCase(r, c) {
+        if (!pouvoirPlateauEnCours()) return [];
+        const { action, charId } = pouvoirMode;
+        const def = pouvoirDef(action);
+        const ici = characterAt(r, c);
+        if (charId && ici?.id === charId) return ["selected-character"];
+        const gardien = charId ? characterById(charId) : null;
+        if (gardien && pouvoirCibles(action, gardien).some(([cr, cc]) => cr === r && cc === c)) return ["reachable"];
+        if (ici && !ici.creature && ici.player === state.currentPlayer && pouvoirCibles(action, ici).length) {
+          return def.pouvoir === "gardien" ? ["reachable"] : ["direct-move-candidate"];
+        }
+        return [];
+      }
+
+      /* ---------- 3D : anneaux au repos, résultat au survol -------------- */
+      function pouvoirCleApercu() {
+        if (!pouvoirPlateauEnCours()) return null;
+        const survol = kaykit3D?.hoverCell;
+        return [pouvoirMode.action, pouvoirMode.charId, survol ? survol.r : null, survol ? survol.c : null];
+      }
+
+      const POUVOIR_TEINTE = { MOVE: 0xd9922f, PUSH: 0xff8a32 };
+      function pouvoirAnneau(r, c, couleur, rayon = .19, opacite = .78) {
+        const groupe = kaykit3D?.actionPreviewGroup;
+        if (!groupe) return;
+        const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c) + .026);
+        const anneau = new THREE.Mesh(
+          kaykitGeometry(`pouvoir-anneau-${rayon}`, () => new THREE.TorusGeometry(rayon, .024, 8, 28)),
+          new THREE.MeshBasicMaterial({ color: couleur, transparent: true, opacity: opacite, depthWrite: false, side: THREE.DoubleSide })
+        );
+        anneau.material.userData = { ilyosTransient: true };
+        anneau.rotation.x = -Math.PI / 2;
+        anneau.position.set(p.x, p.y, p.z);
+        anneau.renderOrder = 22;
+        groupe.add(anneau);
+        registerKayKitFadeIn(anneau);
+      }
+
+      /** Appelé par refreshKayKitHoverPreviews (kaykit3d.js) en mode pouvoir. */
+      function pouvoirDessinerApercu() {
+        const { action, charId } = pouvoirMode;
+        const def = pouvoirDef(action);
+        const teinte = POUVOIR_TEINTE[def.type] || 0xf4d28e;
+        const survol = kaykit3D?.hoverCell;
+        const gardien = charId ? characterById(charId) : null;
+        // Les gardiens qui peuvent jouer la carte : anneau d'or fin à leurs pieds.
+        pouvoirGardiensPossibles(action).forEach(g => {
+          if (g.id === charId) pouvoirAnneau(g.r, g.c, 0xffe3a0, .27, .95);
+          else pouvoirAnneau(g.r, g.c, 0xf4d28e, .27, .55);
+        });
+        if (gardien) pouvoirCibles(action, gardien).forEach(([r, c]) => pouvoirAnneau(r, c, teinte));
+        if (!survol) return;
+        // Au survol : le résultat final, comme pour une poussée.
+        let auteur = gardien, cible = null;
+        if (def.pouvoir === "gardien") {
+          const ici = characterAt(survol.r, survol.c);
+          if (ici && !ici.creature && ici.player === state.currentPlayer && pouvoirCibles(action, ici).length) { auteur = ici; cible = [ici.r, ici.c]; }
+        } else if (gardien && pouvoirCibles(action, gardien).some(([r, c]) => r === survol.r && c === survol.c)) {
+          cible = [survol.r, survol.c];
+        }
+        if (!auteur || !cible) return;
+        if (action === "ANCRE") {
+          pouvoirAnneau(cible[0], cible[1], 0xffd76a, .31, 1);
+          return;
+        }
+        const impacts = pouvoirSimulerImpacts(action, auteur.id, cible[0], cible[1]);
+        if (impacts?.length) renderPushBlockPreview(impacts);
+      }
+
+      /** Survol pendant le mode pouvoir : curseur et réticule sobres. */
+      const pouvoirIntentionBase = kaykitHoverIntent;
+      kaykitHoverIntent = function kaykitHoverIntentPouvoirs(r, c, hitAction) {
+        if (!pouvoirPlateauEnCours()) return pouvoirIntentionBase(r, c, hitAction);
+        // Sans texte ni croix rouge : les anneaux disent déjà où agir.
+        return pouvoirClassesCase(r, c).length > 0
+          ? { kind: "invocation", actionable: true, color: 0xf4d28e, label: "" }
+          : { kind: "neutral", actionable: false, color: 0x9aa3ad, label: "" };
+      };
+
+      /* Gardiens ancrés : un fin sceau d'or au sol, posé une fois par
+         synchronisation de la scène (rien n'est animé). */
+      const pouvoirSyncSceneBase = syncKayKitScene;
+      syncKayKitScene = function syncKayKitScenePouvoirs() {
+        pouvoirSyncSceneBase();
+        try { pouvoirSyncAncres3D(); } catch (erreur) { console.warn("[ILYOS] ancres 3D", erreur); }
+      };
+      function pouvoirSyncAncres3D() {
+        if (!kaykit3D?.scene) return;
+        const ancres = (state?.characters || []).filter(g => g.ancre != null);
+        let groupe = kaykit3D.pouvoirAncres;
+        const cle = ancres.map(g => `${g.id}@${g.r},${g.c}`).join("|");
+        if (groupe && groupe.userData.cle === cle) return;
+        if (groupe) [...groupe.children].forEach(o => { groupe.remove(o); o.material?.dispose?.(); });
+        if (!ancres.length) { if (groupe) { groupe.visible = false; groupe.userData.cle = cle; } return; }
+        if (!groupe) {
+          groupe = new THREE.Group();
+          groupe.name = "pouvoir-ancres";
+          kaykit3D.scene.add(groupe);
+          kaykit3D.pouvoirAncres = groupe;
+        }
+        groupe.userData.cle = cle;
+        groupe.visible = true;
+        ancres.forEach(g => {
+          const p = kaykitCellPosition(g.r, g.c, kaykitCellSurfaceY(g.r, g.c) + .03);
+          [[.3, .03, 1], [.37, .014, .7]].forEach(([rayon, epaisseur, opacite]) => {
+            const anneau = new THREE.Mesh(
+              kaykitGeometry(`ancre-sceau-${rayon}`, () => new THREE.TorusGeometry(rayon, epaisseur, 8, 36)),
+              new THREE.MeshBasicMaterial({ color: 0xf2c65a, transparent: true, opacity: opacite, depthWrite: false, side: THREE.DoubleSide })
+            );
+            anneau.rotation.x = -Math.PI / 2;
+            anneau.position.set(p.x, p.y, p.z);
+            anneau.renderOrder = 19;
+            groupe.add(anneau);
+          });
+        });
+      }
+
+      /* ---------- Le CPU ------------------------------------------------- */
+      /* Seuils d'évaluation (mêmes unités que PLAN_POIDS : un point validé
+         vaut 6 300). Une carte à pouvoir reste en main d'un tour à l'autre :
+         le CPU peut attendre le bon moment au lieu de la gâcher. */
+      PLAN_POIDS.pouvoirSeuil = 80;
+      PLAN_POIDS.pouvoirSeuilAncre = 60;
+
+      /* L'évaluateur mesure les menaces d'expulsion sans passer par
+         resoudrePousseeBloc (plannerVideAPortee) : un gardien ancré n'y
+         tombe qu'à partir d'une force 2. C'est ce qui donne sa valeur à
+         l'Ancre pour le CPU, et ce qui lui fait respecter celle de l'autre. */
+      const pouvoirVideAPorteeBase = plannerVideAPortee;
+      plannerVideAPortee = function plannerVideAPorteeAncre(r, c, dr, dc, force) {
+        const besoin = pouvoirVideAPorteeBase(r, c, dr, dc, force);
+        if (besoin !== 1 || characterAt(r, c)?.ancre == null) return besoin;
+        return force >= 2 ? 2 : 0;
+      };
+
+      /** Toutes les actions POUVOIR légales du joueur au trait. */
+      function pouvoirsCandidats(playerId, moment = "debut") {
+        const player = state?.players?.[playerId];
+        if (!player || !paquetActif() || player !== currentPlayer()) return [];
+        const vues = new Set();
+        const liste = [];
+        (player.hand || []).forEach(carte => {
+          const def = pouvoirDef(carte?.action);
+          if (!def || carte.used || vues.has(carte.action)) return;
+          vues.add(carte.action);
+          const action = carte.action;
+          if (pouvoirRefus(action, player)) return;
+          if (action === "ANCRE" ? moment !== "fin" : (moment === "fin" && (def.pouvoir === "instant" || def.pouvoir === "choix"))) return;
+          if (def.pouvoir === "instant") { liste.push({ type: "POUVOIR", action }); return; }
+          if (def.pouvoir === "choix") {
+            pouvoirChoixPossibles(action, player).forEach(choix => liste.push({ type: "POUVOIR", action, choix }));
+            return;
+          }
+          pouvoirGardiensPossibles(action, playerId).forEach(g => {
+            pouvoirCibles(action, g).forEach(([r, c]) => liste.push({ type: "POUVOIR", action, charId: g.id, r, c }));
+          });
+        });
+        return liste;
+      }
+
+      /** Le pouvoir que le CPU joue maintenant, ou null.
+       *  — Inspiration : toujours, en début de tour (plus de cartes à planifier).
+       *  — Rappel : la carte la plus précieuse de la défausse.
+       *  — Offrande : une Boue, sinon un Déplacer en trop.
+       *  — Plateau : le coup qui améliore le plus l'évaluation du planner. */
+      function plannerChoisirPouvoir(playerId, moment = "debut") {
+        const candidats = pouvoirsCandidats(playerId, moment);
+        if (!candidats.length) return null;
+        const player = state.players[playerId];
+        const inspiration = candidats.find(a => a.action === "INSPIRATION");
+        if (inspiration) return inspiration;
+        const valeur = sorte => (PAQUET_PRIORITE[sorte] ?? 0) + (PLAN_POIDS.paquetPreference?.[sorte] || 0);
+        const rappels = candidats.filter(a => a.action === "RAPPEL").sort((a, b) => valeur(b.choix) - valeur(a.choix));
+        if (rappels.length && valeur(rappels[0].choix) >= 2) return rappels[0];
+        const offrande = candidats.find(a => a.action === "OFFRANDE" && a.choix === "BOUE")
+          || (paquetCompte(player, "MOVE") > 4 ? candidats.find(a => a.action === "OFFRANDE" && a.choix === "MOVE") : null);
+        if (offrande) return offrande;
+
+        const plateau = candidats.filter(a => a.charId);
+        if (!plateau.length) return null;
+        const noter = () => evaluateStrategicState(playerId);
+        const base = noter();
+        let meilleur = null, gain = -Infinity;
+        plateau.forEach(action => {
+          const note = withSimulatedState(cloneStateForSimulation(), () => (pouvoirAppliquer(action) ? noter() : -Infinity));
+          if (note - base > gain) { gain = note - base; meilleur = action; }
+        });
+        const seuil = meilleur?.action === "ANCRE" ? PLAN_POIDS.pouvoirSeuilAncre : PLAN_POIDS.pouvoirSeuil;
+        return meilleur && gain > seuil ? meilleur : null;
+      }
+
+      /** Le CPU joue ses pouvoirs (au plus 4), avec un temps pour les voir. */
+      async function pouvoirsJouerIA(playerId, moment, encore = () => true) {
+        let joues = 0;
+        for (let i = 0; i < 4 && encore(); i++) {
+          let action = null;
+          try { action = cpuAvecStyle(playerId, () => plannerChoisirPouvoir(playerId, moment)); } catch (erreur) { console.warn("[ILYOS] pouvoir CPU", erreur); }
+          if (!action || !pouvoirJouer(action)) break;
+          joues++;
+          await sleep(action.charId ? 1100 : 650);
+        }
+        return joues;
+      }
+
+      const pouvoirRunAIBase = runAITurn;
+      runAITurn = async function runAITurnPouvoirs(token) {
+        while (state && choixEnCours()) await sleep(250);
+        if (state && token === aiRunToken && isCurrentPlayerAI() && paquetActif() && state.winner === null && !ilyosSimulationActive) {
+          const joueur = state.currentPlayer;
+          await pouvoirsJouerIA(joueur, "debut", () => !!state && token === aiRunToken && state.currentPlayer === joueur && state.winner === null);
+        }
+        return pouvoirRunAIBase(token);
+      };
+
+      const pouvoirEndTurnBase = endTurn;
+      endTurn = async function endTurnPouvoirs(force = false) {
+        const joueur = state && currentPlayer();
+        if (joueur?.isAI && paquetActif() && state.winner === null && !ilyosSimulationActive && !choixEnCours()) {
+          const id = state.currentPlayer;
+          try { await pouvoirsJouerIA(id, "fin", () => !!state && state.currentPlayer === id && state.winner === null); } catch (erreur) { console.warn("[ILYOS] pouvoir CPU", erreur); }
+        }
+        pouvoirMode = null;
+        pouvoirFermerChoix();
+        return pouvoirEndTurnBase(force);
+      };
+
+      /* Self-play (diagnostics.js) : les mêmes choix que pouvoirsJouerIA, sans
+         attente ni présentation, pour que les bancs jouent aussi les pouvoirs.
+         pouvoirJournal compte les cartes jouées (mesure d'équilibre). */
+      const pouvoirJournal = [];
+      function pouvoirsJouerSimule(playerId, moment) {
+        let joues = 0;
+        for (let i = 0; i < 4 && state.winner === null && state.currentPlayer === playerId; i++) {
+          let action = null;
+          try { action = cpuAvecStyle(playerId, () => plannerChoisirPouvoir(playerId, moment)); } catch (erreur) { action = null; }
+          if (!action || !pouvoirAppliquer(action)) break;
+          pouvoirJournal.push({ joueur: playerId, tour: state.turn, action: action.action, choix: action.choix ?? null });
+          joues++;
+        }
+        return joues;
+      }
+
+      window.ILYOS_ROTATION_POUVOIRS = {
+        /* Bancs : cibles, candidats et application, sur l'état courant. */
+        cibles: (action, charId) => pouvoirCibles(action, characterById(charId)),
+        candidats: (playerId, moment) => pouvoirsCandidats(playerId ?? state?.currentPlayer, moment),
+        choixIA: (playerId, moment) => plannerChoisirPouvoir(playerId ?? state?.currentPlayer, moment),
+        appliquer: action => !!pouvoirAppliquer({ type: "POUVOIR", ...action }),
+        jouer: action => pouvoirJouer({ type: "POUVOIR", ...action }),
+        carte: action => pouvoirJouerCarte(action),
+        mode: () => (pouvoirPlateauEnCours() ? { ...pouvoirMode } : null),
+        clic: (r, c) => (pouvoirPlateauEnCours() ? (pouvoirClicCase(r, c), true) : false),
+        impacts: (action, charId, r, c) => pouvoirSimulerImpacts(action, charId, r, c),
+        journal: (vider = false) => { const copie = pouvoirJournal.slice(); if (vider) pouvoirJournal.length = 0; return copie; }
       };
       /* =====================================================================
          MODE ROTATION — couche CRÉATURES ET ŒUFS.
@@ -43995,6 +45251,2173 @@
         },
         evaluer: playerId => (butTraversee() ? Math.round(traverseeEvaluer(playerId)) : null)
       };
+      /* =====================================================================
+         MODE ROTATION — but PÈLERIN (maquette du 24/12, règles du doc
+         « Deckbuilding dans Ilyos — propositions », section Pèlerin).
+
+         — Un pèlerin neutre part du sanctuaire. Personne ne le commande ni ne
+           le porte : on ne peut que le POUSSER (cartes Pousser, une case par
+           carte, comme un gardien).
+         — À chaque fin de tour, il marche de 2 cases dans le sens de sa
+           dernière poussée, tant que la case est une terre libre (sinon il
+           s'arrête). Une flèche au sol montre son prochain pas.
+         — Il entre sur une des 3 cases d'un de tes villages : tu gagnes.
+         — Poussé dans le vide, il tombe et revient au sanctuaire.
+         — Pose classique, pas de couronnes. Fin de secours : plus de place
+           pour poser, ou 14 manches. Gagne le camp dont un village est le
+           plus près du pèlerin ; égalité : match nul.
+
+         Le pèlerin est un personnage de `state.characters` (player -1,
+         creature "pelerin") : déplacements bloqués, poussées, chutes et
+         rotations d'île le traitent comme une pièce du plateau, et le
+         planner le voit dans ses simulations. `state.rotation.pelerinDir`
+         (sens du prochain pas) est toujours remplacé, jamais modifié en
+         place : un clone de simulation partage state.rotation.
+         ===================================================================== */
+      const PELERIN_MANCHES = 14;
+      /* Cases parcourues à chaque fin de tour (24/12 : 1 case rendait les
+         parties trop lentes à démarrer, 9 cases du sanctuaire aux villages). */
+      const PELERIN_PAS = 2;
+
+      function butPelerin(source = state) {
+        return source?.rotation?.but === "pelerin";
+      }
+
+      function pelerinPerso(source = state) {
+        return (source?.characters || []).find(g => g.creature === "pelerin") || null;
+      }
+
+      /** Case de terre libre la plus proche du sanctuaire. */
+      function pelerinCaseDepart() {
+        let meilleure = null;
+        for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) {
+          if (!isLand(r, c) || characterAt(r, c) || looseArtifactAt(r, c) || poussableDuModeAt(r, c)) continue;
+          const d = Math.abs(r - CENTER.r) + Math.abs(c - CENTER.c);
+          if (!meilleure || d < meilleure.d) meilleure = { r, c, d };
+        }
+        return meilleure ? [meilleure.r, meilleure.c] : [CENTER.r, CENTER.c];
+      }
+
+      function pelerinPoser() {
+        const [r, c] = pelerinCaseDepart();
+        const n = (state.rotation.pelerinNumero || 0) + 1;
+        state.rotation = { ...state.rotation, pelerinNumero: n, pelerinDir: null };
+        state.characters.push({ id: n === 1 ? "pelerin" : `pelerin-${n}`, player: -1, creature: "pelerin", r, c });
+      }
+
+      /* Appelé par rotationInstaller (rotation.js). */
+      function pelerinInstaller() {
+        Object.assign(state.rotation, { manches: PELERIN_MANCHES, pelerinDir: null, pelerinNumero: 0 });
+        state.rules = { ...(state.rules || {}), disableSecondCrown: true };
+        rotationRangerCouronnes();
+        if (!pelerinPerso()) pelerinPoser();
+      }
+
+      function pelerinGardiens(source = state) {
+        return (source.characters || []).filter(g => !g.creature && !estNeutre(g) && source.players[g.player]);
+      }
+
+      function pelerinCasesVillages(joueur) {
+        return villagesForPlayer(joueur).flatMap(v => cornerCrownCellsForVillage(v));
+      }
+
+      /** Distance (cases, à vol d'oiseau) de la case au village le plus
+       *  proche du joueur. */
+      function pelerinDistance(joueur, r, c) {
+        const cases = pelerinCasesVillages(joueur);
+        if (!cases.length) return 40;
+        let best = Infinity;
+        cases.forEach(([vr, vc]) => { best = Math.min(best, Math.abs(vr - r) + Math.abs(vc - c)); });
+        return best;
+      }
+
+      /** Joueur dont un village contient la case, ou null. */
+      function pelerinProprioCase(r, c) {
+        return (state.players || []).find(p => pelerinCasesVillages(p).some(([vr, vc]) => vr === r && vc === c)) || null;
+      }
+
+      function pelerinVictoire(gagnant) {
+        if (!gagnant || (state.winner !== null && state.winner !== undefined)) return;
+        state.players.forEach(p => { if (memeEquipe(p.id, gagnant.id)) p.score = 1; });
+        state.winner = gagnant.id;
+        if (ilyosSimulationActive) return;
+        stopTurnTimer();
+        triggerScoreAnimation(gagnant.id);
+        playVictoryCelebration(gagnant.id);
+        setTimeout(() => showVictory(gagnant, `${gagnant.name} a guidé le pèlerin jusqu’à son village.`), 1500);
+      }
+
+      function pelerinVerifier() {
+        if (!butPelerin() || (state.winner !== null && state.winner !== undefined)) return;
+        const p = pelerinPerso();
+        if (!p) { pelerinPoser(); return; }
+        const proprio = pelerinProprioCase(p.r, p.c);
+        if (proprio) pelerinVictoire(proprio);
+      }
+
+      /** La case où le pèlerin ira en fin de tour, ou null. */
+      function pelerinProchainPas(source = state) {
+        const p = pelerinPerso(source);
+        const dir = source?.rotation?.pelerinDir;
+        if (!p || !dir) return null;
+        const r = p.r + dir[0], c = p.c + dir[1];
+        if (!inside(r, c) || !isLand(r, c)) return null;
+        if (characterAt(r, c) || looseArtifactAt(r, c) || poussableDuModeAt(r, c)) return null;
+        if (passageBloque(p.r, p.c, r, c)) return null;
+        return [r, c];
+      }
+
+      /** Case où le pèlerin finira son pas de fin de tour (lui-même s'il ne
+       *  bouge pas), sans rien modifier. */
+      function pelerinArrivee(source = state) {
+        const p = pelerinPerso(source);
+        if (!p) return null;
+        const r0 = p.r, c0 = p.c;
+        try {
+          for (let i = 0; i < PELERIN_PAS; i++) {
+            const vers = pelerinProchainPas(source);
+            if (!vers) break;
+            p.r = vers[0]; p.c = vers[1];
+          }
+          return [p.r, p.c];
+        } finally { p.r = r0; p.c = c0; }
+      }
+
+      /* Poussée : on retient le sens. Les autres noyaux : vérifier l'arrivée
+         (une rotation d'île peut porter le pèlerin jusqu'à un village). */
+      const pelerinPushBase = applyPushCore;
+      applyPushCore = function applyPushCorePelerin(pusherId, r, c, force) {
+        if (!butPelerin()) return pelerinPushBase.apply(this, arguments);
+        const pousseur = characterById(pusherId);
+        const avant = pelerinPerso();
+        const depuis = avant ? [avant.r, avant.c, avant.id] : null;
+        const resultat = pelerinPushBase.apply(this, arguments);
+        if (resultat && pousseur && depuis) {
+          const apres = pelerinPerso();
+          if (apres && apres.id === depuis[2] && (apres.r !== depuis[0] || apres.c !== depuis[1])) {
+            state.rotation = { ...state.rotation, pelerinDir: [Math.sign(r - pousseur.r), Math.sign(c - pousseur.c)] };
+          }
+        }
+        if (resultat) pelerinVerifier();
+        return resultat;
+      };
+      [
+        [f => (applyMoveCore = f), () => applyMoveCore],
+        [f => (applyMagicRotationCore = f), () => applyMagicRotationCore],
+        [f => (applyIslandPlacementCore = f), () => applyIslandPlacementCore]
+      ].forEach(([ecrire, lire]) => {
+        const base = lire();
+        ecrire(function pelerinNoyau() {
+          const resultat = base.apply(this, arguments);
+          if (resultat && butPelerin()) pelerinVerifier();
+          return resultat;
+        });
+      });
+
+      /* Chute : il revient au sanctuaire, sans butin ni récompense. */
+      const pelerinRemoveBase = removeCharacterFromGame;
+      removeCharacterFromGame = function removeCharacterFromGamePelerin(char, dropR = null, dropC = null, fallDirection = null) {
+        if (char?.creature !== "pelerin") return pelerinRemoveBase.apply(this, arguments);
+        if (!ilyosSimulationActive) {
+          queueKayKitCharacterFall(char.id, fallDirection);
+          if (fallDirection) playSfx("fall", { c: char.c, delay: .08 });
+        }
+        state.characters = state.characters.filter(ch => ch.id !== char.id);
+        if (butPelerin()) {
+          pelerinPoser();
+          if (!ilyosSimulationActive) setTimeout(() => showToast("Le pèlerin tombe dans le vide et revient au sanctuaire."), 700);
+        }
+      };
+
+      /* Une poussée de force 3 tue les créatures (rotation-creatures.js) :
+         jamais le pèlerin, qui avance simplement. */
+      const pelerinResoudreBase = resoudrePousseeBloc;
+      resoudrePousseeBloc = function resoudrePousseeBlocPelerin() {
+        const plan = pelerinResoudreBase.apply(this, arguments);
+        if (!plan || !butPelerin()) return plan;
+        plan.mouvements.forEach(mv => {
+          if (!mv.tuee || characterById(mv.id)?.creature !== "pelerin") return;
+          mv.tuee = false;
+          mv.chute = false;
+          plan.chutes--;
+          plan.deplaces++;
+        });
+        return plan;
+      };
+
+      /* Fin de tour : le pas du pèlerin. Le même passage sert à la partie,
+         au self-play et à l'anticipation du planner. */
+      const pelerinPassageBase = applyPassageTourCore;
+      applyPassageTourCore = function applyPassageTourCorePelerin(...args) {
+        if (butPelerin() && (state.winner === null || state.winner === undefined)) {
+          const p = pelerinPerso();
+          const releve = !ilyosSimulationActive && typeof tourAdverseFinDeTour === "function";
+          const avant = releve ? snapshotState() : null;
+          const de = p ? [p.r, p.c] : null;
+          const chemin = [];
+          for (let i = 0; p && i < PELERIN_PAS && (state.winner === null || state.winner === undefined); i++) {
+            const vers = pelerinProchainPas();
+            if (!vers) break;
+            p.r = vers[0];
+            p.c = vers[1];
+            chemin.push(vers);
+            pelerinVerifier();
+          }
+          if (chemin.length && !ilyosSimulationActive) {
+            const vers = chemin[chemin.length - 1];
+            if (isKayKitBoardActive() && !kaykitReducedMotion()) {
+              queueKayKitActionAnimation(p.id, "move", 500 + 300 * chemin.length, { r: vers[0], c: vers[1] }, chemin, null, de);
+            }
+            // Rejeu du tour adverse : le pas fait partie de la fin du tour.
+            if (releve) tourAdverseFinDeTour({ type: "loups-pas", pas: [{ id: p.id, de, vers }] }, avant);
+          }
+        }
+        return pelerinPassageBase.apply(this, args);
+      };
+
+      /* ---------- Fin de secours ------------------------------------------ */
+      function pelerinVainqueurSecours() {
+        const p = pelerinPerso();
+        if (!p) return null;
+        const joueurs = gardiensPartages() ? state.players.slice(0, 2) : state.players;
+        const d = joueurs.map(j => pelerinDistance(j, p.r, p.c));
+        const best = Math.min(...d);
+        const tete = joueurs.filter((_, i) => d[i] === best);
+        return tete.length === 1 ? tete[0].id : null;
+      }
+
+      function pelerinFinSecours(cause) {
+        if (ilyosSimulationActive) return;
+        stopTurnTimer();
+        if (state.winner === MATCH_NUL) {
+          setTimeout(() => showEgalite("Le pèlerin est à égale distance des deux camps"), 900);
+          return;
+        }
+        const gagnant = state.players[state.winner];
+        if (!gagnant) return;
+        const p = pelerinPerso();
+        playVictoryCelebration(gagnant.id);
+        setTimeout(() => showVictory(gagnant, `${cause} : le pèlerin était le plus près d’un village de ${gagnant.name}${p ? ` (${pelerinDistance(gagnant, p.r, p.c)} cases)` : ""}.`), 1500);
+      }
+
+      const pelerinScoreDebutBase = scoreCrownsAtTurnStart;
+      scoreCrownsAtTurnStart = function scoreCrownsAtTurnStartPelerin(player, options = {}) {
+        if (!butPelerin()) return pelerinScoreDebutBase(player, options);
+        if (options.immediat || state.winner !== null) return 0;
+        if ((state.round || 1) > (state.rotation.manches || PELERIN_MANCHES)) {
+          const v = pelerinVainqueurSecours();
+          state.winner = v === null ? MATCH_NUL : v;
+          pelerinFinSecours(`${state.rotation.manches || PELERIN_MANCHES} manches jouées`);
+        }
+        return 0;
+      };
+
+      const pelerinVainqueurBase = vainqueurAuxCouronnes;
+      vainqueurAuxCouronnes = function vainqueurAuxCouronnesPelerin() {
+        return butPelerin() ? pelerinVainqueurSecours() : pelerinVainqueurBase();
+      };
+      const pelerinPleinBase = terminerPartiePlateauPlein;
+      terminerPartiePlateauPlein = function terminerPartiePlateauPleinPelerin() {
+        if (!butPelerin()) return pelerinPleinBase();
+        pelerinFinSecours(plateauSansPlace() ? "Plus aucune île ne peut être posée" : `${currentPlayer()?.name || "Un joueur"} ne peut plus poser d’île`);
+      };
+
+      /* HUD : une silhouette à la couleur du camp et la distance qui sépare
+         le pèlerin du village le plus proche. */
+      const pelerinScoreHudBase = rotationScoreHud;
+      rotationScoreHud = function rotationScoreHudPelerin(joueur) {
+        if (!butPelerin() || !joueur) return pelerinScoreHudBase(joueur);
+        const couleur = joueur.color || PLAYER_COLORS[joueur.id] || "#e8c98a";
+        const p = pelerinPerso();
+        const d = p ? pelerinDistance(joueur, p.r, p.c) : null;
+        return `<span class="hud-v2-balises-score hud-v2-pelerin-score" title="Cases entre le pèlerin et ton village le plus proche">`
+          + `<span class="hud-v2-pelerin-icone" aria-hidden="true" style="--camp:${couleur}"></span>`
+          + `<b>${d === null ? "–" : d}</b></span>`;
+      };
+
+      const pelerinBeginTurnBase = beginTurn;
+      beginTurn = function beginTurnPelerin() {
+        const resultat = pelerinBeginTurnBase();
+        if (!butPelerin() || ilyosSimulationActive || state.winner !== null) return resultat;
+        const manches = state.rotation.manches || PELERIN_MANCHES;
+        if (state.turn === 1 && !state.rotation.annonce) {
+          state.rotation.annonce = true;
+          syncKayKitScene?.();
+          setTimeout(() => showToast(`Rotation · Pèlerin : pousse le pèlerin jusqu’à un de tes villages. À chaque fin de tour, il marche de 2 cases dans le sens de sa dernière poussée. ${manches} manches.`), 1400);
+        } else if (state.round === manches && state.currentPlayer === 0 && !state.rotation.derniereManche) {
+          state.rotation.derniereManche = true;
+          setTimeout(() => showToast("Dernière manche : le village le plus proche du pèlerin l’emporte."), 1200);
+        }
+        return resultat;
+      };
+
+      /* ---------- IA ------------------------------------------------------- */
+      /* Évaluation provisoire de la maquette : où sera le pèlerin après son
+         pas, qui est posté pour le pousser vers chez soi, gardiens en jeu et
+         exposés au vide. À régler au banc si le mode est retenu. */
+      const PELERIN_POIDS = { distance: 300, poste: 260, posteAdverse: 380, approche: 150, gardien: 220, expose: 380, cible: 220, carte: 130 };
+
+      function pelerinEvaluer(playerId) {
+        const moi = state.players[playerId];
+        if (!moi) return 0;
+        if (state.winner !== null && state.winner !== undefined) {
+          if (state.winner === MATCH_NUL) return 0;
+          return memeEquipe(state.winner, playerId) ? 1e7 : -1e7;
+        }
+        const p = pelerinPerso();
+        const adverse = state.players.find(j => !memeEquipe(j.id, playerId));
+        let valeur = 0;
+        if (p && adverse) {
+          const pas = pelerinArrivee() || [p.r, p.c];
+          /* Distance par la terre (une case vide coûte 3, comme dans la
+             Traversée) : le pèlerin ne franchit pas le vide, il faut lui
+             bâtir le chemin. À vol d'oiseau, le CPU ne posait jamais l'île
+             qui l'aurait fait sortir du sanctuaire. */
+          const dm = Math.min(40, traverseeDistance(pas[0], pas[1], pelerinCasesVillages(moi)));
+          const da = Math.min(40, traverseeDistance(pas[0], pas[1], pelerinCasesVillages(adverse)));
+          valeur += (da - dm) * PELERIN_POIDS.distance;
+          // Gardiens collés au pèlerin, prêts à le pousser vers leur village.
+          (state.characters || []).forEach(g => {
+            if (g.creature || !state.players[g.player]) return;
+            if (Math.abs(g.r - p.r) + Math.abs(g.c - p.c) !== 1) return;
+            const camp = memeEquipe(g.player, playerId) ? moi : adverse;
+            const vr = p.r + (p.r - g.r), vc = p.c + (p.c - g.c);
+            const gain = pelerinDistance(camp, p.r, p.c) - pelerinDistance(camp, vr, vc);
+            if (gain <= 0) return;
+            valeur += camp === moi ? gain * PELERIN_POIDS.poste : -gain * PELERIN_POIDS.posteAdverse;
+          });
+          /* Approche : sans elle, aucun gardien ne quittait son village (le
+             score ne bouge qu'au contact). Chaque camp gagne à rapprocher
+             son gardien le plus proche d'une case d'où pousser vers chez lui. */
+          const approche = (camp, liste) => {
+            const postes = orthogonalNeighbors(p.r, p.c).filter(([r, c]) =>
+              pelerinDistance(camp, p.r + (p.r - r), p.c + (p.c - c)) < pelerinDistance(camp, p.r, p.c));
+            if (!postes.length || !liste.length) return 12;
+            let best = 12;
+            liste.forEach(g => postes.forEach(([r, c]) => { best = Math.min(best, Math.abs(g.r - r) + Math.abs(g.c - c)); }));
+            return best;
+          };
+          const tous = pelerinGardiens();
+          valeur += (approche(adverse, tous.filter(g => !memeEquipe(g.player, playerId)))
+            - approche(moi, tous.filter(g => memeEquipe(g.player, playerId)))) * PELERIN_POIDS.approche;
+        }
+        const gardiens = pelerinGardiens();
+        const miens = gardiens.filter(g => memeEquipe(g.player, playerId));
+        const siens = gardiens.filter(g => !memeEquipe(g.player, playerId));
+        valeur += (miens.length - siens.length) * PELERIN_POIDS.gardien;
+        avecGrilleTerre(() => {
+          miens.forEach(g => { valeur -= plannerGraviteExpulsion(playerId, g.r, g.c, true) * PELERIN_POIDS.expose; });
+          if (adverse) siens.forEach(g => { valeur += plannerGraviteExpulsion(adverse.id, g.r, g.c, true) * PELERIN_POIDS.cible; });
+        });
+        valeur += plannerTotalConservable(playerId) * PELERIN_POIDS.carte;
+        if (plannerTraceEval) plannerTraceEval.push({ terme: "pelerin", montant: valeur, note: null });
+        return valeur;
+      }
+
+      /* Coups proposés : se poster à côté du pèlerin (pour le pousser, ou
+         pour le bloquer). */
+      const pelerinIntentionsBase = plannerIntentionsGardien;
+      plannerIntentionsGardien = function plannerIntentionsGardienPelerin(playerId, gardien) {
+        const intentions = pelerinIntentionsBase(playerId, gardien);
+        if (!butPelerin()) return intentions;
+        const p = pelerinPerso();
+        if (!p) return intentions;
+        const cibles = orthogonalNeighbors(p.r, p.c).filter(([r, c]) => isLand(r, c) && !characterAt(r, c));
+        if (cibles.length) intentions.push({ but: "pelerin", cibles });
+        return intentions;
+      };
+
+      /* Les poussées du pèlerin passent toujours la sélection du planner,
+         classées par ce qu'elles rapprochent de chez soi. */
+      const pelerinCandidatsPushBase = plannerCandidatsPush;
+      plannerCandidatsPush = function plannerCandidatsPushPelerin(playerId) {
+        const options = pelerinCandidatsPushBase(playerId);
+        const p = butPelerin() ? pelerinPerso() : null;
+        if (!p) return options;
+        const moi = state.players[playerId];
+        const budget = availableActionCount("PUSH", moi);
+        const vues = new Set(options.map(o => `${o.pusherId}:${o.r},${o.c}:${o.force}`));
+        const ajouts = [];
+        plannerGardiensDe(playerId).forEach(g => {
+          if (Math.abs(g.r - p.r) + Math.abs(g.c - p.c) !== 1) return;
+          const dr = p.r - g.r, dc = p.c - g.c;
+          for (let force = 1; force <= budget; force++) {
+            const cle = `${g.id}:${p.r},${p.c}:${force}`;
+            if (vues.has(cle)) continue;
+            if (!resoudrePousseeBloc(p.r, p.c, dr, dc, force)) continue;
+            const gain = pelerinDistance(moi, p.r, p.c) - pelerinDistance(moi, p.r + dr * force, p.c + dc * force);
+            ajouts.push({ type: "PUSH", pusherId: g.id, r: p.r, c: p.c, force, indice: 60 + gain * 20 - force, ejection: false });
+          }
+        });
+        return ajouts.length ? [...ajouts, ...options] : options;
+      };
+
+      const pelerinEvaluerEtatBase = evaluerEtatStrategique;
+      evaluerEtatStrategique = function evaluerEtatStrategiquePelerin(playerId) {
+        return butPelerin() ? pelerinEvaluer(playerId) : pelerinEvaluerEtatBase(playerId);
+      };
+
+      const pelerinAiConfigBase = aiConfig;
+      aiConfig = function aiConfigPelerin() {
+        const cfg = pelerinAiConfigBase();
+        return butPelerin() && !cfg.globalPlanning ? { ...cfg, globalPlanning: true } : cfg;
+      };
+
+      /* ---------- Rendu 3D ------------------------------------------------- */
+      /* Le pèlerin : le personnage encapuchonné KayKit, sans sa texture,
+         en ivoire et or, pour qu'il n'appartienne à aucun camp. Une fine flèche au sol
+         montre son pas de fin de tour (même dessin que celle des loups).
+         Rien d'animé en continu. */
+      const pelerinModeleBase = creatureModele;
+      creatureModele = function creatureModelePelerin(char) {
+        return char?.creature === "pelerin" ? "hero2Hooded" : pelerinModeleBase(char);
+      };
+
+      /* Teinte ivoire et or, maille par maille : le modèle KayKit arrive
+         parfois après le premier rendu (chargement différé), et ses
+         nouvelles mailles doivent être teintées à leur tour. Un halo doré
+         plat entoure ses pieds. */
+      function pelerinHabiller(visuel) {
+        visuel.teinteCreature = true;
+        visuel.wrapper.traverse(o => {
+          if (!o.isMesh || !o.material || o.userData.pelerinTeint || o.userData.pelerinHalo) return;
+          o.userData.pelerinTeint = true;
+          const teinter = m => {
+            const copie = m.clone();
+            // La texture du modèle est verte : on la retire, le pèlerin
+            // devient une silhouette d'ivoire, sans camp.
+            copie.map = null;
+            if (copie.color) copie.color.setHex(0xd8c393);
+            if (copie.emissive) { copie.emissive.setHex(0x6b4f12); copie.emissiveIntensity = .25; }
+            copie.needsUpdate = true;
+            return copie;
+          };
+          o.material = Array.isArray(o.material) ? o.material.map(teinter) : teinter(o.material);
+        });
+        if (!visuel.pelerinHalo || visuel.pelerinHalo.parent !== visuel.wrapper) {
+          const matiere = new THREE.MeshBasicMaterial({ color: 0xffd36b, toneMapped: false, side: THREE.DoubleSide });
+          matiere.userData = { ilyosTransient: true };
+          const halo = new THREE.Mesh(kaykitGeometry("pelerin-halo", () => new THREE.RingGeometry(.28, .4, 28).rotateX(-Math.PI / 2)), matiere);
+          halo.position.y = .045;
+          halo.userData.pelerinHalo = true;
+          halo.raycast = () => {};
+          visuel.wrapper.add(halo);
+          visuel.pelerinHalo = halo;
+        }
+      }
+
+      const pelerinTeinterBase = creaturesTeinter;
+      creaturesTeinter = function creaturesTeinterPelerin() {
+        const p = pelerinPerso();
+        const visuel = p ? kaykit3D?.characterVisuals?.get(String(p.id)) : null;
+        if (visuel) pelerinHabiller(visuel);
+        return pelerinTeinterBase();
+      };
+
+      /* Flèche du pas : la flèche des loups, plus grande, blanche sur une
+         ombre sombre, lisible sur l'or du sanctuaire comme sur l'herbe. */
+      function pelerinFleche(p, vers) {
+        const dr = vers[0] - p.r, dc = vers[1] - p.c;
+        const fleche = creaturesFleche(p.r, p.c, dr, dc, false);
+        fleche.material.color.setHex(0xffffff);
+        fleche.material.opacity = 1;
+        fleche.scale.setScalar(1.35);
+        fleche.position.x += dc * .12;
+        fleche.position.z += dr * .12;
+        const ombre = fleche.clone();
+        ombre.material = fleche.material.clone();
+        ombre.material.color.setHex(0x14182a);
+        ombre.material.opacity = .85;
+        ombre.scale.setScalar(1.6);
+        ombre.position.y -= .01;
+        ombre.renderOrder = fleche.renderOrder - 1;
+        return [ombre, fleche];
+      }
+
+      function pelerinSync3D() {
+        if (!kaykit3D?.scene) return;
+        let groupe = kaykit3D.pelerinIntention;
+        if (groupe) [...groupe.children].forEach(o => { groupe.remove(o); o.material?.dispose?.(); });
+        const p = butPelerin() && !state.draft && state.winner === null ? pelerinPerso() : null;
+        const vers = p ? pelerinProchainPas() : null;
+        if (!vers) { if (groupe) groupe.visible = false; return; }
+        if (!groupe) {
+          groupe = new THREE.Group();
+          groupe.name = "pelerin-intention";
+          kaykit3D.scene.add(groupe);
+          kaykit3D.pelerinIntention = groupe;
+        }
+        groupe.visible = true;
+        groupe.add(...pelerinFleche(p, vers));
+      }
+
+      const pelerinSyncSceneBase = syncKayKitScene;
+      syncKayKitScene = function syncKayKitScenePelerin() {
+        pelerinSyncSceneBase();
+        try {
+          pelerinSync3D();
+          if (butPelerin()) creaturesTeinter();
+        } catch (erreur) {
+          console.warn("[ILYOS] pèlerin 3D", erreur);
+        }
+      };
+
+      window.ILYOS_PELERIN = {
+        position: () => { const p = pelerinPerso(); return p ? { id: p.id, r: p.r, c: p.c } : null; },
+        direction: () => (butPelerin() ? state.rotation.pelerinDir : null),
+        prochainPas: () => (butPelerin() ? pelerinProchainPas() : null),
+        distances: () => {
+          const p = pelerinPerso();
+          return p ? state.players.map(j => pelerinDistance(j, p.r, p.c)) : null;
+        },
+        /* Banc : poser le pèlerin et son sens. */
+        placer(r, c, dir = null) {
+          const p = pelerinPerso();
+          if (!p) return false;
+          p.r = r; p.c = c;
+          state.rotation = { ...state.rotation, pelerinDir: dir };
+          renderAll(); syncKayKitScene?.();
+          return true;
+        },
+        manches(n) {
+          if (!butPelerin()) return null;
+          state.rotation.manches = Math.max(1, Number(n) || PELERIN_MANCHES);
+          return state.rotation.manches;
+        },
+        evaluer: playerId => (butPelerin() ? Math.round(pelerinEvaluer(playerId)) : null)
+      };
+      /* =====================================================================
+         MODE ROTATION — but MOISSON (maquette du 24/12, règles du doc
+         « Deckbuilding dans Ilyos — propositions », section Moisson).
+
+         — Chaque île posée fait apparaître un CRISTAL sur sa case libre la
+           plus éloignée des villages de celui qui la pose (jamais sous un
+           gardien) : construire nourrit aussi l'adversaire. Un premier cristal attend au sanctuaire.
+         — Un gardien qui s'arrête sur un cristal le ramasse (un seul à la
+           fois ; un porteur ne s'arrête pas sur un autre cristal).
+         — Il le rapporte sur une des 3 cases d'un de ses villages : +1,
+           aussitôt. 5 cristaux pour gagner.
+         — Un porteur poussé LÂCHE son cristal sur la case où il a été
+           frappé (même s'il tombe) : le premier gardien qui s'y tient le
+           reprend.
+         — Pose classique, pas de couronnes. Fin de secours : plus de place
+           pour poser, ou 14 manches. Le plus de cristaux gagne ; égalité :
+           match nul.
+
+         `state.rotation.cristaux` : [{ id, r, c, porteur }] (porteur = id
+         du gardien, ou null au sol). Toujours REMPLACÉ, jamais modifié en
+         place : un clone de simulation partage state.rotation, et le
+         planner rejoue ramassages, poussées et poses comme la partie.
+         Le score est `player.score` (copié dans chaque clone).
+         ===================================================================== */
+      const MOISSON_CIBLE = 5;
+      const MOISSON_MANCHES = 14;
+
+      function butMoisson(source = state) {
+        return source?.rotation?.but === "moisson";
+      }
+
+      function moissonCristaux(source = state) {
+        return source?.rotation?.cristaux || [];
+      }
+
+      function moissonEcrire(cristaux, extra = {}) {
+        state.rotation = { ...state.rotation, cristaux, ...extra };
+      }
+
+      /* Appelé par rotationInstaller (rotation.js). */
+      function moissonInstaller() {
+        Object.assign(state.rotation, { cible: MOISSON_CIBLE, manches: MOISSON_MANCHES, cristaux: [], prochainCristal: 1 });
+        state.rules = { ...(state.rules || {}), disableSecondCrown: true };
+        rotationRangerCouronnes();
+        if (isLand(CENTER.r, CENTER.c)) {
+          state.rotation.cristaux = [{ id: 1, r: CENTER.r, c: CENTER.c, porteur: null }];
+          state.rotation.prochainCristal = 2;
+        }
+      }
+
+      function moissonGardiens(source = state) {
+        return (source.characters || []).filter(g => !g.creature && !estNeutre(g) && source.players[g.player]);
+      }
+
+      function moissonJoueurDe(g) {
+        return state.players[proprietaireGardien(g)] || state.players[g.player];
+      }
+
+      function moissonCasesVillages(joueur) {
+        return villagesForPlayer(joueur).flatMap(v => cornerCrownCellsForVillage(v));
+      }
+
+      function moissonDistance(joueur, r, c) {
+        const cases = moissonCasesVillages(joueur);
+        if (!cases.length) return 40;
+        let best = Infinity;
+        cases.forEach(([vr, vc]) => { best = Math.min(best, Math.abs(vr - r) + Math.abs(vc - c)); });
+        return best;
+      }
+
+      function moissonPorte(charId, source = state) {
+        return moissonCristaux(source).find(x => x.porteur === charId) || null;
+      }
+
+      function moissonAuSol(r, c) {
+        return moissonCristaux().find(x => x.porteur === null && x.r === r && x.c === c) || null;
+      }
+
+      function moissonVictoire(gagnant) {
+        state.winner = gagnant.id;
+        if (ilyosSimulationActive) return;
+        stopTurnTimer();
+        playVictoryCelebration(gagnant.id);
+        setTimeout(() => showVictory(gagnant, `${gagnant.name} a rapporté ${gagnant.score || 0} cristaux à ses villages.`), 1500);
+      }
+
+      /* Après chaque coup : porteurs disparus, livraisons, ramassages. */
+      function moissonResoudre() {
+        if (!butMoisson() || (state.winner !== null && state.winner !== undefined)) return;
+        const avant = moissonCristaux();
+        const gardiens = moissonGardiens();
+        const parId = new Map(gardiens.map(g => [g.id, g]));
+        const parCase = new Map(gardiens.map(g => [`${g.r},${g.c}`, g]));
+        let change = false;
+        const livres = [];
+        let liste = avant.map(x => {
+          if (x.porteur === null) return x;
+          const g = parId.get(x.porteur);
+          // Porteur sorti du jeu sans poussée (rare) : le cristal reste où il était.
+          if (!g) { change = true; return { ...x, porteur: null }; }
+          const joueur = moissonJoueurDe(g);
+          if (joueur && moissonCasesVillages(joueur).some(([vr, vc]) => vr === g.r && vc === g.c)) {
+            change = true;
+            livres.push({ joueur, g });
+            return null;
+          }
+          return x.r === g.r && x.c === g.c ? x : (change = true, { ...x, r: g.r, c: g.c });
+        }).filter(Boolean);
+        const porteurs = new Set(liste.filter(x => x.porteur !== null).map(x => x.porteur));
+        liste = liste.map(x => {
+          if (x.porteur !== null) return x;
+          const g = parCase.get(`${x.r},${x.c}`);
+          if (!g || porteurs.has(g.id)) return x;
+          porteurs.add(g.id);
+          change = true;
+          if (!ilyosSimulationActive) playSfx("crownTake", { c: x.c });
+          return { ...x, porteur: g.id };
+        });
+        if (change) moissonEcrire(liste);
+        livres.forEach(({ joueur, g }) => {
+          state.players.forEach(p => { if (memeEquipe(p.id, joueur.id)) p.score = (p.score || 0) + 1; });
+          if (!ilyosSimulationActive) {
+            triggerScoreAnimation(joueur.id);
+            animateCellPulse?.(g.r, g.c, "crown-burst");
+            showToast(`${joueur.name} rapporte un cristal : ${joueur.score}/${state.rotation.cible || MOISSON_CIBLE}.`);
+          }
+        });
+        const cible = state.rotation.cible || MOISSON_CIBLE;
+        const gagnant = livres.map(l => l.joueur).find(j => (j.score || 0) >= cible);
+        if (gagnant && state.winner === null) moissonVictoire(gagnant);
+      }
+
+      /* Noyaux : déplacement, pose, magie (avec les cristaux portés par
+         l'île), poussée (avec le cristal lâché). */
+      const moissonMoveBase = applyMoveCore;
+      applyMoveCore = function applyMoveCoreMoisson() {
+        const resultat = moissonMoveBase.apply(this, arguments);
+        if (resultat && butMoisson()) moissonResoudre();
+        return resultat;
+      };
+
+      const moissonPushBase = applyPushCore;
+      applyPushCore = function applyPushCoreMoisson() {
+        if (!butMoisson()) return moissonPushBase.apply(this, arguments);
+        const portes = moissonCristaux().filter(x => x.porteur !== null).map(x => {
+          const g = characterById(x.porteur);
+          return g ? { id: x.id, porteur: x.porteur, r: g.r, c: g.c } : null;
+        }).filter(Boolean);
+        const resultat = moissonPushBase.apply(this, arguments);
+        if (resultat) {
+          // Un porteur frappé lâche son cristal là où il se tenait.
+          const lache = new Map();
+          portes.forEach(p => {
+            const g = characterById(p.porteur);
+            if (!g || g.r !== p.r || g.c !== p.c) lache.set(p.id, p);
+          });
+          if (lache.size) {
+            moissonEcrire(moissonCristaux().map(x => {
+              const p = lache.get(x.id);
+              return p ? { ...x, porteur: null, r: p.r, c: p.c } : x;
+            }));
+            if (!ilyosSimulationActive) setTimeout(() => showToast(lache.size > 1 ? "Les porteurs lâchent leurs cristaux !" : "Le porteur lâche son cristal !"), 500);
+          }
+          moissonResoudre();
+        }
+        return resultat;
+      };
+
+      const moissonMagieBase = applyMagicRotationCore;
+      applyMagicRotationCore = function applyMagicRotationCoreMoisson(islandId, rotation) {
+        const actif = butMoisson() && rotation?.valid;
+        const ile = actif ? state.islands.find(is => is.id === islandId) : null;
+        const suivants = ile ? moissonCristaux().map(x => {
+          if (x.porteur !== null) return null;
+          const i = ile.cells.findIndex(([r, c]) => r === x.r && c === x.c);
+          return i >= 0 && rotation.absCells[i] ? { id: x.id, vers: rotation.absCells[i] } : null;
+        }).filter(Boolean) : [];
+        const resultat = moissonMagieBase.apply(this, arguments);
+        if (resultat && actif) {
+          if (suivants.length) {
+            const parId = new Map(suivants.map(s => [s.id, s.vers]));
+            moissonEcrire(moissonCristaux().map(x => (parId.has(x.id) ? { ...x, r: parId.get(x.id)[0], c: parId.get(x.id)[1] } : x)));
+          }
+          moissonResoudre();
+        }
+        return resultat;
+      };
+
+      const moissonPoseBase = applyIslandPlacementCore;
+      applyIslandPlacementCore = function applyIslandPlacementCoreMoisson(shapeKey, cells, ownerId) {
+        const resultat = moissonPoseBase.apply(this, arguments);
+        if (!resultat || !butMoisson()) return resultat;
+        const ile = state.islands.find(is => is.id === resultat.ileId);
+        const poseur = state.players[ownerId];
+        if (ile && poseur) {
+          const prises = new Set(moissonCristaux().map(x => `${x.r},${x.c}`));
+          /* Jamais sous un gardien : sans quoi le gardien né de la pose
+             l'empochait aussitôt et l'île ne nourrissait plus personne. */
+          const libres = ile.cells.filter(([r, c]) => !prises.has(`${r},${c}`) && !characterAt(r, c));
+          libres.sort((a, b) => moissonDistance(poseur, b[0], b[1]) - moissonDistance(poseur, a[0], a[1]));
+          const choisie = libres[0];
+          if (choisie) {
+            const id = state.rotation.prochainCristal || 1;
+            moissonEcrire([...moissonCristaux(), { id, r: choisie[0], c: choisie[1], porteur: null }], { prochainCristal: id + 1 });
+            resultat.cristal = [choisie[0], choisie[1]];
+          }
+        }
+        moissonResoudre();
+        return resultat;
+      };
+
+      /* Un porteur ne s'arrête pas sur un autre cristal (il le traverse). */
+      const moissonBloqueBase = porteurBloqueParCouronne;
+      porteurBloqueParCouronne = function porteurBloqueParCouronneMoisson(char, r, c) {
+        return moissonBloqueBase(char, r, c)
+          || (butMoisson() && !!char && !char.creature && !!moissonPorte(char.id) && !!moissonAuSol(r, c));
+      };
+      const moissonPorteeBase = movementRange;
+      movementRange = function movementRangeMoisson(char, maxCost) {
+        const portee = moissonPorteeBase(char, maxCost);
+        if (butMoisson() && char && moissonPorte(char.id)) {
+          moissonCristaux().forEach(x => { if (x.porteur === null) portee.delete(key(x.r, x.c)); });
+        }
+        return portee;
+      };
+
+      /* ---------- Fin de secours ------------------------------------------ */
+      function moissonVainqueurSecours() {
+        const joueurs = gardiensPartages() ? state.players.slice(0, 2) : state.players;
+        const best = Math.max(...joueurs.map(j => j.score || 0));
+        const tete = joueurs.filter(j => (j.score || 0) === best);
+        return tete.length === 1 ? tete[0].id : null;
+      }
+
+      function moissonFinSecours(cause) {
+        if (ilyosSimulationActive) return;
+        stopTurnTimer();
+        const scores = state.players.map(p => `${p.name} ${p.score || 0}`).join(" · ");
+        if (state.winner === MATCH_NUL) { setTimeout(() => showEgalite(scores), 900); return; }
+        const gagnant = state.players[state.winner];
+        if (!gagnant) return;
+        playVictoryCelebration(gagnant.id);
+        setTimeout(() => showVictory(gagnant, `${cause} : ${gagnant.name} a rapporté le plus de cristaux (${scores}).`), 1500);
+      }
+
+      const moissonScoreDebutBase = scoreCrownsAtTurnStart;
+      scoreCrownsAtTurnStart = function scoreCrownsAtTurnStartMoisson(player, options = {}) {
+        if (!butMoisson()) return moissonScoreDebutBase(player, options);
+        if (options.immediat || state.winner !== null) return 0;
+        if ((state.round || 1) > (state.rotation.manches || MOISSON_MANCHES)) {
+          const v = moissonVainqueurSecours();
+          state.winner = v === null ? MATCH_NUL : v;
+          moissonFinSecours(`${state.rotation.manches || MOISSON_MANCHES} manches jouées`);
+        }
+        return 0;
+      };
+
+      const moissonVainqueurBase = vainqueurAuxCouronnes;
+      vainqueurAuxCouronnes = function vainqueurAuxCouronnesMoisson() {
+        return butMoisson() ? moissonVainqueurSecours() : moissonVainqueurBase();
+      };
+      const moissonPleinBase = terminerPartiePlateauPlein;
+      terminerPartiePlateauPlein = function terminerPartiePlateauPleinMoisson() {
+        if (!butMoisson()) return moissonPleinBase();
+        moissonFinSecours(plateauSansPlace() ? "Plus aucune île ne peut être posée" : `${currentPlayer()?.name || "Un joueur"} ne peut plus poser d’île`);
+      };
+
+      /* HUD : un cristal à la couleur du camp, puis le compte sur 5. */
+      const moissonScoreHudBase = rotationScoreHud;
+      rotationScoreHud = function rotationScoreHudMoisson(joueur) {
+        if (!butMoisson() || !joueur) return moissonScoreHudBase(joueur);
+        const couleur = joueur.color || PLAYER_COLORS[joueur.id] || "#e8c98a";
+        const porte = moissonGardiens().some(g => memeEquipe(g.player, joueur.id) && moissonPorte(g.id));
+        return `<span class="hud-v2-balises-score hud-v2-moisson-score" title="Cristaux rapportés${porte ? " · un cristal en route" : ""}">`
+          + `<span class="hud-v2-moisson-icone${porte ? " porte" : ""}" aria-hidden="true" style="--camp:${couleur}"></span>`
+          + `<b>${joueur.score || 0}</b><small>/${state.rotation.cible || MOISSON_CIBLE}</small></span>`;
+      };
+
+      const moissonBeginTurnBase = beginTurn;
+      beginTurn = function beginTurnMoisson() {
+        const resultat = moissonBeginTurnBase();
+        if (!butMoisson() || ilyosSimulationActive || state.winner !== null) return resultat;
+        const manches = state.rotation.manches || MOISSON_MANCHES;
+        if (state.turn === 1 && !state.rotation.annonce) {
+          state.rotation.annonce = true;
+          syncKayKitScene?.();
+          setTimeout(() => showToast(`Rotation · Moisson : chaque île posée fait naître un cristal, le plus loin possible de tes villages. Rapporte ${state.rotation.cible || MOISSON_CIBLE} cristaux chez toi.`), 1400);
+        } else if (state.round === manches && state.currentPlayer === 0 && !state.rotation.derniereManche) {
+          state.rotation.derniereManche = true;
+          setTimeout(() => showToast("Dernière manche : le plus de cristaux l’emporte."), 1200);
+        }
+        return resultat;
+      };
+
+      /* ---------- IA ------------------------------------------------------- */
+      /* Évaluation provisoire de la maquette : cristaux rapportés, porteurs
+         et leur chemin du retour, course aux cristaux au sol, gardiens en
+         jeu et exposés. À régler au banc si le mode est retenu. */
+      const MOISSON_POIDS = { point: 4000, porteur: 1500, retour: 140, course: 110, gardien: 220, expose: 380, cible: 220, carte: 130 };
+
+      function moissonEvaluer(playerId) {
+        const moi = state.players[playerId];
+        if (!moi) return 0;
+        if (state.winner !== null && state.winner !== undefined) {
+          if (state.winner === MATCH_NUL) return 0;
+          return memeEquipe(state.winner, playerId) ? 1e7 : -1e7;
+        }
+        const adverse = state.players.find(j => !memeEquipe(j.id, playerId));
+        let valeur = ((moi.score || 0) - (adverse?.score || 0)) * MOISSON_POIDS.point;
+        const gardiens = moissonGardiens();
+        const miens = gardiens.filter(g => memeEquipe(g.player, playerId));
+        const siens = gardiens.filter(g => !memeEquipe(g.player, playerId));
+        const cristaux = moissonCristaux();
+        const porteurs = new Set(cristaux.filter(x => x.porteur !== null).map(x => x.porteur));
+        cristaux.forEach(x => {
+          if (x.porteur !== null) {
+            const g = characterById(x.porteur);
+            if (!g) return;
+            const mien = memeEquipe(g.player, playerId);
+            const camp = mien ? moi : adverse;
+            const v = MOISSON_POIDS.porteur - MOISSON_POIDS.retour * moissonDistance(camp, g.r, g.c);
+            valeur += mien ? v : -v;
+            return;
+          }
+          // Course : qui a le gardien libre le plus proche de ce cristal.
+          const plusPres = liste => Math.min(12, ...liste.filter(g => !porteurs.has(g.id)).map(g => Math.abs(g.r - x.r) + Math.abs(g.c - x.c)));
+          valeur += (plusPres(siens) - plusPres(miens)) * MOISSON_POIDS.course;
+        });
+        valeur += (miens.length - siens.length) * MOISSON_POIDS.gardien;
+        avecGrilleTerre(() => {
+          miens.forEach(g => { valeur -= plannerGraviteExpulsion(playerId, g.r, g.c, true) * MOISSON_POIDS.expose * (porteurs.has(g.id) ? 2 : 1); });
+          if (adverse) siens.forEach(g => { valeur += plannerGraviteExpulsion(adverse.id, g.r, g.c, true) * MOISSON_POIDS.cible * (porteurs.has(g.id) ? 2 : 1); });
+        });
+        valeur += plannerTotalConservable(playerId) * MOISSON_POIDS.carte;
+        if (plannerTraceEval) plannerTraceEval.push({ terme: "moisson", montant: valeur, note: null });
+        return valeur;
+      }
+
+      /* Coups proposés : aller ramasser, rapporter, et se poster à côté
+         d'un porteur adverse pour lui faire lâcher son cristal. */
+      const moissonIntentionsBase = plannerIntentionsGardien;
+      plannerIntentionsGardien = function plannerIntentionsGardienMoisson(playerId, gardien) {
+        const intentions = moissonIntentionsBase(playerId, gardien);
+        if (!butMoisson()) return intentions;
+        const cristaux = moissonCristaux();
+        if (moissonPorte(gardien.id)) {
+          const joueur = moissonJoueurDe(gardien) || state.players[playerId];
+          const cases = moissonCasesVillages(joueur).filter(([r, c]) => isLand(r, c));
+          if (cases.length) intentions.push({ but: "livraison", cibles: cases });
+        } else {
+          const libres = cristaux.filter(x => x.porteur === null).map(x => [x.r, x.c]);
+          if (libres.length) intentions.push({ but: "cristal", cibles: libres });
+        }
+        const abordages = [];
+        cristaux.forEach(x => {
+          const g = x.porteur !== null ? characterById(x.porteur) : null;
+          if (!g || memeEquipe(g.player, playerId)) return;
+          orthogonalNeighbors(g.r, g.c).filter(([r, c]) => isLand(r, c)).forEach(cell => abordages.push(cell));
+        });
+        if (abordages.length) intentions.push({ but: "abordage", cibles: abordages });
+        return intentions;
+      };
+
+      /* Poussées d'un porteur adverse : toujours proposées au planner. */
+      const moissonCandidatsPushBase = plannerCandidatsPush;
+      plannerCandidatsPush = function plannerCandidatsPushMoisson(playerId) {
+        const options = moissonCandidatsPushBase(playerId);
+        if (!butMoisson()) return options;
+        const budget = availableActionCount("PUSH", state.players[playerId]);
+        const vues = new Set(options.map(o => `${o.pusherId}:${o.r},${o.c}:${o.force}`));
+        const ajouts = [];
+        moissonCristaux().forEach(x => {
+          const cible = x.porteur !== null ? characterById(x.porteur) : null;
+          if (!cible || memeEquipe(cible.player, playerId)) return;
+          plannerGardiensDe(playerId).forEach(g => {
+            if (Math.abs(g.r - cible.r) + Math.abs(g.c - cible.c) !== 1) return;
+            const dr = cible.r - g.r, dc = cible.c - g.c;
+            for (let force = 1; force <= budget; force++) {
+              const cle = `${g.id}:${cible.r},${cible.c}:${force}`;
+              if (vues.has(cle)) continue;
+              const plan = resoudrePousseeBloc(cible.r, cible.c, dr, dc, force);
+              if (!plan) continue;
+              ajouts.push({ type: "PUSH", pusherId: g.id, r: cible.r, c: cible.c, force, indice: 80 - force + (plan.chutes ? 90 : 0), ejection: !!plan.chutes });
+            }
+          });
+        });
+        return ajouts.length ? [...ajouts, ...options] : options;
+      };
+
+      const moissonEvaluerEtatBase = evaluerEtatStrategique;
+      evaluerEtatStrategique = function evaluerEtatStrategiqueMoisson(playerId) {
+        return butMoisson() ? moissonEvaluer(playerId) : moissonEvaluerEtatBase(playerId);
+      };
+
+      const moissonAiConfigBase = aiConfig;
+      aiConfig = function aiConfigMoisson() {
+        const cfg = moissonAiConfigBase();
+        return butMoisson() && !cfg.globalPlanning ? { ...cfg, globalPlanning: true } : cfg;
+      };
+
+      /* ---------- Rendu 3D ------------------------------------------------- */
+      /* Un cristal : deux pointes violettes (octaèdre étiré) sur un petit
+         socle sombre, posé au sol ; porté, il flotte au-dessus de la tête du
+         gardien, comme une couronne. Matériaux de base, rien qui tourne. */
+      const MOISSON_TEINTE = 0x9a63ff;
+      function moissonConstruireCristal(porte) {
+        const groupe = new THREE.Group();
+        groupe.name = porte ? "moisson-cristal-porte" : "moisson-cristal";
+        const vive = new THREE.MeshStandardMaterial({ color: MOISSON_TEINTE, emissive: 0x3a1680, emissiveIntensity: .45, roughness: .3, metalness: .1, flatShading: true });
+        const pale = new THREE.MeshBasicMaterial({ color: 0xf2e8ff, toneMapped: false });
+        vive.userData = pale.userData = { ilyosTransient: true };
+        const pointe = new THREE.Mesh(kaykitGeometry("moisson-pointe", () => new THREE.OctahedronGeometry(.13, 0)), vive);
+        pointe.scale.set(1, 1.9, 1);
+        pointe.position.y = .25;
+        const eclat = new THREE.Mesh(kaykitGeometry("moisson-eclat", () => new THREE.OctahedronGeometry(.07, 0)), vive);
+        eclat.scale.set(1, 1.7, 1);
+        eclat.position.set(.13, .14, .06);
+        eclat.rotation.z = -.5;
+        const coeur = new THREE.Mesh(kaykitGeometry("moisson-coeur", () => new THREE.OctahedronGeometry(.045, 0)), pale);
+        coeur.scale.set(1, 2.2, 1);
+        coeur.position.y = .25;
+        groupe.add(pointe, eclat, coeur);
+        if (!porte) {
+          const socle = new THREE.Mesh(kaykitGeometry("moisson-socle", () => new THREE.CylinderGeometry(.17, .2, .05, 10)),
+            new THREE.MeshStandardMaterial({ color: 0x2a2140, roughness: .9, metalness: 0 }));
+          socle.material.userData = { ilyosTransient: true };
+          socle.position.y = .025;
+          groupe.add(socle);
+        } else {
+          groupe.position.y = 1.0;
+          groupe.scale.setScalar(1.15);
+        }
+        groupe.traverse(o => { o.raycast = () => {}; });
+        return groupe;
+      }
+
+      function moissonSync3D() {
+        if (!kaykit3D?.dynamicGroup || !kaykit3D.characterVisuals) return;
+        const actif = butMoisson() && !state.draft;
+        const cristaux = actif ? moissonCristaux() : [];
+        const portes = new Set(cristaux.filter(x => x.porteur !== null).map(x => String(x.porteur)));
+        // Cristaux portés : un enfant du visuel du gardien.
+        kaykit3D.characterVisuals.forEach((visual, id) => {
+          const voulu = portes.has(String(id));
+          const actuel = visual.moissonCristal;
+          if (voulu && (!actuel || actuel.parent !== visual.wrapper)) {
+            const nouveau = moissonConstruireCristal(true);
+            visual.wrapper.add(nouveau);
+            visual.moissonCristal = nouveau;
+          } else if (!voulu && actuel) {
+            disposeKayKitObjects([actuel]);
+            visual.moissonCristal = null;
+          }
+        });
+        // Cristaux au sol : un groupe refait seulement quand ils changent.
+        const sol = cristaux.filter(x => x.porteur === null);
+        const cle = sol.map(x => `${x.id}@${x.r},${x.c}:${isLand(x.r, x.c) ? kaykitCellSurfaceY(x.r, x.c).toFixed(2) : "v"}`).join(";");
+        const groupeActuel = kaykit3D.moissonSol;
+        if (groupeActuel && groupeActuel.parent && groupeActuel.userData.cle === cle) return;
+        if (groupeActuel) { disposeKayKitObjects([groupeActuel]); kaykit3D.moissonSol = null; }
+        if (!sol.length) return;
+        const groupe = new THREE.Group();
+        groupe.name = "moisson-sol";
+        groupe.userData.cle = cle;
+        sol.forEach(x => {
+          const y = isLand(x.r, x.c) ? kaykitCellSurfaceY(x.r, x.c) : KAYKIT_LEVELS.islandTop;
+          const p = kaykitCellPosition(x.r, x.c, y);
+          const cristal = moissonConstruireCristal(false);
+          cristal.position.set(p.x, p.y, p.z);
+          groupe.add(cristal);
+        });
+        kaykit3D.dynamicGroup.add(groupe);
+        kaykit3D.moissonSol = groupe;
+      }
+
+      const moissonSyncSceneBase = syncKayKitScene;
+      syncKayKitScene = function syncKayKitSceneMoisson() {
+        moissonSyncSceneBase();
+        try {
+          moissonSync3D();
+        } catch (erreur) {
+          console.warn("[ILYOS] moisson 3D", erreur);
+        }
+      };
+
+      window.ILYOS_MOISSON = {
+        cristaux: () => (butMoisson() ? moissonCristaux().map(x => ({ ...x })) : null),
+        scores: () => (butMoisson() ? state.players.map(p => p.score || 0) : null),
+        /* Banc : poser un cristal au sol. */
+        poser(r, c) {
+          if (!butMoisson()) return null;
+          const id = state.rotation.prochainCristal || 1;
+          moissonEcrire([...moissonCristaux(), { id, r, c, porteur: null }], { prochainCristal: id + 1 });
+          moissonResoudre();
+          renderAll(); syncKayKitScene?.();
+          return id;
+        },
+        manches(n) {
+          if (!butMoisson()) return null;
+          state.rotation.manches = Math.max(1, Number(n) || MOISSON_MANCHES);
+          return state.rotation.manches;
+        },
+        evaluer: playerId => (butMoisson() ? Math.round(moissonEvaluer(playerId)) : null)
+      };
+      /* =====================================================================
+         MODE ROTATION — but CONTRATS (maquette du 22/12, doc « Ilyos : 5
+         modes à 4 joueurs », sections « Les Contrats en détail » et « La pile
+         des 19 contrats »). Pensé pour 4 joueurs, chacun pour soi.
+
+         — Chaque joueur tient 2 contrats secrets, tirés d'une pile de 19.
+         — Un contrat est retourné au milieu : l'ÉDIT, commun à tous. Le
+           premier qui le remplit le prend et gagne sa valeur + 1 ; un
+           nouvel Édit sort aussitôt. Non pris après un tour de table, il est
+           remplacé.
+         — Les contrats sont vérifiés À LA FIN DE TON TOUR, sur ce que tu as
+           fait pendant le tour (journal) et sur la position du plateau. Un
+           contrat rempli est révélé, rapporte ses points, puis tu en tires
+           un autre. Pendant le tour, un contrat déjà rempli s'allume.
+         — Changer de contrat : une fois par tour, au lieu de poser ton île.
+         — Une couronne ramenée au village vaut 3 points (et ne fait plus
+           gagner à 3).
+         — Dès qu'un joueur atteint la cible (12 points), on finit le tour de table ; le plus
+           de points gagne, puis le plus de contrats remplis, sinon nul.
+
+         Tout vit dans `state.rotation.contrats`, qui voyage avec l'état
+         (annulation, sauvegarde, clone du planner). Le journal du tour est
+         réécrit par COPIE (jamais en place) : un clone de simulation peut
+         partager l'objet avec la vraie partie.
+
+         L'IA : à la fin d'un tour simulé, les points des contrats remplis
+         sont ajoutés à son score (pointsMarques du planner) ; pendant son
+         propre tour, un contrat déjà rempli vaut presque un point.
+         ===================================================================== */
+      /* Réglables par l'adresse (&cible=, &couronne=) pour les bancs. */
+      const contratsParam = (nom, defaut, min, max) => {
+        const brut = new URLSearchParams(location.search).get(nom);
+        if (brut === null || brut === "") return defaut;
+        const v = Number(brut);
+        return Number.isInteger(v) && v >= min && v <= max ? v : defaut;
+      };
+      const CONTRATS_CIBLE = contratsParam("cible", 12, 3, 30);
+      const CONTRATS_POINTS_COURONNE = contratsParam("couronne", 3, 1, 9);
+
+      /* Familles : une par geste du jeu (icône et teinte de la carte). */
+      const CONTRATS_FAMILLES = {
+        ile: { nom: "Îles" },
+        magie: { nom: "Magie" },
+        poussee: { nom: "Poussée" },
+        position: { nom: "Position" },
+        couronne: { nom: "Couronne" }
+      };
+
+      const CONTRATS_LISTE = [
+        { id: "carrefour", fam: "ile", nom: "Carrefour", pts: 1, ligne: "Pose une île qui touche 3 autres îles" },
+        { id: "avantposte", fam: "ile", nom: "Avant-poste", pts: 2, ligne: "Pose une île contre un village adverse et finis avec 2 gardiens dessus" },
+        { id: "route", fam: "ile", nom: "La Route", pts: 2, ligne: "Relie un de tes villages au sanctuaire par des îles" },
+        { id: "manege", fam: "magie", nom: "Le Manège", pts: 1, ligne: "Tourne une île qui porte un de tes gardiens et un rival" },
+        { id: "rapt", fam: "magie", nom: "Le Rapt", pts: 1, ligne: "Tourne une île qui porte une couronne et un gardien rival" },
+        { id: "doublesort", fam: "magie", nom: "Sort et coup", pts: 1, ligne: "Tourne une île et pousse une file de 2 pièces" },
+        { id: "belier", fam: "poussee", nom: "Le Bélier", pts: 1, ligne: "Pousse une file de 3 pièces d’un coup" },
+        { id: "lancer", fam: "poussee", nom: "Le Lancer", pts: 1, ligne: "Envoie une couronne à 3 cases ou plus" },
+        { id: "hecatombe", fam: "poussee", nom: "Hécatombe", pts: 1, ligne: "Fais tomber 2 gardiens adverses" },
+        { id: "rivaux", fam: "poussee", nom: "Deux rivaux", pts: 2, ligne: "Fais tomber des gardiens de 2 rivaux différents" },
+        { id: "regicide", fam: "poussee", nom: "Régicide", pts: 2, ligne: "Fais tomber un gardien qui porte une couronne" },
+        { id: "phalange", fam: "position", nom: "Phalange", pts: 1, ligne: "Finis avec 2 gardiens côte à côte sur une île rivale" },
+        { id: "ligne", fam: "position", nom: "La Ligne", pts: 1, ligne: "Finis avec 2 gardiens sur une même rangée, à 4 cases ou plus" },
+        { id: "intrus", fam: "position", nom: "L’Intrus", pts: 1, ligne: "Finis sur un village adverse, sans gardien de ce rival collé à toi" },
+        { id: "etau", fam: "position", nom: "L’Étau", pts: 1, ligne: "Finis avec un rival pris entre 2 de tes gardiens" },
+        { id: "armee", fam: "position", nom: "L’Armée", pts: 2, ligne: "Finis avec 4 gardiens en jeu" },
+        { id: "sanctuaire", fam: "position", nom: "Le Sanctuaire", pts: 1, ligne: "Finis au centre du sanctuaire, aucun rival à 2 cases ou moins" },
+        { id: "voleur", fam: "couronne", nom: "Le Voleur", pts: 1, ligne: "Prends une couronne et finis collé à un gardien rival" },
+        { id: "escorte", fam: "couronne", nom: "L’Escorte", pts: 2, ligne: "Finis en portant une couronne à 2 cases de ton village" }
+      ];
+      const CONTRATS_PAR_ID = Object.fromEntries(CONTRATS_LISTE.map(k => [k.id, k]));
+
+      function butContrats(source = state) {
+        return source?.rotation?.but === "contrats";
+      }
+
+      function contrats(source = state) {
+        return butContrats(source) ? source.rotation.contrats : null;
+      }
+
+      /* Réécriture par copie (voir l'en-tête). */
+      function contratsEcrire(modif) {
+        const c = state.rotation.contrats;
+        state.rotation = { ...state.rotation, contrats: { ...c, ...modif } };
+        return state.rotation.contrats;
+      }
+
+      function contratsJournalVide() {
+        return { rotations: [], poussees: [], chutes: [] };
+      }
+
+      /* Ce que le joueur avait devant lui en prenant la main : ses îles,
+         et qui portait chaque couronne (pour « Le Voleur »). */
+      function contratsInstantane() {
+        const porteurs = {};
+        activeArtifacts().forEach(a => {
+          const g = a.carrierId ? characterById(a.carrierId) : null;
+          porteurs[a.id] = g ? proprietaireGardien(g) : null;
+        });
+        return { iles: (state.islands || []).map(is => is.id), porteurs };
+      }
+
+      /* Appelé par rotationInstaller (rotation.js). */
+      /* La couronne marque dès que son porteur atteint son village (règle
+         « Validation immédiate » du Personnalisé). Banc du 24/12 : à 4, un
+         porteur qui attendait son tour sur le village était jeté dans le vide
+         5 fois sur 6 pendant les 3 tours adverses ; aucune couronne marquée. */
+      const CONTRATS_VALIDATION_IMMEDIATE = contratsParam("immediat", 1, 0, 1) === 1;
+
+      const contratsImmediateBase = validationImmediate;
+      validationImmediate = function validationImmediateContrats(source = state) {
+        if (CONTRATS_VALIDATION_IMMEDIATE && source?.rotation?.but === "contrats") return true;
+        return contratsImmediateBase(source);
+      };
+
+      function contratsInstaller() {
+        const pile = shuffle(CONTRATS_LISTE.map(k => k.id));
+        const mains = {};
+        state.players.forEach(p => { mains[p.id] = [pile.shift(), pile.shift()]; });
+        const edit = pile.shift();
+        state.rotation.contrats = {
+          pile,
+          defausse: [],
+          mains,
+          edit,
+          remplis: Object.fromEntries(state.players.map(p => [p.id, 0])),
+          change: false,
+          annonce: false,
+          /* Relevé de la partie (bilan, bancs) : tours où chaque contrat a
+             été tenu à la fin d'un tour, fois où il a été rempli, points
+             venus des couronnes. */
+          stats: { tenus: {}, remplis: {}, couronnes: {} },
+          derniereManche: false,
+          journal: contratsJournalVide(),
+          debut: contratsInstantane()
+        };
+        state.players.forEach(p => { p.score = 0; });
+      }
+
+      function contratsTirer(c) {
+        let pile = [...c.pile];
+        let defausse = [...c.defausse];
+        if (!pile.length) {
+          const tenus = new Set([...Object.values(c.mains).flat(), c.edit].filter(Boolean));
+          pile = shuffle(defausse.filter(id => !tenus.has(id)));
+          defausse = [];
+        }
+        const id = pile.shift() || null;
+        return { id, pile, defausse };
+      }
+
+      /* ---------- Lecture du plateau ---------------------------------------- */
+      function contratsGardiens() {
+        return (state.characters || []).filter(g => !g.creature && !estNeutre(g) && state.players[proprietaireGardien(g)]);
+      }
+
+      function contratsCasesVillagesAdverses(playerId) {
+        const cases = new Set();
+        state.players.forEach(p => {
+          if (memeEquipe(p.id, playerId)) return;
+          crownValidationCellsForPlayer(p).forEach(([r, c]) => cases.add(key(r, c)));
+        });
+        return cases;
+      }
+
+      function contratsCouronneSurIle(ile) {
+        const cases = new Set(ile.cells.map(([r, c]) => key(r, c)));
+        return activeArtifacts().some(a => {
+          if (a.carrierId) {
+            const g = characterById(a.carrierId);
+            return !!g && cases.has(key(g.r, g.c));
+          }
+          return Number.isInteger(a.r) && cases.has(key(a.r, a.c));
+        });
+      }
+
+      function contratsRouteVersSanctuaire(joueur) {
+        const depart = crownValidationCellsForPlayer(joueur).filter(([r, c]) => isLand(r, c));
+        const vues = new Set(depart.map(([r, c]) => key(r, c)));
+        const file = depart.map(([r, c]) => [r, c]);
+        while (file.length) {
+          const [r, c] = file.shift();
+          if (isSanctuary(r, c)) return true;
+          for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nr = r + dr, nc = c + dc;
+            const k = key(nr, nc);
+            if (vues.has(k) || !inside(nr, nc) || !isLand(nr, nc)) continue;
+            vues.add(k);
+            file.push([nr, nc]);
+          }
+        }
+        return false;
+      }
+
+      /** Le contrat `id` est-il rempli par ce joueur, maintenant ? */
+      function contratRempli(id, playerId) {
+        const c = contrats();
+        if (!c) return false;
+        const joueur = state.players[playerId];
+        if (!joueur) return false;
+        const j = c.journal || contratsJournalVide();
+        const gardiens = contratsGardiens();
+        const miens = gardiens.filter(g => memeEquipe(proprietaireGardien(g), playerId));
+        const occupant = (r, c2) => gardiens.find(g => g.r === r && g.c === c2) || null;
+        const estMien = g => !!g && memeEquipe(proprietaireGardien(g), playerId);
+        const estRival = g => !!g && !memeEquipe(proprietaireGardien(g), playerId);
+        const nouvellesIles = () => {
+          const avant = new Set(c.debut?.iles || []);
+          return (state.islands || []).filter(is => !avant.has(is.id) && is.owner === playerId);
+        };
+        switch (id) {
+          case "carrefour":
+            return nouvellesIles().some(ile => {
+              const voisines = new Set();
+              ile.cells.forEach(([r, c2]) => [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dr, dc]) => {
+                const autre = islandAt(r + dr, c2 + dc);
+                if (autre && autre.id !== ile.id) voisines.add(autre.id);
+              }));
+              return voisines.size >= 3;
+            });
+          case "avantposte": {
+            const villages = contratsCasesVillagesAdverses(playerId);
+            return nouvellesIles().some(ile => ile.cells.some(([r, c2]) =>
+              [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([dr, dc]) => villages.has(key(r + dr, c2 + dc))))
+              && miens.filter(g => ile.cells.some(([r, c2]) => r === g.r && c2 === g.c)).length >= 2);
+          }
+          case "route":
+            return contratsRouteVersSanctuaire(joueur);
+          case "manege":
+            return j.rotations.some(rt => rt.adverses >= 1 && rt.miens >= 1);
+          case "rapt":
+            return j.rotations.some(rt => rt.couronne && rt.adverses >= 1);
+          case "doublesort":
+            return j.rotations.length >= 1 && j.poussees.some(p => p.pieces >= 2);
+          case "belier":
+            return j.poussees.some(p => p.pieces >= 3);
+          case "lancer":
+            return j.poussees.some(p => p.couronne >= 3);
+          case "hecatombe":
+            return j.chutes.filter(ch => !memeEquipe(ch.joueur, playerId)).length >= 2;
+          case "rivaux":
+            return new Set(j.chutes.filter(ch => !memeEquipe(ch.joueur, playerId)).map(ch => ch.joueur)).size >= 2;
+          case "regicide":
+            return j.chutes.some(ch => ch.porteur && !memeEquipe(ch.joueur, playerId));
+          case "phalange":
+            // Deux de tes gardiens côte à côte sur une île posée par un rival.
+            return miens.some(g => {
+              const ile = islandAt(g.r, g.c);
+              return !!ile && ile.owner !== undefined && ile.owner !== null && !memeEquipe(ile.owner, playerId)
+                && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dr, dc]) => {
+                  const v = occupant(g.r + dr, g.c + dc);
+                  return estMien(v) && islandAt(v.r, v.c) === ile;
+                });
+            });
+          case "ligne":
+            return miens.some(g => miens.some(h => h !== g
+              && ((h.r === g.r && Math.abs(h.c - g.c) >= 4) || (h.c === g.c && Math.abs(h.r - g.r) >= 4))));
+          case "intrus": {
+            const villages = contratsCasesVillagesAdverses(playerId);
+            return state.players.some(p => !memeEquipe(p.id, playerId)
+              && miens.some(g => crownValidationCellsForPlayer(p).some(([r, c2]) => r === g.r && c2 === g.c)
+                && ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dr, dc]) => {
+                  const v = occupant(g.r + dr, g.c + dc);
+                  return !!v && memeEquipe(proprietaireGardien(v), p.id);
+                })));
+          }
+          case "etau":
+            return gardiens.some(g => estRival(g) && (
+              (estMien(occupant(g.r, g.c - 1)) && estMien(occupant(g.r, g.c + 1)))
+              || (estMien(occupant(g.r - 1, g.c)) && estMien(occupant(g.r + 1, g.c)))));
+          case "armee":
+            return miens.length >= 4;
+          case "sanctuaire": {
+            const dessus = gardiens.filter(g => isSanctuary(g.r, g.c));
+            return dessus.some(g => estMien(g) && isSanctuaryCenter(g.r, g.c))
+              && !gardiens.some(g => estRival(g) && Math.abs(g.r - CENTER.r) + Math.abs(g.c - CENTER.c) <= 2);
+          }
+          case "voleur":
+            return activeArtifacts().some(a => {
+              const g = a.carrierId ? characterById(a.carrierId) : null;
+              const avant = c.debut?.porteurs?.[a.id];
+              return estMien(g) && (avant === null || avant === undefined || !memeEquipe(avant, playerId))
+                && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dr, dc]) => estRival(occupant(g.r + dr, g.c + dc)));
+            });
+          case "escorte": {
+            const villages = crownValidationCellsForPlayer(joueur);
+            return miens.some(g => artifactCarriedBy(g.id)
+              && villages.some(([r, c2]) => Math.abs(r - g.r) + Math.abs(c2 - g.c) <= 2));
+          }
+          default:
+            return false;
+        }
+      }
+
+      /** Contrats remplis en ce moment par le joueur : [{ id, pts, edit }]. */
+      function contratsRemplisPar(playerId) {
+        const c = contrats();
+        if (!c) return [];
+        const liste = (c.mains[playerId] || []).filter(Boolean)
+          .filter(id => contratRempli(id, playerId))
+          .map(id => ({ id, pts: CONTRATS_PAR_ID[id].pts, edit: false }));
+        if (c.edit && contratRempli(c.edit, playerId)) liste.push({ id: c.edit, pts: CONTRATS_PAR_ID[c.edit].pts + 1, edit: true });
+        return liste;
+      }
+
+      /* ---------- Journal du tour ------------------------------------------- */
+      const contratsMagieBase = applyMagicRotationCore;
+      applyMagicRotationCore = function applyMagicRotationCoreContrats(islandId, rotation) {
+        const c = contrats();
+        const ile = c && rotation?.valid ? state.islands.find(is => is.id === islandId) : null;
+        let releve = null;
+        if (ile) {
+          const cases = new Set(ile.cells.map(([r, c2]) => key(r, c2)));
+          const joueur = state.currentPlayer;
+          const adverses = contratsGardiens().filter(g => cases.has(key(g.r, g.c)) && !memeEquipe(proprietaireGardien(g), joueur)).length;
+          const miens = contratsGardiens().filter(g => cases.has(key(g.r, g.c)) && memeEquipe(proprietaireGardien(g), joueur)).length;
+          releve = { ile: islandId, adverses, miens, couronne: contratsCouronneSurIle(ile) };
+        }
+        const resultat = contratsMagieBase.apply(this, arguments);
+        if (resultat && releve) {
+          const j = state.rotation.contrats.journal;
+          contratsEcrire({ journal: { ...j, rotations: [...j.rotations, releve] } });
+        }
+        return resultat;
+      };
+
+      const contratsPousseeBase = appliquerPousseeBloc;
+      appliquerPousseeBloc = function appliquerPousseeBlocContrats(plan, dr, dc) {
+        const c = plan ? contrats() : null;
+        let pieces = 0, couronne = 0;
+        const chutes = [];
+        if (c) {
+          pieces = plan.mouvements.length;
+          plan.mouvements.forEach(mv => {
+            if (mv.kind === "crown") {
+              couronne = Math.max(couronne, Math.abs(mv.to[0] - mv.from[0]) + Math.abs(mv.to[1] - mv.from[1]));
+            } else if (mv.kind === "char" && mv.chute) {
+              const g = characterById(mv.id);
+              if (g && !g.creature && !estNeutre(g)) chutes.push({ joueur: proprietaireGardien(g), porteur: !!artifactCarriedBy(g.id) });
+            }
+          });
+        }
+        const resultat = contratsPousseeBase.apply(this, arguments);
+        if (resultat && c) {
+          const j = state.rotation.contrats.journal;
+          contratsEcrire({ journal: { ...j, poussees: [...j.poussees, { pieces, couronne }], chutes: [...j.chutes, ...chutes] } });
+        }
+        return resultat;
+      };
+
+      /* ---------- Fin du tour : révéler, marquer, tirer ---------------------- */
+      const contratsPassageBase = applyPassageTourCore;
+      applyPassageTourCore = function applyPassageTourCoreContrats() {
+        const c = contrats();
+        if (!c || (state.winner !== null && state.winner !== undefined)) return contratsPassageBase.apply(this, arguments);
+        const sortant = state.players[state.currentPlayer];
+        const remplis = sortant ? contratsRemplisPar(sortant.id) : [];
+        if (sortant && !ilyosSimulationActive) contratsCompter(c, sortant.id, remplis);
+        if (sortant && remplis.length) {
+          const gain = remplis.reduce((s, k) => s + k.pts, 0);
+          sortant.score = (sortant.score || 0) + gain;
+          if (!ilyosSimulationActive) {
+            let { pile, defausse } = c;
+            const main = [...(c.mains[sortant.id] || [])];
+            let edit = c.edit;
+            remplis.forEach(k => {
+              defausse = [...defausse, k.id];
+              if (k.edit) { edit = null; return; }
+              const i = main.indexOf(k.id);
+              const tire = contratsTirer({ ...c, pile, defausse, mains: { ...c.mains, [sortant.id]: main }, edit });
+              ({ pile, defausse } = tire);
+              main[i] = tire.id;
+            });
+            contratsEcrire({
+              pile, defausse, edit,
+              mains: { ...c.mains, [sortant.id]: main },
+              remplis: { ...c.remplis, [sortant.id]: (c.remplis[sortant.id] || 0) + remplis.length }
+            });
+            contratsReveler(sortant, remplis);
+          }
+        }
+        const editPris = !!sortant && remplis.some(k => k.edit);
+        const resultat = contratsPassageBase.apply(this, arguments);
+        const modif = { journal: contratsJournalVide(), debut: contratsInstantane(), change: false };
+        /* Nouvel Édit dès que le précédent est pris, ou quand il a fait un
+           tour de table sans preneur. Avant, il changeait à chaque manche :
+           le premier joueur le voyait toujours le premier (banc du 24/12 :
+           le joueur 1 gagnait 8 parties sur 8). Dans la vraie partie
+           seulement — l'IA ne devine pas la pioche. */
+        if (!ilyosSimulationActive) {
+          const cc = state.rotation.contrats;
+          const depuis = Number.isFinite(cc.editTour) ? cc.editTour : 1;
+          const use = !cc.edit || state.turn - depuis >= state.players.length;
+          if (editPris || use) {
+            const defausse = cc.edit ? [...cc.defausse, cc.edit] : cc.defausse;
+            const tire = contratsTirer({ ...cc, defausse, edit: null });
+            Object.assign(modif, { pile: tire.pile, defausse: tire.defausse, edit: tire.id, editTour: state.turn });
+            if (tire.id) setTimeout(() => contratsAnnoncerEdit(tire.id), 2600);
+          }
+          if (editPris) {
+            const stats = cc.stats || {};
+            modif.stats = { ...stats, edits: { ...(stats.edits || {}), [sortant.id]: ((stats.edits || {})[sortant.id] || 0) + 1 } };
+          }
+        }
+        contratsEcrire(modif);
+        return resultat;
+      };
+
+      function contratsCompter(c, playerId, remplis) {
+        const stats = c.stats || { tenus: {}, remplis: {}, couronnes: {} };
+        const tenus = { ...stats.tenus };
+        const faits = { ...stats.remplis };
+        [...(c.mains[playerId] || []), c.edit].filter(Boolean).forEach(id => { tenus[id] = (tenus[id] || 0) + 1; });
+        remplis.forEach(k => { faits[k.id] = (faits[k.id] || 0) + 1; });
+        // Couronnes : fins de tour en portant une, et plus courte distance
+        // d'un porteur à son village (diagnostic des bancs).
+        let porte = stats.porte || 0;
+        let plusPres = Number.isFinite(stats.plusPres) ? stats.plusPres : 99;
+        contratsGardiens().forEach(g => {
+          if (!artifactCarriedBy(g.id)) return;
+          const proprio = state.players[proprietaireGardien(g)];
+          if (!proprio) return;
+          if (memeEquipe(proprio.id, playerId)) porte++;
+          crownValidationCellsForPlayer(proprio).forEach(([r, c2]) => {
+            plusPres = Math.min(plusPres, Math.abs(r - g.r) + Math.abs(c2 - g.c));
+          });
+        });
+        // Porteurs du joueur sortant posés sur son village : on regardera au
+        // début de son prochain tour ce qu'ils sont devenus.
+        const sortant = state.players[playerId];
+        const guet = contratsGardiens().filter(g => g.player === playerId && artifactCarriedBy(g.id)
+          && sortant && isCrownValidationCell(sortant, g.r, g.c)).map(g => g.id);
+        contratsEcrire({ stats: { ...stats, tenus, remplis: faits, porte, plusPres, guet: { ...(stats.guet || {}), [playerId]: guet } } });
+      }
+
+      /* Une couronne ramenée vaut 3 points et ne fait plus gagner à 3. */
+      const contratsMarquerBase = scoreCrownForPlayer;
+      scoreCrownForPlayer = function scoreCrownForPlayerContrats(player, char, throughExit = false, artifact = artifactCarriedBy(char?.id), options = {}) {
+        if (!butContrats()) return contratsMarquerBase.apply(this, arguments);
+        player.score = (player.score || 0) + CONTRATS_POINTS_COURONNE;
+        if (!ilyosSimulationActive) {
+          const stats = state.rotation.contrats.stats || { tenus: {}, remplis: {}, couronnes: {} };
+          contratsEcrire({ stats: { ...stats, couronnes: { ...stats.couronnes, [player.id]: (stats.couronnes[player.id] || 0) + 1 } } });
+        }
+        reglesAnnoncer({ type: "point", joueur: player.id, coequipier: null, gardienId: char ? char.id : null,
+          score: player.score, sortie: !!(throughExit && char), immediat: !!options.immediat, auVillage: !!options.auVillage });
+        if (artifact) artifact.carrierId = null;
+        if (throughExit && char) respawnCharacter(char);
+        if (char && !throughExit && gardienRetireAuPoint()) removeCharacterFromGame(char);
+        resetArtifactObject(artifact);
+      };
+
+      /* Fin au tour de table : dès la cible atteinte, chacun finit la manche. */
+      function contratsDecompteFin() {
+        if (!butContrats() || state.winner !== null) return false;
+        const meilleur = Math.max(...state.players.map(p => p.score || 0));
+        if (meilleur < CONTRATS_CIBLE) return false;
+        const n = state.players.length;
+        if ((state.turn - 1) % n !== 0) {
+          if (!ilyosSimulationActive && !state.rotation.contrats.derniereManche) {
+            contratsEcrire({ derniereManche: true });
+            setTimeout(() => showToast(`${CONTRATS_CIBLE} points atteints : on finit le tour de table.`), 2400);
+          }
+          return false;
+        }
+        const v = contratsVainqueur();
+        state.winner = v === null ? MATCH_NUL : v;
+        contratsFin(`${CONTRATS_CIBLE} points atteints`);
+        return true;
+      }
+
+      /** Index du vainqueur, ou null : points, puis contrats remplis. */
+      function contratsVainqueur() {
+        const c = contrats();
+        const cles = state.players.map(p => [p.score || 0, c?.remplis?.[p.id] || 0]);
+        let tete = [0];
+        for (let i = 1; i < cles.length; i++) {
+          const [s, n] = cles[i], [ts, tn] = cles[tete[0]];
+          if (s > ts || (s === ts && n > tn)) tete = [i];
+          else if (s === ts && n === tn) tete.push(i);
+        }
+        return tete.length === 1 ? state.players[tete[0]].id : null;
+      }
+
+      function contratsFin(cause) {
+        if (ilyosSimulationActive) return;
+        stopTurnTimer();
+        const scores = state.players.map(p => `${p.name} ${p.score || 0}`).join(" · ");
+        if (state.winner === MATCH_NUL) { setTimeout(() => showEgalite(scores), 2200); return; }
+        const gagnant = state.players[state.winner];
+        if (!gagnant) return;
+        const n = contrats()?.remplis?.[gagnant.id] || 0;
+        playVictoryCelebration(gagnant.id);
+        setTimeout(() => showVictory(gagnant, `${cause} : ${gagnant.name} l’emporte avec ${gagnant.score || 0} points et ${n} contrat${n > 1 ? "s" : ""} rempli${n > 1 ? "s" : ""}.`), 2200);
+      }
+
+      const contratsScoreDebutBase = scoreCrownsAtTurnStart;
+      scoreCrownsAtTurnStart = function scoreCrownsAtTurnStartContrats(player, options = {}) {
+        if (butContrats() && !options.immediat && !ilyosSimulationActive && player && state.winner === null) {
+          // Diagnostic des bancs : porteurs sur leur village au début de leur tour, et bloqués.
+          const surVillage = (state.characters || []).filter(g => g.player === player.id && !estNeutre(g)
+            && artifactCarriedBy(g.id) && isCrownValidationCell(player, g.r, g.c));
+          if (surVillage.length) {
+            const stats = state.rotation.contrats.stats || {};
+            const bloques = surVillage.filter(g => validationBloqueeParAdversaire(player, g.r, g.c)).length;
+            contratsEcrire({ stats: { ...stats, auVillage: (stats.auVillage || 0) + surVillage.length, bloques: (stats.bloques || 0) + bloques } });
+          }
+          const stats = state.rotation.contrats.stats || {};
+          const guet = (stats.guet || {})[player.id] || [];
+          if (guet.length) {
+            const issues = { ...(stats.issues || {}) };
+            guet.forEach(id => {
+              const g = characterById(id);
+              const issue = !g ? "tombe" : !artifactCarriedBy(id) ? "couronnePerdue"
+                : !isCrownValidationCell(player, g.r, g.c) ? "chasse"
+                : validationBloqueeParAdversaire(player, g.r, g.c) ? "bloque" : "marque";
+              issues[issue] = (issues[issue] || 0) + 1;
+            });
+            contratsEcrire({ stats: { ...stats, issues, guet: { ...stats.guet, [player.id]: [] } } });
+          }
+        }
+        const marques = contratsScoreDebutBase(player, options);
+        if (butContrats() && !options.immediat) contratsDecompteFin();
+        return marques;
+      };
+
+      const contratsVainqueurBase = vainqueurAuxCouronnes;
+      vainqueurAuxCouronnes = function vainqueurAuxCouronnesContrats() {
+        return butContrats() ? contratsVainqueur() : contratsVainqueurBase();
+      };
+      const contratsPleinBase = terminerPartiePlateauPlein;
+      terminerPartiePlateauPlein = function terminerPartiePlateauPleinContrats() {
+        if (!butContrats()) return contratsPleinBase();
+        contratsFin(plateauSansPlace() ? "Plus aucune île ne peut être posée" : `${currentPlayer()?.name || "Un joueur"} ne peut plus poser d’île`);
+      };
+
+      const contratsIntituleBase = rotationIntituleBilan;
+      rotationIntituleBilan = function rotationIntituleBilanContrats() {
+        contratsIntituleBase();
+        if (!butContrats()) return;
+        const colonne = BILAN_COLONNES.find(col => col.titre === "Couronnes");
+        if (colonne) colonne.titre = "Points";
+      };
+
+      /* ---------- Changer un contrat (au lieu de poser son île) -------------- */
+      function contratsPeutChanger() {
+        const c = contrats();
+        const p = currentPlayer();
+        return !!c && !!p && !p.isAI && !c.change && state.winner === null && !state.islandPlacedThisTurn
+          && state.phase === "ACTION_SELECT" && !state.inputLocked && canLocalPlayerAct();
+      }
+
+      function contratsChanger(index) {
+        if (!contratsPeutChanger()) return false;
+        const c = contrats();
+        const p = currentPlayer();
+        const main = [...(c.mains[p.id] || [])];
+        if (!main[index]) return false;
+        const defausse = [...c.defausse, main[index]];
+        const tire = contratsTirer({ ...c, defausse });
+        main[index] = tire.id;
+        contratsEcrire({ pile: tire.pile, defausse: tire.defausse, mains: { ...c.mains, [p.id]: main }, change: true });
+        // Le prix : pas d'île ce tour, donc pas de gardien qui naît.
+        state.islandPlacedThisTurn = true;
+        // Un contrat tiré ne se défait pas.
+        state.undoHistory = [];
+        playSfx("draw");
+        contratsPanneauCle = null;
+        renderAll();
+        return true;
+      }
+
+      /* ---------- IA ------------------------------------------------------- */
+      /* Pendant le tour de l'IA, un contrat déjà rempli vaut presque un point :
+         le passage du tour le lui donnera. Après le passage (riposte simulée),
+         les points sont déjà dans son score. */
+      const CONTRATS_POIDS_PRET = 0.85;
+      const contratsEvaluerBase = evaluerEtatStrategique;
+      evaluerEtatStrategique = function evaluerEtatStrategiqueContrats(playerId) {
+        const base = contratsEvaluerBase(playerId);
+        if (!butContrats() || state.winner !== null || state.currentPlayer !== playerId) return base;
+        const pret = contratsRemplisPar(playerId).reduce((s, k) => s + k.pts, 0);
+        const montant = pret * PLAN_POIDS.pointValide * CONTRATS_POIDS_PRET;
+        if (montant && plannerTraceEval) plannerTraceEval.push({ terme: "contrats", montant, note: `${pret} pt` });
+        return base + montant;
+      };
+
+      /* Tous les niveaux passent par le planner, seul à lire l'évaluation :
+         sans lui, le CPU ne voyait aucun contrat (banc du 24/12 : 7 contrats
+         sur 19 jamais remplis en Normal). */
+      const contratsAiConfigBase = aiConfig;
+      aiConfig = function aiConfigContrats() {
+        const cfg = contratsAiConfigBase();
+        return butContrats() && !cfg.globalPlanning ? { ...cfg, globalPlanning: true } : cfg;
+      };
+
+      /* ---------- Interface -------------------------------------------------- */
+      const CONTRATS_ICONES = {
+        ile: '<path d="M4 9.5 12 6l8 3.5-8 3.5z"/><path d="M4 9.5V12l8 3.5 8-3.5V9.5"/><path d="M8 14.6 10 20l2-3.2L14 20l2-5.4"/>',
+        magie: '<path d="M18.5 8.5A7 7 0 0 0 6 7.2"/><path d="m5.2 3.8.8 3.6 3.6-.8"/><path d="M5.5 15.5A7 7 0 0 0 18 16.8"/><path d="m18.8 20.2-.8-3.6-3.6.8"/><circle cx="12" cy="12" r="1.6"/>',
+        poussee: '<path d="M3 12h12"/><path d="m11 7 5 5-5 5"/><rect x="17" y="8" width="4" height="8" rx="1"/>',
+        position: '<path d="M12 3 5 6v5c0 4.4 2.9 8.3 7 9.5 4.1-1.2 7-5.1 7-9.5V6z"/><path d="m9 12 2 2 4-4"/>',
+        couronne: '<path d="M4 17 3 8l5 4 4-7 4 7 5-4-1 9z"/><path d="M4 20h16"/>'
+      };
+      const contratsIcone = fam => `<svg viewBox="0 0 24 24" aria-hidden="true">${CONTRATS_ICONES[fam] || ""}</svg>`;
+      const contratsPips = n => `<span class="ct-pips" aria-label="${n} point${n > 1 ? "s" : ""}">${"<i></i>".repeat(n)}</span>`;
+
+      function contratsCarte(id, { pret = false, edit = false, changer = -1 } = {}) {
+        const k = CONTRATS_PAR_ID[id];
+        if (!k) return `<div class="ct-carte ct-vide"><span>Pile vide</span></div>`;
+        const pts = k.pts + (edit ? 1 : 0);
+        return `<div class="ct-carte fam-${k.fam}${pret ? " pret" : ""}${edit ? " ct-edit" : ""}">`
+          + `<span class="ct-ico">${contratsIcone(k.fam)}</span>`
+          + `<span class="ct-corps"><b>${k.nom}</b><small>${k.ligne}</small></span>`
+          + `<span class="ct-droite">${contratsPips(pts)}`
+          + (changer >= 0 ? `<button type="button" class="ct-changer" data-ct-changer="${changer}" title="Changer ce contrat : tu renonces à poser ton île ce tour">↻</button>` : "")
+          + `</span></div>`;
+      }
+
+      let contratsPanneauCle = null;
+      function contratsRendre() {
+        let panneau = document.getElementById("ctPanneau");
+        const c = contrats();
+        if (!c || !els.gameScreen) {
+          if (panneau) panneau.hidden = true;
+          return;
+        }
+        if (!panneau) {
+          panneau = document.createElement("aside");
+          panneau.id = "ctPanneau";
+          panneau.className = "ct-panneau";
+          panneau.addEventListener("click", ev => {
+            const b = ev.target.closest("[data-ct-changer]");
+            if (b) contratsChanger(Number(b.dataset.ctChanger));
+          });
+          els.gameScreen.appendChild(panneau);
+        }
+        panneau.hidden = false;
+        const actif = currentPlayer();
+        /* Partie à un seul humain : ses contrats restent visibles pendant le
+           tour des CPU. Plusieurs humains : ceux du joueur au trait. */
+        const humains = state.players.filter(p => !p.isAI);
+        const lecteur = actif && !actif.isAI ? actif
+          : humains.length === 1 ? humains[0]
+          // Partie de CPU seuls (banc, spectateur) : les contrats du joueur au trait.
+          : humains.length === 0 ? actif : null;
+        const prets = lecteur && lecteur.id === actif?.id ? new Set(contratsRemplisPar(lecteur.id).map(k => k.id)) : new Set();
+        const peutChanger = contratsPeutChanger();
+        const cle = JSON.stringify([c.mains, c.edit, c.remplis, state.players.map(p => p.score), actif?.id, lecteur?.id, [...prets], peutChanger, state.round]);
+        if (cle === contratsPanneauCle) return;
+        contratsPanneauCle = cle;
+
+        const scores = state.players.map(p => `<li class="${p.id === actif?.id ? "actif" : ""}" style="--camp:${p.color || PLAYER_COLORS[p.id]}"`
+          + ` title="${p.isAI ? "CPU " + (p.id + 1) : p.name} : ${p.score || 0} points, ${c.remplis[p.id] || 0} contrat(s) rempli(s)">`
+          + `<i></i><b>${p.score || 0}</b><em>${c.remplis[p.id] || 0}</em></li>`).join("");
+        const editHtml = c.edit
+          ? contratsCarte(c.edit, { edit: true, pret: prets.has(c.edit) })
+          : `<div class="ct-carte ct-vide"><span>Plus d’Édit : la pile est vide</span></div>`;
+        const main = lecteur ? (c.mains[lecteur.id] || []) : [];
+        const titreMain = lecteur ? (lecteur.id === actif?.id ? (actif.isAI ? `CONTRATS DE ${actif.name}` : "TES CONTRATS") : `TES CONTRATS · ${lecteur.name}`) : `CONTRATS DE ${actif?.name || ""}`;
+        const mainHtml = lecteur
+          ? main.map((id, i) => contratsCarte(id, { pret: prets.has(id), changer: peutChanger ? i : -1 })).join("")
+          : `<div class="ct-dos-rang">${[0, 1].map(() => `<div class="ct-dos" style="--camp:${actif?.color || "#e8c98a"}"></div>`).join("")}</div>`;
+        panneau.innerHTML = `<div class="ct-titre"><span>CONTRATS</span><small>${CONTRATS_CIBLE} points pour gagner</small></div>`
+          + `<ol class="ct-scores">${scores}</ol>`
+          + `<div class="ct-lbl">ÉDIT COMMUN <small>+1</small></div>${editHtml}`
+          + `<div class="ct-lbl">${titreMain}</div><div class="ct-main">${mainHtml}</div>`
+          + (peutChanger ? `<div class="ct-aide">↻ changer un contrat coûte ta pose d’île</div>` : "");
+      }
+
+      /* Révélation : chaque contrat rempli s'affiche une fois au centre, à la
+         couleur du joueur. Une seule transition, rien qui boucle. */
+      const contratsFile = [];
+      let contratsFileActive = false;
+      function contratsReveler(joueur, remplis) {
+        remplis.forEach(k => contratsFile.push({ joueur, k }));
+        playSfx("crownTake");
+        triggerScoreAnimation(joueur.id);
+        if (!contratsFileActive) contratsSuivant();
+      }
+
+      function contratsSuivant() {
+        const suivant = contratsFile.shift();
+        if (!suivant || !els.gameScreen) { contratsFileActive = false; return; }
+        contratsFileActive = true;
+        const { joueur, k } = suivant;
+        const el = document.createElement("div");
+        el.className = "ct-revele";
+        el.style.setProperty("--camp", joueur.color || PLAYER_COLORS[joueur.id] || "#e8c98a");
+        el.innerHTML = `<div class="ct-revele-qui">${joueur.isAI ? "CPU " + (joueur.id + 1) : joueur.name} · ${k.edit ? "ÉDIT REMPLI" : "CONTRAT REMPLI"}</div>`
+          + contratsCarte(k.id, { edit: k.edit })
+          + `<div class="ct-revele-gain">+${k.pts}</div>`;
+        els.gameScreen.appendChild(el);
+        requestAnimationFrame(() => el.classList.add("visible"));
+        setTimeout(() => el.classList.remove("visible"), 1900);
+        setTimeout(() => { el.remove(); contratsSuivant(); }, 2300);
+      }
+
+      function contratsAnnoncerEdit(id) {
+        const k = CONTRATS_PAR_ID[id];
+        if (!k || !butContrats() || state.winner !== null) return;
+        showToast(`Nouvel Édit : ${k.nom} (${k.pts + 1} points au premier qui le remplit).`);
+      }
+
+      const contratsRenderAllBase = renderAll;
+      renderAll = function renderAllContrats() {
+        contratsRenderAllBase.apply(this, arguments);
+        if (ilyosSimulationActive) return;
+        try {
+          contratsRendre();
+        } catch (erreur) {
+          console.warn("[ILYOS] contrats", erreur);
+        }
+      };
+
+      /* HUD : points sur la cible à la place des trois couronnes. */
+      const contratsScoreHudBase = rotationScoreHud;
+      rotationScoreHud = function rotationScoreHudContrats(joueur) {
+        if (!butContrats() || !joueur) return contratsScoreHudBase(joueur);
+        return `<span class="hud-v2-balises-score ct-score" title="Points de contrats et de couronnes">`
+          + `<span class="ct-score-icone" aria-hidden="true"></span>`
+          + `<b>${joueur.score || 0}</b><small>/${CONTRATS_CIBLE}</small></span>`;
+      };
+
+      /* Premier tour : la règle en trois lignes. */
+      const contratsBeginTurnBase = beginTurn;
+      beginTurn = function beginTurnContrats() {
+        const resultat = contratsBeginTurnBase.apply(this, arguments);
+        const c = contrats();
+        if (!c || ilyosSimulationActive || c.annonce || state.winner !== null) return resultat;
+        contratsEcrire({ annonce: true });
+        setTimeout(() => showToast(`Contrats : remplis tes contrats secrets et l’Édit commun. Une couronne ramenée vaut ${CONTRATS_POINTS_COURONNE} points. ${CONTRATS_CIBLE} points pour gagner.`), 1400);
+        return resultat;
+      };
+
+      /* Maquette : ?contrats lance une partie à 4, un humain contre 3 CPU ;
+         ?contrats=4 quatre humains ; ?contrats=2 deux humains contre 2 CPU.
+         &cpu=expert règle le niveau. */
+      function contratsLancerDepuisAdresse() {
+        const params = new URLSearchParams(location.search);
+        const humains = params.get("contrats");
+        const sieges = humains === "4" ? "none" : humains === "2" ? "ai24" : "ai234";
+        const regler = (id, valeur) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.value = valeur;
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        els.playerCount.value = "4";
+        renderSetupFields();
+        regler("boardSizeSelect", params.get("taille") === "13" ? "13" : "11");
+        regler("startingBoardSelect", "classic");
+        regler("teamSeatsSelect", sieges);
+        regler("teamVillagesSelect", "solo");
+        regler("aiDifficultySelect", ["easy", "normal", "hard", "expert"].includes(params.get("cpu")) ? params.get("cpu") : "normal");
+        window.ILYOS_ROTATION.demander({ but: "contrats", couches: [] });
+        (document.getElementById("altStartBtn") || els.startBtn).click();
+      }
+
+      window.ILYOS_CONTRATS = {
+        etat: () => (contrats() ? JSON.parse(JSON.stringify(contrats())) : null),
+        /* Banc : issue et durée de la partie. */
+        bilan: () => (contrats() ? { immediat: validationImmediate(), vainqueur: state.winner, tour: state.turn, manche: state.round,
+          scores: state.players.map(p => p.score || 0), remplis: { ...contrats().remplis }, stats: contrats().stats } : null),
+        remplis: playerId => (butContrats() ? contratsRemplisPar(playerId ?? state.currentPlayer) : null),
+        liste: () => CONTRATS_LISTE.map(k => ({ ...k })),
+        lancer: () => contratsLancerDepuisAdresse(),
+        /* Captures et bancs : donner une main précise à un joueur. */
+        donner(playerId, ids, edit) {
+          const c = contrats();
+          if (!c) return null;
+          contratsEcrire({ mains: { ...c.mains, [playerId]: ids.slice(0, 2) }, ...(edit !== undefined ? { edit } : {}) });
+          contratsPanneauCle = null;
+          renderAll();
+          return contrats().mains[playerId];
+        },
+        changer: index => contratsChanger(index),
+        /* Banc : tous les sièges au CPU. */
+        toutCPU: () => {
+          if (!contrats()) return false;
+          state.players.forEach(p => { p.isAI = true; p.aiDifficulty ||= "normal"; });
+          const token = ++aiRunToken;
+          setTimeout(() => runAITurn(token), 50);
+          return true;
+        }
+      };
+
+      if (/[?&]contrats\b/.test(location.search)) {
+        setTimeout(() => {
+          try {
+            contratsLancerDepuisAdresse();
+          } catch (erreur) {
+            console.warn("[ILYOS] lancement des contrats", erreur);
+          }
+        }, 900);
+      }
+      /* =====================================================================
+         MODE LE TRÔNE (maquette 4 joueurs du 24/12, doc « Ilyos : 5 modes à
+         4 joueurs », section « Mode 1 : Le Trône »).
+
+         — Plateau 13×13, un village par coin, pas de couronne.
+         — La case centrale du sanctuaire porte le Trône doré. Un seul
+           gardien y tient.
+         — Règle du doc : commencer son tour avec un de ses gardiens assis
+           sur le Trône rapporte 1 point. Le premier à 4 gagne, aussitôt.
+         — Celui qui fait quitter le Trône au roi d'un rival pioche 1 carte en
+           plus (une fois par tour).
+         — Essai du 24/12 entre CPU avec la règle du doc : le roi était chassé
+           à CHAQUE tour (une carte Pousser suffit depuis un bras du
+           sanctuaire) et personne ne marquait (1 point en 37 tours). Règle
+           de la maquette, « survie », par défaut :
+             · le roi marque 1 point chaque fois qu'un rival FINIT SON TOUR
+               sans l'avoir chassé (s'asseoir ne rapporte rien en soi) ;
+             · le roi ne se pousse que vers une case LIBRE : si la case
+               derrière lui (dans le sens de la poussée) est occupée, il ne
+               bouge pas. Un gardien posté sur le bras opposé le protège.
+           Essais écartés (CPU seuls, 24/12) : force 2 fixe pour déloger le
+           roi (les CPU gardent leurs cartes Pousser en réserve : 0 point en
+           31 tours en 11×11) ; force 1 + 1 par garde collé au Trône (un
+           point tous les 10 tours environ).
+             · quand plus personne ne peut poser d'île, la plus ancienne île
+               vide coule (au lieu de finir la partie « plateau plein »).
+           Banc du 24/12 (CPU Normal, 13×13, 4 joueurs) : sans îles qui
+           coulent, 2 parties sur 6 finissaient plateau plein avant 4 points
+           (3 sur 18 avec une cible de 3) ; avec, 12 sur 12 vont au but, en
+           37 à 39 tours de moyenne, pour 3 comme pour 4 points. « Finis ton
+           tour assis = +1 » (réglage moment: "fin") va au but aussi, en 30
+           tours, mais chaque partie se joue à 1 point près.
+           ?trone&regle=doc rend la règle du doc (state.rotation.regle).
+
+         Le Trône est une VARIANTE des Balises (butTrone, rotation.js) : une
+         seule balise fixe au centre, cible 4. Décompte au début du tour,
+         trône 3D où le gardien s'assoit et évaluation de l'IA viennent des
+         Balises. Ce fragment ajoute la carte du régicide, le HUD, les
+         intentions du planner et le lancement par l'adresse (?trone).
+         ===================================================================== */
+
+      function troneCase() {
+        return butTrone() ? state.rotation.balises[0] : null;
+      }
+
+      /** Le gardien assis sur le Trône, ou null. */
+      function troneRoi() {
+        const cellule = troneCase();
+        return cellule ? gardienSurBalise(cellule[0], cellule[1]) : null;
+      }
+
+      /* ---------- Chasser le roi : +1 carte ----------------------------------
+         Après chaque coup du joueur actif : si le roi d'un rival n'est plus
+         sur le Trône, le joueur pioche une carte. Partie réelle seulement
+         (la pioche est un tirage, l'IA ne la devine pas). */
+      function troneChasse(roiAvant) {
+        if (!roiAvant || ilyosSimulationActive || !butTrone() || state.winner !== null) return;
+        const joueur = currentPlayer();
+        if (!joueur || memeEquipe(proprietaireGardien(roiAvant), joueur.id)) return;
+        const roi = troneRoi();
+        if (roi && roi.id === roiAvant.id) return;
+        if (state.rotation.chasseTour === state.turn) return;
+        state.rotation = { ...state.rotation, chasseTour: state.turn };
+        drawCards(joueur, joueur.hand.length + 1);
+        // Une carte piochée ne se défait pas.
+        state.undoHistory = [];
+        const detrone = state.players[proprietaireGardien(roiAvant)];
+        playSfx("draw");
+        showToast(`${joueur.name} chasse ${detrone ? detrone.name : "le roi"} du Trône : +1 carte.`);
+      }
+
+      [
+        ["applyMoveCore", f => (applyMoveCore = f), () => applyMoveCore],
+        ["applyPushCore", f => (applyPushCore = f), () => applyPushCore],
+        ["applyMagicRotationCore", f => (applyMagicRotationCore = f), () => applyMagicRotationCore]
+      ].forEach(([, ecrire, lire]) => {
+        const base = lire();
+        ecrire(function troneNoyau() {
+          const roiAvant = butTrone() && !ilyosSimulationActive ? troneRoi() : null;
+          const resultat = base.apply(this, arguments);
+          if (resultat && roiAvant) troneChasse(roiAvant);
+          return resultat;
+        });
+      });
+
+      /* ---------- Le roi ne se pousse que vers une case libre ---------------
+         Partie réelle, aperçu et planner lisent tous ce même résolveur. */
+      function troneGardes(roi = troneRoi()) {
+        if (!roi) return 0;
+        const [tr, tc] = state.rotation.balises[0];
+        const camp = proprietaireGardien(roi);
+        return orthogonalNeighbors(tr, tc).filter(([r, c]) => {
+          const g = characterAt(r, c);
+          return g && !g.creature && !estNeutre(g) && memeEquipe(proprietaireGardien(g), camp);
+        }).length;
+      }
+
+      /** Directions [dr, dc] dans lesquelles le roi peut être poussé. */
+      function troneSortiesLibres() {
+        const cellule = troneCase();
+        if (!cellule || !troneRoi()) return [];
+        return [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dr, dc]) => !characterAt(cellule[0] + dr, cellule[1] + dc));
+      }
+
+      const troneResoudreBase = resoudrePousseeBloc;
+      resoudrePousseeBloc = function resoudrePousseeBlocTrone(startR, startC, dr, dc, force, options) {
+        const plan = troneResoudreBase(startR, startC, dr, dc, force, options);
+        if (!plan || !butTrone()) return plan;
+        if (state.rotation.regle === "doc") return plan;
+        const [tr, tc] = state.rotation.balises[0];
+        const delogeRoi = plan.mouvements.some(mv => mv.kind === "char" && mv.from[0] === tr && mv.from[1] === tc);
+        return delogeRoi && characterAt(tr + dr, tc + dc) ? null : plan;
+      };
+
+      /* ---------- HUD : un petit trône doré, plein pour le roi ------------- */
+      const troneScoreHudBase = rotationScoreHud;
+      rotationScoreHud = function rotationScoreHudTrone(joueur) {
+        if (!butTrone() || !joueur) return troneScoreHudBase(joueur);
+        const roi = troneRoi();
+        const regne = !!roi && memeEquipe(proprietaireGardien(roi), joueur.id);
+        return `<span class="hud-v2-balises-score hud-v2-trone-score${regne ? " regne" : ""}" title="${regne ? "Sur le Trône · " : ""}Points de règne">`
+          + `<span class="hud-v2-trone-icone" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4 1.5h8v7H4z"/><path d="M2.5 8h11v2.5h-11z"/><path d="M3.5 10.5h2v4h-2zM10.5 10.5h2v4h-2z"/></svg></span>`
+          + `<b>${joueur.score || 0}</b><small>/${rotationCible()}</small></span>`;
+      };
+
+      /* ---------- IA : aller s'asseoir, ou aller pousser le roi ------------
+         L'évaluation des Balises compte déjà le Trône tenu et la distance au
+         Trône. Ces intentions font générer au planner les déplacements qui y
+         mènent : la case du Trône, et les cases voisines d'où l'on pousse. */
+      const troneIntentionsBase = plannerIntentionsGardien;
+      plannerIntentionsGardien = function plannerIntentionsGardienTrone(playerId, gardien) {
+        const intentions = troneIntentionsBase(playerId, gardien);
+        const cellule = troneCase();
+        if (!cellule) return intentions;
+        const roi = troneRoi();
+        if (!roi) {
+          intentions.push({ but: "trone", cibles: [[cellule[0], cellule[1]]] });
+        } else if (memeEquipe(proprietaireGardien(roi), playerId)) {
+          // Garde royale : se coller au Trône protège le roi.
+          if (gardien.id !== roi.id) {
+            const bras = orthogonalNeighbors(cellule[0], cellule[1]).filter(([r, c]) => isLand(r, c) && !characterAt(r, c));
+            if (bras.length) intentions.push({ but: "garde", cibles: bras });
+          }
+        } else {
+          const assaut = orthogonalNeighbors(cellule[0], cellule[1]).filter(([r, c]) => isLand(r, c));
+          if (assaut.length) intentions.push({ but: "regicide", cibles: assaut });
+        }
+        return intentions;
+      };
+
+      /* Évaluation : en plus des Balises, chaque garde autour d'un roi
+         compte (pour son camp, contre les autres). Réglage provisoire. */
+      const TRONE_POIDS_GARDE = 400;
+      const troneEvaluerBase = evaluerEtatStrategique;
+      evaluerEtatStrategique = function evaluerEtatStrategiqueTrone(playerId) {
+        const base = troneEvaluerBase(playerId);
+        if (!butTrone() || state.winner !== null || state.rotation.regle === "doc") return base;
+        const roi = troneRoi();
+        if (!roi) return base;
+        const gardes = troneGardes(roi);
+        const montant = (memeEquipe(proprietaireGardien(roi), playerId) ? 1 : -1) * gardes * TRONE_POIDS_GARDE;
+        if (montant && plannerTraceEval) plannerTraceEval.push({ terme: "garde", montant, note: `${gardes} garde(s)` });
+        return base + montant;
+      };
+
+      /* ---------- Îles qui se libèrent (réglage « coule ») -----------------
+         Plus de place pour poser (pour tous, ou pour le joueur qui prend la
+         main) : au lieu de finir la partie, la plus ancienne île sans
+         personne dessus coule (même règle que le but
+         Effondrement), jusqu'à ce qu'une île tienne de nouveau. */
+      const troneFinPoseBase = finParPoseImpossible;
+      finParPoseImpossible = function finParPoseImpossibleTrone(playerId) {
+        if (butTrone() && state.rotation.coule && state.winner === null) {
+          for (let i = 0; i < 4 && (plateauSansPlace() || poseImpossiblePour(playerId)); i++) {
+            const ile = effondrementProchaineIle();
+            if (!ile) break;
+            effondrementCouler();
+          }
+        }
+        return troneFinPoseBase(playerId);
+      };
+
+      /* ---------- Lancement par l'adresse -----------------------------------
+         ?trone : un humain contre 3 CPU ; ?trone=4 quatre humains ;
+         ?trone=2 deux humains contre 2 CPU. &cpu=expert règle le niveau,
+         &taille=11 un plateau plus petit (13×13 par défaut). */
+      /* ---------- Survie : le roi marque à la fin de chaque tour adverse ----
+         Partie réelle ET simulation : le planner voit, dans sa riposte
+         simulée, le point que son roi gagnera si personne ne le chasse. */
+      const tronePassageBase = applyPassageTourCore;
+      applyPassageTourCore = function applyPassageTourCoreTrone() {
+        const sortant = state.players[state.currentPlayer];
+        const roi = butTrone() && state.rotation.regle !== "doc" && state.winner === null && sortant ? troneRoi() : null;
+        const maitre = roi ? state.players[proprietaireGardien(roi)] : null;
+        // Moment du point : « survie » = à la fin de chaque tour RIVAL où le
+        // roi tient encore ; « fin » = à la fin de SON propre tour, assis.
+        const marque = maitre && (state.rotation.moment === "fin"
+          ? memeEquipe(maitre.id, sortant.id)
+          : !memeEquipe(maitre.id, sortant.id));
+        if (marque) {
+          state.players.forEach(p => { if (memeEquipe(p.id, maitre.id)) p.score = (p.score || 0) + 1; });
+          if (maitre.score >= rotationCible()) state.winner = maitre.id;
+          if (!ilyosSimulationActive) troneAnnoncerPoint(maitre, roi);
+        }
+        return tronePassageBase.apply(this, arguments);
+      };
+
+      function troneAnnoncerPoint(maitre, roi) {
+        state.fxCells ||= [];
+        state.fxCells.push({ type: "score", r: roi.r, c: roi.c });
+        animateCellPulse(roi.r, roi.c, "crown-burst");
+        triggerScoreAnimation(maitre.id);
+        playSfx("crownTake");
+        if (state.winner === maitre.id) {
+          stopTurnTimer();
+          playVictoryCelebration(maitre.id);
+          setTimeout(() => showVictory(maitre, `${maitre.name} a tenu le Trône jusqu’à ${maitre.score} points et prend le contrôle d’ILYOS.`), 900);
+          return;
+        }
+        showToast(`${maitre.name} tient le Trône : +1 (${maitre.score}/${rotationCible()})`);
+      }
+
+      function troneLancerDepuisAdresse() {
+        const params = new URLSearchParams(location.search);
+        const humains = params.get("trone");
+        const sieges = humains === "4" ? "none" : humains === "2" ? "ai24" : "ai234";
+        const regler = (id, valeur) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.value = valeur;
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        els.playerCount.value = "4";
+        renderSetupFields();
+        regler("boardSizeSelect", params.get("taille") === "11" ? "11" : "13");
+        regler("startingBoardSelect", "classic");
+        regler("teamSeatsSelect", sieges);
+        regler("teamVillagesSelect", "solo");
+        regler("aiDifficultySelect", ["easy", "normal", "hard", "expert"].includes(params.get("cpu")) ? params.get("cpu") : "normal");
+        window.ILYOS_ROTATION.demander({ but: "balises", variante: "trone", regle: params.get("regle") === "doc" ? "doc" : "survie", couches: [] });
+        (document.getElementById("altStartBtn") || els.startBtn).click();
+      }
+
+      window.ILYOS_TRONE = {
+        actif: () => butTrone(),
+        roi: () => {
+          const roi = butTrone() ? troneRoi() : null;
+          return roi ? { id: roi.id, joueur: proprietaireGardien(roi) } : null;
+        },
+        lancer: () => troneLancerDepuisAdresse(),
+        /* Banc : tous les sièges au CPU (une partie se joue seule). */
+        toutCPU(niveau = "normal") {
+          if (!butTrone()) return false;
+          state.players.forEach(p => { p.isAI = true; p.aiDifficulty = niveau; });
+          const token = ++aiRunToken;
+          setTimeout(() => runAITurn(token), 50);
+          return true;
+        },
+        /* Captures et bancs : asseoir un gardien du joueur sur le Trône
+           (le Trône doit être libre). Rend l'id du gardien, ou null. */
+        asseoir(playerId) {
+          const cellule = troneCase();
+          if (!cellule || troneRoi()) return null;
+          const g = (state.characters || []).find(x => !x.creature && !estNeutre(x) && proprietaireGardien(x) === playerId);
+          if (!g) return null;
+          g.r = cellule[0];
+          g.c = cellule[1];
+          renderAll();
+          return g.id;
+        },
+        /* Tests : poser le premier gardien du joueur sur une case libre. */
+        placer(playerId, r, c) {
+          if (!butTrone() || !isLand(r, c) || characterAt(r, c)) return null;
+          const roi = troneRoi();
+          const g = (state.characters || []).find(x => !x.creature && !estNeutre(x) && proprietaireGardien(x) === playerId && x !== roi);
+          if (!g) return null;
+          g.r = r;
+          g.c = c;
+          renderAll();
+          return g.id;
+        },
+        trone: () => (troneCase() ? [...troneCase()] : null),
+        /* Banc : la poussée du roi depuis chaque bras, à cette force, est-elle
+           permise ? */
+        sortiesLibres: () => troneSortiesLibres(),
+        /* Bancs : réglages de la partie en cours (cible, moment, coule). */
+        regler(reglages = {}) {
+          if (!butTrone()) return null;
+          const r = {};
+          if (Number(reglages.cible) > 0) r.cible = Number(reglages.cible);
+          if (["survie", "fin"].includes(reglages.moment)) r.moment = reglages.moment;
+          if (reglages.coule !== undefined) r.coule = !!reglages.coule;
+          state.rotation = { ...state.rotation, ...r };
+          return { cible: state.rotation.cible, moment: state.rotation.moment || "survie", coule: !!state.rotation.coule };
+        },
+        poussable(force) {
+          const cellule = troneCase();
+          if (!cellule) return null;
+          return orthogonalNeighbors(cellule[0], cellule[1]).map(([r, c]) =>
+            !!resoudrePousseeBloc(cellule[0], cellule[1], cellule[0] - r, cellule[1] - c, force));
+        },
+        /* Bancs : dernière chasse (tour), journal des points. */
+        chasse: () => (butTrone() ? state.rotation.chasseTour ?? null : null),
+        /* Banc : placer un gardien du joueur à côté du roi, du côté donné,
+           puis le pousser par le vrai noyau de règle. Rend true si le roi a
+           quitté le Trône. */
+        pousserRoi(playerId) {
+          const cellule = troneCase();
+          const roi = troneRoi();
+          const g = (state.characters || []).find(x => !x.creature && !estNeutre(x) && proprietaireGardien(x) === playerId && x !== roi);
+          if (!cellule || !roi || !g) return false;
+          // Le pousseur quitte d'abord sa case : elle ne gêne plus le choix.
+          const depart = [g.r, g.c];
+          g.r = -9; g.c = -9;
+          const voisin = orthogonalNeighbors(cellule[0], cellule[1])
+            .find(([r, c]) => isLand(r, c) && !characterAt(r, c) && !characterAt(2 * cellule[0] - r, 2 * cellule[1] - c));
+          [g.r, g.c] = voisin || depart;
+          if (!voisin) return false;
+          const resultat = applyPushCore(g.id, cellule[0], cellule[1], 1);
+          renderAll();
+          return !!resultat && troneRoi()?.id !== roi.id;
+        }
+      };
+
+      if (/[?&]trone\b/.test(location.search)) {
+        setTimeout(() => {
+          try {
+            troneLancerDepuisAdresse();
+          } catch (erreur) {
+            console.warn("[ILYOS] lancement du Trône", erreur);
+          }
+        }, 900);
+      }
       /* ==================================================================
          2 CONTRE 2 · TOUR D'ÉQUIPE SIMULTANÉ (essai, maquette jouable)
 
@@ -44681,6 +48104,7 @@
         if (cp.pierre > 0 && !ilyosSimulationActive) {
           state.rules = { ...state.rules, campagne: { ...cp, pierre: cp.pierre - 1, manche: state.round } };
           if (cp.roguelite) campagneRogueMaj(co => { co.reliques.pierre = Math.max(0, (co.reliques.pierre || 0) - 1); });
+          else if (cp.expedition) campagneExpeditionMaj(campagneChapitre(cp.chapitre)?.acte.id, ex => { ex.reliques.pierre = Math.max(0, (ex.reliques.pierre || 0) - 1); });
           showToast("La Pierre de lune retient la nuit une manche.");
           return;
         }
@@ -45244,7 +48668,7 @@
         // Roguelite : tous les trois chapitres gagnés, la nuit presse d'une manche.
         const ombres = course?.ombres || {};
         // Roguelite : Ombres choisies + chapitre d'élite (une manche de moins).
-        const dur = course ? (ombres.pressee || 0) + (demande.elite ? 1 : 0) : 0;
+        const dur = (ombres.pressee || 0) + (demande.elite ? 1 : 0);
         state.rules = {
           ...(state.rules || {}), disableSecondCrown: true, gardiensPartages: true,
           campagne: {
@@ -45632,7 +49056,115 @@
           .cp-regles i{font-style:normal;color:#ffd879;text-align:center}
           .cp-hud{font:700 13px system-ui;letter-spacing:.04em;color:#ffe9b0;white-space:nowrap}
         `;
+        // La DA du jeu passe après les styles des écrans (carte, roguelite).
+        style.dataset.da = "1";
         document.head.appendChild(style);
+      }
+
+      function campagneStyleDA() {
+        let style = document.getElementById("campagneStyleDA");
+        if (!style) {
+          style = document.createElement("style");
+          style.id = "campagneStyleDA";
+          style.textContent = `
+          /* ---- DA du jeu : écrans de campagne en scène (peinture de l'acte, plein écran) ---- */
+          .cp-voile{--cp-or:#e7bf73;--cp-or2:#ffe2a6;--cp-encre:#f3ead6;--cp-mute:rgba(243,234,214,.62);--cp-filet:rgba(243,234,214,.12);
+            font-family:var(--font-ilyos-info,'Nunito Sans',system-ui,sans-serif)}
+          .cp-voile .cp-titre{font-family:var(--font-ilyos-display,'Cinzel Decorative',Georgia,serif);font-weight:700}
+          .cp-voile .cp-kicker{font:800 11px/1 var(--font-ilyos-info,'Nunito Sans',sans-serif);letter-spacing:.24em;color:var(--cp-or)}
+          /* Carte posée sur le jeu (intro, fin) : cartouche du HUD, double filet or. */
+          .cp-voile:not(.is-scene) .cp-carte{background:linear-gradient(180deg,rgba(16,24,44,.97),rgba(8,12,26,.98));border:1px solid rgba(231,191,115,.75);
+            box-shadow:0 0 0 4px rgba(8,12,26,.9),0 0 0 5px rgba(231,191,115,.35),0 28px 70px rgba(0,0,0,.6);border-radius:16px}
+          .cp-voile .cp-btn{border-radius:0;clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%);padding:13px 26px;
+            font:400 15px var(--font-ilyos-action,Almendra,Georgia,serif);letter-spacing:.06em;text-transform:none;
+            background:rgba(243,234,214,.06);color:var(--cp-encre);border:0;box-shadow:inset 0 0 0 1px rgba(231,191,115,.45)}
+          .cp-voile .cp-btn:hover{background:rgba(231,191,115,.14)}
+          .cp-voile .cp-btn.is-or{background:linear-gradient(180deg,#f4d48f,#d9a656);color:#1d1306;box-shadow:0 12px 34px rgba(231,191,115,.25),inset 0 1px 0 rgba(255,255,255,.6);font-size:17px}
+          .cp-voile .cp-regles i,.cp-voile .cp-etat{color:var(--cp-or)}
+          /* Scène : la peinture de l'acte à gauche, la feuille à droite. */
+          .cp-voile.is-scene{display:block;padding:0;overflow:hidden;background:#070b14}
+          .cp-voile.is-scene::before{content:"";position:absolute;inset:0 auto 0 0;width:62%;background:var(--cp-fond-large,var(--cp-fond)) 50% 45%/cover no-repeat;filter:saturate(.85) brightness(.8)}
+          .cp-voile.is-scene::after{content:"";position:absolute;inset:0;pointer-events:none;
+            background:linear-gradient(90deg,rgba(7,11,20,.1) 0%,rgba(7,11,20,.45) 30%,rgba(7,11,20,.94) 52%,#070b14 62%),
+              linear-gradient(0deg,rgba(7,11,20,.7),transparent 30%)}
+          .cp-voile.is-scene .cp-carte{position:relative;z-index:1;margin:0 0 0 auto;width:min(680px,58vw);height:100%;max-height:none;border-radius:0;
+            padding:clamp(22px,4.5vh,52px) clamp(22px,3.6vw,60px) 28px clamp(18px,2vw,30px);background:none;border:0;box-shadow:none;overflow:auto;scrollbar-width:thin}
+          .cp-voile.is-scene .cp-carte.is-large{width:min(720px,60vw)}
+          .cp-voile.is-scene .cp-carte[data-chiffre]::before{content:attr(data-chiffre);position:absolute;right:clamp(16px,3vw,48px);top:6px;
+            font:700 clamp(110px,14vw,210px)/1 var(--font-ilyos-display,'Cinzel Decorative',serif);color:transparent;-webkit-text-stroke:1px rgba(255,226,166,.2);pointer-events:none;z-index:-1}
+          .cp-voile.is-scene .cp-titre{font-size:clamp(30px,3.4vw,50px);line-height:1.02;margin:10px 0 18px}
+          .cp-voile.is-scene .cp-titre::after{content:"";display:block;width:96px;height:1px;margin-top:14px;background:linear-gradient(90deg,var(--cp-or2),transparent)}
+          .cp-voile.is-scene .cp-texte{color:var(--cp-mute);font-size:15px}
+          .cp-voile.is-scene .cp-legende{position:absolute;z-index:1;left:clamp(20px,3vw,48px);bottom:clamp(18px,4vh,40px);max-width:34vw;pointer-events:none}
+          .cp-voile.is-scene .cp-legende b{display:block;font:700 clamp(54px,7vw,104px)/.9 var(--font-ilyos-display,'Cinzel Decorative',serif);color:var(--cp-or2);text-shadow:0 6px 30px rgba(0,0,0,.6)}
+          .cp-voile.is-scene .cp-legende span{display:block;margin-top:8px;font:400 clamp(18px,1.8vw,26px)/1.1 var(--font-ilyos-action,Almendra,serif);color:var(--cp-encre);text-shadow:0 2px 14px rgba(0,0,0,.8)}
+          /* Actes : quatre vignettes peintes. */
+          .cp-voile .cp-actes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:0 0 16px}
+          .cp-voile .cp-actes button{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:2px;height:84px;padding:8px 10px;
+            border-radius:10px;overflow:hidden;isolation:isolate;border:0;box-shadow:inset 0 0 0 1px rgba(243,234,214,.16);
+            font:700 18px/1 var(--font-ilyos-display,'Cinzel Decorative',serif);color:var(--cp-or2);background:#10162a}
+          .cp-voile .cp-actes button::before{content:"";position:absolute;inset:0;z-index:-2;background:var(--img) center 40%/cover no-repeat;filter:saturate(.7) brightness(.55);transition:filter .3s,transform .6s}
+          .cp-voile .cp-actes button::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(0deg,rgba(6,9,18,.92) 10%,rgba(6,9,18,.1) 75%)}
+          .cp-voile .cp-actes button small{font:400 13px/1.1 var(--font-ilyos-action,Almendra,serif);color:var(--cp-encre);text-align:left}
+          .cp-voile .cp-actes button:hover::before{filter:saturate(.9) brightness(.75);transform:scale(1.04)}
+          .cp-voile .cp-actes button[aria-pressed="true"]{box-shadow:inset 0 0 0 1px var(--cp-or),0 0 0 1px rgba(231,191,115,.4),0 10px 26px rgba(231,191,115,.16);background:#10162a}
+          .cp-voile .cp-actes button[aria-pressed="true"]::before{filter:saturate(1) brightness(.85)}
+          /* Modes et joueurs : sélecteur segmenté du menu. */
+          .cp-voile .cp-onglets{border-radius:12px;padding:4px;background:rgba(243,234,214,.05);border:0;box-shadow:inset 0 0 0 1px rgba(243,234,214,.1);margin-bottom:16px}
+          .cp-voile .cp-onglets button{border-radius:9px;color:var(--cp-mute);font:800 12px var(--font-ilyos-info,'Nunito Sans',sans-serif);letter-spacing:.14em}
+          .cp-voile .cp-onglets button[aria-selected="true"]{position:relative;background:linear-gradient(180deg,rgba(255,226,166,.18),rgba(231,191,115,.06));color:var(--cp-encre);box-shadow:inset 0 0 0 1px rgba(231,191,115,.7)}
+          .cp-voile .cp-onglets button[aria-selected="true"]::after{content:"";position:absolute;left:30%;right:30%;bottom:-1px;height:2px;border-radius:2px;background:var(--cp-or2);box-shadow:0 0 10px var(--cp-or2)}
+          .cp-voile .cp-choix button{border-radius:9px;border:0;box-shadow:inset 0 0 0 1px rgba(243,234,214,.12);background:rgba(243,234,214,.04);color:var(--cp-mute);font:800 13px var(--font-ilyos-info,'Nunito Sans',sans-serif)}
+          .cp-voile .cp-choix button[aria-pressed="true"]{background:linear-gradient(180deg,rgba(255,226,166,.18),rgba(231,191,115,.06));color:var(--cp-encre);box-shadow:inset 0 0 0 1px rgba(231,191,115,.7)}
+          /* Chapitres : lignes à filets, chiffre romain doré. */
+          .cp-voile .cp-liste{gap:0;border-bottom:1px solid var(--cp-filet)}
+          .cp-voile .cp-chap{border-radius:0;border:0;border-top:1px solid var(--cp-filet);background:none;padding:14px 6px}
+          .cp-voile .cp-chap:hover:not(:disabled){background:linear-gradient(90deg,rgba(231,191,115,.12),transparent)}
+          .cp-voile .cp-chap b{font:400 19px/1.1 var(--font-ilyos-action,Almendra,serif);color:var(--cp-encre)}
+          .cp-voile .cp-chap small{color:var(--cp-mute)}
+          .cp-voile .cp-num{border-radius:0;transform:rotate(45deg);width:30px;height:30px;background:none;border:1px solid rgba(231,191,115,.7);font-family:var(--font-ilyos-display,'Cinzel Decorative',serif)}
+          .cp-voile .cp-num>i{font-style:normal;transform:rotate(-45deg)}
+          .cp-voile .cp-chap.is-fin .cp-num{background:linear-gradient(180deg,#f4d48f,#d9a656);border-color:#f4d48f}
+          .cp-voile .cp-map{border:0;border-radius:12px;box-shadow:inset 0 0 0 1px rgba(243,234,214,.1),0 18px 44px rgba(0,0,0,.45)}
+          .cp-voile .cp-relique,.cp-voile .cp-offre button,.cp-voile .cp-evt button{font-family:var(--font-ilyos-info,'Nunito Sans',sans-serif)}
+          .cp-voile .cp-offre b,.cp-voile .cp-evt b{font:400 17px var(--font-ilyos-action,Almendra,serif)}
+          .cp-voile .cp-actions{position:sticky;bottom:-28px;margin:18px -4px 0;padding:14px 4px 0;background:linear-gradient(0deg,#070b14 60%,transparent)}
+          .cp-voile:not(.is-scene) .cp-actions{position:static;background:none;padding:0;margin:0}
+          /* Téléphone debout : la peinture en bandeau, la feuille dessous. */
+          @media (max-width:760px),(max-aspect-ratio:4/5){
+            .cp-voile.is-scene::before{inset:0 0 auto 0;width:auto;height:42vh;background-position:50% 40%}
+            .cp-voile.is-scene::after{background:linear-gradient(180deg,rgba(7,11,20,.15) 0%,rgba(7,11,20,.55) 22vh,#070b14 40vh)}
+            .cp-voile.is-scene .cp-carte,.cp-voile.is-scene .cp-carte.is-large{width:100%;padding:calc(env(safe-area-inset-top,0px) + 18vh) 16px 18px}
+            .cp-voile.is-scene .cp-legende{display:none}
+            .cp-voile.is-scene .cp-carte[data-chiffre]::before{top:calc(18vh - 70px);font-size:120px}
+            .cp-voile.is-scene .cp-titre{font-size:28px;margin:8px 0 14px}
+            .cp-voile .cp-actes{gap:6px}
+            .cp-voile .cp-actes button{height:64px;padding:6px 7px;font-size:15px}
+            .cp-voile .cp-actes button small{font-size:11px}
+            .cp-voile .cp-onglets button{padding:8px 4px;letter-spacing:.08em;font-size:11px}
+            .cp-voile .cp-onglets small{display:none}
+            .cp-voile .cp-choix{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+            .cp-voile .cp-choix button{min-width:0;padding:9px 4px;font-size:12px}
+            .cp-voile .cp-choix button small{display:none}
+            .cp-voile .cp-actions{bottom:-18px}
+          }
+        `;
+        }
+        document.head.appendChild(style);
+      }
+      const CAMPAGNE_CHIFFRES = ["I", "II", "III", "IV"];
+      const campagneImageActe = id => `assets/campagne/acte-${id}.webp`;
+      /** Écran de menu en scène : la peinture de l'acte, son chiffre et son nom. */
+      function campagneEnScene(carte, acteId, legende = null) {
+        const voile = carte.parentElement;
+        const i = CAMPAGNE_ACTES.findIndex(a => a.id === acteId);
+        voile.classList.add("is-scene");
+        voile.style.setProperty("--cp-fond", `url(${campagneImageActe(acteId)})`);
+        voile.style.setProperty("--cp-fond-large", `url(assets/campagne/large-${acteId}.webp)`);
+        if (i >= 0 && !legende) carte.dataset.chiffre = CAMPAGNE_CHIFFRES[i];
+        const titre = legende || (i >= 0 ? [CAMPAGNE_CHIFFRES[i], CAMPAGNE_ACTES[i].titre.split("· ")[1]] : null);
+        if (titre) voile.insertAdjacentHTML("afterbegin", `<div class="cp-legende" aria-hidden="true"><b>${titre[0]}</b><span>${titre[1]}</span></div>`);
+        return carte;
       }
 
       function campagneFermer() {
@@ -45642,6 +49174,7 @@
       function campagneVoile(contenu) {
         campagneStyle();
         campagneFermer();
+        campagneStyleDA();
         const voile = document.createElement("div");
         voile.id = "campagneVoile";
         voile.className = "cp-voile";
@@ -45662,7 +49195,7 @@
          l'expédition. Un gardien perdu : l'expédition est perdue, on repart
          du village avec un nouveau tirage. Tout est sauvegardé sur
          l'appareil (localStorage) : on reprend où on s'était arrêté. */
-      const CAMPAGNE_EXPEDITION = "ilyos-campagne-expedition-v1";
+      const CAMPAGNE_EXPEDITION = "ilyos-campagne-expedition-v2";
       const CAMPAGNE_RELIQUES = {
         lanterne: { nom: "Lanterne", icone: "✺", texte: "Une manche de répit de plus avant la nuit (au Siège : l’aube vient une manche plus tôt), à chaque chapitre. Se cumule." },
         plume: { nom: "Plume", icone: "➶", texte: "La prochaine chute est rattrapée : le gardien est reposé sur la case sûre la plus proche." },
@@ -45684,7 +49217,7 @@
       function campagneExpedition(acteId = campagneActeId) {
         try {
           const ex = JSON.parse(localStorage.getItem(campagneCleExpedition(acteId))) || null;
-          return ex && ex.acte === acteId ? ex : null;
+          return ex && ex.acte === acteId && ex.version === 2 ? ex : null;
         } catch (_) { return null; }
       }
       function campagneExpeditionEcrire(ex) {
@@ -45697,30 +49230,54 @@
         campagneExpeditionEcrire(ex);
         return ex;
       }
+      // Une île de l'expédition : { type: chapitre | elite | evenement, id, variante }.
+      const campagneExNoeud = (id, variante = null, type = "chapitre") => ({ type, id, variante });
+      const campagneExVariante = () => Math.random() < .35 ? (Math.random() < .5 ? "miroir" : "quart") : null;
       function campagneExpeditionNouvelle(acte = campagneActe()) {
-        const reserve = acte.chapitres.filter(ch => !ch.fin).map(ch => ch.id);
-        for (let i = reserve.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [reserve[i], reserve[j]] = [reserve[j], reserve[i]];
-        }
+        const reserve = campagneMelanger(acte.chapitres.filter(ch => !ch.fin).map(ch => ch.id));
         const fin = acte.chapitres.find(ch => ch.fin).id;
+        const etapes = [reserve.splice(0, 2).map(id => campagneExNoeud(id, campagneExVariante()))];
+        // Étape 2 : une île de plus ou une halte (Feu de camp ou Marchand).
+        // Sans île en réserve, c'est l'île laissée à l'étape 1 (remplie plus tard).
+        const halte = campagneExNoeud(campagneMelanger(["feu", "marchand"])[0], null, "evenement");
+        const ile = reserve.length ? campagneExNoeud(reserve.shift(), campagneExVariante()) : { ...campagneExNoeud(null), reste: true };
+        etapes.push(campagneMelanger([ile, halte]));
+        if (reserve.length >= 2) etapes.push(reserve.splice(0, 2).map(id => campagneExNoeud(id, campagneExVariante())));
+        // Le chapitre de fin : la voie sûre, ou la voie ★ (une manche de moins, plus d'éclats).
+        etapes.push([campagneExNoeud(fin), campagneExNoeud(fin, campagneMelanger(["miroir", "quart"])[0], "elite")]);
         const ex = {
-          // Étapes de deux îles au choix, puis le chapitre de fin.
-          acte: acte.id, etapes: [...Array.from({ length: Math.ceil(reserve.length / 2) }, (_, k) => reserve.slice(k * 2, k * 2 + 2)), [fin]],
-          chemin: [], etat: "carte", reliques: { lanterne: 0, plume: 0, talisman: false },
-          offre: null, depart: Date.now()
+          version: 2, acte: acte.id, etapes, chemin: [], etat: "carte", reliques: {}, ombres: {},
+          offre: null, evenement: null, enCours: null, depart: Date.now()
         };
         campagneExpeditionEcrire(ex);
         return ex;
       }
+      // Gain d'éclats de lune d'une expédition gagnée.
+      const campagneExpeditionEclats = (ex, elite) => 2 + (elite ? 2 + (ex.reliques.etoile ? 1 : 0) : 0);
       function campagneExpeditionFinChapitre(id, victoire) {
         campagneExpeditionMaj(campagneChapitre(id)?.acte.id, ex => {
-          if (!victoire) { ex.etat = "perdue"; return; }
-          if (ex.chemin[ex.chemin.length - 1] !== id) ex.chemin.push(id);
-          if (ex.chemin.length >= ex.etapes.length) { ex.etat = "gagnee"; return; }
-          // Trois reliques au plus, sans redonner un talisman déjà porté.
-          ex.offre = ["lanterne", "plume", "talisman"].filter(r => r !== "talisman" || !ex.reliques.talisman);
-          ex.etat = "recompense";
+          if (ex.etat !== "carte") return;
+          const k = ex.chemin.length;
+          const i = ex.enCours ?? ex.etapes[k]?.findIndex(n => n.id === id);
+          ex.enCours = null;
+          if (!victoire) { ex.etat = "perdue"; ex.perdu = id; return; }
+          ex.chemin.push(i);
+          // L'île laissée à l'étape 1 revient plus loin sur la route.
+          if (k === 0) ex.etapes.forEach(et => et.forEach(n => {
+            if (n.reste && !n.id) { n.id = ex.etapes[0][1 - i]?.id || null; n.variante = campagneExVariante(); }
+          }));
+          if (ex.chemin.length >= ex.etapes.length) {
+            const elite = ex.etapes[k][i]?.type === "elite";
+            const meta = campagneMeta();
+            ex.eclats = campagneExpeditionEclats(ex, elite);
+            meta.eclats = (meta.eclats || 0) + ex.eclats;
+            meta.expeditions = { ...(meta.expeditions || {}), [ex.acte]: ((meta.expeditions || {})[ex.acte] || 0) + 1 };
+            campagneMetaEcrire(meta);
+            ex.etat = "gagnee";
+            return;
+          }
+          ex.offre = campagneOffreReliques(ex, false);
+          ex.etat = ex.offre.length ? "recompense" : "carte";
         });
       }
 
@@ -45753,6 +49310,7 @@
             background:rgba(255,216,121,.1);border:1px solid rgba(255,216,121,.38)}
           .cp-relique i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-style:normal;background:#ffd879;color:#1b1530;font-size:13px}
           .cp-reliques .cp-vide{font-size:12.5px;color:#9c937f}
+          .cp-bilan{margin:-8px 0 14px;font-size:12px;color:#b9b0e0;letter-spacing:.02em}
           .cp-offre{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:0 0 18px}
           .cp-offre button{display:grid;justify-items:center;gap:8px;padding:18px 12px 16px;border-radius:16px;cursor:pointer;text-align:center;font:inherit;color:inherit;
             background:linear-gradient(180deg,rgba(255,216,121,.1),rgba(255,255,255,.02));border:1px solid rgba(255,216,121,.3)}
@@ -45776,49 +49334,68 @@
         </g>`;
       }
 
+      // Titre et ligne d'une île de l'expédition sur la carte.
+      function campagneExNoeudTextes(n, ex) {
+        if (n.type === "evenement") return [CAMPAGNE_EVENEMENTS[n.id].nom, n.id === "feu" ? "Halte · Plume ou Lanterne" : "Halte · échange de reliques"];
+        if (!n.id) return ["L'île laissée", "celle que vous n'aurez pas prise"];
+        const ch = campagneChapitre(n.id).chapitre;
+        const variante = n.variante === "miroir" ? " · miroir" : n.variante === "quart" ? " · tourné" : "";
+        const repit = (ch.repit || 1) - (n.type === "elite" ? 1 : 0) + (ex.reliques.lanterne || 0);
+        if (n.type === "elite") return [ch.titre, `★ Voie d'élite · une manche de moins${variante}`];
+        if (ch.fin) return [ch.titre, `Voie sûre · ${ch.aube ? `${ch.vagues.length} assaillants` : `répit ${Math.max(1, repit)}`}${variante}`];
+        return [ch.titre, `${ch.gardiens.length} gardiens${ch.balises ? ` · ${ch.balises.length} feux` : ""}${ch.couronnes ? ` · ${ch.couronnes.length} couronnes` : ""}${ch.aube ? ` · ${ch.vagues.length} assaillants` : ` · répit ${Math.max(1, repit)}`}${variante}`];
+      }
+
       function campagneCarteSvg(ex) {
-        const W = 640, H = 360;
         const n = ex.etapes.length;
-        const X = ex.etapes.map(ids => ids.length === 1 ? [300] : [160, 410]);
-        const Y = ex.etapes.map((_, k) => n === 1 ? 44 : Math.round(238 - k * (194 / (n - 1))));
-        const depart = [300, 326];
+        const W = 640, H = n > 3 ? 400 : 340;
+        const X = ex.etapes.map(et => et.length === 1 ? [300] : [150, 400]);
+        const haut = 48, bas = H - 122;
+        const Y = ex.etapes.map((_, k) => n === 1 ? haut : Math.round(bas - k * ((bas - haut) / (n - 1))));
+        const depart = [300, H - 34];
         const etapeCourante = ex.chemin.length;
         const pos = (k, i) => [X[k][i] ?? X[k][0], Y[k]];
-        const choisi = k => ex.chemin[k] ? ex.etapes[k].indexOf(ex.chemin[k]) : -1;
+        const choisi = k => ex.chemin[k] ?? -1;
         // Chemins : or plein pour la route prise, pointillés pâles sinon.
         let routes = "";
         const relier = (a, b, pris) => {
-          routes += `<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="${pris ? "#ffd879" : "rgba(255,230,170,.28)"}" stroke-width="${pris ? 3.2 : 2}" ${pris ? "" : 'stroke-dasharray="3 8"'} stroke-linecap="round"/>`;
+          const my = (a[1] + b[1]) / 2 + 12;
+          routes += `<path d="M${a[0]} ${a[1] + 12} C ${a[0]} ${my}, ${b[0]} ${my}, ${b[0]} ${b[1] + 12}" fill="none" stroke="${pris ? "#ffd879" : "rgba(255,230,170,.28)"}" stroke-width="${pris ? 3.2 : 2}" ${pris ? "" : 'stroke-dasharray="3 8"'} stroke-linecap="round"/>`;
         };
         ex.etapes[0].forEach((_, i) => relier(depart, pos(0, i), choisi(0) === i));
-        for (let k = 1; k < ex.etapes.length; k++) {
+        for (let k = 1; k < n; k++) {
           ex.etapes[k - 1].forEach((_, i) => ex.etapes[k].forEach((__, j) => {
             const visible = choisi(k - 1) < 0 || choisi(k - 1) === i;
             if (visible) relier(pos(k - 1, i), pos(k, j), choisi(k - 1) === i && choisi(k) === j);
           }));
         }
-        // Nœuds.
         let noeuds = "";
-        ex.etapes.forEach((ids, k) => ids.forEach((id, i) => {
+        ex.etapes.forEach((et, k) => et.forEach((nd, i) => {
           const [x, y] = pos(k, i);
-          const ch = campagneChapitre(id).chapitre;
           const fait = choisi(k) === i;
-          const ouvert = k === etapeCourante && ex.etat === "carte";
+          const ouvert = k === etapeCourante && ex.etat === "carte" && !!nd.id;
           const ecarte = k < etapeCourante && !fait;
-          const fin = !!ch.fin;
-          const teinte = fin ? "url(#cpOr)" : ecarte ? "#3a4a3e" : "url(#cpHerbe)";
-          noeuds += `<g class="cp-noeud ${ouvert ? "is-ouvert" : "is-ferme"}" ${ouvert ? `data-noeud="${id}" role="button" tabindex="0" aria-label="${ch.titre}"` : ""} opacity="${ecarte ? .35 : k > etapeCourante ? .62 : 1}">
+          const ch = nd.type !== "evenement" && nd.id ? campagneChapitre(nd.id).chapitre : null;
+          const fin = !!ch?.fin;
+          const [titre, sous] = campagneExNoeudTextes(nd, ex);
+          const teinte = ecarte ? "#3a4a3e" : nd.type === "evenement" ? "#6a5a8a" : nd.type === "elite" ? "url(#cpOr)" : fin ? "url(#cpOr)" : nd.id ? "url(#cpHerbe)" : "#4a5a52";
+          let marque = "";
+          if (nd.type === "evenement") marque = `<circle cx="${x}" cy="${y - 18}" r="15" fill="#ffd879" stroke="#fff1c4" stroke-width="1.5"/><text x="${x}" y="${y - 12.5}" text-anchor="middle" font-size="16" fill="#1b1530" font-family="system-ui">${CAMPAGNE_EVENEMENTS[nd.id].icone}</text>`;
+          else if (nd.type === "elite") marque = `<path d="M${x} ${y - 44} l5.6 11.4 12.6 1.8 -9.1 8.9 2.2 12.5 -11.3 -5.9 -11.3 5.9 2.2 -12.5 -9.1 -8.9 12.6 -1.8 Z" fill="#ffd879" stroke="#fff1c4" stroke-width="1.2"/>`;
+          else if (fin) marque = `<path d="M${x - 9} ${y - 8} v-20 l9 -9 l9 9 v20 Z" fill="#fff1c4" stroke="#b98a2e" stroke-width="1.5"/><path d="M${x} ${y - 46} l4 7 h-8 Z" fill="#ffd879"/>`;
+          else if (!nd.id) marque = `<text x="${x}" y="${y + 6}" text-anchor="middle" font-size="18" fill="#c9bfa9" font-family="system-ui">?</text>`;
+          noeuds += `<g class="cp-noeud ${ouvert ? "is-ouvert" : "is-ferme"}" ${ouvert ? `data-noeud="${nd.id}" data-etape="${k}" data-index="${i}" role="button" tabindex="0" aria-label="${titre}"` : ""} opacity="${ecarte ? .35 : k > etapeCourante ? .62 : 1}">
             ${ouvert ? `<circle cx="${x}" cy="${y + 6}" r="38" fill="url(#cpHalo)"/>` : ""}
-            ${campagneIleSvg(x, y, fin ? 34 : 28, teinte)}
-            ${fin ? `<path d="M${x - 9} ${y - 8} v-20 l9 -9 l9 9 v20 Z" fill="#fff1c4" stroke="#b98a2e" stroke-width="1.5"/><path d="M${x} ${y - 46} l4 7 h-8 Z" fill="#ffd879"/>` : ""}
-            ${fait ? `<circle cx="${x + 30}" cy="${y - 14}" r="11" fill="#ffd879"/><path d="M${x + 25} ${y - 14} l4 4 l7 -8" fill="none" stroke="#1b1530" stroke-width="2.4" stroke-linecap="round"/>` : ""}
+            ${campagneIleSvg(x, y, fin || nd.type === "elite" ? 32 : 26, teinte)}
+            ${marque}
+            ${fait ? `<circle cx="${x + 28}" cy="${y - 14}" r="11" fill="#ffd879"/><path d="M${x + 23} ${y - 14} l4 4 l7 -8" fill="none" stroke="#1b1530" stroke-width="2.4" stroke-linecap="round"/>` : ""}
             <circle class="cp-anneau" cx="${x}" cy="${y + 6}" r="34" fill="none" stroke="${ouvert ? "#ffd879" : "transparent"}" stroke-width="2.2"/>
-            <text x="${x + 46}" y="${y + 4}" text-anchor="start" fill="${ouvert || fait ? "#fff6df" : "#c9bfa9"}" font-family="'Cinzel Decorative',Cinzel,Georgia,serif" font-weight="700" font-size="15">${ch.titre}</text>
-            <text x="${x + 46}" y="${y + 21}" text-anchor="start" fill="#bfb49c" font-family="system-ui,sans-serif" font-size="11.5">${fin ? "Chapitre de fin · " : ""}${ch.gardiens.length} gardiens${ch.balises ? ` · ${ch.balises.length} feux` : ""}${ch.couronnes ? ` · ${ch.couronnes.length} couronnes` : ""}${ch.aube ? ` · ${ch.vagues.length} assaillants` : ` · répit ${ch.repit + (ex.reliques.lanterne || 0)}`}</text>
+            <text x="${x + 44}" y="${y + 2}" text-anchor="start" stroke="#10142e" stroke-width="5" stroke-linejoin="round" paint-order="stroke" fill="${ouvert || fait ? "#fff6df" : "#c9bfa9"}" font-family="'Cinzel Decorative',Cinzel,Georgia,serif" font-weight="700" font-size="14.5">${titre}</text>
+            <text x="${x + 44}" y="${y + 19}" text-anchor="start" stroke="#10142e" stroke-width="4" stroke-linejoin="round" paint-order="stroke" fill="${nd.type === "elite" ? "#ffd879" : "#bfb49c"}" font-family="system-ui,sans-serif" font-size="11">${sous}</text>
           </g>`;
         }));
         // La nuit monte derrière l'expédition.
-        const nuitY = etapeCourante === 0 ? H - 8 : Y[etapeCourante - 1] + 62;
+        const nuitY = etapeCourante === 0 ? H - 8 : Y[etapeCourante - 1] + 56;
         return `<svg class="cp-map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Carte de l'expédition">
           <defs>
             <radialGradient id="cpCiel" cx="50%" cy="10%" r="90%"><stop offset="0" stop-color="#2a3170"/><stop offset=".55" stop-color="#141a3c"/><stop offset="1" stop-color="#090b1a"/></radialGradient>
@@ -45831,8 +49408,8 @@
           <rect width="${W}" height="${H}" fill="url(#cpCiel)"/>
           ${Array.from({ length: 34 }, (_, i) => `<circle cx="${(i * 197) % W}" cy="${(i * 113) % (H - 120)}" r="${i % 5 === 0 ? 1.4 : .8}" fill="#fff" opacity="${.25 + (i % 4) * .12}"/>`).join("")}
           ${routes}
-          ${campagneIleSvg(depart[0], depart[1], 24, "#5e7a52")}
-          <text x="${depart[0] + 36}" y="${depart[1] + 4}" text-anchor="start" fill="#e4dccb" font-family="system-ui,sans-serif" font-size="11" letter-spacing="2">LE VILLAGE</text>
+          ${campagneIleSvg(depart[0], depart[1], 22, "#5e7a52")}
+          <text x="${depart[0] + 34}" y="${depart[1] + 4}" text-anchor="start" fill="#e4dccb" font-family="system-ui,sans-serif" font-size="11" letter-spacing="2">LE VILLAGE</text>
           ${noeuds}
           <rect x="0" y="${nuitY - 60}" width="${W}" height="${H - nuitY + 60}" fill="url(#cpNuit)" pointer-events="none"/>
           <line x1="0" x2="${W}" y1="${nuitY}" y2="${nuitY}" stroke="#6f86ff" stroke-opacity=".55" stroke-width="1.5" pointer-events="none"/>
@@ -45841,14 +49418,10 @@
       }
 
       function campagneReliquesHtml(ex) {
-        const r = ex.reliques;
-        const liste = [];
-        if (r.lanterne) liste.push(["lanterne", r.lanterne > 1 ? ` ×${r.lanterne}` : ""]);
-        if (r.plume) liste.push(["plume", r.plume > 1 ? ` ×${r.plume}` : ""]);
-        if (r.talisman) liste.push(["talisman", ""]);
-        return `<div class="cp-reliques">${liste.length
-          ? liste.map(([cle, n]) => `<span class="cp-relique" title="${CAMPAGNE_RELIQUES[cle].texte}"><i>${CAMPAGNE_RELIQUES[cle].icone}</i>${CAMPAGNE_RELIQUES[cle].nom}${n}</span>`).join("")
-          : `<span class="cp-vide">Aucune relique pour l'instant : chaque chapitre gagné en offre une.</span>`}</div>`;
+        const meta = campagneMeta();
+        const gagnees = (meta.expeditions || {})[ex.acte] || 0;
+        return `${campagneRogueReliquesHtml(ex)}
+          <div class="cp-bilan">☽ ${meta.eclats || 0} éclat${(meta.eclats || 0) > 1 ? "s" : ""} de lune pour la Veillée${gagnees ? ` · ${gagnees} expédition${gagnees > 1 ? "s" : ""} gagnée${gagnees > 1 ? "s" : ""} dans cet acte` : ""}</div>`;
       }
 
       const campagneChoixJoueursHtml = () => `
@@ -45879,7 +49452,7 @@
             const ouvert = i === 0 || progres[recit[i - 1].id];
             const fait = progres[ch.id];
             return `<button type="button" class="cp-chap${ch.fin ? " is-fin" : ""}" data-chapitre="${ch.id}" ${ouvert ? "" : "disabled"}>
-              <span class="cp-num">${ch.fin ? "★" : i + 1}</span>
+              <span class="cp-num"><i>${ch.fin ? "★" : i + 1}</i></span>
               <span><b>${ch.titre}</b><small>${ch.gardiens.length} gardiens${ch.balises ? ` · ${ch.balises.length} feux` : ""}${ch.couronnes ? ` · ${ch.couronnes.length} couronnes` : ""}${ch.aube ? ` · ${ch.vagues.length} assaillants · l'aube à la manche ${ch.aube}` : ` · répit de ${ch.repit} manche${ch.repit > 1 ? "s" : ""}`}</small></span>
               <span class="cp-etat">${fait ? `✓ en ${fait} manches` : ouvert ? "" : "🔒"}</span>
             </button>`;
@@ -45889,13 +49462,17 @@
           let ex = campagneExpedition();
           if (!ex || ex.acte !== acte.id) ex = campagneExpeditionNouvelle(acte);
           if (ex.etat === "recompense") return campagneEcranRecompense();
+          if (ex.etat === "evenement") return campagneEcranHalte();
+          const finale = ex.chemin.length === ex.etapes.length - 1;
           const message = ex.etat === "perdue"
             ? "La nuit a rattrapé l'expédition. On repart du village, avec un nouveau tirage des îles."
             : ex.etat === "gagnee"
-              ? "L'expédition a franchi l'acte. Une nouvelle expédition tire d'autres îles."
+              ? `L'expédition a franchi l'acte${ex.eclats ? ` et rapporté ☽ ${ex.eclats} éclats de lune` : ""}. Une nouvelle expédition tire d'autres îles.`
               : ex.chemin.length === 0
-                ? "Choisissez votre route. Chaque île gagnée offre une relique, gardée jusqu'au bout de l'expédition. Un gardien perdu, et l'expédition repart du village."
-                : "Choisissez la prochaine île.";
+                ? "Chaque île gagnée offre une relique gardée jusqu'au bout ; une halte (Feu de camp, Marchand) remplace une île. Un gardien perdu, et l'expédition repart du village."
+                : finale
+                  ? "Le chapitre de fin. La voie ★ est plus dure (une manche de moins, plateau changé), mais rapporte deux éclats de lune de plus."
+                  : "Choisissez la prochaine île.";
           corps = `<p class="cp-texte">${message}</p>${campagneCarteSvg(ex)}${campagneReliquesHtml(ex)}${campagneChoixJoueursHtml()}`;
         }
         const ex = campagneExpedition();
@@ -45903,7 +49480,7 @@
         const carte = campagneVoile(`
           <div class="cp-kicker">Campagne coop · L'Archipel qui s'éteint</div>
           <h2 class="cp-titre">${acte.titre}</h2>
-          <div class="cp-actes" role="group" aria-label="Actes">${CAMPAGNE_ACTES.map((a, i) => `<button type="button" data-acte="${a.id}" aria-pressed="${a.id === acte.id}">${["I", "II", "III", "IV"][i]}<small>${a.titre.split("· ")[1]}</small></button>`).join("")}${CAMPAGNE_ACTES_A_VENIR.map((t, i) => `<button type="button" disabled>${["I", "II", "III", "IV"][CAMPAGNE_ACTES.length + i]}<small>${t.split("· ")[1]}</small></button>`).join("")}</div>
+          <div class="cp-actes" role="group" aria-label="Actes">${CAMPAGNE_ACTES.map((a, i) => `<button type="button" data-acte="${a.id}" aria-pressed="${a.id === acte.id}" style="--img:url(${campagneImageActe(a.id)})">${CAMPAGNE_CHIFFRES[i]}<small>${a.titre.split("· ")[1]}</small></button>`).join("")}${CAMPAGNE_ACTES_A_VENIR.map((t, i) => `<button type="button" disabled>${["I", "II", "III", "IV"][CAMPAGNE_ACTES.length + i]}<small>${t.split("· ")[1]}</small></button>`).join("")}</div>
           ${campagneOngletsHtml(onglet)}
           ${corps}
           <div class="cp-actions">
@@ -45912,7 +49489,20 @@
             ${termine ? `<button type="button" class="cp-btn is-or" data-action="nouvelle">Nouvelle expédition</button>` : ""}
           </div>`);
         carte.classList.toggle("is-large", large);
-        const lancerNoeud = el => campagneLancer(el.dataset.noeud, { expedition: true });
+        campagneEnScene(carte, acte.id);
+        const lancerNoeud = el => {
+          const e = campagneExpedition();
+          const k = Number(el.dataset.etape), i = Number(el.dataset.index);
+          const nd = e?.etapes?.[k]?.[i];
+          if (!nd || k !== e.chemin.length) return;
+          if (nd.type === "evenement") {
+            campagneExpeditionMaj(e.acte, x => { x.enCours = i; campagneRogueOuvrirEvenement(x, nd.id); });
+            campagneEcranHalte();
+            return;
+          }
+          campagneExpeditionMaj(e.acte, x => { x.enCours = i; });
+          campagneLancer(nd.id, { expedition: true, elite: nd.type === "elite", variante: nd.variante });
+        };
         carte.addEventListener("keydown", ev => {
           const noeud = ev.target.closest?.("[data-noeud]");
           if (noeud && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); lancerNoeud(noeud); }
@@ -45941,26 +49531,60 @@
       /** Relique au choix après un chapitre gagné de l'expédition. */
       function campagneEcranRecompense() {
         campagneStyleCarte();
+        campagneRogueStyle();
         const ex = campagneExpedition();
         if (!ex || ex.etat !== "recompense") return campagneOuvrir("expedition");
-        const dernier = campagneChapitre(ex.chemin[ex.chemin.length - 1])?.chapitre;
+        const k = ex.chemin.length - 1;
+        const dernier = ex.etapes[k]?.[ex.chemin[k]];
+        const titre = dernier?.id ? campagneChapitre(dernier.id)?.chapitre.titre : "";
         const carte = campagneVoile(`
-          <div class="cp-kicker">Expédition · ${dernier ? dernier.titre : ""} gagné</div>
+          <div class="cp-kicker">Expédition · ${titre} gagné</div>
           <h2 class="cp-titre">Une relique pour la route</h2>
           <p class="cp-texte">Elle reste avec l'équipe jusqu'au bout de l'expédition.</p>
           <div class="cp-offre">${ex.offre.map(cle => {
             const r = CAMPAGNE_RELIQUES[cle];
-            return `<button type="button" data-relique="${cle}"><i>${r.icone}</i><b>${r.nom}</b><small>${r.texte}</small></button>`;
+            return `<button type="button" data-relique="${cle}"><i>${r.icone}</i>${r.rare ? `<small class="cp-rare">Rare</small>` : ""}<b>${r.nom}</b><small>${r.texte}</small></button>`;
           }).join("")}</div>
           ${campagneReliquesHtml(ex)}`);
+        carte.classList.add("is-large");
+        campagneEnScene(carte, ex.acte);
         carte.addEventListener("click", ev => {
           const choix = ev.target.closest("[data-relique]")?.dataset.relique;
           if (!choix) return;
           campagneExpeditionMaj(ex.acte, e => {
-            if (choix === "talisman") e.reliques.talisman = true;
-            else e.reliques[choix] = (e.reliques[choix] || 0) + 1;
+            campagneDonnerRelique(e, choix);
             e.offre = null;
             e.etat = "carte";
+          });
+          playSfx("crownTake");
+          campagneOuvrir("expedition");
+        });
+      }
+
+      /** Halte de l'expédition : Feu de camp ou Marchand. */
+      function campagneEcranHalte() {
+        campagneStyleCarte();
+        campagneRogueStyle();
+        const ex = campagneExpedition();
+        if (!ex || ex.etat !== "evenement" || !ex.evenement) return campagneOuvrir("expedition");
+        const e = CAMPAGNE_EVENEMENTS[ex.evenement.type];
+        const carte = campagneVoile(`
+          <div class="cp-kicker">Expédition · halte</div>
+          <h2 class="cp-titre">${e.icone} ${e.nom}</h2>
+          <p class="cp-texte">${e.texte}</p>
+          <div class="cp-evt">${campagneEvenementChoix(ex).map((ch, i) => `<button type="button" data-choix="${i}" ${ch.desactive ? "disabled" : ""}><i>${ch.icone}</i><span><b>${ch.libelle}</b><small>${ch.detail}</small></span></button>`).join("")}</div>
+          ${campagneReliquesHtml(ex)}`);
+        carte.classList.add("is-large");
+        campagneEnScene(carte, ex.acte);
+        carte.addEventListener("click", ev => {
+          const choix = ev.target.closest("[data-choix]");
+          if (!choix || choix.disabled) return;
+          campagneExpeditionMaj(ex.acte, x => {
+            campagneEvenementChoix(x)[Number(choix.dataset.choix)]?.faire(x);
+            x.chemin.push(x.enCours ?? 0);
+            x.enCours = null;
+            x.evenement = null;
+            x.etat = "carte";
           });
           campagneOuvrir("expedition");
         });
@@ -45974,7 +49598,7 @@
           <div class="cp-kicker">${acte.titre} · Expédition</div>
           <h2 class="cp-titre">${victoire ? "L'acte est gagné" : cp.but === "siege" ? "Le village est tombé" : "La nuit vous a rattrapés"}</h2>
           <p class="cp-texte">${victoire
-            ? `${chapitre.titre} est franchi en ${state.round} manches : l'expédition a gagné ${acte.titre}. ${campagneSuiteTexte(acte)}`
+            ? `${chapitre.titre} est franchi${cp.elite ? " par la voie ★" : ""} en ${state.round} manche${state.round > 1 ? "s" : ""} : l'expédition a gagné ${acte.titre}.${ex?.eclats ? ` ☽ ${ex.eclats} éclats de lune pour la Veillée du Roguelite.` : ""} ${campagneSuiteTexte(acte)}`
             : campagneDefaiteTexte(cp, "L'expédition repart du village, avec un nouveau tirage des îles.")}</p>
           <div class="cp-actions">
             <button type="button" class="cp-btn" data-action="carte">Voir la carte</button>
@@ -46271,6 +49895,8 @@
             faire: c => { c.ombres[k] = Math.max(0, (c.ombres[k] || 0) - 1); }
           }));
           choix.push({ icone: "➶", libelle: "Tailler une Plume", detail: CAMPAGNE_RELIQUES.plume.texte, faire: c => campagneDonnerRelique(c, "plume") });
+          // Expédition : le feu peut aussi raviver une Lanterne.
+          if (co.acte && (co.reliques.lanterne || 0) < 2) choix.push({ icone: "✺", libelle: "Raviver une Lanterne", detail: CAMPAGNE_RELIQUES.lanterne.texte, faire: c => campagneDonnerRelique(c, "lanterne") });
         } else if (e.type === "marchand") {
           (e.trocs || []).forEach(([donne, recoit]) => choix.push({
             icone: CAMPAGNE_RELIQUES[recoit].icone,
@@ -46369,6 +49995,7 @@
           ${corps}
           <div class="cp-actions">${actions}</div>`);
         carte.classList.add("is-large");
+        campagneEnScene(carte, "nuit", ["☾", "La longue nuit"]);
         const choisirNoeud = i => {
           const c = campagneRogue();
           const n = c?.noeuds?.[i];
@@ -46483,7 +50110,7 @@
         const { acte, chapitre, index } = trouve;
         state.inputLocked = true;
         const carte = campagneVoile(`
-          <div class="cp-kicker">${acte.titre} · ${chapitre.fin ? "Chapitre de fin" : `Chapitre ${index + 1}`}</div>
+          <div class="cp-kicker">${acte.titre} · ${chapitre.fin ? "Chapitre de fin" : `Chapitre ${index + 1}`}${cp.elite ? " · ★ élite" : ""}${cp.variante ? (cp.variante === "miroir" ? " · en miroir" : " · tourné") : ""}</div>
           <h2 class="cp-titre">${chapitre.titre}</h2>
           <p class="cp-texte">${chapitre.texte}</p>
           <div class="cp-regles">
@@ -46573,7 +50200,7 @@
       }
 
       /* =====================================================================
-         AVENTURE SOLO — « La Grande Traversée » (région I : les Îles du Levant)
+         AVENTURE SOLO — « La Grande Traversée » (régions : AVENTURE_REGIONS)
 
          Choix de Taekun (doc « Campagne solo : aventure continue », 15/11) :
          forme A (monde ouvert, ponts qu'on fait pivoter, îles trouvées qu'on
@@ -46591,10 +50218,29 @@
            se lèvent et la partie reprend ses vraies règles (cartes, CPU), sur
            le terrain tel qu'on l'a laissé. Pas de pose d'île. Gagné : un
            porteur de ta troupe passe la Porte (point validé au début de ton
-           tour, comme au village), ou tous ses gardiens tombent. Perdu : le
-           rival ramène la couronne chez lui, ou ton héros tombe. On reprend
+           tour, comme au village). Perdu : le
+           rival ramène la couronne chez lui. On reprend
            alors juste avant l'arène.
-         — Le rival vaincu te rejoint : il marche derrière toi.
+         — PRÉPARER LE TERRAIN : le rival est visible de loin. Depuis la berge
+           d'en face, tout son terrain est à portée : on y pose les îles
+           trouvées (deux sont hors du chemin) et on fait pivoter deux îles de
+           l'arène, `tours` quarts de tour au total. Entrer = attaquer. Perdu,
+           on revient devant l'arène avec ses tours, pour repenser le terrain.
+         — LA TROUPE : chaque personnage a un don (AVENTURE_DONS), utile en
+           voyage et en duel. Un seul des deux voyageurs croisés te suit.
+         — CHACUN SE RELÈVE UNE FOIS : la couronne reste sur la dernière case et
+           le tombé revient au début du tour de son camp, à l'entrée de
+           l'arène (toi) ou devant son village (le rival). La seconde chute
+           est définitive : héros perdu = duel perdu, rivaux tous perdus =
+           duel gagné.
+         — Le rival vaincu te rejoint : il marche derrière toi. Deux défaites
+           de suite devant le même rival : il baisse d'un niveau.
+         — LES BRISANTS (région II) : une île fissurée tombe dès que plus
+           personne ne s'y tient après y être passé. En duel, elle tombe à
+           l'ouverture du tour qui suit. Trois routes mènent à la berge ; aux
+           haltes, on peut toujours revenir (↺) si le chemin s'est effondré.
+           L'arène gagnée se ressoude : le sanctuaire reste toujours atteignable.
+         — Au sanctuaire, la troupe passe d'elle-même à la région suivante.
 
          Tout le monde de la région vit dans `AV` (module) et se sauvegarde à
          chaque pas sur l'appareil (AVENTURE_CLE). `state.rules.aventure` ne
@@ -46603,7 +50249,9 @@
 
          Lancement : bouton ☼ AVENTURE du menu, ou ?aventure dans l'adresse.
          ===================================================================== */
-      const AVENTURE_CLE = "ilyos-aventure-v1";
+      // ?aventure=brisants ouvre directement une région, avec sa sauvegarde à elle.
+      const AVENTURE_DIRECTE = new URLSearchParams(location.search).get("aventure") || "";
+      const AVENTURE_CLE = "ilyos-aventure-v1" + (AVENTURE_DIRECTE ? `-${AVENTURE_DIRECTE}` : "");
       const AVENTURE_GRID = 21;
 
       const AVENTURE_HEROS = [
@@ -46612,6 +50260,18 @@
         { modele: "hero2", portrait: "assets/collection/portrait-rogue.webp" },
         { modele: "hero3", portrait: "assets/collection/portrait-barbarian.webp" }
       ];
+
+      /* Un don par personnage, une carte par tour en duel (sauf le chevalier).
+         Les dons de voyage sont lus par avDon(). */
+      const AVENTURE_DONS = {
+        hero0: { nom: "Chevalier", portrait: "assets/hud/knight-portrait.png", texte: "Se rattrape à sa première chute" },
+        hero1: { nom: "Mage", portrait: "assets/hud/mage-portrait.png", carte: "MAGIC", texte: "Un quart de tour de plus avant le duel" },
+        hero2: { nom: "Rôdeuse", portrait: "assets/collection/portrait-rogue.webp", carte: "MOVE", texte: "Saute par-dessus une case de vide" },
+        hero2Hooded: { nom: "Éclaireur du Gué", portrait: "assets/collection/portrait-rogue-hooded.webp", carte: "MOVE", texte: "Saute par-dessus une case de vide" },
+        hero3: { nom: "Barbare", portrait: "assets/collection/portrait-barbarian.webp", carte: "PUSH", texte: "Brise les rochers" },
+        heroSkeletonWarrior: { nom: "Naufragé", portrait: "assets/collection/portrait-skeleton-warrior.webp", carte: "PUSH", texte: "Fidèle depuis sa défaite" }
+      };
+      const AV_CARTES = { MOVE: "assets/cartes/kaykit/deplacer-face.webp", PUSH: "assets/cartes/kaykit/pousser-gazon.webp", MAGIC: "assets/cartes/kaykit/magie-gazon.webp" };
 
       /* Région I. Coordonnées [ligne, colonne] sur 21 × 21 ; ligne 0 au nord.
          Ton village au sud-est, le camp du Gué au nord-est, le sanctuaire à
@@ -46657,14 +50317,26 @@
           F5: [[15, 11], [16, 11], [16, 12]],
           F6: [[19, 12], [20, 12], [20, 13]]
         },
-        ponts: { P1: [12, 16], P2: [2, 6] },
+        ponts: { P1: [12, 16], P2: [2, 6], R5: [2, 14], R9: [4, 12] },
+        // La berge d'où l'on prépare, le rectangle façonnable [r0, c0, r1, c1],
+        // le cadrage [r, c, côté] et les quarts de tour permis dans l'arène.
+        preparation: { berge: ["N1", "N2"], zone: [1, 9, 9, 19], cadre: [5.5, 15, 11], tours: 2 },
         arene: ["R1", "R8", "R4", "R2", "RV", "R5", "R7", "R6", "R9", "G"],
         sanctuaire: "S",
-        objets: [{ id: "ile-prairie", r: 17, c: 15, forme: [[0, 0], [1, 0], [1, 1]] }],
+        objets: [
+          { id: "ile-prairie", r: 17, c: 15, forme: [[0, 0], [1, 0], [1, 1]] },
+          // Hors du chemin : on les atteint en se servant de la première île.
+          { id: "ile-est", r: 12, c: 20, forme: [[0, 0], [1, 0], [2, 0]] },
+          // Sous un rocher, à deux pas du départ : il faut un barbare.
+          { id: "ile-rocher", r: 20, c: 18, forme: [[0, 0], [0, 1], [1, 0], [1, 1]] }
+        ],
+        rochers: [{ id: "rocher-hameau", r: 20, c: 18 }],
+        // Deux voyageurs isolés à l'ouest ; un seul te suivra.
+        rencontre: { places: [[15, 11], [16, 11]], modeles: ["hero3", "hero1", "hero2"] },
         rival: {
-          id: "gue", nom: "LE GUÉ", modele: "hero3", secours: "hero2Hooded",
-          portrait: "assets/collection/portrait-barbarian.webp",
-          gardiens: [[2, 14], [3, 17]], niveau: "easy",
+          id: "gue", nom: "LE GUÉ", modele: "hero2Hooded",
+          portrait: "assets/collection/portrait-rogue-hooded.webp",
+          gardiens: [[2, 14], [3, 17]], niveau: "normal",
           porte: [[2, 10], [3, 10], [4, 10]], village: { r: 0, c: 20 }
         },
         decor: [
@@ -46672,7 +50344,7 @@
           ["F:Tree_1_A", 17, 15, 1.1, .3, -.25, -.2], ["F:Tree_2_B", 18, 16, 1.0, 1.2, -.2, .2],
           ["F:Bush_1_A", 17, 16, 0.32, 0, 0.36, 0.36], ["F:Grass_1_A", 18, 17, 0.25, 0, 0.36, -0.36],
           ["F:Tree_3_A", 16, 18, .9, 2.1, .3, .25], ["F:Grass_2_A", 15, 17, 0.25, 1, -0.36, 0.36],
-          ["F:Bush_4_A", 20, 18, 0.32, 0, -0.36, 0.36], ["F:Rock_1_C", 17, 19, 0.32, .4, 0.36, -0.36],
+          ["F:Rock_1_C", 17, 19, 0.32, .4, 0.36, -0.36],
           ["F:Bush_2_B", 14, 17, 0.32, 2, 0.36, -0.36],
           // berge nord
           ["F:Tree_4_A", 10, 15, 1.15, .5, -.25, -.2], ["F:Rock_2_A", 8, 18, 0.32, 0, 0.36, -0.36],
@@ -46682,7 +50354,7 @@
           ["MP:flag_red", 0, 19, 1.0, 0, -.2, -.2], ["MP:barrel", 2, 18, .32, 0, .25, -.25],
           ["MP:crate_A_big", 4, 18, .38, .5, .25, .25], ["F:Tree_Bare_1_B", 5, 13, 1.2, 2, -.2, .2],
           ["F:Rock_3_D", 1, 12, 0.32, 0, -0.36, -0.36], ["MP:target", 3, 15, .6, 1.2, -.3, -.3],
-          ["F:Bush_1_C", 4, 11, 0.32, 0, -0.36, 0.36],
+          ["F:Bush_1_C", 5, 14, 0.32, 0, -0.36, 0.36],
           // la Porte et l'ouest
           ["MB:neutral/wall_straight_gate", 3, 10, .95, Math.PI / 2],
           ["F:Tree_2_A", 1, 8, 1.0, 2.5, -.2, -.2], ["F:Rock_1_A", 2, 7, 0.32, 0, 0.36, 0.36],
@@ -46692,7 +50364,107 @@
           ["F:Bush_3_B", 2, 1, 0.32, 0, -0.36, -0.36],
           // îles lointaines
           ["F:Tree_1_B", 13, 5, 1.0, .3], ["F:Tree_Bare_1_A", 17, 10, 1.3, .8], ["F:Rock_1_D", 9, 3, .5, .3],
-          ["F:Tree_3_B", 12, 19, .95, 1.1], ["F:Bush_2_C", 16, 11, .4, 0], ["F:Tree_4_B", 20, 12, 1.0, 2]
+          ["F:Tree_3_B", 12, 19, .95, 1.1], ["F:Bush_2_C", 16, 12, .32, 0, .34, .34], ["F:Tree_4_B", 20, 12, 1.0, 2]
+        ]
+      }, {
+        /* Région II. Tu arrives à l'est ; trois routes partent du carrefour A2
+           et se rejoignent sur la berge (B1-B3) : au nord, courte et fissurée ;
+           au centre, derrière un rocher ; au sud, longue et sûre, par deux
+           ponts, avec deux voyageurs. */
+        id: "brisants",
+        nom: "Les Brisants",
+        phrase: "Les îles fendues tombent derrière toi",
+        depart: [10, 19],
+        village: { r: 20, c: 20 },
+        iles: {
+          A1: [[9, 19], [10, 19], [10, 20], [11, 19]],
+          A2: [[10, 18], [10, 17], [11, 17]],
+          // Route du nord
+          NF1: [[9, 17], [8, 17], [8, 16]],
+          NF2: [[7, 16], [6, 16], [6, 15]],
+          NF3: [[6, 14], [5, 14], [5, 13]],
+          // Route du centre
+          C1: [[10, 16], [10, 15], [11, 15]],
+          C2: [[10, 14], [9, 14], [9, 13], [10, 13]],
+          C3: [[10, 12]],
+          // Route du sud
+          S1: [[12, 17], [13, 17], [13, 16]],
+          PA: [[15, 15], [15, 16], [15, 17]],
+          S2: [[17, 16], [17, 15], [18, 15]],
+          S3: [[17, 14], [17, 13], [18, 13]],
+          S4: [[16, 13], [16, 12], [16, 11]],
+          PB: [[14, 10], [14, 11], [14, 12]],
+          S5: [[12, 11], [12, 10], [11, 10]],
+          // La berge
+          B1: [[10, 11], [10, 10], [9, 10]],
+          B2: [[8, 10], [7, 10], [7, 11]],
+          B3: [[6, 11], [5, 11], [6, 10]],
+          // L'arène des Naufragés
+          E1: [[7, 8], [7, 7], [6, 8]],
+          E2: [[8, 7], [9, 7], [9, 6]],
+          // Tournée, elle ouvre la voie de la Porte.
+          E3: [[10, 4], [10, 5], [10, 6]],
+          U1: [[6, 7], [5, 7], [5, 6]],
+          U2: [[4, 6], [4, 5], [3, 5]],
+          U3: [[3, 4], [3, 3], [2, 3]],
+          U4: [[2, 2], [1, 2], [2, 1]],
+          RV: [[0, 1], [1, 1], [1, 0]],
+          M1: [[8, 5], [8, 4], [7, 4]],
+          M0: [[5, 3], [5, 4], [6, 3]],
+          M2: [[9, 3], [9, 2], [10, 2]],
+          M3: [[11, 2], [11, 3]],
+          // Le parvis, puis la Porte au bout.
+          K: [[12, 3], [12, 4], [12, 5]],
+          G: [[12, 0], [12, 1], [12, 2]],
+          // Le sanctuaire
+          W1: [[13, 4], [14, 4], [14, 3]],
+          S: [[16, 3], [15, 3], [16, 2], [16, 4], [17, 3]],
+          // Îles lointaines
+          F1: [[2, 18], [2, 19], [3, 19]],
+          F2: [[19, 19], [18, 19], [18, 20]],
+          F3: [[19, 7], [19, 8], [18, 8]],
+          F4: [[2, 11], [2, 12], [1, 12]],
+          F5: [[14, 7], [15, 7]]
+        },
+        fissurees: ["NF1", "NF2", "NF3", "C3", "E2", "M1", "M3"],
+        haltes: ["A1", "B1", "B2", "B3"],
+        ponts: { PA: [15, 16], PB: [14, 11], E3: [10, 5], M1: [8, 5], M0: [5, 4] },
+        preparation: { berge: ["B1", "B2", "B3"], zone: [1, 0, 13, 9], cadre: [7, 5.5, 14], tours: 2 },
+        arene: ["E1", "E2", "E3", "U1", "U2", "U3", "U4", "RV", "M0", "M1", "M2", "M3", "K", "G"],
+        sanctuaire: "S",
+        // Plus la route est longue ou gardée, plus l'île trouvée sert au duel.
+        objets: [
+          { id: "ile-nord", r: 5, c: 13, forme: [[0, 0], [1, 0]] },
+          { id: "ile-coeur", r: 9, c: 13, forme: [[0, 1], [1, 1], [2, 1], [2, 0]] },
+          { id: "ile-sud", r: 12, c: 10, forme: [[0, 0], [0, 1], [1, 1]] }
+        ],
+        rochers: [{ id: "rocher-brisants", r: 10, c: 15 }],
+        rencontre: { places: [[18, 15], [18, 13]], modeles: ["hero1", "hero2", "hero0", "hero3"] },
+        rival: {
+          id: "naufrages", nom: "LES NAUFRAGÉS", modele: "heroSkeletonWarrior",
+          portrait: "assets/collection/portrait-skeleton-warrior.webp",
+          gardiens: [[5, 6], [10, 4], [12, 4]], niveau: "hard",
+          porte: [[12, 0], [12, 1], [12, 2]], village: { r: 0, c: 0 }
+        },
+        // Rien sur les îles fissurées : le décor ne tombe pas avec elles.
+        decor: [
+          ["F:Tree_Bare_1_A", 9, 19, 1.25, .4, -.2, -.2], ["MP:crate_long_empty", 11, 19, .3, .5, .1, .1],
+          ["MP:barrel", 10, 20, .32, 0, .25, -.25], ["F:Rock_2_A", 11, 17, .34, .6, .32, .32],
+          ["F:Tree_Bare_1_C", 11, 15, 1.2, 1.4], ["F:Rock_1_C", 9, 14, .34, 1, .3, -.32], ["F:Grass_1_A", 10, 13, .25, 0, -.34, .34],
+          ["F:Tree_1_A", 13, 17, 1.05, .3, .22, .2], ["F:Bush_1_A", 12, 17, .32, 0, .34, -.34],
+          ["F:Tree_2_B", 17, 16, 1.0, 1.2, .24, .22], ["F:Grass_2_A", 17, 14, .25, 1, .34, .34],
+          ["F:Tree_3_A", 16, 13, .95, 2.1, .25, .25], ["F:Bush_2_B", 16, 11, .32, 2, -.34, .34],
+          ["F:Rock_3_D", 12, 10, .34, .3, -.32, .32],
+          ["F:Tree_4_A", 7, 11, 1.1, .5, .24, .2], ["MP:target", 5, 11, .55, 2.6, .2, -.2], ["F:Bush_3_A", 9, 10, .3, 1, .36, .36],
+          ["MB:neutral/building_destroyed", 1, 1, .8, .6, 0, 0], ["MP:tent", 2, 3, .8, .4],
+          ["MP:flag_green", 1, 0, 1.0, 0, -.2, -.2], ["MP:crate_open", 4, 6, .36, .5, .25, -.25],
+          ["F:Tree_Bare_2_B", 5, 7, 1.15, 2, .24, -.2], ["F:Tree_Bare_1_B", 9, 2, 1.25, .9, -.2, .2], ["MP:barrel", 3, 5, .3, 0, .28, -.28],
+          ["F:Rock_3_B", 6, 3, .34, .2, -.3, .3],
+          ["MB:neutral/wall_straight_gate", 12, 1, .95, 0],
+          ["F:Tree_2_A", 14, 3, 1.0, 2.5, -.2, .2], ["MB:yellow/building_tower_A_yellow", 17, 3, 1.35, 0],
+          ["F:Bush_3_B", 16, 2, .32, 0, -.36, .36], ["F:Rock_1_A", 16, 4, .32, 0, .36, .36],
+          ["F:Tree_1_B", 2, 19, 1.0, .3], ["F:Tree_Bare_2_A", 18, 19, 1.3, .8], ["F:Tree_3_B", 19, 8, .95, 1.1],
+          ["F:Tree_4_B", 2, 12, 1.0, 2], ["F:Tree_Bare_1_A", 14, 7, 1.2, 1]
         ]
       }];
 
@@ -46704,7 +50476,10 @@
         return source?.rules?.aventure || null;
       }
       const aventureDuel = (source = state) => !!aventure(source)?.duel;
-      const avRegion = () => AVENTURE_REGIONS.find(r => r.id === AV?.region) || AVENTURE_REGIONS[0];
+      const avRegionDe = id => AVENTURE_REGIONS.find(r => r.id === id) || AVENTURE_REGIONS[0];
+      const avRegion = () => avRegionDe(AV?.region || aventure()?.region); // dans le Worker, pas d'AV
+      const avRegionSuivante = id => AVENTURE_REGIONS[AVENTURE_REGIONS.indexOf(avRegionDe(id)) + 1] || null;
+      const avNumero = () => ["I", "II", "III", "IV"][AVENTURE_REGIONS.indexOf(avRegion())];
 
       /* ---------- Sauvegarde continue --------------------------------------- */
       function avLire() {
@@ -46717,13 +50492,15 @@
         AV.pos = [heros.r, heros.c];
         AV.iles = state.islands.filter(is => is.avCle).map(is => ({ cle: is.avCle, cells: is.cells.map(([r, c]) => [r, c]), sac: is.avSac || null }));
         AV.compagnons = (state.characters || []).filter(g => g.avRecrue).map(g => ({ modele: g.modele, r: g.r, c: g.c, portrait: g.avPortrait }));
+        AV.rivaux = (state.characters || []).filter(g => g.avRival).map(g => [g.r, g.c]);
         try { localStorage.setItem(AVENTURE_CLE, JSON.stringify(AV)); } catch (_) { }
       }
 
       /* ---------- Hooks : taille, règles, rendu ------------------------------ */
       const aventureNormalizeBase = normalizeBoardSize;
       normalizeBoardSize = function normalizeBoardSizeAventure(taille) {
-        if ((aventurePreparation || aventure()) && Number(taille) === AVENTURE_GRID) return AVENTURE_GRID;
+        // Le Worker du CPU reçoit la taille avant la position : il l'accepte telle quelle.
+        if ((aventurePreparation || aventure() || MOTEUR_DANS_WORKER) && Number(taille) === AVENTURE_GRID) return AVENTURE_GRID;
         return aventureNormalizeBase(taille);
       };
       const aventureIsSanctuaryBase = isSanctuary;
@@ -46763,7 +50540,13 @@
       resetArtifactObject = function resetArtifactObjectAventure(artifact) {
         if (!aventure() || !artifact) return aventureResetBase(artifact);
         const heros = (state.characters || []).find(g => g.id === AV?.herosId) || (state.characters || []).find(g => g.avHeros);
-        if (heros && artifact === state.artifact) {
+        // En duel, une couronne poussée dans le vide reste au bord le plus proche.
+        const bord = aventureDuel() && artifact === state.artifact ? avCaseLibreProche(artifact.r, artifact.c) : null;
+        if (bord) {
+          artifact.active = true;
+          artifact.carrierId = null;
+          [artifact.r, artifact.c] = bord;
+        } else if (heros && artifact === state.artifact) {
           artifact.active = true;
           artifact.carrierId = heros.id;
           artifact.r = heros.r;
@@ -46780,6 +50563,12 @@
           return character.modele;
         }
         return aventureHerosAssetBase(character, index);
+      };
+      // Le portrait du HUD est celui du héros choisi et du rival de la région.
+      const aventurePortraitBase = progressionPortraitDuJoueur;
+      progressionPortraitDuJoueur = function progressionPortraitDuJoueurAventure(joueur) {
+        if (!aventure() || !AV || !joueur) return aventurePortraitBase(joueur);
+        return joueur.id === 0 ? avPortraitHeros() : avRegion().rival.portrait;
       };
       // Pas de plongeon d'ouverture : on arrive déjà auprès du héros.
       const aventurePlongeeBase = kaykitPlongeeOuverture;
@@ -46815,6 +50604,7 @@
         state.players[0].name = "VOYAGEUR";
         state.players[1].name = region.rival.nom;
         state.players[1].isAI = true;
+        state.players[1].nomPropre = true;
         state.players[1].aiDifficulty = region.rival.niveau;
         state.players[0].villages = [{ ...region.village }];
         state.players[0].village = { ...region.village };
@@ -46824,7 +50614,7 @@
         state.islands = [];
         state.characters = [];
         const sauvees = new Map((AV.iles || []).filter(i => !i.sac).map(i => [i.cle, i.cells]));
-        Object.entries(region.iles).forEach(([cle, cells]) => avAjouterIle(cle, sauvees.get(cle) || cells));
+        Object.entries(region.iles).filter(([cle]) => !AV.tombees.includes(cle)).forEach(([cle, cells]) => avAjouterIle(cle, sauvees.get(cle) || cells));
         (AV.iles || []).filter(i => i.sac).forEach(i => {
           const ile = avAjouterIle(i.cle, i.cells);
           ile.avSac = i.sac;
@@ -46833,8 +50623,12 @@
         state.characters.push({ id: "av-heros", player: 0, r: hr, c: hc, modele: AV.heros, avHeros: true });
         AV.herosId = "av-heros";
         (AV.compagnons || []).forEach((g, i) => {
-          state.characters.push({ id: `av-compagnon-${i}`, player: 0, r: g.r, c: g.c, modele: g.modele, avRecrue: true, avPortrait: g.portrait });
+          // Arrivée dans une région : la troupe se range autour du héros.
+          const [r, c] = g.r == null ? avCaseLibreProche(hr, hc) : [g.r, g.c];
+          state.characters.push({ id: `av-compagnon-${i}`, player: 0, r, c, modele: g.modele, avRecrue: true, avPortrait: g.portrait });
         });
+        if (!AV.vaincus.includes(region.rival.id)) avPlacerRival(AV.rivaux?.length ? AV.rivaux : region.rival.gardiens);
+        avPlacerEtrangers();
         state.nextCharId = 400;
         state.currentPlayer = 0;
         state.round = 1;
@@ -46846,9 +50640,176 @@
         state.couronnesEnAttente = [];
         state.islandPlacedThisTurn = true;
         // Modèles différés (rival, recrues) : chargés dès l'arrivée.
-        [region.rival.modele, region.rival.secours, AV.heros, ...(AV.compagnons || []).map(g => g.modele)]
+        [region.rival.modele, ...avModelesRencontre(), AV.heros, ...(AV.compagnons || []).map(g => g.modele)]
           .forEach(m => { try { ensureKayKitAsset(m); } catch (_) { } });
       }
+
+      // Le rival attend chez lui, visible de loin : on prépare en le voyant.
+      function avPlacerRival(places) {
+        const rival = avRegion().rival;
+        const modele = rival.modele;
+        places.forEach(([r, c], i) => {
+          if (characterAt(r, c)) return;
+          state.characters.push({ id: `av-${rival.id}-${i}`, player: 1, r, c, modele, avRival: rival.id });
+        });
+      }
+
+      // Les deux voyageurs croisés : jamais le même personnage que le héros.
+      function avModelesRencontre() {
+        const deja = [AV.heros, ...(state?.characters || []).filter(g => g.avRecrue).map(g => g.modele)];
+        return AV.rencontre ? [] : avRegion().rencontre.modeles.filter(m => !deja.includes(m)).slice(0, 2);
+      }
+      function avPlacerEtrangers() {
+        const places = avRegion().rencontre.places;
+        avModelesRencontre().forEach((modele, i) => {
+          const [r, c] = places[i];
+          if (characterAt(r, c)) return;
+          state.characters.push({ id: `av-etranger-${i}`, player: 0, r, c, modele, avEtranger: true });
+        });
+      }
+
+      /* ---------- Îles fissurées --------------------------------------------- */
+      // L'arène gagnée se ressoude : plus rien n'y tombe.
+      const avFissuree = ile => !!ile && (avRegion().fissurees || []).includes(ile.avCle)
+        && !(avRegion().arene.includes(ile.avCle) && AV.vaincus.includes(avRegion().rival.id));
+      const avOccupee = ile => (state.characters || []).some(g => ile.cells.some(([r, c]) => r === g.r && c === g.c));
+
+      function avFaireTomber(ile) {
+        if (!ilyosSimulationActive) effondrementAnimerChute(ile);
+        state.islands = state.islands.filter(is => is.id !== ile.id);
+        if (state.selectedIslandId === ile.id) state.selectedIslandId = null;
+        const couronne = state.artifact;
+        if (couronne?.active && !couronne.carrierId && ile.cells.some(([r, c]) => r === couronne.r && c === couronne.c)) resetArtifactObject(couronne);
+      }
+      // En voyage : `cases` = celles que la troupe vient de fouler.
+      function avEffondrer(cases) {
+        if (!avRegion().fissurees) return;
+        state.islands.filter(avFissuree).forEach(ile => {
+          const foulee = AV.foulees.includes(ile.avCle)
+            || ile.cells.some(([r, c]) => cases.some(p => p[0] === r && p[1] === c));
+          if (!foulee) return;
+          if (!AV.foulees.includes(ile.avCle)) AV.foulees.push(ile.avCle);
+          if (avOccupee(ile)) return;
+          AV.tombees.push(ile.avCle);
+          avFaireTomber(ile);
+        });
+      }
+      // En duel, à l'ouverture d'un tour. Tout est dans les règles : le CPU le voit.
+      function avEffondrerDuel() {
+        const av = aventure();
+        if (!av.fissures?.length) return;
+        const foulees = new Set(av.foulees || []);
+        state.islands.filter(is => av.fissures.includes(is.id)).forEach(ile => {
+          if (avOccupee(ile)) foulees.add(ile.id);
+          else if (foulees.has(ile.id)) { foulees.delete(ile.id); avFaireTomber(ile); }
+        });
+        avMajRegle({ foulees: [...foulees] });
+      }
+      // Après la victoire, la Porte doit rester atteignable : l'arène reprend sa
+      // forme d'avant le duel, à défaut sa forme d'origine.
+      function avRouvrirArene(photo) {
+        const region = avRegion();
+        const heros = avHeros();
+        if (!heros) return;
+        const ouverte = () => region.rival.porte.some(([r, c]) => (heros.r === r && heros.c === c) || avChemin([heros.r, heros.c], [r, c]));
+        const poser = iles => {
+          state.islands = iles;
+          state.characters.forEach(g => {
+            const seul = !state.characters.some(o => o !== g && o.r === g.r && o.c === g.c);
+            if (isLand(g.r, g.c) && seul) return;
+            const place = avCaseLibreProche(g.r, g.c, g);
+            if (place) [g.r, g.c] = place;
+          });
+          if (kaykit3D) kaykit3D.islandsSignature = null;
+        };
+        if (photo?.iles) poser(photo.iles);
+        if (ouverte()) return;
+        AV.sac.forEach(p => { p.pose = false; });
+        poser(state.islands.filter(is => !is.avSac && !region.arene.includes(is.avCle)));
+        region.arene.forEach(cle => avAjouterIle(cle, region.iles[cle]));
+        poser(state.islands);
+      }
+
+      /* ---------- Dons et relève --------------------------------------------- */
+      const avDon = modeles => (state?.characters || []).some(g => g.player === 0 && !g.avEtranger && modeles.includes(g.modele));
+      const avSaute = () => avDon(["hero2", "hero2Hooded"]);
+      const avToursPermis = () => avRegion().preparation.tours + (avDon(["hero1"]) ? 1 : 0);
+      const avMajRegle = champs => { state.rules = { ...state.rules, aventure: { ...aventure(), ...champs } }; };
+
+      // Case de terre libre la plus proche (la case elle-même comprise).
+      function avCaseLibreProche(r, c, exclu = null) {
+        let mieux = null, dMin = Infinity;
+        state.islands.forEach(ile => ile.cells.forEach(([ir, ic]) => {
+          const d = Math.abs(ir - r) + Math.abs(ic - c);
+          if (d >= dMin || state.characters.some(g => g !== exclu && g.r === ir && g.c === ic)) return;
+          dMin = d; mieux = [ir, ic];
+        }));
+        return mieux;
+      }
+
+      const aventureRetirerBase = removeCharacterFromGame;
+      removeCharacterFromGame = function removeCharacterFromGameAventure(char, ...args) {
+        const av = aventure();
+        if (!av?.duel || !char || char.creature) return aventureRetirerBase(char, ...args);
+        // Chevalier : sa première chute du duel, il se rattrape.
+        if (char.player === 0 && char.modele === "hero0" && !av.rattrape) {
+          const bord = avCaseLibreProche(char.r, char.c, char);
+          if (bord) {
+            avMajRegle({ rattrape: true });
+            [char.r, char.c] = bord;
+            const couronne = artifactCarriedBy(char.id);
+            if (couronne) [couronne.r, couronne.c] = bord;
+            if (!ilyosSimulationActive) playSfx("victory");
+            return undefined;
+          }
+        }
+        if (!(av.tombes || []).includes(char.id)) {
+          avMajRegle({ releve: [...(av.releve || []), { ...char }], tombes: [...(av.tombes || []), char.id] });
+        }
+        return aventureRetirerBase(char, ...args);
+      };
+
+      // 1 : ton héros ne se relèvera plus ; 0 : plus aucun rival ; null sinon.
+      function avIssueParChute() {
+        const tous = [...state.characters, ...(aventure()?.releve || [])];
+        if (!tous.some(g => g.avHeros)) return 1;
+        return tous.some(g => g.player === 1 && !g.creature) ? null : 0;
+      }
+
+      // Les tombés d'un camp reviennent à leur point d'entrée.
+      function avRelever(camp) {
+        const av = aventure();
+        const siens = (av?.releve || []).filter(g => g.player === camp);
+        if (!siens.length) return;
+        const v = avRegion().rival.village;
+        const [er, ec] = camp === 0 ? (av.entree || avRegion().depart) : [v.r, v.c];
+        siens.forEach(g => {
+          const place = avCaseLibreProche(er, ec);
+          if (place) state.characters.push({ ...g, r: place[0], c: place[1] });
+        });
+        avMajRegle({ releve: av.releve.filter(g => g.player !== camp) });
+      }
+
+      // Ouverture d'un tour de duel : relève du camp, puis les cartes de la
+      // troupe (une par don), qui ne restent jamais dans son paquet.
+      const aventureOuvertureBase = applyTurnStartCore;
+      applyTurnStartCore = function applyTurnStartCoreAventure(options) {
+        const joueur = state.players[state.currentPlayer];
+        const concerne = aventureDuel() && joueur?.id === 0;
+        if (concerne) {
+          const propre = carte => !String(carte.id).startsWith("AV-");
+          joueur.deck = joueur.deck.filter(propre);
+          joueur.discard = joueur.discard.filter(propre);
+        }
+        if (aventureDuel() && joueur) { avEffondrerDuel(); avRelever(joueur.id); }
+        const ouverture = aventureOuvertureBase(options);
+        if (concerne && ouverture?.continuer) {
+          state.characters.filter(g => g.player === 0 && AVENTURE_DONS[g.modele]?.carte).forEach(g => {
+            joueur.hand.push({ id: `AV-${g.id}-${state.turn}`, action: AVENTURE_DONS[g.modele].carte, used: false });
+          });
+        }
+        return ouverture;
+      };
 
       const aventureStartBase = startLocalGame;
       startLocalGame = function startLocalGameAventure(...args) {
@@ -46871,17 +50832,29 @@
         return aventureBeginTurnBase(...args);
       };
 
-      // Le duel se vérifie après chaque geste, quand l'écran se redessine.
       const aventureRenderAllBase = renderAll;
       renderAll = function renderAllAventure(...args) {
         const r = aventureRenderAllBase(...args);
         if (aventureDuel() && !ilyosSimulationActive && state.winner === null && !avOccupe) {
-          const heros = characterById(AV?.herosId);
-          if (!heros) { state.winner = 1; setTimeout(() => avFinDuel(false), 900); }
-          else if (!(state.characters || []).some(g => g.player === 1 && !g.creature)) { state.winner = 0; setTimeout(() => avFinDuel(true), 900); }
+          const issue = avIssueParChute();
+          if (issue !== null) { state.winner = issue; setTimeout(() => avFinDuel(issue === 0), 900); }
         }
         if (aventure() && !aventureDuel()) avMajHud();
         return r;
+      };
+
+      // Le niveau du rival est celui de sa région (le menu n'en règle qu'un pour
+      // toute la partie), et un duel à un point ne se gagne pas en épargnant.
+      const aventureConfigBase = aiConfig;
+      aiConfig = function aiConfigAventure() {
+        const niveau = aventureDuel() && state.players[state.currentPlayer]?.aiDifficulty;
+        return AI_LEVELS[niveau] || aventureConfigBase();
+      };
+      const AV_CARTE_GARDEE = 60;
+      const aventureReglagesBase = cpuReglagesJoueur;
+      cpuReglagesJoueur = function cpuReglagesJoueurAventure(playerId) {
+        const base = aventureReglagesBase(playerId);
+        return aventureDuel() ? { ...base, carteConservee: AV_CARTE_GARDEE } : base;
       };
 
       /* ---------- Exploration : clics et survol ------------------------------ */
@@ -46904,13 +50877,40 @@
       const avCle = (r, c) => `${r},${c}`;
       const avPortee = (r, c, heros = avHeros()) => !!heros && Math.abs(heros.r - r) + Math.abs(heros.c - c) <= 3;
 
+      /* Préparer le terrain : le héros est sur la berge (ou sur une île qu'il a
+         posée devant l'arène) et le rival tient encore. */
+      function avPrepare(heros = avHeros()) {
+        const region = avRegion();
+        if (!heros || !AV || AV.vaincus.includes(region.rival.id) || avDansArene(heros.r, heros.c)) return false;
+        const ile = islandAt(heros.r, heros.c);
+        return !!ile && (region.preparation.berge.includes(ile.avCle) || (!!ile.avSac && avDansZone(heros.r, heros.c)));
+      }
+      function avDansZone(r, c) {
+        const [r0, c0, r1, c1] = avRegion().preparation.zone;
+        return r >= r0 && r <= r1 && c >= c0 && c <= c1;
+      }
+      const avAtteint = (r, c, heros = avHeros()) => avPortee(r, c, heros) || (avPrepare(heros) && avDansZone(r, c));
+      const avEstArene = ile => avRegion().arene.includes(ile?.avCle) && !AV.vaincus.includes(avRegion().rival.id);
+      // Un pivot de l'arène ne répond que depuis la berge, tant qu'il reste des tours.
+      function avPivotActif(ile, r, c, heros = avHeros()) {
+        if (avEstArene(ile)) return avPrepare(heros) && AV.tours > 0;
+        return avPortee(r, c, heros);
+      }
+      function avCadrer(r, c, duree) {
+        if (!avPrepare()) return avCamera(r, c, { duree });
+        const [cr, cc, cote] = avRegion().preparation.cadre;
+        avCamera(cr, cc, { duree, recul: typeof kaykitReculPourCarre === "function" ? kaykitReculPourCarre(cote) : 12, polaire: .62 });
+      }
+
       // Chemin le plus court sur la terre, à travers les compagnons.
       function avChemin(depart, arrivee) {
         const libre = (r, c) => {
           if (!isLand(r, c)) return false;
+          if (avRocherEn(r, c)) return false;
           const g = characterAt(r, c);
-          return !g || g.player === 0;
+          return !g || (g.player === 0 && !g.avEtranger);
         };
+        const saute = avSaute();
         if (!libre(arrivee[0], arrivee[1])) return null;
         const prec = new Map([[avCle(...depart), null]]);
         const file = [depart];
@@ -46918,7 +50918,9 @@
           const [r, c] = file.shift();
           if (r === arrivee[0] && c === arrivee[1]) break;
           for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-            const nr = r + dr, nc = c + dc;
+            let nr = r + dr, nc = c + dc;
+            // La rôdeuse saute une case de vide, tout droit.
+            if (saute && inside(nr, nc) && !isLand(nr, nc)) { nr += dr; nc += dc; }
             if (!inside(nr, nc) || prec.has(avCle(nr, nc)) || !libre(nr, nc)) continue;
             prec.set(avCle(nr, nc), [r, c]);
             file.push([nr, nc]);
@@ -46930,6 +50932,7 @@
         return chemin;
       }
 
+      const avRocherEn = (r, c) => (avRegion().rochers || []).find(o => o.r === r && o.c === c && !AV.brises.includes(o.id)) || null;
       const avIleDeCle = cle => state.islands.find(is => is.avCle === cle);
       function avDansArene(r, c) {
         const ile = islandAt(r, c);
@@ -46960,8 +50963,30 @@
         // Pivot doré d'un pont : il tourne
         const pont = avPivotEn(r, c);
         if (pont) {
-          if (!avPortee(r, c)) return refuserAction("Approche-toi du pont.");
+          if (!avPivotActif(pont, r, c)) {
+            // Pivot hors d'atteinte : la case reste une case où marcher.
+            if (avEstArene(pont)) return refuserAction(avPrepare() ? "Plus de tour : le terrain est fixé." : "Prépare le terrain depuis la berge.");
+            return refuserAction("Approche-toi du pont.");
+          }
           return avTournerPont(pont);
+        }
+        // Rocher : un barbare le brise.
+        const rocher = avRocherEn(r, c);
+        if (rocher) {
+          if (!avPortee(r, c)) return refuserAction("Approche-toi du rocher.");
+          if (!avDon(["hero3"])) return refuserAction("Il faudrait un barbare.");
+          const costaud = state.characters.find(g => g.player === 0 && !g.avEtranger && g.modele === "hero3");
+          AV.brises.push(rocher.id);
+          queueKayKitActionAnimation(costaud.id, "push", 700, { r, c });
+          playSfx("push");
+          kaykitChoc?.(1);
+          avEcrire();
+          avDecorRetirer();
+          return avSync3D();
+        }
+        if (characterAt(r, c)?.avEtranger) {
+          if (!avPortee(r, c)) return refuserAction("Approche-toi d'eux.");
+          return avChoisirCompagnon();
         }
         const chemin = avChemin([heros.r, heros.c], [r, c]);
         if (!chemin || !chemin.length) {
@@ -46979,7 +51004,7 @@
           return;
         }
         const heros = avHeros();
-        const cible = heros && (avPivotEn(r, c) ? (avPortee(r, c) ? [r, c] : null)
+        const cible = heros && (avPortee(r, c) && (characterAt(r, c)?.avEtranger || (avRocherEn(r, c) && avDon(["hero3"]))) ? [r, c] : avPivotEn(r, c) ? (avPivotActif(avPivotEn(r, c), r, c) ? [r, c] : null)
           : (avChemin([heros.r, heros.c], [r, c])?.length ? [r, c] : null));
         const avant = AV.survol ? AV.survol.join(",") : "";
         AV.survol = cible;
@@ -47019,8 +51044,20 @@
           renderAll();
           avApresMarche(chemin);
         }, depart);
-        avCamera(heros.r, heros.c, { duree: Math.max(500, duree) });
+        avCadrer(heros.r, heros.c, Math.max(500, duree));
         renderAll();
+      }
+
+      const avEstHalte = heros => !!heros && (avRegion().haltes || []).includes(islandAt(heros.r, heros.c)?.avCle);
+      function avRetourHalte() {
+        if (avOccupe || !AV?.halte || aventureDuel()) return;
+        avAnnulerPose();
+        // Une halte sert autant de fois qu'il faut.
+        const halte = JSON.parse(JSON.stringify(AV.halte));
+        playSfx("magic");
+        avRestaurer(AV.halte);
+        AV.halte = halte;
+        avEcrire();
       }
 
       function avApresMarche(chemin) {
@@ -47035,11 +51072,54 @@
           playSfx("card");
           kaykitApresRamassage?.(heros.id, () => {});
         });
+        avEffondrer(chemin);
+        renderAll();
+        if (avEstHalte(heros)) AV.halte = avPhoto();
         avEcrire();
         avSync3D();
         if (avDansArene(heros.r, heros.c)) return avDefi();
+        if (!AV.rencontre && islandAt(heros.r, heros.c)?.cells.some(([r, c]) => characterAt(r, c)?.avEtranger)) return avChoisirCompagnon();
         const sanctuaire = avIleDeCle(region.sanctuaire);
         if (sanctuaire && sanctuaire.cells.some(([r, c]) => r === heros.r && c === heros.c) && !AV.fini) avFinRegion();
+      }
+
+      /* ---------- Un compagnon à choisir -------------------------------------- */
+      function avFicheDon(modele, attribut) {
+        const d = AVENTURE_DONS[modele];
+        return `<button type="button" class="av-fiche" ${attribut}><span class="av-pt" style="background-image:url(${d.portrait})"></span>
+          <b>${d.nom}</b><small>${d.texte}</small>${d.carte ? `<em><i style="background-image:url(${AV_CARTES[d.carte]})"></i>+1 par tour</em>` : ""}</button>`;
+      }
+      function avChoisirCompagnon() {
+        const etrangers = state.characters.filter(g => g.avEtranger);
+        if (!etrangers.length) return;
+        const carte = avVoile(`
+          <div class="av-kicker">Un seul te suivra</div>
+          <h2 class="av-titre">Deux voyageurs</h2>
+          <div class="av-fiches">${etrangers.map(g => avFicheDon(g.modele, `data-g="${g.id}"`)).join("")}</div>
+          <div class="av-actions"><button type="button" class="av-btn" data-g="">Plus tard</button></div>`);
+        carte.addEventListener("click", ev => {
+          const b = ev.target.closest("[data-g]");
+          if (!b) return;
+          avFermerVoile();
+          if (b.dataset.g) avRecruter(b.dataset.g);
+        });
+      }
+      function avRecruter(id) {
+        const recrue = state.characters.find(g => g.id === id && g.avEtranger);
+        if (!recrue) return;
+        AV.rencontre = recrue.modele;
+        state.characters = state.characters.filter(g => !g.avEtranger || g === recrue);
+        delete recrue.avEtranger;
+        recrue.id = `av-compagnon-${state.characters.filter(g => g.avRecrue).length}`;
+        recrue.avRecrue = true;
+        recrue.avPortrait = AVENTURE_DONS[recrue.modele].portrait;
+        AV.tours = avToursPermis();
+        AV.piste = [];
+        queueKayKitActionAnimation(recrue.id, "victory", 1200);
+        playSfx("crown");
+        renderAll();
+        avEcrire();
+        avSync3D();
       }
 
       /* ---------- Ponts ------------------------------------------------------ */
@@ -47051,6 +51131,7 @@
           if (r.valid) { rotation = r; quarts = essai; break; }
         }
         if (!rotation) return refuserAction("Le pont est bloqué.");
+        if (avEstArene(ile)) AV.tours -= 1;
         avOccupe = true;
         const degres = quarts === 3 ? -90 : quarts * 90;
         queueKayKitActionAnimation(AV.herosId, "magic", 1000, { r: pr, c: pc });
@@ -47113,6 +51194,7 @@
       function avAnnulerPose() {
         if (!AV?.pose) return;
         AV.pose = null;
+        clearPlacementPreview(true);
         state.phase = "ACTION_SELECT";
         state.placementCells = null;
         state.selectedIslandShape = null;
@@ -47124,9 +51206,9 @@
       function avPoser(r, c) {
         const piece = AV.sac[AV.pose.i];
         const cells = previewAbsoluteCells(r, c);
-        const libre = cells.length && cells.every(([cr, cc]) => inside(cr, cc) && !isLand(cr, cc));
+        const libre = cells.length && cells.every(([cr, cc]) => inside(cr, cc) && !isLand(cr, cc) && !villageAt(cr, cc));
         if (!libre) return refuserAction("Cette forme ne tient pas ici.");
-        if (!cells.some(([cr, cc]) => avPortee(cr, cc))) return refuserAction("Pose l'île près de toi.");
+        if (!(cells.some(([cr, cc]) => avPortee(cr, cc)) || cells.every(([cr, cc]) => avAtteint(cr, cc)))) return refuserAction("Pose l'île près de toi.");
         const ile = avAjouterIle(`sac-${piece.id}`, cells);
         ile.avSac = piece.id;
         piece.pose = true;
@@ -47164,7 +51246,9 @@
         renderAll();
         const heros = avHeros();
         if (arrivee) avTitreRegion();
-        const cadrer = () => { if (heros) avCamera(heros.r, heros.c, { duree: arrivee ? 1400 : 800 }); avSync3D(); };
+        if (!AV.halte && avEstHalte(heros)) AV.halte = avPhoto();
+        if (arrivee) avEcrire();
+        const cadrer = () => { if (heros) avCadrer(heros.r, heros.c, arrivee ? 1400 : 800); avSync3D(); };
         cadrer();
         // Les couches d'ouverture de partie reprennent la caméra : on recadre après elles.
         if (arrivee) [400, 1200, 2400].forEach(t => setTimeout(() => { if (!avOccupe && aventure() && !aventureDuel()) cadrer(); }, t));
@@ -47176,7 +51260,7 @@
           iles: state.islands.map(is => ({ ...is, cells: is.cells.map(p => [...p]), relCells: (is.relCells || []).map(p => [...p]), anchor: { ...is.anchor } })),
           characters: state.characters.map(g => ({ ...g })),
           artifact: { ...state.artifact },
-          AV: JSON.parse(JSON.stringify({ ...AV, pose: null }))
+          AV: JSON.parse(JSON.stringify({ ...AV, pose: null, halte: null, photoDuel: null }))
         };
       }
 
@@ -47194,11 +51278,6 @@
         }
         AV.photoDuel = photo;
         avOccupe = true;
-        const modele = AV.heros === rival.modele ? rival.secours : rival.modele;
-        rival.gardiens.forEach(([r, c], i) => {
-          if (characterAt(r, c)) return;
-          state.characters.push({ id: `av-${rival.id}-${i}`, player: 1, r, c, modele, avRival: rival.id });
-        });
         playSfx("crown");
         kaykitChoc?.(1);
         renderAll();
@@ -47212,7 +51291,11 @@
         avOccupe = false;
         document.getElementById("avBandeau")?.remove();
         document.body.classList.remove("av-exploration");
-        state.rules = { ...state.rules, aventure: { ...aventure(), duel: true } };
+        // Les voyageurs non recrutés ne se battent pas ; ils attendent hors du duel.
+        state.characters = state.characters.filter(g => !g.avEtranger);
+        const heros = avHeros();
+        state.players[1].aiDifficulty = AV.defaites >= 2 ? "easy" : avRegion().rival.niveau;
+        avMajRegle({ fissures: state.islands.filter(avFissuree).map(is => is.id), foulees: [], duel: true, releve: [], tombes: [], rattrape: false, entree: [heros.r, heros.c] });
         state.players.forEach(p => { p.score = 0; p.hand = []; p.discard = []; p.deck = createDeck(p.id); p.stash = { MOVE: 0, PUSH: 0, MAGIC: 0 }; });
         state.winner = null;
         state.currentPlayer = 0;
@@ -47232,13 +51315,22 @@
         aiRunToken++;
         stopTurnTimer?.();
         const region = avRegion();
-        state.rules = { ...state.rules, aventure: { ...aventure(), duel: false } };
+        if (victoire) {
+          // Toute la troupe se relève après une victoire.
+          avRelever(0);
+          (AV.photoDuel?.characters || []).filter(g => g.avRecrue && !characterById(g.id)).forEach(g => {
+            const place = avCaseLibreProche(avHeros().r, avHeros().c);
+            if (place) state.characters.push({ ...g, r: place[0], c: place[1] });
+          });
+        }
+        avMajRegle({ duel: false });
         if (!victoire) {
           avOccupe = true;
+          AV.defaites += 1;
           const carte = avVoile(`
             <div class="av-rival" style="background-image:url(${region.rival.portrait})"></div>
             <h2 class="av-titre">${region.rival.nom}</h2>
-            <p class="av-texte">${characterById(AV.herosId) ? "Il t'a pris la couronne." : "Tu es tombé."}</p>
+            <p class="av-texte">${avHeros() ? "Il a ramené ta couronne chez lui." : "Tu es tombé deux fois."}</p>
             <div class="av-actions"><button type="button" class="av-btn is-or" data-av="reprendre">↺ Reprendre</button></div>`);
           carte.querySelector("[data-av='reprendre']").addEventListener("click", () => {
             avFermerVoile();
@@ -47256,7 +51348,7 @@
         if (!recrue && heros) {
           const voisin = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dr, dc]) => [heros.r + dr, heros.c + dc]).find(([r, c]) => isLand(r, c) && !characterAt(r, c));
           if (voisin) {
-            recrue = { id: `av-${region.rival.id}-r`, r: voisin[0], c: voisin[1], modele: AV.heros === region.rival.modele ? region.rival.secours : region.rival.modele };
+            recrue = { id: `av-${region.rival.id}-r`, r: voisin[0], c: voisin[1], modele: region.rival.modele };
             state.characters.push(recrue);
           }
         }
@@ -47275,8 +51367,13 @@
         state.winner = null;
         state.players.forEach(p => { p.score = 0; p.hand = []; });
         state.currentPlayer = 0;
+        avRouvrirArene(AV.photoDuel);
+        if (heros) { state.artifact.r = heros.r; state.artifact.c = heros.c; }
+        AV.defaites = 0;
+        AV.halte = null;
         AV.photoDuel = null;
         AV.piste = [];
+        avPlacerEtrangers();
         playSfx("crown");
         avBandeau(`<span class="av-pt" style="background-image:url(${region.rival.portrait})"></span><i>✦</i><span class="av-pt is-heros" style="background-image:url(${avPortraitHeros()})"></span>`);
         setTimeout(() => document.getElementById("avBandeau")?.remove(), 2600);
@@ -47290,7 +51387,8 @@
         state.islands = photo.iles;
         state.characters = photo.characters;
         Object.assign(state.artifact, photo.artifact);
-        AV = { ...photo.AV, photoDuel: null };
+        AV = { ...photo.AV, photoDuel: null, halte: AV.halte, defaites: AV.defaites };
+        AV.tours = avToursPermis();
         state.rules = { ...state.rules, aventure: { ...aventure(), duel: false } };
         state.winner = null;
         state.players.forEach(p => { p.score = 0; p.hand = []; });
@@ -47308,9 +51406,10 @@
         const heros = avHeros();
         if (heros) queueKayKitActionAnimation(heros.id, "victory", 1600);
         playSfx("crown");
+        if (avRegionSuivante(AV.region)) { avOccupe = true; setTimeout(avPasserRegion, 1700); return; }
         setTimeout(() => {
           const carte = avVoile(`
-            <div class="av-kicker">Région I</div>
+            <div class="av-kicker">Région ${avNumero()}</div>
             <h2 class="av-titre">${avRegion().nom}</h2>
             <div class="av-troupe">${[avPortraitHeros(), ...state.characters.filter(g => g.avRecrue).map(g => g.avPortrait)].map(src => `<span class="av-pt" style="background-image:url(${src})"></span>`).join("")}<span class="av-cour">♛</span></div>
             <p class="av-texte">La couronne veille sur le sanctuaire. La suite du voyage arrive bientôt.</p>
@@ -47324,6 +51423,35 @@
             if (a === "menu") avQuitter();
           });
         }, 1500);
+      }
+
+      // Le monde de la région suivante : même héros, même troupe, sac neuf.
+      function avMondeSuivant(monde) {
+        return { version: 1, heros: monde.heros, region: avRegionSuivante(monde.region).id, vaincus: monde.vaincus,
+          compagnons: (monde.compagnons || []).map(g => ({ modele: g.modele, portrait: g.portrait, r: null, c: null })) };
+      }
+      // Sans écran de partie : la brume se referme sur la troupe et s'ouvre plus loin.
+      function avPasserRegion() {
+        const brume = document.createElement("div");
+        brume.id = "avBrume";
+        document.body.appendChild(brume);
+        requestAnimationFrame(() => brume.classList.add("is-la"));
+        setTimeout(() => {
+          AV = avMonde(avMondeSuivant(AV));
+          avDecorRetirer();
+          // Les villages 3D ne se bâtissent qu'une fois par case : ceux d'avant s'en vont.
+          [kaykit3D?.villageRegistry, kaykit3D?.hameauRegistry].forEach(registre => {
+            if (!registre) return;
+            disposeKayKitObjects([...registre.values()].filter(Boolean));
+            registre.clear();
+          });
+          avInstaller();
+          if (kaykit3D) kaykit3D.islandsSignature = null;
+          avOccupe = false;
+          avEntrerExploration({ arrivee: true });
+          setTimeout(() => brume.classList.remove("is-la"), 700);
+          setTimeout(() => brume.remove(), 1700);
+        }, 800);
       }
 
       /* ---------- 3D : pivots, îles à ramasser, survol, décor ---------------- */
@@ -47351,6 +51479,41 @@
         g.add(coeur);
         g.position.set(p.x, p.y, p.z);
         return g;
+      }
+
+      /* Fentes peintes sur une case fissurée : une seule texture pour toutes,
+         tournée d'un quart selon la case. Rougeoyante = quelqu'un y est passé. */
+      let avFentesTexture = null;
+      function avFentes(r, c, quart, brulante) {
+        if (!avFentesTexture) {
+          const toile = document.createElement("canvas");
+          toile.width = toile.height = 256;
+          const x = toile.getContext("2d");
+          const branches = [
+            [[0, 92], [48, 104], [82, 86], [120, 122], [150, 118], [186, 150], [256, 142]],
+            [[120, 122], [108, 164], [132, 196], [122, 256]],
+            [[150, 118], [162, 74], [148, 44], [170, 0]],
+            [[186, 150], [206, 190], [238, 206]], [[82, 86], [70, 48], [40, 30]], [[108, 164], [66, 188], [44, 226]]
+          ];
+          [[34, "rgba(255,120,50,.38)"], [21, "rgba(255,196,120,.95)"], [13, "rgba(30,12,38,1)"]].forEach(([l, couleur]) => {
+            x.strokeStyle = couleur; x.lineJoin = x.lineCap = "round";
+            branches.forEach((points, i) => {
+              x.lineWidth = i < 3 ? l : l * .7;
+              x.beginPath();
+              points.forEach(([px, py], k) => k ? x.lineTo(px, py) : x.moveTo(px, py));
+              x.stroke();
+            });
+          });
+          avFentesTexture = new THREE.CanvasTexture(toile);
+        }
+        const s = KAYKIT_CELL_SPACING * .94;
+        const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c) + .05);
+        const mat = new THREE.MeshBasicMaterial({ map: avFentesTexture, transparent: true, depthWrite: false, toneMapped: false,
+          color: brulante ? 0xffffff : 0xc9b4c8, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+        const dalle = new THREE.Mesh(new THREE.PlaneGeometry(s, s), mat);
+        dalle.rotation.set(-Math.PI / 2, 0, quart * Math.PI / 2);
+        dalle.position.set(p.x, p.y, p.z);
+        return dalle;
       }
 
       function avIlotARamasser(o) {
@@ -47384,20 +51547,24 @@
         if (kaykit3D.crownCrossGroup) kaykit3D.crownCrossGroup.visible = !av;
         const actuel = kaykit3D.aventureCalque;
         const heros = av ? avHeros() : null;
-        const cle = av && AV ? `${av.duel}|${heros?.r},${heros?.c}|${AV.ramasses.join(";")}|${(AV.survol || []).join(",")}|${state.islands.map(is => `${is.id}:${is.cells.join(";")}`).join("/")}` : null;
+        const cle = av && AV ? `${av.duel}|${AV.region}|${(av.foulees || []).join()}|${AV.foulees.join()}|${AV.vaincus.length}|${heros?.r},${heros?.c}|${AV.tours}|${AV.ramasses.join(";")}|${(AV.survol || []).join(",")}|${state.islands.map(is => `${is.id}:${is.cells.join(";")}`).join("/")}` : null;
         if (actuel && actuel.parent && actuel.userData.cle === cle) return;
         if (actuel) { disposeKayKitObjects([actuel]); kaykit3D.aventureCalque = null; }
         if (!av || !AV) { avDecorRetirer(); return; }
         avDecor();
         const calque = new THREE.Group();
         calque.userData.cle = cle;
+        state.islands.filter(is => av.duel ? av.fissures?.includes(is.id) : avFissuree(is)).forEach(is => {
+          const brulante = av.duel ? av.foulees?.includes(is.id) : AV.foulees.includes(is.avCle);
+          is.cells.forEach(([r, c], i) => calque.add(avFentes(r, c, (is.id + i) % 4, brulante)));
+        });
         if (!av.duel) {
           Object.keys(avRegion().ponts).forEach(k => {
             const ile = avIleDeCle(k);
             const p = ile && avPivotIle(ile);
-            if (p) calque.add(avAnneauPivot(p[0], p[1], avPortee(p[0], p[1], heros)));
+            if (p) calque.add(avAnneauPivot(p[0], p[1], avPivotActif(ile, p[0], p[1], heros)));
           });
-          avRegion().objets.forEach(o => { if (!AV.ramasses.includes(o.id)) calque.add(avIlotARamasser(o)); });
+          avRegion().objets.forEach(o => { if (!avRocherEn(o.r, o.c) && !AV.ramasses.includes(o.id)) calque.add(avIlotARamasser(o)); });
           if (AV.survol) {
             const [r, c] = AV.survol;
             const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c) + .03);
@@ -47438,7 +51605,8 @@
         kaykit3D.aventureDecor = groupe;
         (kaykit3D.root || kaykit3D.scene).add(groupe);
         const s = KAYKIT_CELL_SPACING;
-        avRegion().decor.forEach(([nom, r, c, haut, rot = 0, dx = 0, dz = 0]) => {
+        const rochers = (avRegion().rochers || []).filter(o => !AV.brises.includes(o.id)).map(o => ["F:Rock_3_D", o.r, o.c, .62, .6]);
+        [...avRegion().decor, ...rochers].forEach(([nom, r, c, haut, rot = 0, dx = 0, dz = 0]) => {
           const url = avUrlDecor(nom);
           if (!url) return;
           avChargerModele(url).then(source => {
@@ -47506,6 +51674,9 @@
           #avSac{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:80;display:flex;gap:10px}
           #avSac button{width:58px;height:58px;border-radius:14px;cursor:pointer;display:grid;place-items:center;padding:0;
             background:linear-gradient(180deg,rgba(28,34,64,.92),rgba(14,16,32,.92));border:1px solid rgba(221,182,83,.55);box-shadow:0 6px 14px rgba(0,0,0,.35)}
+          #avSac .av-tours{display:flex;align-items:center;gap:6px;padding:0 14px;border-radius:14px;background:linear-gradient(180deg,rgba(28,34,64,.92),rgba(14,16,32,.92));border:1px solid rgba(221,182,83,.55)}
+          #avSac .av-tours i{display:grid}
+          #avSac .av-tours .is-use{opacity:.25;filter:grayscale(1)}
           #avSac button.is-choisi{border:2px solid #ffd879;box-shadow:0 0 0 3px rgba(255,216,121,.25),0 6px 14px rgba(0,0,0,.35)}
           #avSac button.is-pose{opacity:.55}
           #avSac button.is-pose::after{content:"↺";position:absolute;margin:34px 0 0 34px;color:#ffd879;font:700 15px system-ui}
@@ -47514,7 +51685,10 @@
           #avTitre{position:fixed;left:0;right:0;top:13%;z-index:85;pointer-events:none;text-align:center;color:#fff3d6;
             font:400 44px/1.1 Cinzel,Georgia,serif;letter-spacing:.12em;text-shadow:0 3px 18px rgba(0,0,0,.65),0 0 30px rgba(255,200,110,.35);transition:opacity 1s ease}
           #avTitre small{display:block;margin-bottom:10px;font:700 12px/1 system-ui;letter-spacing:.34em;color:#ffd879;text-transform:uppercase}
+          #avTitre em{display:block;margin-top:14px;font:400 17px/1.3 Cinzel,Georgia,serif;letter-spacing:.06em;color:#f6e7c1}
           #avTitre.is-parti{opacity:0}
+          #avBrume{position:fixed;inset:0;z-index:84;pointer-events:none;opacity:0;transition:opacity .75s ease;background:radial-gradient(ellipse at 50% 45%,#2a2f5c,#0b0d1e 75%)}
+          #avBrume.is-la{opacity:1}
           #avBandeau{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:90;pointer-events:none;display:flex;align-items:center;gap:16px;
             padding:12px 34px 12px 14px;border-radius:999px;color:#f6e7c1;font:400 24px/1 Cinzel,Georgia,serif;letter-spacing:.18em;
             background:linear-gradient(90deg,rgba(40,18,60,0),rgba(40,18,60,.9) 16%,rgba(40,18,60,.9) 84%,rgba(40,18,60,0));text-shadow:0 2px 5px rgba(0,0,0,.6)}
@@ -47531,10 +51705,17 @@
           .av-rival{width:92px;height:92px;margin:0 auto;border-radius:50%;background:#2a1640 50% 26%/150% auto no-repeat;border:3px solid #8052bc}
           .av-troupe{display:flex;justify-content:center;align-items:center;gap:10px;margin:14px 0 16px}
           .av-troupe .av-cour{font-size:30px;color:#ffd879;text-shadow:0 0 12px rgba(255,210,90,.8)}
-          .av-heros{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0 20px}
-          .av-heros button{aspect-ratio:1;border-radius:50%;cursor:pointer;border:3px solid rgba(221,182,83,.35);background:#1b2140 50% 26%/150% auto no-repeat;
-            transition:transform .12s,border-color .12s}
-          .av-heros button:hover,.av-heros button:focus-visible{border-color:#ffd879;transform:translateY(-3px)}
+          .av-fiches{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:18px 0 20px}
+          .av-fiche{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 10px 12px;border-radius:16px;cursor:pointer;color:#f6ecd4;
+            background:linear-gradient(180deg,rgba(44,52,96,.75),rgba(18,22,46,.85));border:1px solid rgba(221,182,83,.35);transition:transform .12s,border-color .12s}
+          .av-fiche:hover,.av-fiche:focus-visible{border-color:#ffd879;transform:translateY(-3px)}
+          .av-fiche .av-pt{width:72px;height:72px}
+          .av-fiche b{font:700 16px/1.1 Cinzel,Georgia,serif;color:#fff6df}
+          .av-fiche small{font-size:13px;line-height:1.3;color:#e4dccb}
+          .av-fiche em{display:flex;align-items:center;gap:7px;margin-top:auto;font:700 13px system-ui;color:#ffd879}
+          .av-fiche em i{width:24px;height:34px;background:center/contain no-repeat}
+          @media (max-height:520px){.av-heros.av-fiches{grid-template-columns:repeat(4,1fr)}.av-carte:has(.av-heros){width:min(720px,100%);padding:14px}
+            .av-fiches{margin:8px 0}.av-fiche .av-pt{width:52px;height:52px}}
           .av-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
           .av-btn{padding:12px 22px;border-radius:999px;cursor:pointer;font:700 13px system-ui;letter-spacing:.08em;text-transform:uppercase;
             background:transparent;color:#e4dccb;border:1px solid rgba(255,216,121,.35)}
@@ -47554,6 +51735,7 @@
         return `<svg width="40" height="40" viewBox="0 0 40 40">${forme.map(([r, c]) => `<rect x="${ox + c * (s + 2)}" y="${oy + r * (s + 2)}" width="${s}" height="${s}" rx="2" fill="#7fd9a8" stroke="#2c5e48"/>`).join("")}</svg>`;
       }
       const AV_EPEES_SVG = `<svg class="av-epees" width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="#ffd879" stroke-width="2.2" stroke-linecap="round"><path d="M5 5l15 15M25 5L10 20M17 23l6-6M7 17l6 6M21 21l4 4M9 21l-4 4"/></svg>`;
+      const AV_TOUR_SVG = `<svg width="26" height="26" viewBox="0 0 26 26" fill="none" stroke="#ffc63d" stroke-width="2.6" stroke-linecap="round"><path d="M21 13a8 8 0 1 1-3-6.2"/><path d="M18.6 2.6l-.4 4.6-4.6-.4" stroke-linejoin="round"/></svg>`;
       const AV_COURONNE_SVG = `<svg class="av-cour" viewBox="0 0 30 24"><path d="M3 8l6 5 6-10 6 10 6-5-2 13H5z" fill="#ffcf3f" stroke="#a87a1a" stroke-width="1.2"/><circle cx="15" cy="16" r="2.2" fill="#ff2f4d"/></svg>`;
 
       let avHudCle = "";
@@ -47562,27 +51744,30 @@
         avStyle();
         const exploration = !aventureDuel();
         const compagnons = (state.characters || []).filter(g => g.avRecrue);
-        const cle = `${exploration}|${compagnons.map(g => g.avPortrait).join(",")}|${AV.sac.map(p => `${p.pose}:${p.forme.join(";")}`).join("/")}|${AV.pose?.i}`;
+        const cle = `${exploration}|${AV.region}|${!!AV.halte}|${compagnons.map(g => g.avPortrait).join(",")}|${AV.sac.map(p => `${p.pose}:${p.forme.join(";")}`).join("/")}|${AV.pose?.i}|${avPrepare()}:${AV.tours}`;
         if (!force && cle === avHudCle && document.getElementById("avHud")) return;
         avHudCle = cle;
         ["avHud", "avSac", "avRegion"].forEach(id => document.getElementById(id)?.remove());
         if (!exploration) return;
         const hud = document.createElement("div");
         hud.id = "avHud";
-        const slots = [0, 1, 2].map(i => compagnons[i]
+        const slots = Array.from({ length: Math.max(3, compagnons.length) }, (_, i) => compagnons[i]
           ? `<span class="av-slot plein" style="background-image:url(${compagnons[i].avPortrait})"></span>`
           : `<span class="av-slot"></span>`).join("");
         hud.innerHTML = `<span class="av-pt" style="background-image:url(${avPortraitHeros()})"></span><div class="av-col"><div class="av-nom">VOYAGEUR</div><div class="av-troupe">${AV_COURONNE_SVG}${slots}</div></div>`;
         document.body.appendChild(hud);
         const region = document.createElement("div");
         region.id = "avRegion";
-        region.innerHTML = `<span>${avRegion().nom}</span><button type="button" aria-label="Menu" title="Menu">☰</button>`;
-        region.querySelector("button").addEventListener("click", () => avMenu());
+        region.innerHTML = `<span>${avRegion().nom}</span>${AV.halte ? `<button type="button" data-halte aria-label="Revenir à la dernière halte" title="Revenir à la dernière halte">↺</button>` : ""}<button type="button" data-menu aria-label="Menu" title="Menu">☰</button>`;
+        region.querySelector("[data-menu]").addEventListener("click", () => avMenu());
+        region.querySelector("[data-halte]")?.addEventListener("click", () => avRetourHalte());
         document.body.appendChild(region);
-        if (AV.sac.length) {
+        const prepare = avPrepare();
+        if (AV.sac.length || prepare) {
           const sac = document.createElement("div");
           sac.id = "avSac";
-          sac.innerHTML = AV.sac.map((p, i) => `<button type="button" data-i="${i}" class="${p.pose ? "is-pose" : ""}${AV.pose?.i === i ? " is-choisi" : ""}" aria-label="Île du sac">${avFormeSvg(p.forme)}</button>`).join("");
+          sac.innerHTML = AV.sac.map((p, i) => `<button type="button" data-i="${i}" class="${p.pose ? "is-pose" : ""}${AV.pose?.i === i ? " is-choisi" : ""}" aria-label="Île du sac">${avFormeSvg(p.forme)}</button>`).join("")
+            + (prepare ? `<span class="av-tours" role="img" aria-label="Quarts de tour restants : ${AV.tours}">${Array.from({ length: avToursPermis() }, (_, i) => `<i class="${i < AV.tours ? "" : "is-use"}">${AV_TOUR_SVG}</i>`).join("")}</span>` : "");
           sac.addEventListener("click", ev => {
             const b = ev.target.closest("[data-i]");
             if (b) avChoisirSac(Number(b.dataset.i));
@@ -47597,7 +51782,7 @@
         document.getElementById("avTitre")?.remove();
         const t = document.createElement("div");
         t.id = "avTitre";
-        t.innerHTML = `<small>Région I</small>${avRegion().nom}`;
+        t.innerHTML = `<small>Région ${avNumero()}</small>${avRegion().nom}${avRegion().phrase ? `<em>${avRegion().phrase}</em>` : ""}`;
         // Laisse la scène se poser avant d'annoncer la région.
         t.classList.add("is-parti");
         document.body.appendChild(t);
@@ -47684,14 +51869,24 @@
         const carte = avVoile(`
           <div class="av-kicker">La Grande Traversée</div>
           <h2 class="av-titre">Ton héros</h2>
-          <div class="av-heros">${AVENTURE_HEROS.map((h, i) => `<button type="button" data-h="${i}" style="background-image:url(${h.portrait})" aria-label="Héros ${i + 1}"></button>`).join("")}</div>
+          <div class="av-heros av-fiches">${AVENTURE_HEROS.map((h, i) => avFicheDon(h.modele, `data-h="${i}"`)).join("")}</div>
           <p class="av-texte">Ton village t'a confié sa couronne. Porte-la jusqu'au sanctuaire.</p>`);
         carte.addEventListener("click", ev => {
           const b = ev.target.closest("[data-h]");
           if (!b) return;
           avFermerVoile();
-          avLancer({ heros: AVENTURE_HEROS[Number(b.dataset.h)].modele });
+          const heros = AVENTURE_HEROS[Number(b.dataset.h)].modele;
+          avLancer({ heros, ...avTroupeDirecte(heros) });
         });
+      }
+
+      // Entrée directe dans une région (?aventure=…) : la troupe qu'on y amènerait.
+      function avTroupeDirecte(heros) {
+        const region = AVENTURE_REGIONS.find(r => r.id === AVENTURE_DIRECTE);
+        if (!region || region === AVENTURE_REGIONS[0]) return {};
+        const troupe = [AVENTURE_REGIONS[0].rencontre.modeles.find(m => m !== heros), AVENTURE_REGIONS[0].rival.modele];
+        return { region: region.id, vaincus: [AVENTURE_REGIONS[0].rival.id],
+          compagnons: troupe.map(modele => ({ modele, portrait: AVENTURE_DONS[modele].portrait, r: null, c: null })) };
       }
 
       function avOuvrir() {
@@ -47700,12 +51895,21 @@
         avChoisirHeros();
       }
 
-      function avLancer(depart) {
-        AV = {
-          version: 1, region: AVENTURE_REGIONS[0].id, heros: depart.heros,
+      function avMonde(depart) {
+        const region = avRegionDe(depart.region);
+        return {
+          version: 1, region: region.id, heros: depart.heros,
           pos: depart.pos || null, iles: depart.iles || [], sac: depart.sac || [], ramasses: depart.ramasses || [],
-          vaincus: depart.vaincus || [], compagnons: depart.compagnons || [], fini: !!depart.fini, piste: []
+          vaincus: depart.vaincus || [], compagnons: depart.compagnons || [], rivaux: depart.rivaux || null,
+          rencontre: depart.rencontre || null, brises: depart.brises || [], tombees: depart.tombees || [], foulees: depart.foulees || [],
+          tours: depart.tours ?? region.preparation.tours + ([depart.heros, ...(depart.compagnons || []).map(g => g.modele)].includes("hero1") ? 1 : 0),
+          defaites: depart.defaites || 0, halte: depart.halte || null, fini: !!depart.fini, piste: []
         };
+      }
+
+      function avLancer(depart) {
+        // Une région finie avant que la suivante n'existe : on y passe à la reprise.
+        AV = avMonde(depart.fini && avRegionSuivante(depart.region) ? avMondeSuivant(depart) : depart);
         const champ = (id, valeur) => { const el = document.getElementById(id); if (el) el.value = valeur; };
         els.playerCount.value = "1";
         renderSetupFields();
@@ -47728,22 +51932,29 @@
       window.ILYOS_AVENTURE = {
         ouvrir: () => avOuvrir(),
         lancer: (heros = "hero0") => { try { localStorage.removeItem(AVENTURE_CLE); } catch (_) { } avLancer({ heros }); },
+        recruter: i => { const g = state.characters.filter(x => x.avEtranger)[i]; if (g) { avFermerVoile(); avRecruter(g.id); } },
+        /* Banc : fait tomber un combattant du duel, puis relève un camp. */
+        chute: id => { const g = characterById(id); if (g) { removeCharacterFromGame(g, g.r, g.c); renderAll(); } },
+        relever: camp => { avRelever(camp); renderAll(); },
         etat: () => AV ? {
-          ...JSON.parse(JSON.stringify({ ...AV, photoDuel: null })), duel: aventureDuel(), occupe: avOccupe,
+          ...JSON.parse(JSON.stringify({ ...AV, photoDuel: null, halte: !!AV.halte })), duel: aventureDuel(), occupe: avOccupe,
           heros: (h => h ? [h.r, h.c] : null)(avHeros()), winner: state?.winner ?? null,
-          rivaux: (state?.characters || []).filter(g => g.player === 1).map(g => [g.r, g.c])
+          rivaux: (state?.characters || []).filter(g => g.player === 1).map(g => [g.r, g.c]),
+          troupe: (state?.characters || []).filter(g => g.player === 0 && !g.avEtranger).map(g => [g.modele, g.r, g.c])
         } : null,
         /* Banc et captures : gestes de l'exploration. */
         clic: (r, c) => avClic(r, c),
         sac: i => avChoisirSac(i),
         poser: (r, c) => { if (AV?.pose) { state.hoverAnchor = [r, c]; avPoser(r, c); } },
         survol: (r, c) => avSurvol(r, c),
+        halte: () => avRetourHalte(),
         camera: (r, c, o) => avCamera(r, c, o || {}),
         /* Banc : le duel en cours joué par le CPU des deux côtés. */
-        toutCPU: () => {
+        toutCPU: (voyageur = "normal", rival = null) => {
           if (!aventureDuel()) return false;
           state.players[0].isAI = true;
-          state.players[0].aiDifficulty = "normal";
+          state.players[0].aiDifficulty = voyageur;
+          if (rival) state.players[1].aiDifficulty = rival;
           const token = ++aiRunToken;
           setTimeout(() => runAITurn(token), 50);
           return true;
@@ -53811,7 +58022,8 @@
         XI: "Acte XI · Le Grand Œuvre",
         XII: "Acte XII · Les Murs mouvants",
         XIII: "Acte XIII · Les Grands Remparts",
-        XIV: "Acte XIV · Les Gestes rares"
+        XIV: "Acte XIV · Les Gestes rares",
+        XV: "Acte XV · Les Couronnes lancées"
       };
 
       /* Les trois principes anciens ne sont JAMAIS présentés comme des
@@ -54978,7 +59190,25 @@
              largeur du bas, la bascule passe juste au-dessus, a droite. */
           @media (orientation:portrait) and (max-width:820px){
             body.puzzle-mode #plateauTactiqueBtn,
-            body.puzzle-mode.puzzle-multi #plateauTactiqueBtn{bottom:112px !important;right:12px !important;}}
+            body.puzzle-mode.puzzle-multi #plateauTactiqueBtn{bottom:112px !important;right:12px !important;}
+            /* L'interface téléphone (css/portrait-mobile.css) range la bascule
+               en haut : son « top » l'emportait sur le « top:auto » d'ici, et
+               le bouton s'étirait du haut jusqu'à 112 px du bas. */
+            html:root body.puzzle-mode #plateauTactiqueBtn{
+              top:auto !important;left:auto !important;transform-origin:bottom right !important;}}
+          /* Même conflit pour la rangée d'actions : l'interface téléphone la
+             cale entre Annuler et FIN, et le translateX(-50%) d'ici la
+             poussait alors à moitié hors de l'écran. */
+          html[data-interface-tel="on"] body.puzzle-mode[data-visual-mode] #gameScreen.puzzle-on #ilyosHudOrganicV2 .ov2-dock{
+            transform:none !important;}
+          /* Téléphone à l'horizontale : l'interface téléphone réduit les ronds
+             à 28 px et range la bascule 2D en haut à gauche. Les 12 px de
+             marge d'ici ne laissaient alors plus aucune place au pictogramme,
+             et le « bottom » de la bascule l'étirait sur toute la hauteur. */
+          @media (orientation:landscape) and (max-height:500px){
+            html[data-interface-tel="on"] body.puzzle-mode #gameScreen.puzzle-on #ilyosHudOrganicV2 .ov2-action .ov2-ico{
+              padding:4px !important;}
+            html[data-interface-tel="on"] body.puzzle-mode #plateauTactiqueBtn{bottom:auto !important;}}
           /* Les barres de rotation se rangent en bas à droite (voir
              css/hud-consolidation-v12.css), juste au-dessus de la bascule 2D —
              et de « Fin du tour » quand l'énigme dure plusieurs tours. */
@@ -58154,7 +62384,7 @@
       /* =====================================================================
          PUZZLES — la collection
 
-         Cinquante et une énigmes, de la leçon de poussée aux Gestes rares.
+         Cinquante-quatre énigmes, de la leçon de poussée aux Couronnes lancées.
          Le moteur vit dans js/game/puzzle.js ; ce fragment ne contient que des données, et leur ORDRE est celui de la campagne :
          « Les Voies d'Ilyos » se joue de haut en bas de ce tableau, pas dans
          l'ordre des identifiants, qui ne dit plus que l'ancienneté.
@@ -61956,6 +66186,185 @@
             {a: "MOVE", who: "A", to: [5, 6]},
             {a: "MOVE", who: "B", to: [7, 6]}
           ]
+        },
+        /* -----------------------------------------------------------------
+           LES TROIS PHARES — Acte XV, les couronnes lancées.
+           Trois îlots perdus dans le vide, qu'aucun Gardien ne peut atteindre à
+           pied. Une couronne au sol poussée par une carte POUSSER vole au-dessus du
+           vide et se pose sur la terre la plus lointaine à sa portée : la force de
+           la poussée est donc une distance de tir. Un seul Gardien, trois couronnes,
+           et deux îles à tourner pour mettre chaque couronne en face de son phare.
+           
+           Optimum 15 PROUVÉ (main exacte) par recherche exhaustive par coût
+           croissant hors moteur (2,7 millions de positions). Deux lignes optimales,
+           qui ne diffèrent que par le dernier tir. Rejouée dans le vrai moteur. */
+        {
+          id: "p57-phares",
+          acte: "XV",
+          principe: "MESURE",
+          verite: "La force d'une poussée est une distance.",
+          title: "Les trois phares",
+          tagline: "Trois îlots que nul ne peut atteindre. Trois couronnes à y lancer.",
+          brief: "Pose une couronne sur chacun des trois îlots isolés.",
+          focus: [5, 5],
+          board: 11,
+          sanctuary: false,
+          villages: {},
+          islands: [
+            {key: "IA", cells: [[3, 6], [3, 7], [2, 7], [1, 7]]},
+            {key: "IC", cells: [[5, 7], [6, 7], [6, 6], [5, 6]]},
+            [[6, 5]],
+            [[5, 5]],
+            [[3, 1]],
+            [[1, 4]],
+            [[9, 5]]
+          ],
+          guardians: [
+            {key: "B", p: 0, r: 6, c: 6}
+          ],
+          crowns: [
+            {r: 3, c: 6, slot: 1},
+            {r: 3, c: 7, slot: 2},
+            {r: 5, c: 7, slot: 3}
+          ],
+          hand: {MOVE: 5, PUSH: 7, MAGIC: 3},
+          par: 15,
+          goal: {type: "crownsAtCells", cells: [[3, 1], [1, 4], [9, 5]]},
+          winTitle: "Les trois phares brillent",
+          winLine: "Trois tirs par-dessus le vide, et pas un de trop.",
+          failLine: "Une couronne a manqué son phare, et la main est vide.",
+          solution: [
+            {a: "MOVE", who: "B", to: [5, 6]},
+            {a: "PICKUP", who: "B", on: [5, 7]},
+            {a: "MOVE", who: "B", to: [5, 5]},
+            {a: "DROP", who: "B", on: [6, 5]},
+            {a: "MAGIC", island: "IA", pivot: [3, 6], turns: 1, direction: -1},
+            {a: "MAGIC", island: "IA", pivot: [2, 4], turns: 1, direction: 1},
+            {a: "PUSH", who: "B", on: [6, 5], force: 3},
+            {a: "MOVE", who: "B", to: [4, 4]},
+            {a: "DROP", who: "B", on: [3, 4]},
+            {a: "PICKUP", who: "B", on: [4, 3]},
+            {a: "PUSH", who: "B", on: [3, 4], force: 1},
+            {a: "DROP", who: "B", on: [3, 4]},
+            {a: "PUSH", who: "B", on: [3, 4], force: 1},
+            {a: "MOVE", who: "B", to: [3, 4]},
+            {a: "MAGIC", island: "IA", pivot: [3, 4], turns: 1, direction: -1},
+            {a: "PUSH", who: "B", on: [3, 3], force: 2}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           L'AIGUILLAGE — Acte XV, les couronnes lancées.
+           Un pont d'une seule case de large. Trois Gardiens doivent chacun prendre la
+           place du suivant ; personne ne peut doubler personne. Au milieu, une île de
+           trois cases tourne sur elle-même : un demi-tour échange ses deux bouts, et
+           une poussée sur son propre Gardien fait glisser toute la file. Une petite
+           île au bout du pont comble le dernier trou.
+           
+           Optimum 16 PROUVÉ (main exacte) par recherche exhaustive par coût
+           croissant hors moteur (1,5 million de positions). Solution unique.
+           Rejouée dans le vrai moteur. */
+        {
+          id: "p58-aiguillage",
+          acte: "XV",
+          principe: "TRACE",
+          verite: "Un demi-tour échange les deux bouts.",
+          title: "L'aiguillage",
+          tagline: "Un pont trop étroit pour se croiser, et une île qui tourne au milieu.",
+          brief: "Amène chaque Gardien sur la case de sa couleur.",
+          focus: [5, 5],
+          board: 11,
+          sanctuary: false,
+          villages: {},
+          islands: [
+            {key: "T1", cells: [[5, 4], [5, 5], [5, 6]]},
+            [[5, 1]],
+            [[5, 2]],
+            [[5, 3]],
+            [[5, 7]],
+            [[5, 9]],
+            {key: "T3", cells: [[4, 8], [3, 8]]}
+          ],
+          guardians: [
+            {key: "A", p: 0, r: 5, c: 1},
+            {key: "B", p: 0, r: 5, c: 5},
+            {key: "C", p: 0, r: 5, c: 9}
+          ],
+          hand: {MOVE: 10, PUSH: 3, MAGIC: 3},
+          par: 16,
+          goal: {type: "assignedCells", pairs: {A: [5, 5], B: [5, 9], C: [5, 1]}},
+          winTitle: "Chacun à sa place",
+          winLine: "Personne ne s'est croisé : c'est le pont qui a tourné.",
+          failLine: "Deux Gardiens se font face sur le pont, et aucun ne peut passer.",
+          solution: [
+            {a: "MOVE", who: "A", to: [5, 2]},
+            {a: "MOVE", who: "A", to: [5, 3]},
+            {a: "MOVE", who: "A", to: [5, 4]},
+            {a: "MAGIC", island: "T1", pivot: [5, 5], turns: 2, direction: 1},
+            {a: "MAGIC", island: "T3", pivot: [4, 8], turns: 2, direction: 1},
+            {a: "MOVE", who: "C", to: [5, 8]},
+            {a: "MOVE", who: "C", to: [5, 7]},
+            {a: "PUSH", who: "C", on: [5, 6], force: 1},
+            {a: "MOVE", who: "C", to: [5, 6]},
+            {a: "MAGIC", island: "T1", pivot: [5, 5], turns: 2, direction: 1},
+            {a: "MOVE", who: "B", to: [5, 7]},
+            {a: "MOVE", who: "B", to: [5, 8]},
+            {a: "MOVE", who: "B", to: [5, 9]},
+            {a: "PUSH", who: "A", on: [5, 4], force: 2},
+            {a: "MOVE", who: "C", to: [5, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           SANS UN PAS — Acte XV, les couronnes lancées.
+           Aucune carte DÉPLACER. Les Gardiens ne marchent pas : ils sont portés par
+           les îles qui tournent, poussés par leurs alliés, et la couronne passe de
+           main en main (passe gratuite). Il faut faire remonter la couronne du coin
+           sud-est jusqu'au village.
+           
+           Optimum 8 PROUVÉ par recherche exhaustive par coût croissant hors moteur
+           (tous les coûts inférieurs épuisés). Plusieurs lignes optimales : l'ordre
+           des rotations et l'île qui sert de relais varient. Rejouée dans le vrai
+           moteur. */
+        {
+          id: "p59-sans-un-pas",
+          acte: "XV",
+          principe: "CADENCE",
+          verite: "On peut voyager loin sans faire un pas.",
+          title: "Sans un pas",
+          tagline: "Pas une seule carte Déplacer. La couronne doit pourtant traverser le monde.",
+          brief: "Ramène la couronne au village, sans jamais marcher.",
+          focus: [4, 4],
+          board: 11,
+          sanctuary: false,
+          villages: {0: [[0, 0]]},
+          islands: [
+            {key: "I1", cells: [[1, 2], [2, 2], [3, 2]]},
+            {key: "I2", cells: [[4, 2], [4, 3], [4, 4]]},
+            {key: "I3", cells: [[5, 5], [6, 5], [6, 6]]},
+            {key: "I4", cells: [[7, 7], [8, 7], [8, 8]]},
+            [[5, 6]]
+          ],
+          guardians: [
+            {key: "B", p: 0, r: 4, c: 3},
+            {key: "C", p: 0, r: 5, c: 6},
+            {key: "D", p: 0, r: 8, c: 8, crown: 1}
+          ],
+          hand: {MOVE: 0, PUSH: 2, MAGIC: 6},
+          par: 8,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Arrivée sans avoir marché",
+          winLine: "Les îles ont porté, les alliés ont poussé, la couronne a passé.",
+          failLine: "La couronne est restée loin du village.",
+          solution: [
+            {a: "MAGIC", island: "I3", pivot: [5, 5], turns: 1, direction: 1},
+            {a: "MAGIC", island: "I4", pivot: [7, 7], turns: 2, direction: 1},
+            {a: "TRANSFER", who: "D", to: "C"},
+            {a: "MAGIC", island: "I2", pivot: [4, 4], turns: 2, direction: 1},
+            {a: "PUSH", who: "D", on: [5, 6], force: 1},
+            {a: "MAGIC", island: "I2", pivot: [4, 4], turns: 2, direction: 1},
+            {a: "MAGIC", island: "I2", pivot: [4, 2], turns: 1, direction: 1},
+            {a: "PUSH", who: "B", on: [4, 2], force: 1},
+            {a: "MAGIC", island: "I1", pivot: [1, 2], turns: 1, direction: 1}
+          ]
         }
       );
       /* =====================================================================
@@ -63326,7 +67735,7 @@
             },
             {
               texte: "Pour marquer, rapporte une couronne sur une des 6 cases de tes villages : 3 cases dans chacun de tes deux coins dorés",
-              suite: "SUIVANT", bloque: true, zone: QK_VILLAGES, cible: QK_VILLAGES, vue: [7, 5], zoom: -4
+              suite: "SUIVANT", bloque: true, zone: QK_VILLAGES, cible: QK_VILLAGES, vue: [7, 5], zoom: -4, cadre: QK_VILLAGES
             },
             {
               texte: "Chaque tour, tu pioches 5 cartes. Chacune permet une action, et celles que tu ne joues pas restent en réserve",
@@ -64304,6 +68713,14 @@
       }
 
       /* ---------- Déroulé ----------------------------------------------- */
+      /* Compteur du HUD pendant la partie guidée : les tours du joueur
+         seulement, sur six (« 5/6 »), au lieu du numéro de la partie qui
+         compte aussi ceux du rival (« TOUR 9 »). Rien hors Quick. */
+      function quickNumeroTour() {
+        if (!QUICK.active || !state?.quick || QUICK.intro >= 0) return "";
+        return `${QUICK.tour + 1}/${QUICK_TOURS.length}`;
+      }
+
       function quickContexte() {
         return { iles: state.islands.length, echecDepuis: 0 };
       }
@@ -64321,7 +68738,12 @@
         quickPoserRepere(cibles || null, etape.zone || []);
         quickMarquerForme();
         quickMettreEnAvant(etape.dock);
-        if (etape.vue) quickSuivre(etape.vue[0], etape.vue[1], etape.zoom ?? .3);
+        /* Téléphone en portrait (vue rapprochée) : suivre une seule case
+           laissait les deux villages hors de l'écran pendant qu'on en parlait.
+           Le cadre élargit la vue jusqu'à contenir toutes ses cases. */
+        if (etape.cadre && kaykitRapprocheActif()) {
+          try { kaykit3D.autoFit = false; kaykitTelephoneCadrer(etape.cadre, { duree: 700 }); } catch (_) { }
+        } else if (etape.vue) quickSuivre(etape.vue[0], etape.vue[1], etape.zoom ?? .3);
         quickAfficher();
         if (etape.final) {
           QUICK.fini = true;
@@ -65535,10 +69957,10 @@
           .tos-eclat-4 { --dx: 10px; --dy: -120px; --rot: 30deg }
           .tos-frise-voile { position: fixed; inset: 0; z-index: 2147483100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 42px;
             background: radial-gradient(ellipse at 50% 55%, rgba(8,6,14,.35), rgba(8,6,14,.86)); }
-          .tos-frise { display: flex; gap: clamp(10px, 2.2vw, 28px); align-items: flex-end; }
+          .tos-frise { display: flex; gap: clamp(6px, 2.2vw, 28px); max-width: 100vw; align-items: flex-end; }
           .tos-case { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-          .tos-case .tos-tab { width: clamp(72px, 10vw, 134px); aspect-ratio: 100 / 112; filter: drop-shadow(0 8px 14px #000); }
-          .tos-case.tos-eveil .tos-tab { width: clamp(92px, 13vw, 170px); filter: drop-shadow(0 0 22px rgba(240,226,190,.85)) drop-shadow(0 8px 14px #000); }
+          .tos-case .tos-tab { width: min(clamp(72px, 10vw, 134px), 15.5vw); aspect-ratio: 100 / 112; filter: drop-shadow(0 8px 14px #000); }
+          .tos-case.tos-eveil .tos-tab { width: min(clamp(92px, 13vw, 170px), 20vw); filter: drop-shadow(0 0 22px rgba(240,226,190,.85)) drop-shadow(0 8px 14px #000); }
           .tos-case b { font: 600 clamp(15px, 1.6vw, 22px)/1 'Cinzel', Georgia, serif; color: #e9dcc0; letter-spacing: .12em; text-shadow: 0 2px 6px #000; }
           .tos-case.tos-fermee b { color: rgba(233,220,192,.35); }
           .tos-case[data-tos-manche] { cursor: pointer; }
@@ -69540,13 +73962,28 @@
         majMenuPerso();
       }
 
+      /* Une case par forme d'île à l'essai : son dessin et son nom. Cochée,
+         la forme s'ajoute aux 9 de la partie (rules.formesEnPlus). */
+      function remplirFormesEnPlusPerso() {
+        const boite = document.getElementById("customFormesEnPlus");
+        if (!boite || boite.childElementCount) return;
+        Object.entries(FORMES_EN_PLUS).forEach(([cle, forme]) => {
+          const etiquette = document.createElement("label");
+          etiquette.className = "perso-forme";
+          etiquette.title = forme.exemplaires ? `${forme.name} (${forme.exemplaires} seul exemplaire)` : forme.name;
+          etiquette.innerHTML = `<input type="checkbox" data-forme="${cle}"><span class="perso-forme-dessin">${shapeMiniHTML(forme.cells)}</span><b>${forme.name}</b>`;
+          boite.appendChild(etiquette);
+        });
+      }
+
       function brancherMenuDuel() {
         if (MENU_DUEL.branche || !els.symmetricSetupOverlay) return;
         MENU_DUEL.branche = true;
+        remplirFormesEnPlusPerso();
         const carte = menuDuelCarte();
         carte?.querySelectorAll("select[data-pas], select[data-seg], select[data-compteur]").forEach(lierListeMenu);
         [els.customPaidIslandsCheckbox, els.customScorerLeavesCheckbox, document.getElementById("customImmediateScoreCheckbox"),
-          document.getElementById("customWallsCheckbox"), document.getElementById("customPortalsCheckbox"), document.getElementById("customArmyCheckbox"),
+          document.getElementById("customWallsCheckbox"), document.getElementById("customCatapultCheckbox"), document.getElementById("customPortalsCheckbox"), document.getElementById("customArmyCheckbox"),
           document.getElementById("symmetricFirstNoSummonCheckbox"),
           els.symmetricAllowDissolveCheckbox]
           .forEach(caseACocher => caseACocher?.addEventListener("change", majMenuPerso));
@@ -71073,6 +75510,10 @@
          d'actions appliquées — zéro signifie que le cerveau n'a rien trouvé. */
       function selfplayJouerTour(playerId, budget) {
         let rapport = null;
+        // Cartes à pouvoir (Rotation) : jouées en début de tour, comme runAITurn.
+        const pouvoirs = typeof pouvoirsJouerSimule === "function" && paquetActif();
+        if (pouvoirs) pouvoirsJouerSimule(playerId, "debut");
+        if (state.winner !== null) return 0;
         try {
           rapport = plannerChercherPlanRobuste(playerId, budget);
         } catch (erreur) {
@@ -71095,6 +75536,8 @@
             appliquees++;
           }
         }
+        // Ancre : en fin de tour, comme endTurn.
+        if (pouvoirs && state.winner === null) pouvoirsJouerSimule(playerId, "fin");
         return appliquees;
       }
 

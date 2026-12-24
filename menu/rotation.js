@@ -70,9 +70,9 @@
     { id: 'balises', nom: 'Balises', ligne: 'Tiens les balises · 10 points', dispo: true },
     { id: 'effondrement', nom: 'Effondrement', ligne: 'L’archipel coule · 5 chutes', dispo: true },
     { id: 'traversee', nom: 'Traversée', ligne: 'D’un de tes villages à l’autre', dispo: true },
-    { id: 'pelerin', nom: 'Pèlerin', ligne: 'Pousse le pèlerin chez toi' },
+    { id: 'pelerin', nom: 'Pèlerin', ligne: 'Pousse le pèlerin chez toi', dispo: true },
     { id: 'territoire', nom: 'Territoire', ligne: 'Le plus de terres reliées', dispo: true },
-    { id: 'moisson', nom: 'Moisson', ligne: 'Rapporte 5 cristaux' },
+    { id: 'moisson', nom: 'Moisson', ligne: 'Rapporte 5 cristaux', dispo: true },
     { id: 'maree', nom: 'Marée', ligne: 'Coopératif contre les créatures' }
   ];
   const COUCHES = [

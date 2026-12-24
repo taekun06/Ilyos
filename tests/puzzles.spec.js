@@ -32,7 +32,7 @@ test('tous les Sanctuaires se résolvent exactement par leur solution de référ
   const erreurs = await ouvrirJeu(page);
 
   const liste = await page.evaluate(() => window.ILYOS_PUZZLE.list());
-  expect(liste.length).toBe(51);
+  expect(liste.length).toBe(54);
 
   const resultats = await page.evaluate(() => window.ILYOS_PUZZLE.verifyAll());
 

@@ -80,3 +80,10 @@ transformation sur une copie ; ne pas lancer une optimisation destructive global
 [glTF Transform](https://gltf-transform.dev/) propose notamment déduplication,
 redimensionnement de textures et compression ; le choix doit suivre les capacités
 du chargeur réellement utilisé. Aucun changement de format n'a été appliqué ici.
+
+## Campagne coop : images des actes
+
+`assets/campagne/acte-*.webp` (portrait, téléphone) et `assets/campagne/large-*.webp`
+(paysage, PC) sont des captures du jeu lui-même (premier chapitre de chaque acte,
+interface masquée), faites en décembre 2026 pour les écrans de la campagne. Aucune
+source extérieure : même licence que le reste du jeu (modèles KayKit CC0, décor du jeu).
