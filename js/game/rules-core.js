@@ -99,20 +99,35 @@
         const dc = c - pousseur.c;
         if (Math.abs(dr) + Math.abs(dc) !== 1) return null;
 
+        // Catapulte : le gardien lancé reprend son équilibre jusqu'à la fin du tour.
+        if (gardienLanceCeTour(pousseur)) return null;
+
         const cible = characterAt(r, c);
         const couronne = cible ? null : looseArtifactAt(r, c);
         const piece = cible || couronne ? null : poussableDuModeAt(r, c);
         if (!cible && !couronne && !piece) return null;
 
-        const resultat = cible
-          ? pushCharacter(cible, dr, dc, force, r, c)
-          : couronne
-            ? pushLooseArtifact(couronne, dr, dc, force, r, c)
-            : appliquerPousseeDepuis(r, c, dr, dc, force);
+        // Catapulte (option) : pousser son propre gardien le fait voler.
+        const vol = cible ? resoudreCatapulte(pousseur, r, c, dr, dc, force) : undefined;
+        if (vol === null) return null;
+
+        const resultat = vol
+          ? appliquerPousseeDepuis(r, c, dr, dc, force, vol)
+          : cible
+            ? pushCharacter(cible, dr, dc, force, r, c)
+            : couronne
+              ? pushLooseArtifact(couronne, dr, dc, force, r, c)
+              : appliquerPousseeDepuis(r, c, dr, dc, force);
         if (!resultat) return null;
+        if (vol) {
+          state.catapulteCeTour = { lanceurId: pousseur.id, lanceId: vol.lanceId };
+          // Compte des Catapultes jouées, lu par les bancs de self-play.
+          const joueur = state.players?.[state.currentPlayer];
+          if (joueur) joueur.catapultes = (joueur.catapultes || 0) + 1;
+        }
 
         const depense = consumeSelectedActionCore("PUSH", force);
-        return { type: "PUSH", pusherId, vers: [r, c], force: depense, resultat };
+        return { type: "PUSH", pusherId, vers: [r, c], force: depense, resultat, catapulte: !!vol };
       }
 
       function applyFreeDropCore(charId, r, c) {
@@ -278,6 +293,7 @@
           vainqueur: source.winner ?? null,
           ilePoseeCeTour: !!source.islandPlacedThisTurn,
           couronneCentreePriseCeTour: !!source.centerCrownTakenThisTurn,
+          catapulteCeTour: source.catapulteCeTour ? { ...source.catapulteCeTour } : null,
           couronnesEnAttente: [...(source.couronnesEnAttente || [])].sort(),
           regles: {
             allowDissolve: !!source.rules?.allowDissolve,
@@ -413,6 +429,7 @@
           phase: source.phase,
           islandPlacedThisTurn: !!source.islandPlacedThisTurn,
           centerCrownTakenThisTurn: !!source.centerCrownTakenThisTurn,
+          catapulteCeTour: source.catapulteCeTour || null,
           rules: source.rules || {},
           nextIslandId: source.nextIslandId,
           nextCharId: source.nextCharId,
@@ -659,6 +676,83 @@
           chutes: mouvements.filter(mv => mv.chute).length,
           deplaces: mouvements.filter(mv => !mv.chute).length
         };
+      }
+
+      /* ---------------------------------------------------------------------
+         CATAPULTE — option du mode Personnalisé (rules.catapulte), maquette
+         du 24/12 à juger en jouant (doc « La Catapulte et les idées des
+         deckbuildings à plateau »).
+
+         Une phrase de règle : pousser son propre gardien le fait VOLER, en
+         ligne droite, de force + 1 cases, par-dessus tout (vide, gardiens,
+         couronnes, murs). À l'arrivée :
+           — case d'île libre : il atterrit debout ;
+           — vide ou hors du plateau : il tombe (sa couronne reste sur sa
+             case de départ, la dernière terre qu'il a touchée) ;
+           — gardien ou pièce : il atterrit et la CHASSE d'une case dans le
+             sens du vol, comme une poussée de force 1 (sinon, interdit) ;
+           — couronne au sol : il la ramasse (un porteur ne peut pas s'y
+             poser, règle du 23/10).
+         Une seule Catapulte par tour ; le gardien lancé ne bouge plus et ne
+         pousse plus ce tour-ci. Les autres poussées d'un allié, une fois la
+         Catapulte jouée, redeviennent des poussées ordinaires.
+
+         Le plan rendu a la forme de celui de resoudrePousseeBloc() : aperçu,
+         exécution et planner le lisent sans rien savoir de plus.
+         ------------------------------------------------------------------- */
+      function catapulteActive(source = state) {
+        return !!source?.rules?.catapulte;
+      }
+
+      function gardienLanceCeTour(gardien) {
+        const lance = state?.catapulteCeTour?.lanceId;
+        return lance != null && !!gardien && String(gardien.id) === String(lance);
+      }
+
+      /** undefined : ce n'est pas une Catapulte (poussée ordinaire).
+       *  null : Catapulte impossible. Sinon le plan du vol. */
+      function resoudreCatapulte(pousseur, startR, startC, dr, dc, force) {
+        if (!pousseur || !catapulteActive() || state.catapulteCeTour) return undefined;
+        const lance = characterAt(startR, startC);
+        if (!lance || lance.neutre || lance.creature || lance.id === pousseur.id
+          || lance.player == null || lance.player < 0 || !memeEquipe(lance.player, pousseur.player)) return undefined;
+
+        // Portée : force + 1 (proposée) ; rules.catapultePortee = "exacte" la ramène à la force (banc).
+        const portee = Math.max(1, Math.floor(force || 1)) + (state.rules?.catapultePortee === "exacte" ? 0 : 1);
+        const ar = startR + dr * portee;
+        const ac = startC + dc * portee;
+        const depart = [startR, startC];
+        const base = { distance: portee, catapulte: true, lanceId: lance.id, depart, arrivee: [ar, ac] };
+
+        if (!inside(ar, ac) || !isLand(ar, ac)) {
+          return { ...base, chutes: 1, deplaces: 0,
+            mouvements: [{ kind: "char", id: lance.id, from: depart, to: depart, chute: true, vide: [ar, ac], vol: true }] };
+        }
+        if (porteurBloqueParCouronne(lance, ar, ac)) return null;
+
+        let chasse = null;
+        const occupant = occupantPoussable(ar, ac);
+        if (occupant && occupant.kind !== "crown") {
+          // Le vol passe par-dessus les murs : seul compte ce qui est devant l'arrivée.
+          chasse = resoudrePousseeBloc(ar, ac, dr, dc, 1, { depuisMur: "catapulte" });
+          const libere = chasse && chasse.mouvements.some(mv => mv.from[0] === ar && mv.from[1] === ac
+            && (mv.chute || mv.to[0] !== ar || mv.to[1] !== ac));
+          if (!libere) return null;
+        }
+
+        const mouvements = [...(chasse ? chasse.mouvements : []),
+          { kind: "char", id: lance.id, from: depart, to: [ar, ac], chute: false, vol: true }];
+        return { ...base, mouvements,
+          chutes: mouvements.filter(mv => mv.chute).length,
+          deplaces: mouvements.filter(mv => !mv.chute).length,
+          chasse: !!chasse };
+      }
+
+      /** Poussée vue depuis le pousseur : Catapulte si elle s'applique,
+       *  sinon la poussée ordinaire. Pour l'aperçu et le planner. */
+      function resoudrePousseeDe(pousseur, startR, startC, dr, dc, force) {
+        const vol = resoudreCatapulte(pousseur, startR, startC, dr, dc, force);
+        return vol === undefined ? resoudrePousseeBloc(startR, startC, dr, dc, force) : vol;
       }
 
       /** Nombre de pas possibles avant le premier mur (plafonné). */

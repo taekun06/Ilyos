@@ -175,6 +175,7 @@
           phase: state.phase,
           islandPlacedThisTurn: state.islandPlacedThisTurn,
           centerCrownTakenThisTurn: !!state.centerCrownTakenThisTurn,
+          catapulteCeTour: state.catapulteCeTour || null,
           treasureDropFromId: state.treasureDropFromId,
           crownPickupCell: state.crownPickupCell,
           selectedIslandShape: state.selectedIslandShape,
@@ -276,6 +277,7 @@
         state.phase = snap.phase;
         state.islandPlacedThisTurn = !!snap.islandPlacedThisTurn;
         state.centerCrownTakenThisTurn = !!snap.centerCrownTakenThisTurn;
+        state.catapulteCeTour = snap.catapulteCeTour || null;
         state.treasureDropFromId = snap.treasureDropFromId || null;
         state.crownPickupCell = snap.crownPickupCell || null;
         state.selectedIslandShape = snap.selectedIslandShape;

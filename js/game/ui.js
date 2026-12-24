@@ -2618,6 +2618,7 @@
             char
             && char.player === state.currentPlayer
             && (targetsCrown || char.id !== target.id)
+            && !gardienLanceCeTour(char)
           );
         const maxForce = availableActionCount("PUSH");
         const options = [];
@@ -2854,7 +2855,7 @@
         if (!occupantPoussable(r, c)) return [];
         return orthogonalNeighbors(r, c)
           .map(([nr, nc]) => characterAt(nr, nc))
-          .filter(char => char && char.player === state.currentPlayer)
+          .filter(char => char && char.player === state.currentPlayer && !gardienLanceCeTour(char))
           .sort((a, b) => String(a.id).localeCompare(String(b.id)));
       }
 
@@ -3014,6 +3015,12 @@
       }
 
       function movementRange(char, maxCost) {
+        // Catapulte : le gardien lancé ne bouge plus ce tour-ci.
+        if (gardienLanceCeTour(char)) {
+          const aucune = new Set();
+          aucune.costs = new Map([[key(char.r, char.c), 0]]);
+          return aucune;
+        }
         const startKey = key(char.r, char.c);
         const distances = new Map([[startKey, 0]]);
         const result = new Set();
@@ -3133,7 +3140,7 @@
 
         // L'aperçu lit exactement le même résolveur que l'exécution : la règle
         // de poussée n'est jamais dupliquée ici.
-        const plan = resoudrePousseeBloc(targetR, targetC, dr, dc, force);
+        const plan = resoudrePousseeDe(pusher, targetR, targetC, dr, dc, force);
         const impacts = [];
         // resoudrePousseeBloc() ordonne de la tête vers la queue ; l'aperçu
         // attend la pièce visée — la queue du bloc — en premier.
@@ -3271,10 +3278,12 @@
         /* Instant du contact, AVANT de lancer les gestes : la réaction du
            poussé, son glissement, sa chute, le son et la secousse l'attendent.
            Une chute ou une poussée de force 3 marquent un arrêt bref. */
-        const chutePrevue = (resoudrePousseeBloc(r, c, dr, dc, force)?.chutes || 0) > 0;
+        const planPrevu = resoudrePousseeDe(pusher, r, c, dr, dc, force);
+        const chutePrevue = (planPrevu?.chutes || 0) > 0;
         const avantContact = kaykitPreparerImpact(pusher.id, force, { gros: chutePrevue || force >= 3 });
         queueKayKitActionAnimation(pusher.id, "attack", 900, { r, c, force });
-        if (targetChar) queueKayKitActionAnimation(targetChar.id, "hurt", 850, { r: pusher.r, c: pusher.c, force });
+        // Catapulte : le gardien lancé s'envole, il n'encaisse pas un coup.
+        if (targetChar && !planPrevu?.catapulte) queueKayKitActionAnimation(targetChar.id, "hurt", 850, { r: pusher.r, c: pusher.c, force });
         /* Toute la conséquence de règle — ligne poussée, chutes, couronnes
            déplacées ET carte consommée — est appliquée ici, avant que quoi que
            ce soit ne soit raconté. La consommation traînait auparavant dans le
@@ -3381,8 +3390,9 @@
       /* Exécute la poussée unifiée (V67) et renvoie la charge utile d'animation
          attendue par les appelants : la pièce de tête, sa destination, et si
          elle est tombée. Toute la règle vit dans resoudrePousseeBloc(). */
-      function appliquerPousseeDepuis(startR, startC, dr, dc, force) {
-        const plan = resoudrePousseeBloc(startR, startC, dr, dc, force);
+      function appliquerPousseeDepuis(startR, startC, dr, dc, force, planImpose = null) {
+        // planImpose : le vol d'une Catapulte (resoudreCatapulte, rules-core.js).
+        const plan = planImpose || resoudrePousseeBloc(startR, startC, dr, dc, force);
         if (!plan) {
           showToast("La poussée est bloquée.");
           return false;
@@ -3401,11 +3411,19 @@
           return false;
         });
 
+        // Le visuel du gardien lancé suivra un arc (kaykit3d.js), pas une glissade.
+        if (plan.catapulte && typeof kaykitMarquerVolCatapulte === "function") kaykitMarquerVolCatapulte(plan.lanceId, plan.distance);
         appliquerPousseeBloc(plan, dr, dc);
 
         const chutes = plan.chutes;
         const deplaces = plan.deplaces;
-        if (chutes && deplaces) {
+        if (plan.catapulte) {
+          showToast(menee?.chute
+            ? "Catapulte : le gardien s’envole et tombe dans le vide."
+            : plan.chasse
+              ? `Catapulte : le gardien vole de ${plan.distance} cases et chasse ${chutes ? "dans le vide " : ""}la pièce où il atterrit.`
+              : `Catapulte : le gardien vole de ${plan.distance} cases.`);
+        } else if (chutes && deplaces) {
           showToast(`${deplaces + chutes} pièces déplacées, dont ${chutes} gardien${chutes > 1 ? "s" : ""} retiré${chutes > 1 ? "s" : ""} du jeu.`);
         } else if (chutes) {
           showToast(`${chutes} gardien${chutes > 1 ? "s" : ""} retiré${chutes > 1 ? "s" : ""} du jeu.`);

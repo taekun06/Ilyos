@@ -164,7 +164,8 @@ async function jouerPartie(camps, depart, campA, graine) {
   if (vainqueur === null || vainqueur === undefined || vainqueur === -1 || typeof vainqueur !== 'number') {
     vainqueur = scores[0] === scores[1] ? null : (scores[0] > scores[1] ? 0 : 1);
   }
-  return { vainqueur, tour, scores, temps, coupes, premier, dissolutions, dernierePose, profil };
+  const catapultes = JSON.parse(etat).players.reduce((n, p) => n + (p.catapultes || 0), 0);
+  return { vainqueur, tour, scores, temps, coupes, premier, dissolutions, dernierePose, profil, catapultes };
 }
 
 async function travailleur(file, bilan) {
@@ -196,6 +197,7 @@ async function travailleur(file, bilan) {
         else if (r.vainqueur !== null) bilan.departages++;
         if (r.vainqueur !== null && r.vainqueur === r.dernierePose && max < 3) bilan.departageDernierePose++;
         bilan.dissolutions.push(r.dissolutions);
+        bilan.catapultes.push(r.catapultes);
         for (const camp of ['A', 'B']) bilan.profils[camp].push(r.profil[camp]);
         bilan.coupesA += r.coupes.A;
         bilan.coupesB += r.coupes.B;
@@ -203,7 +205,7 @@ async function travailleur(file, bilan) {
         bilan.msB.push(...r.temps.B);
         const moy = t => (t.length ? Math.round(t.reduce((a, b) => a + b, 0) / t.length) : 0);
         console.log(`graine ${graine} A=J${campA} : ${issue} ${couronnesA}-${couronnesB} `
-          + `(tour ${r.tour}, premier J${r.premier}, dissolutions ${r.dissolutions}, dernière île J${r.dernierePose}, ms/tour A ${moy(r.temps.A)} B ${moy(r.temps.B)}, coupés A ${r.coupes.A} B ${r.coupes.B})`);
+          + `(tour ${r.tour}, premier J${r.premier}, dissolutions ${r.dissolutions}, catapultes ${r.catapultes}, dernière île J${r.dernierePose}, ms/tour A ${moy(r.temps.A)} B ${moy(r.temps.B)}, coupés A ${r.coupes.A} B ${r.coupes.B})`);
       }
     }
   } finally {
@@ -216,7 +218,7 @@ async function main() {
   const debut = Date.now();
   const file = Array.from({ length: PAIRES }, (_, i) => GRAINE + i);
   const bilan = { A: 0, B: 0, nul: 0, couronnesA: 0, couronnesB: 0, coupesA: 0, coupesB: 0, tours: [], msA: [], msB: [],
-    premierGagne: 0, troisCouronnes: 0, departages: 0, departageDernierePose: 0, dissolutions: [], profils: { A: [], B: [] } };
+    premierGagne: 0, troisCouronnes: 0, departages: 0, departageDernierePose: 0, dissolutions: [], catapultes: [], profils: { A: [], B: [] } };
   await Promise.all(Array.from({ length: Math.min(PARALLELE, PAIRES) }, () => travailleur(file, bilan)));
 
   const n = bilan.A + bilan.B + bilan.nul;
@@ -236,6 +238,7 @@ async function main() {
   console.log(`premier joueur gagne ${pc(bilan.premierGagne)} ; 3 couronnes ${pc(bilan.troisCouronnes)} ; `
     + `départage ${pc(bilan.departages)}, dont ${bilan.departageDernierePose} gagnés par la dernière pose ; nuls ${pc(bilan.nul)}`);
   console.log(`dissolutions par partie ${(bilan.dissolutions.reduce((a, b) => a + b, 0) / Math.max(1, n)).toFixed(1)}`);
+  console.log(`catapultes par partie ${(bilan.catapultes.reduce((a, b) => a + b, 0) / Math.max(1, n)).toFixed(1)}`);
   if (CAMPS_IDENTIQUES) console.log('camps identiques : une seule partie par graine (la partie inversée serait la même)');
   for (const camp of ['A', 'B']) {
     const liste = bilan.profils[camp];
