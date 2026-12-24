@@ -93,6 +93,11 @@
   .rt-choix-boite .rt-marche-tete small{display:block;white-space:normal}
   .rt-choix-boite .rt-marche-tete span{font-size:16px}
 }
+/* Rappel et Offrande (rotation-pouvoirs.js) : désigner une carte. Même boîte
+   que le choix de départ, voile plus léger ; un clic à côté referme. */
+#gameScreen>.rt-pouvoir-choix{position:absolute;inset:0;z-index:60;display:grid;place-items:center;padding:16px;background:radial-gradient(ellipse at 50% 45%,rgba(4,10,18,.2),rgba(4,10,18,.55))}
+.rt-pouvoir-boite{width:min(440px,100%)}
+.rt-pouvoir-boite .rt-marche-tete{margin-bottom:10px}
 /* Pendant le choix, la pioche de début de tour ne vient pas couvrir la fenêtre. */
 /* Pendant le choix de départ, rien ne passe par-dessus le panneau : ni les
    cartes piochées qui volent vers le dock, ni la consigne de pose d'île. */

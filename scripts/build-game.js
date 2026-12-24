@@ -53,6 +53,10 @@ const fragmentNames = [
   // Couche deckbuilding de la Rotation (marché) : enveloppe les comptes de
   // cartes (après card-rules-physical-reserve.js) et beginTurn/endTurn.
   'rotation-paquet.js',
+  // Cartes à pouvoir du marché (Échange, Charge, Grappin…) : s'appuient sur
+  // le marché ci-dessus, enveloppent la poussée (Ancre), les clics du
+  // plateau, l'aperçu 3D et le tour du CPU.
+  'rotation-pouvoirs.js',
   // Couche créatures et œufs : s'appuie sur le marché (butin) ci-dessus.
   'rotation-creatures.js',
   // But Effondrement : enveloppe le passage de tour, les chutes, le HUD,
