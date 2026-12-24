@@ -53,6 +53,10 @@ const fragmentNames = [
   // Couche deckbuilding de la Rotation (marché) : enveloppe les comptes de
   // cartes (après card-rules-physical-reserve.js) et beginTurn/endTurn.
   'rotation-paquet.js',
+  // Cartes à pouvoir du marché (Échange, Charge, Grappin…) : s'appuient sur
+  // le marché ci-dessus, enveloppent la poussée (Ancre), les clics du
+  // plateau, l'aperçu 3D et le tour du CPU.
+  'rotation-pouvoirs.js',
   // Couche créatures et œufs : s'appuie sur le marché (butin) ci-dessus.
   'rotation-creatures.js',
   // But Effondrement : enveloppe le passage de tour, les chutes, le HUD,
@@ -64,6 +68,19 @@ const fragmentNames = [
   // But Traversée : enveloppe les noyaux de coups, le passage de tour, le HUD,
   // l'évaluation et la sync 3D.
   'rotation-traversee.js',
+  // But Pèlerin (maquette) : enveloppe poussée, chute, passage de tour, HUD,
+  // évaluation et sync 3D ; s'appuie sur la flèche et la teinte des créatures.
+  'rotation-pelerin.js',
+  // But Moisson (maquette) : cristaux nés des îles posées, enveloppe les
+  // noyaux de coups, le HUD, l'évaluation et la sync 3D.
+  'rotation-moisson.js',
+  // But Contrats (maquette 4 joueurs) : enveloppe le passage de tour, les
+  // noyaux de magie et de poussée, le score des couronnes, le HUD et
+  // l'évaluation, après les autres buts de la Rotation.
+  'contrats.js',
+  // Le Trône (maquette 4 joueurs) : variante des Balises (rotation.js) ;
+  // enveloppe les noyaux de coups, le HUD et les intentions du planner.
+  'trone.js',
   // 2 contre 2, tour d'équipe simultané (essai) : enveloppe beginTurn,
   // endTurn, le passage de tour et renderControls après tous les modes.
   'equipe-simul.js',

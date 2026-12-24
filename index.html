@@ -22,7 +22,7 @@
   <link rel="manifest" href="./manifest.webmanifest?v=20261108">
   <meta name="theme-color" content="#0a1722">
   
-  <link rel="stylesheet" href="./css/base.css?v=20261114-styles">
+  <link rel="stylesheet" href="./css/base.css?v=20261224-formes">
   <!-- Plateau tactique 2D : additif, sans effet tant que le mode est éteint. -->
   <link rel="stylesheet" href="./css/plateau-tactique.css?v=20261026-nuit-etoilee">
   <link rel="stylesheet" href="./css/turn-flow-ux.css?v=20260815-gameplay-fixes2">
@@ -1338,6 +1338,10 @@
                 <input type="checkbox" id="customImmediateScoreCheckbox">
                 <span><b>Validation immédiate</b><small>La couronne est validée dès que son porteur arrive au village, sans attendre le tour suivant.</small></span>
               </label>
+              <label class="perso-bascule" for="customCatapultCheckbox">
+                <input type="checkbox" id="customCatapultCheckbox">
+                <span><b>Catapulte</b><small>Essai. Pousser ton propre gardien le fait voler de force + 1 cases, par-dessus tout. Une fois par tour.</small></span>
+              </label>
               <label class="perso-bascule" for="customWallsCheckbox">
                 <input type="checkbox" id="customWallsCheckbox">
                 <span><b>Murs étoilés</b><small>Deux murs neutres entre les cases : ils bloquent passages et poussées, se poussent et tournent avec la Magie.</small></span>
@@ -1351,6 +1355,12 @@
                 <span><b>Armée du terrain</b><small>Avec les Portails : poser une île ne fait plus naître de gardien. Seul un camp sans gardien en retrouve un avec sa prochaine île.</small></span>
               </label>
               <div id="duelOptionsPerso" class="duel-options-slot"></div>
+            </section>
+            <!-- Formes d'îles à l'essai (FORMES_EN_PLUS, bootstrap.js), cases
+                 remplies par menu-duels.js et lues par lireReglesPersonnalisees. -->
+            <section class="perso-bloc" id="customFormesBloc">
+              <h3><i aria-hidden="true">◇</i>Nouvelles îles <small>à l’essai</small></h3>
+              <div id="customFormesEnPlus" class="perso-formes" role="group" aria-label="Formes d’îles à ajouter"></div>
             </section>
             <!-- Éléments du mode Rotation (rotation.js, rotation-paquet.js,
                  rotation-creatures.js), lus par lireRotationPersonnalisee. -->
@@ -1713,7 +1723,7 @@
     <script src="./js/game.js?v=dev"></script>
   <!-- Plateau tactique 2D : lit l'état, dessine, et relaie les clics aux vraies
        cases. Chargé APRÈS game.js, dont il utilise le plateau et l'état. -->
-  <script src="./js/plateau-tactique.js?v=20261114-murs"></script>
+  <script src="./js/plateau-tactique.js?v=20261224-rotation"></script>
 
   <style>
     .kaykit-cursor-label[data-kind="neutral"] {
@@ -5298,8 +5308,9 @@
   <link rel="stylesheet" href="./css/hover-feedback.css?v=20260815-gameplay-fixes2">
   <link rel="stylesheet" href="./css/sanctuary-celeste.css?v=20261114-styles">
   <link rel="stylesheet" href="./css/fluidity.css?v=20261130-plongee">
-  <link rel="stylesheet" href="./css/hud-v2.css?v=20261213-territoire">
-  <link rel="stylesheet" href="./css/rotation.css?v=16-tel">
+  <link rel="stylesheet" href="./css/hud-v2.css?v=20261224-lot">
+  <link rel="stylesheet" href="./css/rotation.css?v=17-pouvoirs">
+  <link rel="stylesheet" href="./css/contrats.css?v=1">
   <link rel="stylesheet" href="./css/bilan-fin-de-partie.css?v=20260826-bilan1">
   <link rel="stylesheet" href="./css/defaites-expert.css?v=20260927-visionneuse2">
   <link rel="stylesheet" href="./css/progression.css?v=20261013-dvh">

@@ -326,6 +326,30 @@ body[data-visual-mode="alternative"] .hud-v2-balise-icone i.vide {
   box-shadow: none;
 }
 
+/* Le Trône (js/game/trone.js) : un petit trône doré ; plein et lumineux
+   pour le joueur dont un gardien est assis dessus. */
+body[data-visual-mode="alternative"] .hud-v2-trone-icone {
+  align-self: center;
+  width: 14px;
+  height: 14px;
+  margin-right: 4px;
+}
+
+body[data-visual-mode="alternative"] .hud-v2-trone-icone svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: rgba(242, 193, 78, .22);
+  stroke: rgba(242, 193, 78, .7);
+  stroke-width: 1;
+}
+
+body[data-visual-mode="alternative"] .hud-v2-trone-score.regne .hud-v2-trone-icone svg {
+  fill: #f2c14e;
+  stroke: #fff1c4;
+  filter: drop-shadow(0 0 4px rgba(242, 193, 78, .7));
+}
+
 /* Mode Rotation · Territoire : une petite île à la couleur du camp, puis
    le nombre de cases reliées au château (js/game/rotation-territoire.js). */
 body[data-visual-mode="alternative"] .hud-v2-territoire-icone {
@@ -358,6 +382,34 @@ body[data-visual-mode="alternative"] .hud-v2-traversee-flamme.vide {
   border: 2px solid color-mix(in srgb, var(--camp, #e8c98a) 55%, transparent);
   box-shadow: none;
   box-sizing: border-box;
+}
+
+/* Mode Rotation · Pèlerin : une silhouette encapuchonnée à la couleur du
+   camp, puis les cases entre le pèlerin et son village le plus proche
+   (js/game/rotation-pelerin.js). */
+body[data-visual-mode="alternative"] .hud-v2-pelerin-icone {
+  align-self: center;
+  width: 10px;
+  height: 14px;
+  margin-right: 4px;
+  border-radius: 50% 50% 18% 18% / 42% 42% 12% 12%;
+  background: var(--camp, #e8c98a);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--camp, #e8c98a) 60%, transparent);
+}
+
+/* Mode Rotation · Moisson : un cristal à la couleur du camp, plein quand
+   un de ses gardiens en porte un (js/game/rotation-moisson.js). */
+body[data-visual-mode="alternative"] .hud-v2-moisson-icone {
+  align-self: center;
+  width: 9px;
+  height: 14px;
+  margin-right: 4px;
+  clip-path: polygon(50% 0, 100% 38%, 50% 100%, 0 38%);
+  background: color-mix(in srgb, var(--camp, #e8c98a) 45%, #20182e);
+}
+
+body[data-visual-mode="alternative"] .hud-v2-moisson-icone.porte {
+  background: linear-gradient(160deg, #f2e8ff, #b98cff 55%, var(--camp, #e8c98a));
 }
 
 /* Mode Rotation · Effondrement : trois emplacements comme les couronnes
@@ -954,6 +1006,15 @@ body[data-visual-mode="alternative"] .hud-v2-island-drawer #islandSelector {
   gap: 8px;
   justify-content: center;
   padding: 4px 2px;
+}
+
+/* Formes d'îles à l'essai (plus de 9 formes) : deux rangées centrées au lieu
+   d'une rangée qui déborde de l'écran : les 9 habituelles, puis les nouvelles. */
+body[data-visual-mode="alternative"] .hud-v2-island-drawer #islandSelector.tiroir-deux-rangees {
+  display: grid !important;
+  grid-template-columns: repeat(9, auto) !important;
+  justify-content: center;
+  overflow-x: visible;
 }
 
 body[data-visual-mode="alternative"] .hud-v2-drawer-rotate {

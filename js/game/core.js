@@ -2365,13 +2365,23 @@
         if (incoming.currentPlayer !== 0 && incoming.currentPlayer !== 1) return false;
         if (!BOARD_SIZES.includes(Number(incoming.boardSize))) return false;
 
+        /* Plafond du score : 3 couronnes, mais les buts de Rotation
+           (Balises, Effondrement…) comptent jusqu'à leur propre cible, et un
+           tour peut la dépasser de quelques points (plusieurs balises tenues
+           d'un coup). Refuser au-delà de 3 figeait ces parties en ligne dès
+           le 4e point. */
+        let plafondScore = 3;
+        try {
+          const cible = Math.min(99, Number(rotationCible(incoming)) || 3);
+          if (cible > 3) plafondScore = cible + 4;
+        } catch (_) { }
         const heros = valeursCollection("heros", "valeur");
         const titres = valeursCollection("titre", "nom");
         for (let i = 0; i < incoming.players.length; i++) {
           const joueur = incoming.players[i];
           if (!joueur || typeof joueur !== "object" || joueur.id !== i) return false;
           if (typeof joueur.color !== "string" || !ONLINE_COULEUR_VALIDE.test(joueur.color)) return false;
-          if (!Number.isInteger(joueur.score) || joueur.score < 0 || joueur.score > 3) return false;
+          if (!Number.isInteger(joueur.score) || joueur.score < 0 || joueur.score > plafondScore) return false;
           joueur.name = nettoyerNomEnLigne(joueur.name, `JOUEUR ${i + 1}`);
           if (!PLAYER_ICONS.includes(joueur.icon)) joueur.icon = PLAYER_ICONS[i];
           if (joueur.heros != null && !heros.includes(joueur.heros)) delete joueur.heros;
@@ -2396,12 +2406,29 @@
         if (!Number.isInteger(revision) || revision < 0) return false;
         if (onlineRole === "host") {
           if (revision <= (networkRevision || 0)) return false;
-          if (!state?.onlineMode || state.currentPlayer === localPlayerIndex) return false;
+          if (!state?.onlineMode) return false;
+          /* Choix de départ du deckbuilding (rotation-paquet.js) : il se joue
+             avant le premier tour, chacun à son rang, pendant que
+             currentPlayer désigne celui qui ouvrira. La carte de l'invité est
+             acceptée à son rang à lui. */
+          const choixInvite = choixEnCours() && choixJoueurAuTrait()?.id !== localPlayerIndex;
+          if (state.currentPlayer === localPlayerIndex && !choixInvite) return false;
+          if (choixInvite) return applyOnlineState(message.state, revision);
           /* Arbitre (regles.js) : l'hôte rejoue les coups de l'invité et
              compare. En observation pour l'instant : rien n'est refusé. */
           if (validerEtatEnLigne(message.state)) reglesArbitreObserver(message.state, localPlayerIndex);
         } else if (revision < (networkRevision || 0)) {
           return false;
+        } else if (revision === (networkRevision || 0) && revision > 0
+          && state?.onlineMode && state.currentPlayer === localPlayerIndex
+          && message.state?.currentPlayer === localPlayerIndex) {
+          /* Accusé de réception de l'hôte pendant le tour de l'invité : c'est
+             l'état que l'invité vient d'envoyer. L'adopter remplaçait la
+             partie en cours de tour par une copie déjà dépassée (le geste fait
+             entre l'envoi et l'accusé disparaissait), vidait l'historique
+             d'annulation à chaque geste et coupait un tour en cours (CPU,
+             minuteur). Il confirme seulement la révision. */
+          return true;
         }
         return applyOnlineState(message.state, revision);
       }
@@ -2524,7 +2551,7 @@
             try { connexion?.close(); } catch (error) { }
             return;
           }
-          sendOnlineMessage({ type: "pouls" });
+          sendOnlineMessage({ type: "pouls", revision: networkRevision });
         }, ONLINE_POULS_MS);
       }
 
@@ -2551,7 +2578,7 @@
         if (onlineConnected) {
           // Laisse au pair le temps de répondre avant de juger le silence.
           onlineDernierSigne = Math.max(onlineDernierSigne, Date.now() - ONLINE_SILENCE_MS + 5000);
-          sendOnlineMessage({ type: "pouls" });
+          sendOnlineMessage({ type: "pouls", revision: networkRevision });
           if (onlinePeer?.disconnected && !onlinePeer.destroyed) planifierRetablissementPeer(0);
           return;
         }
@@ -2571,6 +2598,23 @@
           if (!document.hidden && state?.onlineMode) verifierEnLigneAuRetour();
         });
       } catch (_) { }
+
+      /* Le pouls porte la révision de chacun. Une coupure plus courte que
+         le silence toléré ne ferme rien, mais les coups envoyés pendant ce
+         temps ont pu se perdre : sans rattrapage, l'un attendait un tour que
+         l'autre croyait parti, et la partie restait figée. Celui qui a de
+         l'avance renvoie son état ; les règles de recevoirEtatEnLigne
+         départagent comme d'habitude. Un pair d'une ancienne version
+         n'envoie pas de révision : rien ne change pour lui. */
+      let onlineDernierRattrapage = 0;
+      function rattraperPair(revisionPair) {
+        if (!Number.isInteger(revisionPair) || !state?.onlineMode || !onlineConnected) return;
+        if (revisionPair >= networkRevision || Date.now() - onlineDernierRattrapage < ONLINE_POULS_MS) return;
+        // L'invité ne renvoie que ce que l'hôte n'a pas confirmé.
+        if (onlineRole === "guest" && networkRevision <= onlineRevisionConfirmee) return;
+        onlineDernierRattrapage = Date.now();
+        sendOnlineMessage({ type: "state", revision: networkRevision, state: serializeOnlineState() });
+      }
 
       function attachOnlineConnection(connection) {
         if (onlineConnection && onlineConnection !== connection) {
@@ -2631,11 +2675,24 @@
 
           if (message.type === "pouls") {
             onlinePairPouls = true;
-            sendOnlineMessage({ type: "pouls-retour" });
+            sendOnlineMessage({ type: "pouls-retour", revision: networkRevision });
+            rattraperPair(message.revision);
             return;
           }
           if (message.type === "pouls-retour") {
             onlinePairPouls = true;
+            rattraperPair(message.revision);
+            return;
+          }
+
+          if (message.type === "salon-complet" && onlineRole === "guest") {
+            if (state?.onlineMode) {
+              showToast("Le salon est déjà occupé par un autre appareil : nouvelle tentative…");
+              return;
+            }
+            // Pas encore de partie : inutile d'insister, le salon est pris.
+            setOnlineSetupStatus(`Le salon ${onlineRoomCode} est complet : une partie s’y joue déjà à deux.`, "error");
+            closeOnlineNetwork(false);
             return;
           }
 
@@ -2846,7 +2903,16 @@
           const jeton = connection?.metadata?.jeton;
           const memeInvite = !!onlineJetonInvite && jeton === onlineJetonInvite;
           if (onlineConnected && onlineConnection?.open && onlineConnection !== connection && !memeInvite) {
-            try { connection.close(); } catch (error) { }
+            /* Le refusé est prévenu que le salon est complet : sans ce mot,
+               il lisait « l'hôte est injoignable » et réessayait sans fin. */
+            const fermer = () => { try { connection.close(); } catch (error) { } };
+            try {
+              connection.on("open", () => {
+                try { connection.send({ type: "salon-complet" }); } catch (error) { }
+                setTimeout(fermer, 120);
+              });
+            } catch (error) { }
+            setTimeout(fermer, 2000);
             return;
           }
           attachOnlineConnection(connection);
@@ -3434,7 +3500,11 @@
         if (els.customScorerLeavesCheckbox?.checked) regles.gardienRetireAuPoint = true;
         if (document.getElementById("customImmediateScoreCheckbox")?.checked) regles.validationImmediate = true;
         if (document.getElementById("customWallsCheckbox")?.checked) regles.murs = true;
+        if (document.getElementById("customCatapultCheckbox")?.checked) regles.catapulte = true;
         if (els.customGuardianPlacementSelect?.value === "libre") regles.placementGardiensLibre = true;
+        // Formes d'îles à l'essai cochées (bootstrap.js, FORMES_EN_PLUS).
+        const formes = [...document.querySelectorAll("#customFormesEnPlus input[data-forme]:checked")].map(c => c.dataset.forme);
+        if (formes.length) regles.formesEnPlus = formes;
         return regles;
       }
 
@@ -3704,6 +3774,12 @@
         if (!state?.draft) return;
         state.draft.index++;
         enterDraftPick();
+        /* En ligne, la pose qui passe la main à l'autre joueur doit partir
+           tout de suite : scheduleOnlineSync() n'émet que pendant le tour du
+           joueur local, et currentPlayer vient de passer à l'autre. Sans cet
+           envoi, la mise en place du Personnalisé se figeait après la
+           première pose. */
+        if (state?.onlineMode && state.draft) forceOnlineSync();
       }
 
       function finishCustomDraft() {
@@ -4375,11 +4451,34 @@
           return;
         }
 
-        requestAnimationFrame(() => {
+        requestAnimationFrame(() => kaykitApresMenu(() => {
           initKayKit3D();
           resizeKayKit3D(true);
           scheduleKayKitSync();
-        });
+        }));
+      }
+
+      /* CHARGEMENT SUR TÉLÉPHONE (2026-12-24). Au démarrage, la scène 3D
+         lançait tout de suite ses téléchargements (personnages, ciel, hameaux :
+         près de 6 Mo) pendant que le menu chargeait les siens : sur un réseau de
+         téléphone, le menu n'apparaissait qu'après une dizaine de secondes. Tant
+         qu'aucune partie n'existe, la scène attend donc que le cadre du menu ait
+         fini de charger (au plus 8 s). Toute partie lancée avant (renderBoard ->
+         scheduleKayKitSync) crée la scène sur-le-champ, comme avant. */
+      function kaykitApresMenu(fn) {
+        let fait = false;
+        const lancer = () => { if (!fait) { fait = true; fn(); } };
+        if (kaykit3D || state) return lancer();
+        const attendreCadre = () => {
+          const cadre = document.getElementById("ilyos-menu-v11-frame");
+          let pret = !cadre;
+          try { pret = pret || cadre.contentDocument?.readyState === "complete" && !/^about:/.test(cadre.contentDocument.URL); } catch (_) { pret = true; }
+          if (pret) return lancer();
+          cadre.addEventListener("load", () => setTimeout(lancer, 0), { once: true });
+          setTimeout(lancer, 8000);
+        };
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => setTimeout(attendreCadre, 0), { once: true });
+        else attendreCadre();
       }
 
       function showAlternativeIntro() {
@@ -4699,7 +4798,7 @@
           // Stock par forme (voir shapeLimitPerOwner, js/game/bootstrap.js) : l'IA
           // respecte la même limite que le joueur humain, sinon elle
           // continuerait à spammer sa forme préférée sans restriction.
-          const limiteForme = shapeLimitPerOwner();
+          const limiteForme = limiteDeForme(shapeKey);
           if (limiteForme && shapeUsageCountForOwner(playerId, shapeKey) >= limiteForme) return;
           /* Mêmes orientations que la pose humaine : rotations, et miroir
              d'une forme retournable (voir formeTientSurPlateau). Sans le

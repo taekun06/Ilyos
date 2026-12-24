@@ -277,7 +277,7 @@
         // Valeur du 1er, 2e… gardien ; au-delà de la table, `gardien`.
         gardienMarginal: [570, 380, 250, 190, 160],
         // Poids d'un gardien adverse en jeu, relatif à l'un des miens (style Combat : plus).
-        gardienAdverse: 1,
+        gardienAdverse: 2,
         gardienExpose: 425,
         /* Gardien adverse que JE peux éjecter (style Combat, styles-cpu.js).
            0 = ignoré. */
@@ -335,13 +335,16 @@
            129-13) ; 1000 contre 450 23-16-1, plus d'écart. Faire décroître la
            valeur en fin de partie n'apporte rien (25-28-7). */
         carteConservee: 700,
-        /* Valeur relative de la 1re, 2e… 5e carte gardée d'un même type.
+        /* Valeur relative de la 1re, 2e… 5e carte gardée d'un même type : la
+           première sert presque à coup sûr, la cinquième rarement.
            Vide = toutes pareilles. */
-        carteConserveeRang: null,
+        carteConserveeRang: [1.3, 1.15, 1, 0.85, 0.7],
         /* RIPOSTE PAYANTE. Part de carteConservee créditée pour chaque carte
            que l'adversaire dépense dans sa riposte : une menace qui lui vide la
-           main n'est pas gratuite. 0 = la riposte ne coûte rien, comme avant. */
-        riposteCout: 0,
+           main n'est pas gratuite. 0 = la riposte ne coûte rien, comme avant.
+           Avec carteConserveeRang et gardienAdverse 2, contre les trois
+           réglages d'avant (0, vide, 1) : 47-29-4 en classique. */
+        riposteCout: 0.5,
         potentielReserveMax: 400,
         formeConsommee: 90,
 
@@ -460,13 +463,12 @@
       /** Coût d'opportunité des formes déjà consommées. Nul quand le stock est
        *  illimité — shapeLimitPerOwner() fait autorité, 0 signifiant illimité. */
       function plannerCoutFormes(playerId) {
-        const limite = shapeLimitPerOwner();
-        if (!limite) return 0;
+        if (!shapeLimitPerOwner()) return 0;
         let cout = 0;
         Object.keys(SHAPES).forEach(forme => {
           const utilisees = state.islands.filter(i =>
             i.owner === playerId && i.shapeKey === forme && !i.fromSetup).length;
-          if (utilisees > 0) cout += PLAN_POIDS.formeConsommee * (utilisees / limite);
+          if (utilisees > 0) cout += PLAN_POIDS.formeConsommee * (utilisees / limiteDeForme(forme));
         });
         return cout;
       }
@@ -754,6 +756,8 @@
             const def = PLAN_TYPES_CARTES.includes(c.action) ? null : PAQUET_CARTES[c.action];
             const type = def ? def.type : c.action;
             if (n[type] === undefined) return;
+            // Une carte à pouvoir (Échange, Grappin…) ne vaut aucune action de base.
+            if (def?.pouvoir) { n.cartes++; return; }
             n[type] += def ? def.valeur || 1 : 1;
             n.nb[type]++;
             n.cartes++;
@@ -1316,7 +1320,7 @@
            l'exiger aurait payé l'IA pour perdre des gardiens. */
         if (islandLimitReachedForPlayer(joueurId)) return 0;
         const limite = shapeLimitPerOwner();
-        const cle = plannerEmpreinteTerrain() + ":" + joueurId + ":" + limite + ":"
+        const cle = plannerEmpreinteTerrain() + ":" + joueurId + ":" + limite + ":" + formesEnPlusAppliquees + ":"
           + state.islands.filter(i => i.owner === joueurId).map(i => i.shapeKey).sort().join(",")
           + ":" + casesVillage.map(([r, c]) => r + "," + c).join("|") + ":" + plafond;
         const connu = plannerCacheActif(8) ? plannerCachePlaceIntervention.get(cle) : undefined;
@@ -1328,7 +1332,7 @@
         let n = 0;
         for (const [shapeKey, shape] of Object.entries(SHAPES)) {
           if (n >= plafond) break;
-          if (limite && shapeUsageCountForOwner(joueurId, shapeKey) >= limite) continue;
+          if (limite && shapeUsageCountForOwner(joueurId, shapeKey) >= limiteDeForme(shapeKey)) continue;
           const depart = normalizeShape(shape.cells);
           const orientations = shape.flippable ? [depart, normalizeShape(depart.map(([r, c]) => [r, -c]))] : [depart];
           for (const base of orientations) {
@@ -1370,7 +1374,7 @@
         const limite = shapeLimitPerOwner();
         if (limite) {
           const reste = joueurId => Object.keys(SHAPES).reduce((somme, forme) =>
-            somme + Math.max(0, limite - shapeUsageCountForOwner(joueurId, forme)), 0);
+            somme + Math.max(0, limiteDeForme(forme) - shapeUsageCountForOwner(joueurId, forme)), 0);
           n = Math.min(n, 2 * Math.min(reste(joueurA), reste(joueurB)));
         }
         return n;
@@ -2380,17 +2384,49 @@
         return [[CENTER.r, CENTER.c]];
       }
 
+      /* Catapulte (option, rules-core.js) : lancer un allié collé. Une option
+         par force qui fait atterrir debout ; jamais un vol dans le vide. Le
+         pré-classement ne fait que trier : le résultat est jugé par la
+         recherche, qui applique le même noyau (applyPushCore). */
+      function plannerCandidatsCatapulte(playerId, pousseur, cible, budget, options) {
+        if (!catapulteActive() || state.catapulteCeTour) return;
+        const dr = cible.r - pousseur.r;
+        const dc = cible.c - pousseur.c;
+        const porteur = characterCarriesCrown(cible.id);
+        const villages = crownValidationCellsForPlayer(state.players[playerId]);
+        const versVillage = (vr, vc) => Math.min(...villages.map(([a, b]) => Math.abs(a - vr) + Math.abs(b - vc)));
+        for (let force = 1; force <= budget; force++) {
+          const plan = resoudreCatapulte(pousseur, cible.r, cible.c, dr, dc, force);
+          if (!plan || plan.mouvements.some(mv => mv.chute && String(mv.id) === String(cible.id))) continue;
+          let indice = 6 - force;
+          const [ar, ac] = plan.arrivee;
+          const gain = versVillage(cible.r, cible.c) - versVillage(ar, ac);
+          if (porteur) indice += 20 * gain;
+          if (!porteur && looseArtifactAt(ar, ac)) indice += 50;
+          plan.mouvements.forEach(mv => {
+            const g = mv.kind === "char" && mv.chute ? characterById(mv.id) : null;
+            if (g) indice += memeEquipe(g.player, playerId) ? -120 : 90;
+          });
+          options.push({ type: "PUSH", pusherId: pousseur.id, r: cible.r, c: cible.c, force, indice,
+            catapulte: true, ejection: plan.chutes > 0 });
+        }
+      }
+
       function plannerCandidatsPush(playerId) {
         const budget = availableActionCount("PUSH", state.players[playerId]);
         if (budget < 1) return [];
         const options = [];
 
         for (const pousseur of plannerGardiensDe(playerId)) {
+          if (gardienLanceCeTour(pousseur)) continue;
           for (const [r, c] of orthogonalNeighbors(pousseur.r, pousseur.c)) {
             const cible = characterAt(r, c);
             const couronne = cible ? null : looseArtifactAt(r, c);
             if (!cible && !couronne) continue;
-            if (cible && cible.player === playerId) continue;
+            if (cible && cible.player === playerId) {
+              plannerCandidatsCatapulte(playerId, pousseur, cible, budget, options);
+              continue;
+            }
 
             /* Règle V67 : aucune force n'est refusée, elle règle seulement la
                distance parcourue par le bloc. Toutes les forces ne produisent
@@ -4435,7 +4471,8 @@
 
           const avantRiposte = evaluateStrategicState(playerId);
           const ressourcesAvant = plannerRessources(adverse.id);
-          const prixCarte = PLAN_POIDS.riposteCout * PLAN_POIDS.carteConservee;
+          // Les buts sans couronne ont leur propre barème : non mesuré, donc nul.
+          const prixCarte = butSansCouronnes() ? 0 : PLAN_POIDS.riposteCout * PLAN_POIDS.carteConservee;
           const gardeesAvant = prixCarte ? plannerTotalConservable(adverse.id) : 0;
 
           const reponse = yield* plannerChercherPlanEtapes(adverse.id, {

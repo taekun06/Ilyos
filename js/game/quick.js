@@ -355,7 +355,7 @@
             },
             {
               texte: "Pour marquer, rapporte une couronne sur une des 6 cases de tes villages : 3 cases dans chacun de tes deux coins dorés",
-              suite: "SUIVANT", bloque: true, zone: QK_VILLAGES, cible: QK_VILLAGES, vue: [7, 5], zoom: -4
+              suite: "SUIVANT", bloque: true, zone: QK_VILLAGES, cible: QK_VILLAGES, vue: [7, 5], zoom: -4, cadre: QK_VILLAGES
             },
             {
               texte: "Chaque tour, tu pioches 5 cartes. Chacune permet une action, et celles que tu ne joues pas restent en réserve",
@@ -1333,6 +1333,14 @@
       }
 
       /* ---------- Déroulé ----------------------------------------------- */
+      /* Compteur du HUD pendant la partie guidée : les tours du joueur
+         seulement, sur six (« 5/6 »), au lieu du numéro de la partie qui
+         compte aussi ceux du rival (« TOUR 9 »). Rien hors Quick. */
+      function quickNumeroTour() {
+        if (!QUICK.active || !state?.quick || QUICK.intro >= 0) return "";
+        return `${QUICK.tour + 1}/${QUICK_TOURS.length}`;
+      }
+
       function quickContexte() {
         return { iles: state.islands.length, echecDepuis: 0 };
       }
@@ -1350,7 +1358,12 @@
         quickPoserRepere(cibles || null, etape.zone || []);
         quickMarquerForme();
         quickMettreEnAvant(etape.dock);
-        if (etape.vue) quickSuivre(etape.vue[0], etape.vue[1], etape.zoom ?? .3);
+        /* Téléphone en portrait (vue rapprochée) : suivre une seule case
+           laissait les deux villages hors de l'écran pendant qu'on en parlait.
+           Le cadre élargit la vue jusqu'à contenir toutes ses cases. */
+        if (etape.cadre && kaykitRapprocheActif()) {
+          try { kaykit3D.autoFit = false; kaykitTelephoneCadrer(etape.cadre, { duree: 700 }); } catch (_) { }
+        } else if (etape.vue) quickSuivre(etape.vue[0], etape.vue[1], etape.zoom ?? .3);
         quickAfficher();
         if (etape.final) {
           QUICK.fini = true;

@@ -12,6 +12,7 @@
     "verif:ia": "node scripts/verif-ia.js",
     "verif:moteur": "node scripts/verif-moteur.js",
     "verif:regles": "node scripts/verif-regles.js",
+    "verif:catapulte": "node scripts/verif-catapulte.js",
     "selfplay:node": "node scripts/selfplay-node.js",
     "assets:audit": "node scripts/audit-assets.js",
     "build": "node scripts/build-game.js --write",

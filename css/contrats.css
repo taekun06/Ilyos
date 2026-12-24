@@ -1,0 +1,330 @@
+/* Mode Rotation · Contrats (js/game/contrats.js) : panneau des contrats à
+   gauche du plateau, révélation d'un contrat rempli au centre, score du HUD.
+   Aucune animation en boucle : une seule transition à la révélation. */
+
+#gameScreen > .ct-panneau {
+  position: absolute;
+  z-index: 40;
+  top: 236px;
+  left: 18px;
+  width: 268px;
+  padding: 12px 12px 10px;
+  box-sizing: border-box;
+  border: 1px solid rgba(232, 201, 138, .55);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, rgba(22, 34, 58, .92), rgba(10, 17, 31, .94));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .42), inset 0 0 0 1px rgba(255, 240, 200, .06);
+  color: #f4e7c3;
+  font-family: var(--font-ilyos-info, 'Nunito Sans', system-ui, sans-serif);
+  pointer-events: auto;
+}
+
+#gameScreen > .ct-panneau[hidden] { display: none; }
+
+.ct-panneau .ct-titre {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(232, 201, 138, .25);
+}
+
+.ct-panneau .ct-titre span {
+  font-family: var(--font-ilyos-display, 'Cinzel Decorative', Georgia, serif);
+  font-size: 17px;
+  letter-spacing: .08em;
+  color: #f6dfab;
+}
+
+.ct-panneau .ct-titre small {
+  font-size: 11px;
+  opacity: .72;
+}
+
+/* Les quatre joueurs en une rangée : pastille, points, contrats remplis. */
+.ct-panneau .ct-scores {
+  list-style: none;
+  margin: 9px 0 2px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+}
+
+.ct-panneau .ct-scores li {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 0;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, .08);
+  background: rgba(255, 255, 255, .03);
+}
+
+.ct-panneau .ct-scores li.actif {
+  border-color: var(--camp);
+  background: color-mix(in srgb, var(--camp) 16%, transparent);
+}
+
+.ct-panneau .ct-scores i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--camp);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, .35);
+}
+
+.ct-panneau .ct-scores b {
+  font-size: 16px;
+  line-height: 1;
+  color: #f6dfab;
+}
+
+.ct-panneau .ct-scores em {
+  font-style: normal;
+  font-size: 9.5px;
+  line-height: 1;
+  padding: 1px 3px;
+  border-radius: 3px;
+  border: 1px solid rgba(232, 201, 138, .35);
+  opacity: .75;
+}
+
+.ct-panneau .ct-lbl {
+  margin: 10px 0 5px;
+  font-family: var(--font-ilyos-action, 'Almendra', Georgia, serif);
+  font-size: 12px;
+  letter-spacing: .1em;
+  color: #e8c98a;
+}
+
+.ct-panneau .ct-lbl small {
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(232, 201, 138, .18);
+  font-family: var(--font-ilyos-info, system-ui, sans-serif);
+  letter-spacing: 0;
+}
+
+.ct-panneau .ct-main { display: grid; gap: 6px; }
+
+/* Une carte de contrat : icône de la famille, nom, condition, points. */
+.ct-carte {
+  --fam: #e8c98a;
+  position: relative;
+  display: grid;
+  grid-template-columns: 34px 1fr auto;
+  align-items: center;
+  gap: 9px;
+  min-height: 52px;
+  padding: 7px 9px;
+  box-sizing: border-box;
+  border-radius: 10px;
+  border: 1px solid rgba(232, 201, 138, .28);
+  background: linear-gradient(180deg, rgba(43, 55, 84, .9), rgba(25, 33, 54, .92));
+  color: #f4e7c3;
+}
+
+.ct-carte.fam-ile { --fam: #6cc79a; }
+.ct-carte.fam-magie { --fam: #a88bff; }
+.ct-carte.fam-poussee { --fam: #f2985a; }
+.ct-carte.fam-position { --fam: #69b4ee; }
+.ct-carte.fam-couronne { --fam: #f0cf7c; }
+
+.ct-carte .ct-ico {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--fam) 34%, #0d1424), #0d1424 78%);
+  box-shadow: 0 0 0 1.5px var(--fam);
+}
+
+.ct-carte .ct-ico svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: var(--fam);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ct-carte .ct-corps { display: grid; gap: 1px; min-width: 0; }
+
+.ct-carte .ct-corps b {
+  font-family: var(--font-ilyos-action, 'Almendra', Georgia, serif);
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #fbeccb;
+}
+
+.ct-carte .ct-corps small {
+  font-size: 11.5px;
+  line-height: 1.25;
+  opacity: .82;
+}
+
+.ct-pips { display: inline-flex; gap: 3px; margin-top: 3px; }
+
+.ct-pips i {
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #fff0c2, #d8a548);
+  box-shadow: 0 0 0 1px rgba(80, 50, 10, .6);
+}
+
+/* Édit de la manche : liseré d'or. */
+.ct-carte.ct-edit {
+  border-color: rgba(240, 207, 124, .85);
+  background:
+    linear-gradient(180deg, rgba(74, 61, 36, .92), rgba(36, 31, 26, .94));
+}
+
+/* Rempli en ce moment : sera gagné à la fin du tour. Statique. */
+.ct-carte.pret {
+  border-color: #ffe39a;
+  box-shadow: 0 0 0 1px #ffe39a, 0 0 14px rgba(255, 214, 120, .45);
+}
+
+.ct-carte.pret::after {
+  content: "✓";
+  position: absolute;
+  top: -7px;
+  left: -7px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #ffe39a;
+  color: #3a2706;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.ct-carte.ct-vide {
+  display: block;
+  min-height: 0;
+  padding: 10px;
+  font-size: 11.5px;
+  text-align: center;
+  opacity: .6;
+  border-style: dashed;
+}
+
+.ct-carte .ct-droite {
+  display: grid;
+  justify-items: end;
+  align-content: space-between;
+  align-self: stretch;
+  gap: 6px;
+}
+
+.ct-carte .ct-changer {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid rgba(232, 201, 138, .6);
+  background: rgba(10, 17, 31, .85);
+  color: #f6dfab;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ct-carte .ct-changer:hover { background: rgba(232, 201, 138, .25); }
+
+.ct-panneau .ct-aide {
+  margin-top: 7px;
+  font-size: 10.5px;
+  opacity: .62;
+  text-align: center;
+}
+
+/* Contrats d'un autre joueur : deux dos de carte à sa couleur. */
+.ct-dos-rang { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+.ct-dos {
+  height: 52px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--camp) 70%, #000);
+  background:
+    repeating-linear-gradient(45deg, color-mix(in srgb, var(--camp) 30%, #0d1424) 0 6px, #111a2c 6px 12px);
+  box-shadow: inset 0 0 0 3px rgba(10, 17, 31, .7);
+}
+
+/* Révélation au centre. */
+#gameScreen > .ct-revele {
+  position: absolute;
+  z-index: 60;
+  left: 50%;
+  top: 38%;
+  width: 330px;
+  padding: 14px 16px 12px;
+  box-sizing: border-box;
+  border-radius: 16px;
+  border: 1.5px solid var(--camp);
+  background: linear-gradient(180deg, rgba(22, 34, 58, .96), rgba(10, 17, 31, .97));
+  box-shadow: 0 0 0 4px rgba(0, 0, 0, .25), 0 0 34px color-mix(in srgb, var(--camp) 45%, transparent), 0 18px 40px rgba(0, 0, 0, .5);
+  text-align: center;
+  color: #f4e7c3;
+  font-family: var(--font-ilyos-info, system-ui, sans-serif);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(.86);
+  transition: opacity .28s ease, transform .32s cubic-bezier(.2, 1.4, .4, 1);
+}
+
+#gameScreen > .ct-revele.visible {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.ct-revele .ct-revele-qui {
+  margin-bottom: 9px;
+  font-family: var(--font-ilyos-action, 'Almendra', Georgia, serif);
+  font-size: 13px;
+  letter-spacing: .12em;
+  color: var(--camp);
+}
+
+.ct-revele .ct-carte { text-align: left; }
+
+.ct-revele .ct-revele-gain {
+  margin-top: 8px;
+  font-family: var(--font-ilyos-display, 'Cinzel Decorative', Georgia, serif);
+  font-size: 26px;
+  color: #ffe39a;
+  text-shadow: 0 0 12px rgba(255, 214, 120, .5);
+}
+
+/* Score du HUD : un petit parchemin plié, puis les points sur la cible. */
+.ct-score-icone {
+  align-self: center;
+  width: 10px;
+  height: 13px;
+  margin-right: 4px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #f6dfab, #c89a4a);
+  box-shadow: inset 0 -3px 0 rgba(90, 60, 20, .45);
+}
+
+@media (max-width: 900px), (max-height: 560px) {
+  #gameScreen > .ct-panneau {
+    top: auto;
+    bottom: 112px;
+    left: 8px;
+    width: 220px;
+    padding: 8px;
+  }
+  .ct-carte { min-height: 42px; grid-template-columns: 26px 1fr auto; padding: 5px 7px; }
+  .ct-carte .ct-ico { width: 26px; height: 26px; }
+  .ct-carte .ct-corps small { display: none; }
+}

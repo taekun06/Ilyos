@@ -58,6 +58,13 @@
       }
 
       function beginTurn() {
+        /* Formes d'îles à l'essai : l'adresse ?formes=… vaut pour toute
+           partie qui n'en a pas choisi (bootstrap.js). */
+        if (state.rules && state.rules.formesEnPlus === undefined && !ilyosSimulationActive) {
+          const formesAdresse = formesEnPlusDeLAdresse();
+          if (formesAdresse.length) state.rules.formesEnPlus = formesAdresse;
+        }
+        if (!ilyosSimulationActive) appliquerFormesEnPlus(state.rules);
         const p = currentPlayer();
         // Murs étoilés (murs.js) : posés une fois, au premier tour, quand les
         // îles de départ sont en place.
@@ -175,6 +182,7 @@
           phase: state.phase,
           islandPlacedThisTurn: state.islandPlacedThisTurn,
           centerCrownTakenThisTurn: !!state.centerCrownTakenThisTurn,
+          catapulteCeTour: state.catapulteCeTour || null,
           treasureDropFromId: state.treasureDropFromId,
           crownPickupCell: state.crownPickupCell,
           selectedIslandShape: state.selectedIslandShape,
@@ -276,6 +284,7 @@
         state.phase = snap.phase;
         state.islandPlacedThisTurn = !!snap.islandPlacedThisTurn;
         state.centerCrownTakenThisTurn = !!snap.centerCrownTakenThisTurn;
+        state.catapulteCeTour = snap.catapulteCeTour || null;
         state.treasureDropFromId = snap.treasureDropFromId || null;
         state.crownPickupCell = snap.crownPickupCell || null;
         state.selectedIslandShape = snap.selectedIslandShape;
