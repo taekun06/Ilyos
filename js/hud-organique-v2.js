@@ -251,7 +251,8 @@
     renderCrowns('ov2RightScore','hudV2OpponentScore');
 
     const rawTurn = (legacy('turnLabel')?.textContent || 'Tour 1').trim();
-    const turnMatch = rawTurn.match(/tour\s*(\d+)/i);
+    // « Tour 5/6 » dans la partie guidée du Tutoriel (quick.js).
+    const turnMatch = rawTurn.match(/tour\s*(\d+(?:\/\d+)?)/i);
     legacy('ov2Turn').textContent = `TOUR ${turnMatch ? turnMatch[1] : '1'}`;
     /* #turnTimer garde son dernier texte (« 03:00 ») quand le chrono est coupé
        ou que c'est au tour de l'IA : seule sa classe `hidden` dit s'il compte. */

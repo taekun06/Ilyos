@@ -1333,6 +1333,14 @@
       }
 
       /* ---------- Déroulé ----------------------------------------------- */
+      /* Compteur du HUD pendant la partie guidée : les tours du joueur
+         seulement, sur six (« 5/6 »), au lieu du numéro de la partie qui
+         compte aussi ceux du rival (« TOUR 9 »). Rien hors Quick. */
+      function quickNumeroTour() {
+        if (!QUICK.active || !state?.quick || QUICK.intro >= 0) return "";
+        return `${QUICK.tour + 1}/${QUICK_TOURS.length}`;
+      }
+
       function quickContexte() {
         return { iles: state.islands.length, echecDepuis: 0 };
       }

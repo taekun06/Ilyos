@@ -24405,7 +24405,7 @@
         if (els.activePortrait) { els.activePortrait.textContent = p.icon; els.activePortrait.style.color = p.color; }
         if (els.activeName) els.activeName.textContent = p.name;
         if (els.phaseLabel) els.phaseLabel.textContent = info.label;
-        els.turnLabel.textContent = `Tour ${state.turn}${p.isAI ? ` · CPU ${AI_LEVELS[state.aiDifficulty || "normal"].label}` : ""}`;
+        els.turnLabel.textContent = `Tour ${quickNumeroTour() || state.turn}${p.isAI ? ` · CPU ${AI_LEVELS[state.aiDifficulty || "normal"].label}` : ""}`;
         updateTurnTimerDisplay();
         updateOnlineBadge();
         if (els.instruction) els.instruction.textContent = info.instruction;
@@ -65671,6 +65671,14 @@
       }
 
       /* ---------- Déroulé ----------------------------------------------- */
+      /* Compteur du HUD pendant la partie guidée : les tours du joueur
+         seulement, sur six (« 5/6 »), au lieu du numéro de la partie qui
+         compte aussi ceux du rival (« TOUR 9 »). Rien hors Quick. */
+      function quickNumeroTour() {
+        if (!QUICK.active || !state?.quick || QUICK.intro >= 0) return "";
+        return `${QUICK.tour + 1}/${QUICK_TOURS.length}`;
+      }
+
       function quickContexte() {
         return { iles: state.islands.length, echecDepuis: 0 };
       }
