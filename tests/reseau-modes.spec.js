@@ -10,7 +10,9 @@
       refusé.
    2. Duel symétrique : l'accusé de réception de l'hôte ne remplace plus la
       partie de l'invité pendant son tour (son geste suivant disparaissait,
-      et son historique d'annulation était vidé à chaque geste). */
+      et son historique d'annulation était vidé à chaque geste).
+   3. Coupure plus courte que le silence toléré : le tour perdu est rattrapé
+      au pouls suivant (le pouls porte la révision de chacun). */
 
 const { test, expect } = require('@playwright/test');
 const { fauxPeer } = require('./faux-peer');
@@ -154,6 +156,30 @@ test("en ligne : l'accusé de l'hôte ne défait pas le tour de l'invité", asyn
     await page.waitForFunction(g => window.ILYOS_TEST.plateau().gardiens.some(x => x.joueur === 1 && x.r === g.r && x.c === g.c),
       gardien, { timeout: 8000 });
   }
+
+  expect(erreurs).toEqual([]);
+  await contexte.close();
+});
+
+test("en ligne : un tour perdu pendant une coupure courte est rattrapé", async ({ browser }, testInfo) => {
+  test.setTimeout(240000);
+  const { contexte, host, guest, erreurs } = await ouvrirSalon(browser, testInfo, 'CRT7', 'classic');
+  if (await host.evaluate(() => window.ILYOS_TEST.joueurCourant().id) !== 0) {
+    await guest.evaluate(() => window.ILYOS_TEST.terminerTourHumain());
+    await host.waitForFunction(() => window.ILYOS_TEST.joueurCourant().id === 0, null, { timeout: 10000 });
+  }
+  await host.waitForTimeout(5000);
+
+  // Coupure de 3 s, plus courte que le silence toléré (15 s) : personne ne
+  // se croit déconnecté, mais la fin du tour de l'hôte part dans le vide.
+  await guest.evaluate(() => { window.__fauxPeerCoupe = true; });
+  await host.evaluate(() => window.ILYOS_TEST.terminerTourHumain());
+  await host.waitForTimeout(3000);
+  await guest.evaluate(() => { window.__fauxPeerCoupe = false; });
+
+  // Le pouls suivant révèle le retard : l'invité reçoit la main.
+  await guest.waitForFunction(() => window.ILYOS_TEST.joueurCourant().id === 1, null, { timeout: 15000 });
+  expect(await host.evaluate(() => window.ILYOS_TEST.joueurCourant().id)).toBe(1);
 
   expect(erreurs).toEqual([]);
   await contexte.close();

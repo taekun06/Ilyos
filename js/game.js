@@ -18147,7 +18147,7 @@
             try { connexion?.close(); } catch (error) { }
             return;
           }
-          sendOnlineMessage({ type: "pouls" });
+          sendOnlineMessage({ type: "pouls", revision: networkRevision });
         }, ONLINE_POULS_MS);
       }
 
@@ -18174,7 +18174,7 @@
         if (onlineConnected) {
           // Laisse au pair le temps de répondre avant de juger le silence.
           onlineDernierSigne = Math.max(onlineDernierSigne, Date.now() - ONLINE_SILENCE_MS + 5000);
-          sendOnlineMessage({ type: "pouls" });
+          sendOnlineMessage({ type: "pouls", revision: networkRevision });
           if (onlinePeer?.disconnected && !onlinePeer.destroyed) planifierRetablissementPeer(0);
           return;
         }
@@ -18194,6 +18194,23 @@
           if (!document.hidden && state?.onlineMode) verifierEnLigneAuRetour();
         });
       } catch (_) { }
+
+      /* Le pouls porte la révision de chacun. Une coupure plus courte que
+         le silence toléré ne ferme rien, mais les coups envoyés pendant ce
+         temps ont pu se perdre : sans rattrapage, l'un attendait un tour que
+         l'autre croyait parti, et la partie restait figée. Celui qui a de
+         l'avance renvoie son état ; les règles de recevoirEtatEnLigne
+         départagent comme d'habitude. Un pair d'une ancienne version
+         n'envoie pas de révision : rien ne change pour lui. */
+      let onlineDernierRattrapage = 0;
+      function rattraperPair(revisionPair) {
+        if (!Number.isInteger(revisionPair) || !state?.onlineMode || !onlineConnected) return;
+        if (revisionPair >= networkRevision || Date.now() - onlineDernierRattrapage < ONLINE_POULS_MS) return;
+        // L'invité ne renvoie que ce que l'hôte n'a pas confirmé.
+        if (onlineRole === "guest" && networkRevision <= onlineRevisionConfirmee) return;
+        onlineDernierRattrapage = Date.now();
+        sendOnlineMessage({ type: "state", revision: networkRevision, state: serializeOnlineState() });
+      }
 
       function attachOnlineConnection(connection) {
         if (onlineConnection && onlineConnection !== connection) {
@@ -18254,11 +18271,13 @@
 
           if (message.type === "pouls") {
             onlinePairPouls = true;
-            sendOnlineMessage({ type: "pouls-retour" });
+            sendOnlineMessage({ type: "pouls-retour", revision: networkRevision });
+            rattraperPair(message.revision);
             return;
           }
           if (message.type === "pouls-retour") {
             onlinePairPouls = true;
+            rattraperPair(message.revision);
             return;
           }
 
