@@ -212,7 +212,9 @@
           M0: [[5, 3], [5, 4], [6, 3]],
           M2: [[9, 3], [9, 2], [10, 2]],
           M3: [[11, 2], [11, 3]],
-          G: [[12, 3], [12, 4], [12, 5]],
+          // Le parvis, puis la Porte au bout.
+          K: [[12, 3], [12, 4], [12, 5]],
+          G: [[12, 0], [12, 1], [12, 2]],
           // Le sanctuaire
           W1: [[13, 4], [14, 4], [14, 3]],
           S: [[16, 3], [15, 3], [16, 2], [16, 4], [17, 3]],
@@ -227,7 +229,7 @@
         haltes: ["A1", "B1", "B2", "B3"],
         ponts: { PA: [15, 16], PB: [14, 11], E3: [10, 5], M1: [8, 5], M0: [5, 4] },
         preparation: { berge: ["B1", "B2", "B3"], zone: [1, 0, 13, 9], cadre: [7, 5.5, 14], tours: 2 },
-        arene: ["E1", "E2", "E3", "U1", "U2", "U3", "U4", "RV", "M0", "M1", "M2", "M3", "G"],
+        arene: ["E1", "E2", "E3", "U1", "U2", "U3", "U4", "RV", "M0", "M1", "M2", "M3", "K", "G"],
         sanctuaire: "S",
         // Plus la route est longue ou gardée, plus l'île trouvée sert au duel.
         objets: [
@@ -240,8 +242,8 @@
         rival: {
           id: "naufrages", nom: "LES NAUFRAGÉS", modele: "heroSkeletonWarrior",
           portrait: "assets/collection/portrait-skeleton-warrior.webp",
-          gardiens: [[5, 6], [3, 4], [9, 6]], niveau: "hard", commence: true,
-          porte: [[12, 3], [12, 4], [12, 5]], village: { r: 0, c: 0 }
+          gardiens: [[5, 6], [10, 4], [12, 4]], niveau: "hard",
+          porte: [[12, 0], [12, 1], [12, 2]], village: { r: 0, c: 0 }
         },
         // Rien sur les îles fissurées : le décor ne tombe pas avec elles.
         decor: [
@@ -257,7 +259,7 @@
           ["MP:flag_green", 1, 0, 1.0, 0, -.2, -.2], ["MP:crate_open", 4, 6, .36, .5, .25, -.25],
           ["F:Tree_Bare_2_B", 5, 7, 1.15, 2, .24, -.2], ["F:Tree_Bare_1_B", 9, 2, 1.25, .9, -.2, .2], ["MP:barrel", 3, 5, .3, 0, .28, -.28],
           ["F:Rock_3_B", 6, 3, .34, .2, -.3, .3],
-          ["MB:neutral/wall_straight_gate", 12, 4, .95, 0],
+          ["MB:neutral/wall_straight_gate", 12, 1, .95, 0],
           ["F:Tree_2_A", 14, 3, 1.0, 2.5, -.2, .2], ["MB:yellow/building_tower_A_yellow", 17, 3, 1.35, 0],
           ["F:Bush_3_B", 16, 2, .32, 0, -.36, .36], ["F:Rock_1_A", 16, 4, .32, 0, .36, .36],
           ["F:Tree_1_B", 2, 19, 1.0, .3], ["F:Tree_Bare_2_A", 18, 19, 1.3, .8], ["F:Tree_3_B", 19, 8, .95, 1.1],
@@ -274,7 +276,7 @@
       }
       const aventureDuel = (source = state) => !!aventure(source)?.duel;
       const avRegionDe = id => AVENTURE_REGIONS.find(r => r.id === id) || AVENTURE_REGIONS[0];
-      const avRegion = () => avRegionDe(AV?.region);
+      const avRegion = () => avRegionDe(AV?.region || aventure()?.region); // dans le Worker, pas d'AV
       const avRegionSuivante = id => AVENTURE_REGIONS[AVENTURE_REGIONS.indexOf(avRegionDe(id)) + 1] || null;
       const avNumero = () => ["I", "II", "III", "IV"][AVENTURE_REGIONS.indexOf(avRegion())];
 
@@ -296,7 +298,8 @@
       /* ---------- Hooks : taille, règles, rendu ------------------------------ */
       const aventureNormalizeBase = normalizeBoardSize;
       normalizeBoardSize = function normalizeBoardSizeAventure(taille) {
-        if ((aventurePreparation || aventure()) && Number(taille) === AVENTURE_GRID) return AVENTURE_GRID;
+        // Le Worker du CPU reçoit la taille avant la position : il l'accepte telle quelle.
+        if ((aventurePreparation || aventure() || MOTEUR_DANS_WORKER) && Number(taille) === AVENTURE_GRID) return AVENTURE_GRID;
         return aventureNormalizeBase(taille);
       };
       const aventureIsSanctuaryBase = isSanctuary;
@@ -1094,7 +1097,7 @@
         avMajRegle({ fissures: state.islands.filter(avFissuree).map(is => is.id), foulees: [], duel: true, releve: [], tombes: [], rattrape: false, entree: [heros.r, heros.c] });
         state.players.forEach(p => { p.score = 0; p.hand = []; p.discard = []; p.deck = createDeck(p.id); p.stash = { MOVE: 0, PUSH: 0, MAGIC: 0 }; });
         state.winner = null;
-        state.currentPlayer = avRegion().rival.commence ? 1 : 0;
+        state.currentPlayer = 0;
         state.turn = 1;
         state.round = 1;
         avMajHud(true);
