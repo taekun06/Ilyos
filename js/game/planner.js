@@ -463,13 +463,12 @@
       /** Coût d'opportunité des formes déjà consommées. Nul quand le stock est
        *  illimité — shapeLimitPerOwner() fait autorité, 0 signifiant illimité. */
       function plannerCoutFormes(playerId) {
-        const limite = shapeLimitPerOwner();
-        if (!limite) return 0;
+        if (!shapeLimitPerOwner()) return 0;
         let cout = 0;
         Object.keys(SHAPES).forEach(forme => {
           const utilisees = state.islands.filter(i =>
             i.owner === playerId && i.shapeKey === forme && !i.fromSetup).length;
-          if (utilisees > 0) cout += PLAN_POIDS.formeConsommee * (utilisees / limite);
+          if (utilisees > 0) cout += PLAN_POIDS.formeConsommee * (utilisees / limiteDeForme(forme));
         });
         return cout;
       }
@@ -1321,7 +1320,7 @@
            l'exiger aurait payé l'IA pour perdre des gardiens. */
         if (islandLimitReachedForPlayer(joueurId)) return 0;
         const limite = shapeLimitPerOwner();
-        const cle = plannerEmpreinteTerrain() + ":" + joueurId + ":" + limite + ":"
+        const cle = plannerEmpreinteTerrain() + ":" + joueurId + ":" + limite + ":" + formesEnPlusAppliquees + ":"
           + state.islands.filter(i => i.owner === joueurId).map(i => i.shapeKey).sort().join(",")
           + ":" + casesVillage.map(([r, c]) => r + "," + c).join("|") + ":" + plafond;
         const connu = plannerCacheActif(8) ? plannerCachePlaceIntervention.get(cle) : undefined;
@@ -1333,7 +1332,7 @@
         let n = 0;
         for (const [shapeKey, shape] of Object.entries(SHAPES)) {
           if (n >= plafond) break;
-          if (limite && shapeUsageCountForOwner(joueurId, shapeKey) >= limite) continue;
+          if (limite && shapeUsageCountForOwner(joueurId, shapeKey) >= limiteDeForme(shapeKey)) continue;
           const depart = normalizeShape(shape.cells);
           const orientations = shape.flippable ? [depart, normalizeShape(depart.map(([r, c]) => [r, -c]))] : [depart];
           for (const base of orientations) {
@@ -1375,7 +1374,7 @@
         const limite = shapeLimitPerOwner();
         if (limite) {
           const reste = joueurId => Object.keys(SHAPES).reduce((somme, forme) =>
-            somme + Math.max(0, limite - shapeUsageCountForOwner(joueurId, forme)), 0);
+            somme + Math.max(0, limiteDeForme(forme) - shapeUsageCountForOwner(joueurId, forme)), 0);
           n = Math.min(n, 2 * Math.min(reste(joueurA), reste(joueurB)));
         }
         return n;

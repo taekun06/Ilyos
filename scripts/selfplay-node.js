@@ -141,6 +141,8 @@ async function jouerPartie(camps, depart, campA, graine) {
   // Îles apparues (posées) et disparues (dissolution) d'un tour à l'autre.
   let dissolutions = 0;
   let dernierePose = null;
+  // Formes des îles posées pendant la partie (bancs de formes d'îles).
+  const formes = {};
   const profil = { A: profilVide(), B: profilVide() };
   for (let i = 0; i < TOURS_MAX; i++) {
     const avant = JSON.parse(etat);
@@ -151,6 +153,8 @@ async function jouerPartie(camps, depart, campA, graine) {
     const ilesApres = new Set(JSON.parse(r.etat).islands.map(ile => ile.id));
     dissolutions += [...ilesAvant].filter(id => !ilesApres.has(id)).length;
     if ([...ilesApres].some(id => !ilesAvant.has(id))) dernierePose = joueur;
+    JSON.parse(r.etat).islands.filter(ile => !ilesAvant.has(ile.id) && !ile.fromSetup)
+      .forEach(ile => { formes[ile.shapeKey] = (formes[ile.shapeKey] || 0) + 1; });
     temps[qui].push(r.dureeMs);
     noterTour(profil[qui], JSON.parse(etat), JSON.parse(r.etat));
     if (r.coupures && (r.coupures.principale || r.coupures.ripostes || r.coupures.magie)) coupes[qui]++;
@@ -165,7 +169,7 @@ async function jouerPartie(camps, depart, campA, graine) {
     vainqueur = scores[0] === scores[1] ? null : (scores[0] > scores[1] ? 0 : 1);
   }
   const catapultes = JSON.parse(etat).players.reduce((n, p) => n + (p.catapultes || 0), 0);
-  return { vainqueur, tour, scores, temps, coupes, premier, dissolutions, dernierePose, profil, catapultes };
+  return { vainqueur, tour, scores, temps, coupes, premier, dissolutions, dernierePose, profil, catapultes, formes };
 }
 
 async function travailleur(file, bilan) {
@@ -198,6 +202,7 @@ async function travailleur(file, bilan) {
         if (r.vainqueur !== null && r.vainqueur === r.dernierePose && max < 3) bilan.departageDernierePose++;
         bilan.dissolutions.push(r.dissolutions);
         bilan.catapultes.push(r.catapultes);
+        Object.entries(r.formes).forEach(([forme, n]) => { bilan.formes[forme] = (bilan.formes[forme] || 0) + n; });
         for (const camp of ['A', 'B']) bilan.profils[camp].push(r.profil[camp]);
         bilan.coupesA += r.coupes.A;
         bilan.coupesB += r.coupes.B;
@@ -218,7 +223,7 @@ async function main() {
   const debut = Date.now();
   const file = Array.from({ length: PAIRES }, (_, i) => GRAINE + i);
   const bilan = { A: 0, B: 0, nul: 0, couronnesA: 0, couronnesB: 0, coupesA: 0, coupesB: 0, tours: [], msA: [], msB: [],
-    premierGagne: 0, troisCouronnes: 0, departages: 0, departageDernierePose: 0, dissolutions: [], catapultes: [], profils: { A: [], B: [] } };
+    premierGagne: 0, troisCouronnes: 0, departages: 0, departageDernierePose: 0, dissolutions: [], catapultes: [], formes: {}, profils: { A: [], B: [] } };
   await Promise.all(Array.from({ length: Math.min(PARALLELE, PAIRES) }, () => travailleur(file, bilan)));
 
   const n = bilan.A + bilan.B + bilan.nul;
@@ -237,6 +242,7 @@ async function main() {
   const pc = k => `${k} (${n ? Math.round(100 * k / n) : 0} %)`;
   console.log(`premier joueur gagne ${pc(bilan.premierGagne)} ; 3 couronnes ${pc(bilan.troisCouronnes)} ; `
     + `départage ${pc(bilan.departages)}, dont ${bilan.departageDernierePose} gagnés par la dernière pose ; nuls ${pc(bilan.nul)}`);
+  console.log(`formes posées (total) ${Object.entries(bilan.formes).sort((a, b) => b[1] - a[1]).map(([f, k]) => f + ' ' + k).join(', ')}`);
   console.log(`dissolutions par partie ${(bilan.dissolutions.reduce((a, b) => a + b, 0) / Math.max(1, n)).toFixed(1)}`);
   console.log(`catapultes par partie ${(bilan.catapultes.reduce((a, b) => a + b, 0) / Math.max(1, n)).toFixed(1)}`);
   if (CAMPS_IDENTIQUES) console.log('camps identiques : une seule partie par graine (la partie inversée serait la même)');

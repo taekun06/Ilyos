@@ -3502,6 +3502,9 @@
         if (document.getElementById("customWallsCheckbox")?.checked) regles.murs = true;
         if (document.getElementById("customCatapultCheckbox")?.checked) regles.catapulte = true;
         if (els.customGuardianPlacementSelect?.value === "libre") regles.placementGardiensLibre = true;
+        // Formes d'îles à l'essai cochées (bootstrap.js, FORMES_EN_PLUS).
+        const formes = [...document.querySelectorAll("#customFormesEnPlus input[data-forme]:checked")].map(c => c.dataset.forme);
+        if (formes.length) regles.formesEnPlus = formes;
         return regles;
       }
 
@@ -4795,7 +4798,7 @@
           // Stock par forme (voir shapeLimitPerOwner, js/game/bootstrap.js) : l'IA
           // respecte la même limite que le joueur humain, sinon elle
           // continuerait à spammer sa forme préférée sans restriction.
-          const limiteForme = shapeLimitPerOwner();
+          const limiteForme = limiteDeForme(shapeKey);
           if (limiteForme && shapeUsageCountForOwner(playerId, shapeKey) >= limiteForme) return;
           /* Mêmes orientations que la pose humaine : rotations, et miroir
              d'une forme retournable (voir formeTientSurPlateau). Sans le

@@ -152,7 +152,7 @@
             if (action.owner !== state.currentPlayer) return "seul le joueur qui a la main pose une île";
             if (state.islandPlacedThisTurn) return "une île a déjà été posée ce tour";
             if (!SHAPES[action.shapeKey]) return "forme inconnue";
-            const limite = shapeLimitPerOwner();
+            const limite = limiteDeForme(action.shapeKey);
             if (limite && shapeUsageCountForOwner(action.owner, action.shapeKey) >= limite) return "plus aucune île de cette forme";
             if (!peutPayerIle(state.players[action.owner])) return "pas assez de cartes pour payer l'île";
             const cells = action.cells;

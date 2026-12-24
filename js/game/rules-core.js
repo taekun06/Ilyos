@@ -460,6 +460,11 @@
       function withSimulatedState(clone, fn) {
         const etatReel = state;
         const simulationPrecedente = ilyosSimulationActive;
+        /* Formes d'îles à l'essai (bootstrap.js) : une position venue
+           d'ailleurs (Worker, self-play) apporte ses règles. Seulement au
+           premier niveau : la recherche imbriquée garde les formes en place. */
+        const formesAvant = simulationPrecedente ? null : formesEnPlusAppliquees;
+        if (!simulationPrecedente) appliquerFormesEnPlus(clone?.rules);
         state = clone;
         ilyosSimulationActive = true;
         try {
@@ -467,6 +472,7 @@
         } finally {
           ilyosSimulationActive = simulationPrecedente;
           state = etatReel;
+          if (formesAvant !== null) appliquerFormesEnPlus({ formesEnPlus: formesAvant });
         }
       }
 
@@ -954,7 +960,7 @@
         if (!state) return false;
         const limite = shapeLimitPerOwner();
         return avecGrilleTerre(() => !Object.keys(SHAPES).some(shapeKey =>
-          (!limite || shapeUsageCountForOwner(playerId, shapeKey) < limite)
+          (!limite || shapeUsageCountForOwner(playerId, shapeKey) < limiteDeForme(shapeKey))
           && formeTientSurPlateau(shapeKey)
         ));
       }

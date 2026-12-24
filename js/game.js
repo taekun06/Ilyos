@@ -181,6 +181,50 @@
         crossHollow: { name: "Croix creuse", cells: [[0, 1], [1, 0], [1, 2], [2, 1]] },
         v3: { name: "V", cells: [[0, 0], [1, 1], [0, 2]] }
       };
+      /* FORMES À L'ESSAI (planche du 2026-12-20) : absentes par défaut. Une
+         partie les active par rules.formesEnPlus (liste de clés), choisie dans
+         le Personnalisé, ou pour toute partie par l'adresse ?formes=toutes /
+         ?formes=ilot,gue. Elles sont alors AJOUTÉES à SHAPES, que la pose,
+         la limite de stock, l'IA et le planner parcourent déjà de façon
+         générique ; sans option, SHAPES reste exactement les 9 formes.
+         `exemplaires` : stock propre à la forme (plus petit que la limite
+         générale), l'Atoll n'existe qu'en un exemplaire par équipe. */
+      const FORMES_EN_PLUS = {
+        ilot: { name: "Îlot", cells: [[0, 0]] },
+        gue: { name: "Gué", cells: [[0, 0], [0, 2]] },
+        echelle: { name: "Échelle", cells: [[0, 0], [1, 1], [2, 2]] },
+        grandePasserelle: { name: "Grande passerelle", cells: [[0, 0], [0, 1], [0, 2], [0, 3]] },
+        crochet: { name: "Crochet", cells: [[0, 0], [1, 0], [2, 0], [2, 1]], flippable: true },
+        sautoir: { name: "Sautoir", cells: [[0, 0], [0, 2], [1, 1], [2, 0], [2, 2]] },
+        port: { name: "Port", cells: [[0, 0], [0, 2], [1, 0], [1, 1], [1, 2]] },
+        atoll: { name: "Atoll", cells: [[0, 0], [0, 1], [0, 2], [1, 0], [1, 2], [2, 0], [2, 1], [2, 2]], exemplaires: 1 }
+      };
+      let formesEnPlusAppliquees = "";
+      /** Liste valide de formes à l'essai, depuis une liste ou un texte. */
+      function formesEnPlusValides(liste) {
+        if (typeof liste === "string") {
+          liste = liste.trim() === "toutes" ? Object.keys(FORMES_EN_PLUS) : liste.split(",");
+        }
+        if (!Array.isArray(liste)) return [];
+        return [...new Set(liste.map(cle => String(cle).trim()))].filter(cle => FORMES_EN_PLUS[cle]);
+      }
+      /** Formes à l'essai demandées par l'adresse de la page (?formes=…). */
+      function formesEnPlusDeLAdresse() {
+        try {
+          const valeur = new URLSearchParams(globalThis.location?.search || "").get("formes");
+          return valeur ? formesEnPlusValides(valeur) : [];
+        } catch (_) { return []; }
+      }
+      /** Met SHAPES en accord avec les règles d'une partie : les 9 formes,
+       *  plus celles de rules.formesEnPlus. Sans effet si rien ne change. */
+      function appliquerFormesEnPlus(regles = state?.rules) {
+        const liste = formesEnPlusValides(regles?.formesEnPlus);
+        const signature = liste.join(",");
+        if (signature === formesEnPlusAppliquees) return;
+        Object.keys(FORMES_EN_PLUS).forEach(cle => { delete SHAPES[cle]; });
+        liste.forEach(cle => { SHAPES[cle] = FORMES_EN_PLUS[cle]; });
+        formesEnPlusAppliquees = signature;
+      }
       /* Nombre d'exemplaires de CHAQUE forme dont dispose une équipe sur toute
          la partie. Ce n'est pas un plafond du nombre d'îles possédées : c'est un
          stock de pièces, forme par forme. 0 = illimité.
@@ -192,6 +236,14 @@
       function shapeLimitPerOwner() {
         const limite = state?.rules?.shapeLimitPerOwner;
         return Number.isFinite(limite) ? limite : SHAPE_LIMIT_PER_OWNER_DEFAULT;
+      }
+      /** Stock d'UNE forme pour une équipe (0 = illimité) : la limite générale,
+       *  réduite au stock propre de la forme quand elle en a un (Atoll). */
+      function limiteDeForme(shapeKey) {
+        const generale = shapeLimitPerOwner();
+        const propre = SHAPES[shapeKey]?.exemplaires;
+        if (!propre) return generale;
+        return generale ? Math.min(generale, propre) : propre;
       }
       const ACTIONS = {
         MOVE: { name: "Déplacement", icon: "🥾", desc: "1 action = 1 case. 2 actions permettent une diagonale.", bg: "#0d84c9" },
@@ -19129,6 +19181,9 @@
         if (document.getElementById("customWallsCheckbox")?.checked) regles.murs = true;
         if (document.getElementById("customCatapultCheckbox")?.checked) regles.catapulte = true;
         if (els.customGuardianPlacementSelect?.value === "libre") regles.placementGardiensLibre = true;
+        // Formes d'îles à l'essai cochées (bootstrap.js, FORMES_EN_PLUS).
+        const formes = [...document.querySelectorAll("#customFormesEnPlus input[data-forme]:checked")].map(c => c.dataset.forme);
+        if (formes.length) regles.formesEnPlus = formes;
         return regles;
       }
 
@@ -20422,7 +20477,7 @@
           // Stock par forme (voir shapeLimitPerOwner, js/game/bootstrap.js) : l'IA
           // respecte la même limite que le joueur humain, sinon elle
           // continuerait à spammer sa forme préférée sans restriction.
-          const limiteForme = shapeLimitPerOwner();
+          const limiteForme = limiteDeForme(shapeKey);
           if (limiteForme && shapeUsageCountForOwner(playerId, shapeKey) >= limiteForme) return;
           /* Mêmes orientations que la pose humaine : rotations, et miroir
              d'une forme retournable (voir formeTientSurPlateau). Sans le
@@ -21934,6 +21989,13 @@
       }
 
       function beginTurn() {
+        /* Formes d'îles à l'essai : l'adresse ?formes=… vaut pour toute
+           partie qui n'en a pas choisi (bootstrap.js). */
+        if (state.rules && state.rules.formesEnPlus === undefined && !ilyosSimulationActive) {
+          const formesAdresse = formesEnPlusDeLAdresse();
+          if (formesAdresse.length) state.rules.formesEnPlus = formesAdresse;
+        }
+        if (!ilyosSimulationActive) appliquerFormesEnPlus(state.rules);
         const p = currentPlayer();
         // Murs étoilés (murs.js) : posés une fois, au premier tour, quand les
         // îles de départ sont en place.
@@ -24031,6 +24093,8 @@
 
       function renderAll() {
         if (ilyosSimulationActive) return;
+        // Formes d'îles à l'essai de la partie affichée (reprise, en ligne…).
+        appliquerFormesEnPlus(state?.rules);
         ensureArtifactState();
         validerCouronnesImmediates();
         // Retour au clic : un petit son quand le joueur prend un gardien en main.
@@ -24497,7 +24561,7 @@
       }
 
       function shapeLimitReached(shapeKey) {
-        const limite = shapeLimitPerOwner();
+        const limite = limiteDeForme(shapeKey);
         if (!limite) return false;
         return shapeUsageCountForOwner(state.currentPlayer, shapeKey) >= limite;
       }
@@ -24508,6 +24572,8 @@
       const PHASES_CHOIX_ILE = ["ACTION_SELECT", "CHOOSE_ISLAND_SHAPE", "PLACE_ISLAND", "SMART_CHAR", "ACTION"];
       function renderIslandSelector() {
         els.islandSelector.innerHTML = "";
+        // Formes d'îles à l'essai : au-delà des 9 habituelles, deux rangées.
+        els.islandSelector.classList.toggle("tiroir-deux-rangees", Object.keys(SHAPES).length > 9);
         const available = !state.islandPlacedThisTurn && PHASES_CHOIX_ILE.includes(state.phase)
           && (!!state.draft || peutPayerIle(currentPlayer()));
         const emphasize = !state.islandPlacedThisTurn;
@@ -24525,7 +24591,7 @@
           const flipBadge = shape.flippable
             ? `<span class="island-choice-flip" aria-hidden="true" title="Peut être retournée (miroir)">⇄</span>`
             : "";
-          const limite = shapeLimitPerOwner();
+          const limite = limiteDeForme(shapeKey);
           const limitBadge = limite
             ? `<span class="island-choice-limit"${maxedOut ? ' data-maxed="true"' : ""} aria-label="${Math.max(0, limite - used)} restante(s)">${Math.max(0, limite - used)}</span>`
             : "";
@@ -24549,7 +24615,7 @@
         }
         if ((state.phase === "SMART_CHAR" || state.phase === "ACTION") && !prepareActionSwitch()) return;
         if (shapeLimitReached(shapeKey)) {
-          showToast(`Limite atteinte : ${shapeLimitPerOwner()} île${shapeLimitPerOwner() > 1 ? "s" : ""} « ${SHAPES[shapeKey].name} » maximum.`);
+          showToast(`Limite atteinte : ${limiteDeForme(shapeKey)} île${limiteDeForme(shapeKey) > 1 ? "s" : ""} « ${SHAPES[shapeKey].name} » maximum.`);
           return;
         }
         state.selectedIslandShape = shapeKey;
@@ -29223,6 +29289,11 @@
       function withSimulatedState(clone, fn) {
         const etatReel = state;
         const simulationPrecedente = ilyosSimulationActive;
+        /* Formes d'îles à l'essai (bootstrap.js) : une position venue
+           d'ailleurs (Worker, self-play) apporte ses règles. Seulement au
+           premier niveau : la recherche imbriquée garde les formes en place. */
+        const formesAvant = simulationPrecedente ? null : formesEnPlusAppliquees;
+        if (!simulationPrecedente) appliquerFormesEnPlus(clone?.rules);
         state = clone;
         ilyosSimulationActive = true;
         try {
@@ -29230,6 +29301,7 @@
         } finally {
           ilyosSimulationActive = simulationPrecedente;
           state = etatReel;
+          if (formesAvant !== null) appliquerFormesEnPlus({ formesEnPlus: formesAvant });
         }
       }
 
@@ -29717,7 +29789,7 @@
         if (!state) return false;
         const limite = shapeLimitPerOwner();
         return avecGrilleTerre(() => !Object.keys(SHAPES).some(shapeKey =>
-          (!limite || shapeUsageCountForOwner(playerId, shapeKey) < limite)
+          (!limite || shapeUsageCountForOwner(playerId, shapeKey) < limiteDeForme(shapeKey))
           && formeTientSurPlateau(shapeKey)
         ));
       }
@@ -31117,13 +31189,12 @@
       /** Coût d'opportunité des formes déjà consommées. Nul quand le stock est
        *  illimité — shapeLimitPerOwner() fait autorité, 0 signifiant illimité. */
       function plannerCoutFormes(playerId) {
-        const limite = shapeLimitPerOwner();
-        if (!limite) return 0;
+        if (!shapeLimitPerOwner()) return 0;
         let cout = 0;
         Object.keys(SHAPES).forEach(forme => {
           const utilisees = state.islands.filter(i =>
             i.owner === playerId && i.shapeKey === forme && !i.fromSetup).length;
-          if (utilisees > 0) cout += PLAN_POIDS.formeConsommee * (utilisees / limite);
+          if (utilisees > 0) cout += PLAN_POIDS.formeConsommee * (utilisees / limiteDeForme(forme));
         });
         return cout;
       }
@@ -31975,7 +32046,7 @@
            l'exiger aurait payé l'IA pour perdre des gardiens. */
         if (islandLimitReachedForPlayer(joueurId)) return 0;
         const limite = shapeLimitPerOwner();
-        const cle = plannerEmpreinteTerrain() + ":" + joueurId + ":" + limite + ":"
+        const cle = plannerEmpreinteTerrain() + ":" + joueurId + ":" + limite + ":" + formesEnPlusAppliquees + ":"
           + state.islands.filter(i => i.owner === joueurId).map(i => i.shapeKey).sort().join(",")
           + ":" + casesVillage.map(([r, c]) => r + "," + c).join("|") + ":" + plafond;
         const connu = plannerCacheActif(8) ? plannerCachePlaceIntervention.get(cle) : undefined;
@@ -31987,7 +32058,7 @@
         let n = 0;
         for (const [shapeKey, shape] of Object.entries(SHAPES)) {
           if (n >= plafond) break;
-          if (limite && shapeUsageCountForOwner(joueurId, shapeKey) >= limite) continue;
+          if (limite && shapeUsageCountForOwner(joueurId, shapeKey) >= limiteDeForme(shapeKey)) continue;
           const depart = normalizeShape(shape.cells);
           const orientations = shape.flippable ? [depart, normalizeShape(depart.map(([r, c]) => [r, -c]))] : [depart];
           for (const base of orientations) {
@@ -32029,7 +32100,7 @@
         const limite = shapeLimitPerOwner();
         if (limite) {
           const reste = joueurId => Object.keys(SHAPES).reduce((somme, forme) =>
-            somme + Math.max(0, limite - shapeUsageCountForOwner(joueurId, forme)), 0);
+            somme + Math.max(0, limiteDeForme(forme) - shapeUsageCountForOwner(joueurId, forme)), 0);
           n = Math.min(n, 2 * Math.min(reste(joueurA), reste(joueurB)));
         }
         return n;
@@ -36062,7 +36133,7 @@
             if (action.owner !== state.currentPlayer) return "seul le joueur qui a la main pose une île";
             if (state.islandPlacedThisTurn) return "une île a déjà été posée ce tour";
             if (!SHAPES[action.shapeKey]) return "forme inconnue";
-            const limite = shapeLimitPerOwner();
+            const limite = limiteDeForme(action.shapeKey);
             if (limite && shapeUsageCountForOwner(action.owner, action.shapeKey) >= limite) return "plus aucune île de cette forme";
             if (!peutPayerIle(state.players[action.owner])) return "pas assez de cartes pour payer l'île";
             const cells = action.cells;
@@ -72477,9 +72548,24 @@
         majMenuPerso();
       }
 
+      /* Une case par forme d'île à l'essai : son dessin et son nom. Cochée,
+         la forme s'ajoute aux 9 de la partie (rules.formesEnPlus). */
+      function remplirFormesEnPlusPerso() {
+        const boite = document.getElementById("customFormesEnPlus");
+        if (!boite || boite.childElementCount) return;
+        Object.entries(FORMES_EN_PLUS).forEach(([cle, forme]) => {
+          const etiquette = document.createElement("label");
+          etiquette.className = "perso-forme";
+          etiquette.title = forme.exemplaires ? `${forme.name} (${forme.exemplaires} seul exemplaire)` : forme.name;
+          etiquette.innerHTML = `<input type="checkbox" data-forme="${cle}"><span class="perso-forme-dessin">${shapeMiniHTML(forme.cells)}</span><b>${forme.name}</b>`;
+          boite.appendChild(etiquette);
+        });
+      }
+
       function brancherMenuDuel() {
         if (MENU_DUEL.branche || !els.symmetricSetupOverlay) return;
         MENU_DUEL.branche = true;
+        remplirFormesEnPlusPerso();
         const carte = menuDuelCarte();
         carte?.querySelectorAll("select[data-pas], select[data-seg], select[data-compteur]").forEach(lierListeMenu);
         [els.customPaidIslandsCheckbox, els.customScorerLeavesCheckbox, document.getElementById("customImmediateScoreCheckbox"),

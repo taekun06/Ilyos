@@ -354,6 +354,8 @@
 
       function renderAll() {
         if (ilyosSimulationActive) return;
+        // Formes d'îles à l'essai de la partie affichée (reprise, en ligne…).
+        appliquerFormesEnPlus(state?.rules);
         ensureArtifactState();
         validerCouronnesImmediates();
         // Retour au clic : un petit son quand le joueur prend un gardien en main.
@@ -820,7 +822,7 @@
       }
 
       function shapeLimitReached(shapeKey) {
-        const limite = shapeLimitPerOwner();
+        const limite = limiteDeForme(shapeKey);
         if (!limite) return false;
         return shapeUsageCountForOwner(state.currentPlayer, shapeKey) >= limite;
       }
@@ -831,6 +833,8 @@
       const PHASES_CHOIX_ILE = ["ACTION_SELECT", "CHOOSE_ISLAND_SHAPE", "PLACE_ISLAND", "SMART_CHAR", "ACTION"];
       function renderIslandSelector() {
         els.islandSelector.innerHTML = "";
+        // Formes d'îles à l'essai : au-delà des 9 habituelles, deux rangées.
+        els.islandSelector.classList.toggle("tiroir-deux-rangees", Object.keys(SHAPES).length > 9);
         const available = !state.islandPlacedThisTurn && PHASES_CHOIX_ILE.includes(state.phase)
           && (!!state.draft || peutPayerIle(currentPlayer()));
         const emphasize = !state.islandPlacedThisTurn;
@@ -848,7 +852,7 @@
           const flipBadge = shape.flippable
             ? `<span class="island-choice-flip" aria-hidden="true" title="Peut être retournée (miroir)">⇄</span>`
             : "";
-          const limite = shapeLimitPerOwner();
+          const limite = limiteDeForme(shapeKey);
           const limitBadge = limite
             ? `<span class="island-choice-limit"${maxedOut ? ' data-maxed="true"' : ""} aria-label="${Math.max(0, limite - used)} restante(s)">${Math.max(0, limite - used)}</span>`
             : "";
@@ -872,7 +876,7 @@
         }
         if ((state.phase === "SMART_CHAR" || state.phase === "ACTION") && !prepareActionSwitch()) return;
         if (shapeLimitReached(shapeKey)) {
-          showToast(`Limite atteinte : ${shapeLimitPerOwner()} île${shapeLimitPerOwner() > 1 ? "s" : ""} « ${SHAPES[shapeKey].name} » maximum.`);
+          showToast(`Limite atteinte : ${limiteDeForme(shapeKey)} île${limiteDeForme(shapeKey) > 1 ? "s" : ""} « ${SHAPES[shapeKey].name} » maximum.`);
           return;
         }
         state.selectedIslandShape = shapeKey;
