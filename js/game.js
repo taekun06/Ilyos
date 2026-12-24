@@ -30740,6 +30740,13 @@
            129-13) ; 1000 contre 450 23-16-1, plus d'écart. Faire décroître la
            valeur en fin de partie n'apporte rien (25-28-7). */
         carteConservee: 700,
+        /* Valeur relative de la 1re, 2e… 5e carte gardée d'un même type.
+           Vide = toutes pareilles. */
+        carteConserveeRang: null,
+        /* RIPOSTE PAYANTE. Part de carteConservee créditée pour chaque carte
+           que l'adversaire dépense dans sa riposte : une menace qui lui vide la
+           main n'est pas gratuite. 0 = la riposte ne coûte rien, comme avant. */
+        riposteCout: 0,
         potentielReserveMax: 400,
         formeConsommee: 90,
 
@@ -32350,7 +32357,14 @@
            terminer le tour et la perdre. */
         const cartes = plannerTotalConservable(playerId);
         const jouables = plannerTotalRessources(playerId);
-        ajouter("reserve", cartes * PLAN_POIDS.carteConservee,
+        const rangs = PLAN_POIDS.carteConserveeRang;
+        let valeurCartes = cartes;
+        if (rangs) {
+          const gardees = plannerRessourcesConservables(playerId);
+          valeurCartes = ["MOVE", "PUSH", "MAGIC"].reduce((total, type) =>
+            total + rangs.slice(0, gardees[type] || 0).reduce((a, b) => a + b, 0), 0);
+        }
+        ajouter("reserve", valeurCartes * PLAN_POIDS.carteConservee,
           cartes === jouables
             ? `${cartes} carte(s) conservable(s)`
             : `${cartes} conservable(s) sur ${jouables} jouable(s)`);
@@ -34826,6 +34840,8 @@
 
           const avantRiposte = evaluateStrategicState(playerId);
           const ressourcesAvant = plannerRessources(adverse.id);
+          const prixCarte = PLAN_POIDS.riposteCout * PLAN_POIDS.carteConservee;
+          const gardeesAvant = prixCarte ? plannerTotalConservable(adverse.id) : 0;
 
           const reponse = yield* plannerChercherPlanEtapes(adverse.id, {
             largeurFaisceau: PLAN_RIPOSTE.largeurFaisceau,
@@ -34844,8 +34860,10 @@
             const garantie = ["MOVE", "PUSH", "MAGIC"].every(type =>
               (ressourcesAvant[type] - ressourcesApres[type]) <= reserveGarantie[type]);
             const menace = degat * (garantie ? 1 : PLAN_RIPOSTE.poidsMenacePlausible);
+            const depense = prixCarte
+              ? prixCarte * (gardeesAvant - plannerTotalConservable(adverse.id)) : 0;
             return {
-              note: noteSansEstimation - menace,
+              note: noteSansEstimation - menace + depense,
               riposte: plan.map(a => a.type),
               menace: Math.round(menace),
               garantie
