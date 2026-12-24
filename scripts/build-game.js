@@ -70,6 +70,9 @@ const fragmentNames = [
   // Campagne coop « L'Archipel qui s'éteint » (maquette, acte I) : enveloppe
   // les modes ci-dessus (effondrement, rotation, tour d'équipe).
   'campagne.js',
+  // Aventure solo (Grande Traversée) : enveloppe les mêmes points que la
+  // campagne (pose, sanctuaire, début de tour, rendu, sync 3D), après elle.
+  'aventure.js',
   // Moteur/scénario historique « La Première Ascension ».
   'tutorial.js',
   // Nouvelle première découverte. Réutilise le moteur ci-dessus et conserve

@@ -490,6 +490,7 @@ document.title = "ILYOS — Les îles célestes";
         if (action === 'developpement') window.ILYOS_DEVELOPPEMENT?.ouvrir();
         // CAMPAGNE : l'écran des chapitres de la campagne coop (js/game/campagne.js).
         if (action === 'campagne') window.ILYOS_CAMPAGNE?.ouvrir();
+        if (action === 'aventure') window.ILYOS_AVENTURE?.ouvrir();
         if (action === 'boucles') {
           window.dispatchEvent(new CustomEvent('ilyos-boucles-requested'));
           setTimeout(() => syncFrame(frame), 120);
