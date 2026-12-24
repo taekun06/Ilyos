@@ -40088,7 +40088,8 @@
       /* Buts sans couronnes (Balises, Effondrement) : les deux couronnes
          restent hors du terrain toute la partie. */
       function butSansCouronnes(source = state) {
-        return butBalises(source) || butEffondrement(source) || butTerritoire(source) || butTraversee(source);
+        return butBalises(source) || butEffondrement(source) || butTerritoire(source) || butTraversee(source)
+          || butPelerin(source) || butMoisson(source);
       }
 
       /* Les balises sont des CASES du plateau, fixées à la mise en place. */
@@ -40171,7 +40172,7 @@
       /* Une demande valide : un but connu, des couches connues. Couronnes
          sans couche, c'est la partie classique : pas de Rotation. */
       function rotationNormaliser(demande) {
-        const but = ["balises", "effondrement", "territoire", "traversee"].includes(demande?.but) ? demande.but : "couronnes";
+        const but = ["balises", "effondrement", "territoire", "traversee", "pelerin", "moisson"].includes(demande?.but) ? demande.but : "couronnes";
         const couches = (Array.isArray(demande?.couches) ? demande.couches : []).filter(c => ROTATION_COUCHES.includes(c));
         /* Couche Créatures : les œufs (espèces qui en sortent) et les
            personnages neutres sont choisis séparément (Taekun, 2026-11-12).
@@ -40205,6 +40206,8 @@
         if (voulue.but === "effondrement") effondrementInstaller(voulue.variante);
         if (voulue.but === "territoire") territoireInstaller();
         if (voulue.but === "traversee") traverseeInstaller();
+        if (voulue.but === "pelerin") pelerinInstaller();
+        if (voulue.but === "moisson") moissonInstaller();
         if (voulue.but !== "balises") { rotationIntituleBilan(); return; }
         Object.assign(state.rotation, {
           cible: ROTATION_CIBLE_BALISES,
@@ -40250,8 +40253,9 @@
 
       /* Le bilan de fin compte des points, plus des couronnes. */
       function rotationIntituleBilan() {
-        const colonne = BILAN_COLONNES.find(col => ["Couronnes", "Points", "Éjectés", "Cases", "Traversées"].includes(col.titre));
-        if (colonne) colonne.titre = butBalises() ? "Points" : butEffondrement() ? "Éjectés" : butTerritoire() ? "Cases" : butTraversee() ? "Traversées" : "Couronnes";
+        const colonne = BILAN_COLONNES.find(col => ["Couronnes", "Points", "Éjectés", "Cases", "Traversées", "Pèlerin", "Cristaux"].includes(col.titre));
+        if (colonne) colonne.titre = butBalises() ? "Points" : butEffondrement() ? "Éjectés" : butTerritoire() ? "Cases" : butTraversee() ? "Traversées"
+          : butPelerin() ? "Pèlerin" : butMoisson() ? "Cristaux" : "Couronnes";
       }
 
       /* Décompte AU DÉBUT DU TOUR (Taekun, 2026-11-08) : le joueur qui prend
@@ -45014,6 +45018,1012 @@
           return state.rotation.manches;
         },
         evaluer: playerId => (butTraversee() ? Math.round(traverseeEvaluer(playerId)) : null)
+      };
+      /* =====================================================================
+         MODE ROTATION — but PÈLERIN (maquette du 24/12, règles du doc
+         « Deckbuilding dans Ilyos — propositions », section Pèlerin).
+
+         — Un pèlerin neutre part du sanctuaire. Personne ne le commande ni ne
+           le porte : on ne peut que le POUSSER (cartes Pousser, une case par
+           carte, comme un gardien).
+         — À chaque fin de tour, il fait un pas dans le sens de sa dernière
+           poussée, si la case est une terre libre (sinon il attend). Une
+           petite flèche au sol montre ce pas à l'avance.
+         — Il entre sur une des 3 cases d'un de tes villages : tu gagnes.
+         — Poussé dans le vide, il tombe et revient au sanctuaire.
+         — Pose classique, pas de couronnes. Fin de secours : plus de place
+           pour poser, ou 14 manches. Gagne le camp dont un village est le
+           plus près du pèlerin ; égalité : match nul.
+
+         Le pèlerin est un personnage de `state.characters` (player -1,
+         creature "pelerin") : déplacements bloqués, poussées, chutes et
+         rotations d'île le traitent comme une pièce du plateau, et le
+         planner le voit dans ses simulations. `state.rotation.pelerinDir`
+         (sens du prochain pas) est toujours remplacé, jamais modifié en
+         place : un clone de simulation partage state.rotation.
+         ===================================================================== */
+      const PELERIN_MANCHES = 14;
+
+      function butPelerin(source = state) {
+        return source?.rotation?.but === "pelerin";
+      }
+
+      function pelerinPerso(source = state) {
+        return (source?.characters || []).find(g => g.creature === "pelerin") || null;
+      }
+
+      /** Case de terre libre la plus proche du sanctuaire. */
+      function pelerinCaseDepart() {
+        let meilleure = null;
+        for (let r = 0; r < GRID; r++) for (let c = 0; c < GRID; c++) {
+          if (!isLand(r, c) || characterAt(r, c) || looseArtifactAt(r, c) || poussableDuModeAt(r, c)) continue;
+          const d = Math.abs(r - CENTER.r) + Math.abs(c - CENTER.c);
+          if (!meilleure || d < meilleure.d) meilleure = { r, c, d };
+        }
+        return meilleure ? [meilleure.r, meilleure.c] : [CENTER.r, CENTER.c];
+      }
+
+      function pelerinPoser() {
+        const [r, c] = pelerinCaseDepart();
+        const n = (state.rotation.pelerinNumero || 0) + 1;
+        state.rotation = { ...state.rotation, pelerinNumero: n, pelerinDir: null };
+        state.characters.push({ id: n === 1 ? "pelerin" : `pelerin-${n}`, player: -1, creature: "pelerin", r, c });
+      }
+
+      /* Appelé par rotationInstaller (rotation.js). */
+      function pelerinInstaller() {
+        Object.assign(state.rotation, { manches: PELERIN_MANCHES, pelerinDir: null, pelerinNumero: 0 });
+        state.rules = { ...(state.rules || {}), disableSecondCrown: true };
+        rotationRangerCouronnes();
+        if (!pelerinPerso()) pelerinPoser();
+      }
+
+      function pelerinGardiens(source = state) {
+        return (source.characters || []).filter(g => !g.creature && !estNeutre(g) && source.players[g.player]);
+      }
+
+      function pelerinCasesVillages(joueur) {
+        return villagesForPlayer(joueur).flatMap(v => cornerCrownCellsForVillage(v));
+      }
+
+      /** Distance (cases, à vol d'oiseau) de la case au village le plus
+       *  proche du joueur. */
+      function pelerinDistance(joueur, r, c) {
+        const cases = pelerinCasesVillages(joueur);
+        if (!cases.length) return 40;
+        let best = Infinity;
+        cases.forEach(([vr, vc]) => { best = Math.min(best, Math.abs(vr - r) + Math.abs(vc - c)); });
+        return best;
+      }
+
+      /** Joueur dont un village contient la case, ou null. */
+      function pelerinProprioCase(r, c) {
+        return (state.players || []).find(p => pelerinCasesVillages(p).some(([vr, vc]) => vr === r && vc === c)) || null;
+      }
+
+      function pelerinVictoire(gagnant) {
+        if (!gagnant || (state.winner !== null && state.winner !== undefined)) return;
+        state.players.forEach(p => { if (memeEquipe(p.id, gagnant.id)) p.score = 1; });
+        state.winner = gagnant.id;
+        if (ilyosSimulationActive) return;
+        stopTurnTimer();
+        triggerScoreAnimation(gagnant.id);
+        playVictoryCelebration(gagnant.id);
+        setTimeout(() => showVictory(gagnant, `${gagnant.name} a guidé le pèlerin jusqu’à son village.`), 1500);
+      }
+
+      function pelerinVerifier() {
+        if (!butPelerin() || (state.winner !== null && state.winner !== undefined)) return;
+        const p = pelerinPerso();
+        if (!p) { pelerinPoser(); return; }
+        const proprio = pelerinProprioCase(p.r, p.c);
+        if (proprio) pelerinVictoire(proprio);
+      }
+
+      /** La case où le pèlerin ira en fin de tour, ou null. */
+      function pelerinProchainPas(source = state) {
+        const p = pelerinPerso(source);
+        const dir = source?.rotation?.pelerinDir;
+        if (!p || !dir) return null;
+        const r = p.r + dir[0], c = p.c + dir[1];
+        if (!inside(r, c) || !isLand(r, c)) return null;
+        if (characterAt(r, c) || looseArtifactAt(r, c) || poussableDuModeAt(r, c)) return null;
+        if (passageBloque(p.r, p.c, r, c)) return null;
+        return [r, c];
+      }
+
+      /* Poussée : on retient le sens. Les autres noyaux : vérifier l'arrivée
+         (une rotation d'île peut porter le pèlerin jusqu'à un village). */
+      const pelerinPushBase = applyPushCore;
+      applyPushCore = function applyPushCorePelerin(pusherId, r, c, force) {
+        if (!butPelerin()) return pelerinPushBase.apply(this, arguments);
+        const pousseur = characterById(pusherId);
+        const avant = pelerinPerso();
+        const depuis = avant ? [avant.r, avant.c, avant.id] : null;
+        const resultat = pelerinPushBase.apply(this, arguments);
+        if (resultat && pousseur && depuis) {
+          const apres = pelerinPerso();
+          if (apres && apres.id === depuis[2] && (apres.r !== depuis[0] || apres.c !== depuis[1])) {
+            state.rotation = { ...state.rotation, pelerinDir: [Math.sign(r - pousseur.r), Math.sign(c - pousseur.c)] };
+          }
+        }
+        if (resultat) pelerinVerifier();
+        return resultat;
+      };
+      [
+        [f => (applyMoveCore = f), () => applyMoveCore],
+        [f => (applyMagicRotationCore = f), () => applyMagicRotationCore],
+        [f => (applyIslandPlacementCore = f), () => applyIslandPlacementCore]
+      ].forEach(([ecrire, lire]) => {
+        const base = lire();
+        ecrire(function pelerinNoyau() {
+          const resultat = base.apply(this, arguments);
+          if (resultat && butPelerin()) pelerinVerifier();
+          return resultat;
+        });
+      });
+
+      /* Chute : il revient au sanctuaire, sans butin ni récompense. */
+      const pelerinRemoveBase = removeCharacterFromGame;
+      removeCharacterFromGame = function removeCharacterFromGamePelerin(char, dropR = null, dropC = null, fallDirection = null) {
+        if (char?.creature !== "pelerin") return pelerinRemoveBase.apply(this, arguments);
+        if (!ilyosSimulationActive) {
+          queueKayKitCharacterFall(char.id, fallDirection);
+          if (fallDirection) playSfx("fall", { c: char.c, delay: .08 });
+        }
+        state.characters = state.characters.filter(ch => ch.id !== char.id);
+        if (butPelerin()) {
+          pelerinPoser();
+          if (!ilyosSimulationActive) setTimeout(() => showToast("Le pèlerin tombe dans le vide et revient au sanctuaire."), 700);
+        }
+      };
+
+      /* Une poussée de force 3 tue les créatures (rotation-creatures.js) :
+         jamais le pèlerin, qui avance simplement. */
+      const pelerinResoudreBase = resoudrePousseeBloc;
+      resoudrePousseeBloc = function resoudrePousseeBlocPelerin() {
+        const plan = pelerinResoudreBase.apply(this, arguments);
+        if (!plan || !butPelerin()) return plan;
+        plan.mouvements.forEach(mv => {
+          if (!mv.tuee || characterById(mv.id)?.creature !== "pelerin") return;
+          mv.tuee = false;
+          mv.chute = false;
+          plan.chutes--;
+          plan.deplaces++;
+        });
+        return plan;
+      };
+
+      /* Fin de tour : le pas du pèlerin. Le même passage sert à la partie,
+         au self-play et à l'anticipation du planner. */
+      const pelerinPassageBase = applyPassageTourCore;
+      applyPassageTourCore = function applyPassageTourCorePelerin(...args) {
+        if (butPelerin() && (state.winner === null || state.winner === undefined)) {
+          const p = pelerinPerso();
+          const vers = pelerinProchainPas();
+          if (p && vers) {
+            const de = [p.r, p.c];
+            p.r = vers[0];
+            p.c = vers[1];
+            if (!ilyosSimulationActive && isKayKitBoardActive() && !kaykitReducedMotion()) {
+              queueKayKitActionAnimation(p.id, "move", 700, { r: vers[0], c: vers[1] }, [vers], null, de);
+            }
+            pelerinVerifier();
+          }
+        }
+        return pelerinPassageBase.apply(this, args);
+      };
+
+      /* ---------- Fin de secours ------------------------------------------ */
+      function pelerinVainqueurSecours() {
+        const p = pelerinPerso();
+        if (!p) return null;
+        const joueurs = gardiensPartages() ? state.players.slice(0, 2) : state.players;
+        const d = joueurs.map(j => pelerinDistance(j, p.r, p.c));
+        const best = Math.min(...d);
+        const tete = joueurs.filter((_, i) => d[i] === best);
+        return tete.length === 1 ? tete[0].id : null;
+      }
+
+      function pelerinFinSecours(cause) {
+        if (ilyosSimulationActive) return;
+        stopTurnTimer();
+        if (state.winner === MATCH_NUL) {
+          setTimeout(() => showEgalite("Le pèlerin est à égale distance des deux camps"), 900);
+          return;
+        }
+        const gagnant = state.players[state.winner];
+        if (!gagnant) return;
+        const p = pelerinPerso();
+        playVictoryCelebration(gagnant.id);
+        setTimeout(() => showVictory(gagnant, `${cause} : le pèlerin était le plus près d’un village de ${gagnant.name}${p ? ` (${pelerinDistance(gagnant, p.r, p.c)} cases)` : ""}.`), 1500);
+      }
+
+      const pelerinScoreDebutBase = scoreCrownsAtTurnStart;
+      scoreCrownsAtTurnStart = function scoreCrownsAtTurnStartPelerin(player, options = {}) {
+        if (!butPelerin()) return pelerinScoreDebutBase(player, options);
+        if (options.immediat || state.winner !== null) return 0;
+        if ((state.round || 1) > (state.rotation.manches || PELERIN_MANCHES)) {
+          const v = pelerinVainqueurSecours();
+          state.winner = v === null ? MATCH_NUL : v;
+          pelerinFinSecours(`${state.rotation.manches || PELERIN_MANCHES} manches jouées`);
+        }
+        return 0;
+      };
+
+      const pelerinVainqueurBase = vainqueurAuxCouronnes;
+      vainqueurAuxCouronnes = function vainqueurAuxCouronnesPelerin() {
+        return butPelerin() ? pelerinVainqueurSecours() : pelerinVainqueurBase();
+      };
+      const pelerinPleinBase = terminerPartiePlateauPlein;
+      terminerPartiePlateauPlein = function terminerPartiePlateauPleinPelerin() {
+        if (!butPelerin()) return pelerinPleinBase();
+        pelerinFinSecours(plateauSansPlace() ? "Plus aucune île ne peut être posée" : `${currentPlayer()?.name || "Un joueur"} ne peut plus poser d’île`);
+      };
+
+      /* HUD : une silhouette à la couleur du camp et la distance qui sépare
+         le pèlerin du village le plus proche. */
+      const pelerinScoreHudBase = rotationScoreHud;
+      rotationScoreHud = function rotationScoreHudPelerin(joueur) {
+        if (!butPelerin() || !joueur) return pelerinScoreHudBase(joueur);
+        const couleur = joueur.color || PLAYER_COLORS[joueur.id] || "#e8c98a";
+        const p = pelerinPerso();
+        const d = p ? pelerinDistance(joueur, p.r, p.c) : null;
+        return `<span class="hud-v2-balises-score hud-v2-pelerin-score" title="Cases entre le pèlerin et ton village le plus proche">`
+          + `<span class="hud-v2-pelerin-icone" aria-hidden="true" style="--camp:${couleur}"></span>`
+          + `<b>${d === null ? "–" : d}</b></span>`;
+      };
+
+      const pelerinBeginTurnBase = beginTurn;
+      beginTurn = function beginTurnPelerin() {
+        const resultat = pelerinBeginTurnBase();
+        if (!butPelerin() || ilyosSimulationActive || state.winner !== null) return resultat;
+        const manches = state.rotation.manches || PELERIN_MANCHES;
+        if (state.turn === 1 && !state.rotation.annonce) {
+          state.rotation.annonce = true;
+          syncKayKitScene?.();
+          setTimeout(() => showToast(`Rotation · Pèlerin : pousse le pèlerin jusqu’à un de tes villages. À chaque fin de tour, il fait un pas dans le sens de sa dernière poussée. ${manches} manches.`), 1400);
+        } else if (state.round === manches && state.currentPlayer === 0 && !state.rotation.derniereManche) {
+          state.rotation.derniereManche = true;
+          setTimeout(() => showToast("Dernière manche : le village le plus proche du pèlerin l’emporte."), 1200);
+        }
+        return resultat;
+      };
+
+      /* ---------- IA ------------------------------------------------------- */
+      /* Évaluation provisoire de la maquette : où sera le pèlerin après son
+         pas, qui est posté pour le pousser vers chez soi, gardiens en jeu et
+         exposés au vide. À régler au banc si le mode est retenu. */
+      const PELERIN_POIDS = { distance: 600, poste: 260, posteAdverse: 380, approche: 150, gardien: 220, expose: 380, cible: 220, carte: 130 };
+
+      function pelerinEvaluer(playerId) {
+        const moi = state.players[playerId];
+        if (!moi) return 0;
+        if (state.winner !== null && state.winner !== undefined) {
+          if (state.winner === MATCH_NUL) return 0;
+          return memeEquipe(state.winner, playerId) ? 1e7 : -1e7;
+        }
+        const p = pelerinPerso();
+        const adverse = state.players.find(j => !memeEquipe(j.id, playerId));
+        let valeur = 0;
+        if (p && adverse) {
+          const pas = pelerinProchainPas() || [p.r, p.c];
+          const dm = pelerinDistance(moi, pas[0], pas[1]);
+          const da = pelerinDistance(adverse, pas[0], pas[1]);
+          valeur += (da - dm) * PELERIN_POIDS.distance;
+          // Gardiens collés au pèlerin, prêts à le pousser vers leur village.
+          (state.characters || []).forEach(g => {
+            if (g.creature || !state.players[g.player]) return;
+            if (Math.abs(g.r - p.r) + Math.abs(g.c - p.c) !== 1) return;
+            const camp = memeEquipe(g.player, playerId) ? moi : adverse;
+            const vr = p.r + (p.r - g.r), vc = p.c + (p.c - g.c);
+            const gain = pelerinDistance(camp, p.r, p.c) - pelerinDistance(camp, vr, vc);
+            if (gain <= 0) return;
+            valeur += camp === moi ? gain * PELERIN_POIDS.poste : -gain * PELERIN_POIDS.posteAdverse;
+          });
+          /* Approche : sans elle, aucun gardien ne quittait son village (le
+             score ne bouge qu'au contact). Chaque camp gagne à rapprocher
+             son gardien le plus proche d'une case d'où pousser vers chez lui. */
+          const approche = (camp, liste) => {
+            const postes = orthogonalNeighbors(p.r, p.c).filter(([r, c]) =>
+              pelerinDistance(camp, p.r + (p.r - r), p.c + (p.c - c)) < pelerinDistance(camp, p.r, p.c));
+            if (!postes.length || !liste.length) return 12;
+            let best = 12;
+            liste.forEach(g => postes.forEach(([r, c]) => { best = Math.min(best, Math.abs(g.r - r) + Math.abs(g.c - c)); }));
+            return best;
+          };
+          const tous = pelerinGardiens();
+          valeur += (approche(adverse, tous.filter(g => !memeEquipe(g.player, playerId)))
+            - approche(moi, tous.filter(g => memeEquipe(g.player, playerId)))) * PELERIN_POIDS.approche;
+        }
+        const gardiens = pelerinGardiens();
+        const miens = gardiens.filter(g => memeEquipe(g.player, playerId));
+        const siens = gardiens.filter(g => !memeEquipe(g.player, playerId));
+        valeur += (miens.length - siens.length) * PELERIN_POIDS.gardien;
+        avecGrilleTerre(() => {
+          miens.forEach(g => { valeur -= plannerGraviteExpulsion(playerId, g.r, g.c, true) * PELERIN_POIDS.expose; });
+          if (adverse) siens.forEach(g => { valeur += plannerGraviteExpulsion(adverse.id, g.r, g.c, true) * PELERIN_POIDS.cible; });
+        });
+        valeur += plannerTotalConservable(playerId) * PELERIN_POIDS.carte;
+        if (plannerTraceEval) plannerTraceEval.push({ terme: "pelerin", montant: valeur, note: null });
+        return valeur;
+      }
+
+      /* Coups proposés : se poster à côté du pèlerin (pour le pousser, ou
+         pour le bloquer). */
+      const pelerinIntentionsBase = plannerIntentionsGardien;
+      plannerIntentionsGardien = function plannerIntentionsGardienPelerin(playerId, gardien) {
+        const intentions = pelerinIntentionsBase(playerId, gardien);
+        if (!butPelerin()) return intentions;
+        const p = pelerinPerso();
+        if (!p) return intentions;
+        const cibles = orthogonalNeighbors(p.r, p.c).filter(([r, c]) => isLand(r, c) && !characterAt(r, c));
+        if (cibles.length) intentions.push({ but: "pelerin", cibles });
+        return intentions;
+      };
+
+      /* Les poussées du pèlerin passent toujours la sélection du planner,
+         classées par ce qu'elles rapprochent de chez soi. */
+      const pelerinCandidatsPushBase = plannerCandidatsPush;
+      plannerCandidatsPush = function plannerCandidatsPushPelerin(playerId) {
+        const options = pelerinCandidatsPushBase(playerId);
+        const p = butPelerin() ? pelerinPerso() : null;
+        if (!p) return options;
+        const moi = state.players[playerId];
+        const budget = availableActionCount("PUSH", moi);
+        const vues = new Set(options.map(o => `${o.pusherId}:${o.r},${o.c}:${o.force}`));
+        const ajouts = [];
+        plannerGardiensDe(playerId).forEach(g => {
+          if (Math.abs(g.r - p.r) + Math.abs(g.c - p.c) !== 1) return;
+          const dr = p.r - g.r, dc = p.c - g.c;
+          for (let force = 1; force <= budget; force++) {
+            const cle = `${g.id}:${p.r},${p.c}:${force}`;
+            if (vues.has(cle)) continue;
+            if (!resoudrePousseeBloc(p.r, p.c, dr, dc, force)) continue;
+            const gain = pelerinDistance(moi, p.r, p.c) - pelerinDistance(moi, p.r + dr * force, p.c + dc * force);
+            ajouts.push({ type: "PUSH", pusherId: g.id, r: p.r, c: p.c, force, indice: 60 + gain * 20 - force, ejection: false });
+          }
+        });
+        return ajouts.length ? [...ajouts, ...options] : options;
+      };
+
+      const pelerinEvaluerEtatBase = evaluerEtatStrategique;
+      evaluerEtatStrategique = function evaluerEtatStrategiquePelerin(playerId) {
+        return butPelerin() ? pelerinEvaluer(playerId) : pelerinEvaluerEtatBase(playerId);
+      };
+
+      const pelerinAiConfigBase = aiConfig;
+      aiConfig = function aiConfigPelerin() {
+        const cfg = pelerinAiConfigBase();
+        return butPelerin() && !cfg.globalPlanning ? { ...cfg, globalPlanning: true } : cfg;
+      };
+
+      /* ---------- Rendu 3D ------------------------------------------------- */
+      /* Le pèlerin : le personnage encapuchonné KayKit, sans sa texture,
+         en ivoire et or, pour qu'il n'appartienne à aucun camp. Une fine flèche au sol
+         montre son pas de fin de tour (même dessin que celle des loups).
+         Rien d'animé en continu. */
+      const pelerinModeleBase = creatureModele;
+      creatureModele = function creatureModelePelerin(char) {
+        return char?.creature === "pelerin" ? "hero2Hooded" : pelerinModeleBase(char);
+      };
+
+      /* Teinte ivoire et or, maille par maille : le modèle KayKit arrive
+         parfois après le premier rendu (chargement différé), et ses
+         nouvelles mailles doivent être teintées à leur tour. Un halo doré
+         plat entoure ses pieds. */
+      function pelerinHabiller(visuel) {
+        visuel.teinteCreature = true;
+        visuel.wrapper.traverse(o => {
+          if (!o.isMesh || !o.material || o.userData.pelerinTeint || o.userData.pelerinHalo) return;
+          o.userData.pelerinTeint = true;
+          const teinter = m => {
+            const copie = m.clone();
+            // La texture du modèle est verte : on la retire, le pèlerin
+            // devient une silhouette d'ivoire, sans camp.
+            copie.map = null;
+            if (copie.color) copie.color.setHex(0xd8c393);
+            if (copie.emissive) { copie.emissive.setHex(0x6b4f12); copie.emissiveIntensity = .25; }
+            copie.needsUpdate = true;
+            return copie;
+          };
+          o.material = Array.isArray(o.material) ? o.material.map(teinter) : teinter(o.material);
+        });
+        if (!visuel.pelerinHalo || visuel.pelerinHalo.parent !== visuel.wrapper) {
+          const matiere = new THREE.MeshBasicMaterial({ color: 0xffd36b, toneMapped: false, side: THREE.DoubleSide });
+          matiere.userData = { ilyosTransient: true };
+          const halo = new THREE.Mesh(kaykitGeometry("pelerin-halo", () => new THREE.RingGeometry(.28, .4, 28).rotateX(-Math.PI / 2)), matiere);
+          halo.position.y = .045;
+          halo.userData.pelerinHalo = true;
+          halo.raycast = () => {};
+          visuel.wrapper.add(halo);
+          visuel.pelerinHalo = halo;
+        }
+      }
+
+      const pelerinTeinterBase = creaturesTeinter;
+      creaturesTeinter = function creaturesTeinterPelerin() {
+        const p = pelerinPerso();
+        const visuel = p ? kaykit3D?.characterVisuals?.get(String(p.id)) : null;
+        if (visuel) pelerinHabiller(visuel);
+        return pelerinTeinterBase();
+      };
+
+      /* Flèche du pas : la flèche des loups, plus grande, blanche sur une
+         ombre sombre, lisible sur l'or du sanctuaire comme sur l'herbe. */
+      function pelerinFleche(p, vers) {
+        const dr = vers[0] - p.r, dc = vers[1] - p.c;
+        const fleche = creaturesFleche(p.r, p.c, dr, dc, false);
+        fleche.material.color.setHex(0xffffff);
+        fleche.material.opacity = 1;
+        fleche.scale.setScalar(1.35);
+        fleche.position.x += dc * .12;
+        fleche.position.z += dr * .12;
+        const ombre = fleche.clone();
+        ombre.material = fleche.material.clone();
+        ombre.material.color.setHex(0x14182a);
+        ombre.material.opacity = .85;
+        ombre.scale.setScalar(1.6);
+        ombre.position.y -= .01;
+        ombre.renderOrder = fleche.renderOrder - 1;
+        return [ombre, fleche];
+      }
+
+      function pelerinSync3D() {
+        if (!kaykit3D?.scene) return;
+        let groupe = kaykit3D.pelerinIntention;
+        if (groupe) [...groupe.children].forEach(o => { groupe.remove(o); o.material?.dispose?.(); });
+        const p = butPelerin() && !state.draft && state.winner === null ? pelerinPerso() : null;
+        const vers = p ? pelerinProchainPas() : null;
+        if (!vers) { if (groupe) groupe.visible = false; return; }
+        if (!groupe) {
+          groupe = new THREE.Group();
+          groupe.name = "pelerin-intention";
+          kaykit3D.scene.add(groupe);
+          kaykit3D.pelerinIntention = groupe;
+        }
+        groupe.visible = true;
+        groupe.add(...pelerinFleche(p, vers));
+      }
+
+      const pelerinSyncSceneBase = syncKayKitScene;
+      syncKayKitScene = function syncKayKitScenePelerin() {
+        pelerinSyncSceneBase();
+        try {
+          pelerinSync3D();
+          if (butPelerin()) creaturesTeinter();
+        } catch (erreur) {
+          console.warn("[ILYOS] pèlerin 3D", erreur);
+        }
+      };
+
+      window.ILYOS_PELERIN = {
+        position: () => { const p = pelerinPerso(); return p ? { id: p.id, r: p.r, c: p.c } : null; },
+        direction: () => (butPelerin() ? state.rotation.pelerinDir : null),
+        prochainPas: () => (butPelerin() ? pelerinProchainPas() : null),
+        distances: () => {
+          const p = pelerinPerso();
+          return p ? state.players.map(j => pelerinDistance(j, p.r, p.c)) : null;
+        },
+        /* Banc : poser le pèlerin et son sens. */
+        placer(r, c, dir = null) {
+          const p = pelerinPerso();
+          if (!p) return false;
+          p.r = r; p.c = c;
+          state.rotation = { ...state.rotation, pelerinDir: dir };
+          renderAll(); syncKayKitScene?.();
+          return true;
+        },
+        manches(n) {
+          if (!butPelerin()) return null;
+          state.rotation.manches = Math.max(1, Number(n) || PELERIN_MANCHES);
+          return state.rotation.manches;
+        },
+        evaluer: playerId => (butPelerin() ? Math.round(pelerinEvaluer(playerId)) : null)
+      };
+      /* =====================================================================
+         MODE ROTATION — but MOISSON (maquette du 24/12, règles du doc
+         « Deckbuilding dans Ilyos — propositions », section Moisson).
+
+         — Chaque île posée fait apparaître un CRISTAL sur sa case libre la
+           plus éloignée des villages de celui qui la pose (jamais sous un
+           gardien) : construire nourrit aussi l'adversaire. Un premier cristal attend au sanctuaire.
+         — Un gardien qui s'arrête sur un cristal le ramasse (un seul à la
+           fois ; un porteur ne s'arrête pas sur un autre cristal).
+         — Il le rapporte sur une des 3 cases d'un de ses villages : +1,
+           aussitôt. 5 cristaux pour gagner.
+         — Un porteur poussé LÂCHE son cristal sur la case où il a été
+           frappé (même s'il tombe) : le premier gardien qui s'y tient le
+           reprend.
+         — Pose classique, pas de couronnes. Fin de secours : plus de place
+           pour poser, ou 14 manches. Le plus de cristaux gagne ; égalité :
+           match nul.
+
+         `state.rotation.cristaux` : [{ id, r, c, porteur }] (porteur = id
+         du gardien, ou null au sol). Toujours REMPLACÉ, jamais modifié en
+         place : un clone de simulation partage state.rotation, et le
+         planner rejoue ramassages, poussées et poses comme la partie.
+         Le score est `player.score` (copié dans chaque clone).
+         ===================================================================== */
+      const MOISSON_CIBLE = 5;
+      const MOISSON_MANCHES = 14;
+
+      function butMoisson(source = state) {
+        return source?.rotation?.but === "moisson";
+      }
+
+      function moissonCristaux(source = state) {
+        return source?.rotation?.cristaux || [];
+      }
+
+      function moissonEcrire(cristaux, extra = {}) {
+        state.rotation = { ...state.rotation, cristaux, ...extra };
+      }
+
+      /* Appelé par rotationInstaller (rotation.js). */
+      function moissonInstaller() {
+        Object.assign(state.rotation, { cible: MOISSON_CIBLE, manches: MOISSON_MANCHES, cristaux: [], prochainCristal: 1 });
+        state.rules = { ...(state.rules || {}), disableSecondCrown: true };
+        rotationRangerCouronnes();
+        if (isLand(CENTER.r, CENTER.c)) {
+          state.rotation.cristaux = [{ id: 1, r: CENTER.r, c: CENTER.c, porteur: null }];
+          state.rotation.prochainCristal = 2;
+        }
+      }
+
+      function moissonGardiens(source = state) {
+        return (source.characters || []).filter(g => !g.creature && !estNeutre(g) && source.players[g.player]);
+      }
+
+      function moissonJoueurDe(g) {
+        return state.players[proprietaireGardien(g)] || state.players[g.player];
+      }
+
+      function moissonCasesVillages(joueur) {
+        return villagesForPlayer(joueur).flatMap(v => cornerCrownCellsForVillage(v));
+      }
+
+      function moissonDistance(joueur, r, c) {
+        const cases = moissonCasesVillages(joueur);
+        if (!cases.length) return 40;
+        let best = Infinity;
+        cases.forEach(([vr, vc]) => { best = Math.min(best, Math.abs(vr - r) + Math.abs(vc - c)); });
+        return best;
+      }
+
+      function moissonPorte(charId, source = state) {
+        return moissonCristaux(source).find(x => x.porteur === charId) || null;
+      }
+
+      function moissonAuSol(r, c) {
+        return moissonCristaux().find(x => x.porteur === null && x.r === r && x.c === c) || null;
+      }
+
+      function moissonVictoire(gagnant) {
+        state.winner = gagnant.id;
+        if (ilyosSimulationActive) return;
+        stopTurnTimer();
+        playVictoryCelebration(gagnant.id);
+        setTimeout(() => showVictory(gagnant, `${gagnant.name} a rapporté ${gagnant.score || 0} cristaux à ses villages.`), 1500);
+      }
+
+      /* Après chaque coup : porteurs disparus, livraisons, ramassages. */
+      function moissonResoudre() {
+        if (!butMoisson() || (state.winner !== null && state.winner !== undefined)) return;
+        const avant = moissonCristaux();
+        const gardiens = moissonGardiens();
+        const parId = new Map(gardiens.map(g => [g.id, g]));
+        const parCase = new Map(gardiens.map(g => [`${g.r},${g.c}`, g]));
+        let change = false;
+        const livres = [];
+        let liste = avant.map(x => {
+          if (x.porteur === null) return x;
+          const g = parId.get(x.porteur);
+          // Porteur sorti du jeu sans poussée (rare) : le cristal reste où il était.
+          if (!g) { change = true; return { ...x, porteur: null }; }
+          const joueur = moissonJoueurDe(g);
+          if (joueur && moissonCasesVillages(joueur).some(([vr, vc]) => vr === g.r && vc === g.c)) {
+            change = true;
+            livres.push({ joueur, g });
+            return null;
+          }
+          return x.r === g.r && x.c === g.c ? x : (change = true, { ...x, r: g.r, c: g.c });
+        }).filter(Boolean);
+        const porteurs = new Set(liste.filter(x => x.porteur !== null).map(x => x.porteur));
+        liste = liste.map(x => {
+          if (x.porteur !== null) return x;
+          const g = parCase.get(`${x.r},${x.c}`);
+          if (!g || porteurs.has(g.id)) return x;
+          porteurs.add(g.id);
+          change = true;
+          if (!ilyosSimulationActive) playSfx("crownTake", { c: x.c });
+          return { ...x, porteur: g.id };
+        });
+        if (change) moissonEcrire(liste);
+        livres.forEach(({ joueur, g }) => {
+          state.players.forEach(p => { if (memeEquipe(p.id, joueur.id)) p.score = (p.score || 0) + 1; });
+          if (!ilyosSimulationActive) {
+            triggerScoreAnimation(joueur.id);
+            animateCellPulse?.(g.r, g.c, "crown-burst");
+            showToast(`${joueur.name} rapporte un cristal : ${joueur.score}/${state.rotation.cible || MOISSON_CIBLE}.`);
+          }
+        });
+        const cible = state.rotation.cible || MOISSON_CIBLE;
+        const gagnant = livres.map(l => l.joueur).find(j => (j.score || 0) >= cible);
+        if (gagnant && state.winner === null) moissonVictoire(gagnant);
+      }
+
+      /* Noyaux : déplacement, pose, magie (avec les cristaux portés par
+         l'île), poussée (avec le cristal lâché). */
+      const moissonMoveBase = applyMoveCore;
+      applyMoveCore = function applyMoveCoreMoisson() {
+        const resultat = moissonMoveBase.apply(this, arguments);
+        if (resultat && butMoisson()) moissonResoudre();
+        return resultat;
+      };
+
+      const moissonPushBase = applyPushCore;
+      applyPushCore = function applyPushCoreMoisson() {
+        if (!butMoisson()) return moissonPushBase.apply(this, arguments);
+        const portes = moissonCristaux().filter(x => x.porteur !== null).map(x => {
+          const g = characterById(x.porteur);
+          return g ? { id: x.id, porteur: x.porteur, r: g.r, c: g.c } : null;
+        }).filter(Boolean);
+        const resultat = moissonPushBase.apply(this, arguments);
+        if (resultat) {
+          // Un porteur frappé lâche son cristal là où il se tenait.
+          const lache = new Map();
+          portes.forEach(p => {
+            const g = characterById(p.porteur);
+            if (!g || g.r !== p.r || g.c !== p.c) lache.set(p.id, p);
+          });
+          if (lache.size) {
+            moissonEcrire(moissonCristaux().map(x => {
+              const p = lache.get(x.id);
+              return p ? { ...x, porteur: null, r: p.r, c: p.c } : x;
+            }));
+            if (!ilyosSimulationActive) setTimeout(() => showToast(lache.size > 1 ? "Les porteurs lâchent leurs cristaux !" : "Le porteur lâche son cristal !"), 500);
+          }
+          moissonResoudre();
+        }
+        return resultat;
+      };
+
+      const moissonMagieBase = applyMagicRotationCore;
+      applyMagicRotationCore = function applyMagicRotationCoreMoisson(islandId, rotation) {
+        const actif = butMoisson() && rotation?.valid;
+        const ile = actif ? state.islands.find(is => is.id === islandId) : null;
+        const suivants = ile ? moissonCristaux().map(x => {
+          if (x.porteur !== null) return null;
+          const i = ile.cells.findIndex(([r, c]) => r === x.r && c === x.c);
+          return i >= 0 && rotation.absCells[i] ? { id: x.id, vers: rotation.absCells[i] } : null;
+        }).filter(Boolean) : [];
+        const resultat = moissonMagieBase.apply(this, arguments);
+        if (resultat && actif) {
+          if (suivants.length) {
+            const parId = new Map(suivants.map(s => [s.id, s.vers]));
+            moissonEcrire(moissonCristaux().map(x => (parId.has(x.id) ? { ...x, r: parId.get(x.id)[0], c: parId.get(x.id)[1] } : x)));
+          }
+          moissonResoudre();
+        }
+        return resultat;
+      };
+
+      const moissonPoseBase = applyIslandPlacementCore;
+      applyIslandPlacementCore = function applyIslandPlacementCoreMoisson(shapeKey, cells, ownerId) {
+        const resultat = moissonPoseBase.apply(this, arguments);
+        if (!resultat || !butMoisson()) return resultat;
+        const ile = state.islands.find(is => is.id === resultat.ileId);
+        const poseur = state.players[ownerId];
+        if (ile && poseur) {
+          const prises = new Set(moissonCristaux().map(x => `${x.r},${x.c}`));
+          /* Jamais sous un gardien : sans quoi le gardien né de la pose
+             l'empochait aussitôt et l'île ne nourrissait plus personne. */
+          const libres = ile.cells.filter(([r, c]) => !prises.has(`${r},${c}`) && !characterAt(r, c));
+          libres.sort((a, b) => moissonDistance(poseur, b[0], b[1]) - moissonDistance(poseur, a[0], a[1]));
+          const choisie = libres[0];
+          if (choisie) {
+            const id = state.rotation.prochainCristal || 1;
+            moissonEcrire([...moissonCristaux(), { id, r: choisie[0], c: choisie[1], porteur: null }], { prochainCristal: id + 1 });
+            resultat.cristal = [choisie[0], choisie[1]];
+          }
+        }
+        moissonResoudre();
+        return resultat;
+      };
+
+      /* Un porteur ne s'arrête pas sur un autre cristal (il le traverse). */
+      const moissonBloqueBase = porteurBloqueParCouronne;
+      porteurBloqueParCouronne = function porteurBloqueParCouronneMoisson(char, r, c) {
+        return moissonBloqueBase(char, r, c)
+          || (butMoisson() && !!char && !char.creature && !!moissonPorte(char.id) && !!moissonAuSol(r, c));
+      };
+      const moissonPorteeBase = movementRange;
+      movementRange = function movementRangeMoisson(char, maxCost) {
+        const portee = moissonPorteeBase(char, maxCost);
+        if (butMoisson() && char && moissonPorte(char.id)) {
+          moissonCristaux().forEach(x => { if (x.porteur === null) portee.delete(key(x.r, x.c)); });
+        }
+        return portee;
+      };
+
+      /* ---------- Fin de secours ------------------------------------------ */
+      function moissonVainqueurSecours() {
+        const joueurs = gardiensPartages() ? state.players.slice(0, 2) : state.players;
+        const best = Math.max(...joueurs.map(j => j.score || 0));
+        const tete = joueurs.filter(j => (j.score || 0) === best);
+        return tete.length === 1 ? tete[0].id : null;
+      }
+
+      function moissonFinSecours(cause) {
+        if (ilyosSimulationActive) return;
+        stopTurnTimer();
+        const scores = state.players.map(p => `${p.name} ${p.score || 0}`).join(" · ");
+        if (state.winner === MATCH_NUL) { setTimeout(() => showEgalite(scores), 900); return; }
+        const gagnant = state.players[state.winner];
+        if (!gagnant) return;
+        playVictoryCelebration(gagnant.id);
+        setTimeout(() => showVictory(gagnant, `${cause} : ${gagnant.name} a rapporté le plus de cristaux (${scores}).`), 1500);
+      }
+
+      const moissonScoreDebutBase = scoreCrownsAtTurnStart;
+      scoreCrownsAtTurnStart = function scoreCrownsAtTurnStartMoisson(player, options = {}) {
+        if (!butMoisson()) return moissonScoreDebutBase(player, options);
+        if (options.immediat || state.winner !== null) return 0;
+        if ((state.round || 1) > (state.rotation.manches || MOISSON_MANCHES)) {
+          const v = moissonVainqueurSecours();
+          state.winner = v === null ? MATCH_NUL : v;
+          moissonFinSecours(`${state.rotation.manches || MOISSON_MANCHES} manches jouées`);
+        }
+        return 0;
+      };
+
+      const moissonVainqueurBase = vainqueurAuxCouronnes;
+      vainqueurAuxCouronnes = function vainqueurAuxCouronnesMoisson() {
+        return butMoisson() ? moissonVainqueurSecours() : moissonVainqueurBase();
+      };
+      const moissonPleinBase = terminerPartiePlateauPlein;
+      terminerPartiePlateauPlein = function terminerPartiePlateauPleinMoisson() {
+        if (!butMoisson()) return moissonPleinBase();
+        moissonFinSecours(plateauSansPlace() ? "Plus aucune île ne peut être posée" : `${currentPlayer()?.name || "Un joueur"} ne peut plus poser d’île`);
+      };
+
+      /* HUD : un cristal à la couleur du camp, puis le compte sur 5. */
+      const moissonScoreHudBase = rotationScoreHud;
+      rotationScoreHud = function rotationScoreHudMoisson(joueur) {
+        if (!butMoisson() || !joueur) return moissonScoreHudBase(joueur);
+        const couleur = joueur.color || PLAYER_COLORS[joueur.id] || "#e8c98a";
+        const porte = moissonGardiens().some(g => memeEquipe(g.player, joueur.id) && moissonPorte(g.id));
+        return `<span class="hud-v2-balises-score hud-v2-moisson-score" title="Cristaux rapportés${porte ? " · un cristal en route" : ""}">`
+          + `<span class="hud-v2-moisson-icone${porte ? " porte" : ""}" aria-hidden="true" style="--camp:${couleur}"></span>`
+          + `<b>${joueur.score || 0}</b><small>/${state.rotation.cible || MOISSON_CIBLE}</small></span>`;
+      };
+
+      const moissonBeginTurnBase = beginTurn;
+      beginTurn = function beginTurnMoisson() {
+        const resultat = moissonBeginTurnBase();
+        if (!butMoisson() || ilyosSimulationActive || state.winner !== null) return resultat;
+        const manches = state.rotation.manches || MOISSON_MANCHES;
+        if (state.turn === 1 && !state.rotation.annonce) {
+          state.rotation.annonce = true;
+          syncKayKitScene?.();
+          setTimeout(() => showToast(`Rotation · Moisson : chaque île posée fait naître un cristal, le plus loin possible de tes villages. Rapporte ${state.rotation.cible || MOISSON_CIBLE} cristaux chez toi.`), 1400);
+        } else if (state.round === manches && state.currentPlayer === 0 && !state.rotation.derniereManche) {
+          state.rotation.derniereManche = true;
+          setTimeout(() => showToast("Dernière manche : le plus de cristaux l’emporte."), 1200);
+        }
+        return resultat;
+      };
+
+      /* ---------- IA ------------------------------------------------------- */
+      /* Évaluation provisoire de la maquette : cristaux rapportés, porteurs
+         et leur chemin du retour, course aux cristaux au sol, gardiens en
+         jeu et exposés. À régler au banc si le mode est retenu. */
+      const MOISSON_POIDS = { point: 4000, porteur: 1500, retour: 140, course: 110, gardien: 220, expose: 380, cible: 220, carte: 130 };
+
+      function moissonEvaluer(playerId) {
+        const moi = state.players[playerId];
+        if (!moi) return 0;
+        if (state.winner !== null && state.winner !== undefined) {
+          if (state.winner === MATCH_NUL) return 0;
+          return memeEquipe(state.winner, playerId) ? 1e7 : -1e7;
+        }
+        const adverse = state.players.find(j => !memeEquipe(j.id, playerId));
+        let valeur = ((moi.score || 0) - (adverse?.score || 0)) * MOISSON_POIDS.point;
+        const gardiens = moissonGardiens();
+        const miens = gardiens.filter(g => memeEquipe(g.player, playerId));
+        const siens = gardiens.filter(g => !memeEquipe(g.player, playerId));
+        const cristaux = moissonCristaux();
+        const porteurs = new Set(cristaux.filter(x => x.porteur !== null).map(x => x.porteur));
+        cristaux.forEach(x => {
+          if (x.porteur !== null) {
+            const g = characterById(x.porteur);
+            if (!g) return;
+            const mien = memeEquipe(g.player, playerId);
+            const camp = mien ? moi : adverse;
+            const v = MOISSON_POIDS.porteur - MOISSON_POIDS.retour * moissonDistance(camp, g.r, g.c);
+            valeur += mien ? v : -v;
+            return;
+          }
+          // Course : qui a le gardien libre le plus proche de ce cristal.
+          const plusPres = liste => Math.min(12, ...liste.filter(g => !porteurs.has(g.id)).map(g => Math.abs(g.r - x.r) + Math.abs(g.c - x.c)));
+          valeur += (plusPres(siens) - plusPres(miens)) * MOISSON_POIDS.course;
+        });
+        valeur += (miens.length - siens.length) * MOISSON_POIDS.gardien;
+        avecGrilleTerre(() => {
+          miens.forEach(g => { valeur -= plannerGraviteExpulsion(playerId, g.r, g.c, true) * MOISSON_POIDS.expose * (porteurs.has(g.id) ? 2 : 1); });
+          if (adverse) siens.forEach(g => { valeur += plannerGraviteExpulsion(adverse.id, g.r, g.c, true) * MOISSON_POIDS.cible * (porteurs.has(g.id) ? 2 : 1); });
+        });
+        valeur += plannerTotalConservable(playerId) * MOISSON_POIDS.carte;
+        if (plannerTraceEval) plannerTraceEval.push({ terme: "moisson", montant: valeur, note: null });
+        return valeur;
+      }
+
+      /* Coups proposés : aller ramasser, rapporter, et se poster à côté
+         d'un porteur adverse pour lui faire lâcher son cristal. */
+      const moissonIntentionsBase = plannerIntentionsGardien;
+      plannerIntentionsGardien = function plannerIntentionsGardienMoisson(playerId, gardien) {
+        const intentions = moissonIntentionsBase(playerId, gardien);
+        if (!butMoisson()) return intentions;
+        const cristaux = moissonCristaux();
+        if (moissonPorte(gardien.id)) {
+          const joueur = moissonJoueurDe(gardien) || state.players[playerId];
+          const cases = moissonCasesVillages(joueur).filter(([r, c]) => isLand(r, c));
+          if (cases.length) intentions.push({ but: "livraison", cibles: cases });
+        } else {
+          const libres = cristaux.filter(x => x.porteur === null).map(x => [x.r, x.c]);
+          if (libres.length) intentions.push({ but: "cristal", cibles: libres });
+        }
+        const abordages = [];
+        cristaux.forEach(x => {
+          const g = x.porteur !== null ? characterById(x.porteur) : null;
+          if (!g || memeEquipe(g.player, playerId)) return;
+          orthogonalNeighbors(g.r, g.c).filter(([r, c]) => isLand(r, c)).forEach(cell => abordages.push(cell));
+        });
+        if (abordages.length) intentions.push({ but: "abordage", cibles: abordages });
+        return intentions;
+      };
+
+      /* Poussées d'un porteur adverse : toujours proposées au planner. */
+      const moissonCandidatsPushBase = plannerCandidatsPush;
+      plannerCandidatsPush = function plannerCandidatsPushMoisson(playerId) {
+        const options = moissonCandidatsPushBase(playerId);
+        if (!butMoisson()) return options;
+        const budget = availableActionCount("PUSH", state.players[playerId]);
+        const vues = new Set(options.map(o => `${o.pusherId}:${o.r},${o.c}:${o.force}`));
+        const ajouts = [];
+        moissonCristaux().forEach(x => {
+          const cible = x.porteur !== null ? characterById(x.porteur) : null;
+          if (!cible || memeEquipe(cible.player, playerId)) return;
+          plannerGardiensDe(playerId).forEach(g => {
+            if (Math.abs(g.r - cible.r) + Math.abs(g.c - cible.c) !== 1) return;
+            const dr = cible.r - g.r, dc = cible.c - g.c;
+            for (let force = 1; force <= budget; force++) {
+              const cle = `${g.id}:${cible.r},${cible.c}:${force}`;
+              if (vues.has(cle)) continue;
+              const plan = resoudrePousseeBloc(cible.r, cible.c, dr, dc, force);
+              if (!plan) continue;
+              ajouts.push({ type: "PUSH", pusherId: g.id, r: cible.r, c: cible.c, force, indice: 80 - force + (plan.chutes ? 90 : 0), ejection: !!plan.chutes });
+            }
+          });
+        });
+        return ajouts.length ? [...ajouts, ...options] : options;
+      };
+
+      const moissonEvaluerEtatBase = evaluerEtatStrategique;
+      evaluerEtatStrategique = function evaluerEtatStrategiqueMoisson(playerId) {
+        return butMoisson() ? moissonEvaluer(playerId) : moissonEvaluerEtatBase(playerId);
+      };
+
+      const moissonAiConfigBase = aiConfig;
+      aiConfig = function aiConfigMoisson() {
+        const cfg = moissonAiConfigBase();
+        return butMoisson() && !cfg.globalPlanning ? { ...cfg, globalPlanning: true } : cfg;
+      };
+
+      /* ---------- Rendu 3D ------------------------------------------------- */
+      /* Un cristal : deux pointes violettes (octaèdre étiré) sur un petit
+         socle sombre, posé au sol ; porté, il flotte au-dessus de la tête du
+         gardien, comme une couronne. Matériaux de base, rien qui tourne. */
+      const MOISSON_TEINTE = 0x9a63ff;
+      function moissonConstruireCristal(porte) {
+        const groupe = new THREE.Group();
+        groupe.name = porte ? "moisson-cristal-porte" : "moisson-cristal";
+        const vive = new THREE.MeshStandardMaterial({ color: MOISSON_TEINTE, emissive: 0x3a1680, emissiveIntensity: .45, roughness: .3, metalness: .1, flatShading: true });
+        const pale = new THREE.MeshBasicMaterial({ color: 0xf2e8ff, toneMapped: false });
+        vive.userData = pale.userData = { ilyosTransient: true };
+        const pointe = new THREE.Mesh(kaykitGeometry("moisson-pointe", () => new THREE.OctahedronGeometry(.13, 0)), vive);
+        pointe.scale.set(1, 1.9, 1);
+        pointe.position.y = .25;
+        const eclat = new THREE.Mesh(kaykitGeometry("moisson-eclat", () => new THREE.OctahedronGeometry(.07, 0)), vive);
+        eclat.scale.set(1, 1.7, 1);
+        eclat.position.set(.13, .14, .06);
+        eclat.rotation.z = -.5;
+        const coeur = new THREE.Mesh(kaykitGeometry("moisson-coeur", () => new THREE.OctahedronGeometry(.045, 0)), pale);
+        coeur.scale.set(1, 2.2, 1);
+        coeur.position.y = .25;
+        groupe.add(pointe, eclat, coeur);
+        if (!porte) {
+          const socle = new THREE.Mesh(kaykitGeometry("moisson-socle", () => new THREE.CylinderGeometry(.17, .2, .05, 10)),
+            new THREE.MeshStandardMaterial({ color: 0x2a2140, roughness: .9, metalness: 0 }));
+          socle.material.userData = { ilyosTransient: true };
+          socle.position.y = .025;
+          groupe.add(socle);
+        } else {
+          groupe.position.y = 1.0;
+          groupe.scale.setScalar(1.15);
+        }
+        groupe.traverse(o => { o.raycast = () => {}; });
+        return groupe;
+      }
+
+      function moissonSync3D() {
+        if (!kaykit3D?.dynamicGroup || !kaykit3D.characterVisuals) return;
+        const actif = butMoisson() && !state.draft;
+        const cristaux = actif ? moissonCristaux() : [];
+        const portes = new Set(cristaux.filter(x => x.porteur !== null).map(x => String(x.porteur)));
+        // Cristaux portés : un enfant du visuel du gardien.
+        kaykit3D.characterVisuals.forEach((visual, id) => {
+          const voulu = portes.has(String(id));
+          const actuel = visual.moissonCristal;
+          if (voulu && (!actuel || actuel.parent !== visual.wrapper)) {
+            const nouveau = moissonConstruireCristal(true);
+            visual.wrapper.add(nouveau);
+            visual.moissonCristal = nouveau;
+          } else if (!voulu && actuel) {
+            disposeKayKitObjects([actuel]);
+            visual.moissonCristal = null;
+          }
+        });
+        // Cristaux au sol : un groupe refait seulement quand ils changent.
+        const sol = cristaux.filter(x => x.porteur === null);
+        const cle = sol.map(x => `${x.id}@${x.r},${x.c}:${isLand(x.r, x.c) ? kaykitCellSurfaceY(x.r, x.c).toFixed(2) : "v"}`).join(";");
+        const groupeActuel = kaykit3D.moissonSol;
+        if (groupeActuel && groupeActuel.parent && groupeActuel.userData.cle === cle) return;
+        if (groupeActuel) { disposeKayKitObjects([groupeActuel]); kaykit3D.moissonSol = null; }
+        if (!sol.length) return;
+        const groupe = new THREE.Group();
+        groupe.name = "moisson-sol";
+        groupe.userData.cle = cle;
+        sol.forEach(x => {
+          const y = isLand(x.r, x.c) ? kaykitCellSurfaceY(x.r, x.c) : KAYKIT_LEVELS.islandTop;
+          const p = kaykitCellPosition(x.r, x.c, y);
+          const cristal = moissonConstruireCristal(false);
+          cristal.position.set(p.x, p.y, p.z);
+          groupe.add(cristal);
+        });
+        kaykit3D.dynamicGroup.add(groupe);
+        kaykit3D.moissonSol = groupe;
+      }
+
+      const moissonSyncSceneBase = syncKayKitScene;
+      syncKayKitScene = function syncKayKitSceneMoisson() {
+        moissonSyncSceneBase();
+        try {
+          moissonSync3D();
+        } catch (erreur) {
+          console.warn("[ILYOS] moisson 3D", erreur);
+        }
+      };
+
+      window.ILYOS_MOISSON = {
+        cristaux: () => (butMoisson() ? moissonCristaux().map(x => ({ ...x })) : null),
+        scores: () => (butMoisson() ? state.players.map(p => p.score || 0) : null),
+        /* Banc : poser un cristal au sol. */
+        poser(r, c) {
+          if (!butMoisson()) return null;
+          const id = state.rotation.prochainCristal || 1;
+          moissonEcrire([...moissonCristaux(), { id, r, c, porteur: null }], { prochainCristal: id + 1 });
+          moissonResoudre();
+          renderAll(); syncKayKitScene?.();
+          return id;
+        },
+        manches(n) {
+          if (!butMoisson()) return null;
+          state.rotation.manches = Math.max(1, Number(n) || MOISSON_MANCHES);
+          return state.rotation.manches;
+        },
+        evaluer: playerId => (butMoisson() ? Math.round(moissonEvaluer(playerId)) : null)
       };
       /* ==================================================================
          2 CONTRE 2 · TOUR D'ÉQUIPE SIMULTANÉ (essai, maquette jouable)
