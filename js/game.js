@@ -3977,6 +3977,8 @@
             child.receiveShadow = false;
           });
           kaykitTeinterRocheIle(roche);
+          const flanc = kaykitRocheVillage()?.flanc;
+          if (flanc) socle.traverse(o => { if (o.isMesh && o.geometry?.type === "ExtrudeGeometry" && Array.isArray(o.material)) o.material = [o.material[0], flanc]; });
           socle.add(roche);
           socle.userData.ilyosSocleRocheux = true;
           reprises++;
@@ -7447,7 +7449,9 @@
         const ile = ileId ? state.islands?.find(item => item.id === ileId) : null;
         if (!ile?.cells?.length) {
           const centre = new THREE.Vector3(0, hauteur, 0);
-          kaykitAllerSousAngle(centre, kaykitReculPourCarre(GRID), KAYKIT_PLONGEE);
+          // Au téléphone, le bord proche déborde en largeur : recul du plateau entier.
+          const recul = Math.max(kaykitReculPourCarre(GRID), kaykitVueTelephone() ? kaykitTelephoneRecul(true) : 0);
+          kaykitAllerSousAngle(centre, recul, KAYKIT_PLONGEE);
           return centre;
         }
         const rs = ile.cells.map(([r]) => r), cs = ile.cells.map(([, c]) => c);
@@ -7691,7 +7695,7 @@
       }
 
       // Recul du mode courant, à l'échelle du plateau (11 ou 13).
-      function kaykitTelephoneRecul(ensemble = !!kaykit3D?.vueEnsemble) {
+      function kaykitTelephoneRecul(ensemble = !!kaykit3D && !kaykitRapprocheActif()) {
         return (ensemble ? KAYKIT_TELEPHONE.ensemble : KAYKIT_TELEPHONE.rapproche) * (GRID / 11);
       }
       window.ILYOS_reculTelephone = () => kaykitTelephoneRecul();
@@ -7703,7 +7707,18 @@
          rend le cadrage habituel. */
       function kaykitRapprocheActif() {
         if (!kaykit3D) return false;
-        return kaykitVueTelephone() ? !kaykit3D.vueEnsemble : !!kaykit3D.vueRapprochee;
+        if (!kaykitVueTelephone()) return !!kaykit3D.vueRapprochee;
+        return !(kaykit3D.vueEnsemble ?? kaykitOuvertureTelephone());
+      }
+
+      /* OUVERTURE au téléphone : tant qu'aucun joueur humain n'a de gardien, il
+         n'y a personne à suivre et la vue rapprochée laissait les quatre
+         villages hors de l'écran au moment de choisir où poser sa première île.
+         On montre donc le plateau entier jusqu'au premier gardien, sauf si le
+         joueur a déjà choisi sa vue avec le bouton (vueEnsemble défini). */
+      function kaykitOuvertureTelephone() {
+        if (!state?.players?.length || state.tutorial || state.puzzle || state.quick) return false;
+        return !(state.characters || []).some(ch => !state.players[ch.player]?.isAI);
       }
       // Recul du plateau entier hors portrait : celui de la vue habituelle.
       function kaykitReculEnsemble() {
@@ -8073,7 +8088,8 @@
       ];
 
       function kaykitHameauPret() {
-        return KAYKIT_HAMEAU_MODELES.every(cle => kaykit3D.assets.has(cle) || kaykit3D.failedAssets.has(cle));
+        // Les montagnes aussi : ce sont les pointes rocheuses sous le village.
+        return [...KAYKIT_HAMEAU_MODELES, "bareMountainA", "bareMountainB", "bareMountainC"].every(cle => kaykit3D.assets.has(cle) || kaykit3D.failedAssets.has(cle));
       }
 
       /* Fusion minimale des maillages d'un groupe, par texture : pas de
@@ -8151,7 +8167,7 @@
            qui se lisait comme un socle blanc posé sur le ciel, devient de
            l'herbe sur un bloc de roche sombre, avec des pointes rocheuses
            dessous, comme les îles et les plateformes de château. */
-        const roche = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x34303d).convertSRGBToLinear(), roughness: .95 });
+        const roche = kaykitRocheVillage()?.flanc || new THREE.MeshStandardMaterial({ color: new THREE.Color(0x34303d).convertSRGBToLinear(), roughness: .95 });
         const herbe = new THREE.MeshStandardMaterial({ color: 0x70bd72, map: kaykitCanvasTexture('pedestal', '#79c77b', '#4f9e61'), roughness: .82 });
         const quai = (px0, px1, py0, py1, cle) => {
           const [ax, az] = W(px0, py0), [bx, bz] = W(px1, py1);
@@ -8749,12 +8765,44 @@
         return texture;
       }
 
+      // Îles flottantes : roche des villages, identique à celle des îles et
+      // accordée à la roche équipée dans la collection. Les pointes sont étirées
+      // pour descendre comme celles des îles. Deux matériaux partagés par roche ;
+      // null pour les autres styles d'îles, qui gardent leur socle d'origine.
+      const KAYKIT_VILLAGE_ETIREMENT = 2.2;
+      function kaykitRocheVillage() {
+        const source = kaykit3D?.assets.get("bareMountainA");
+        if (ILYOS_ILES_ESSAI !== "gazon" || !source) return null;
+        kaykit3D.rocheVillage = kaykit3D.rocheVillage || new Map();
+        const cle = ILYOS_ESSAI_ROCHE || "ombre";
+        if (!kaykit3D.rocheVillage.has(cle)) {
+          let modele = null;
+          source.traverse(o => { if (!modele && o.isMesh) modele = [].concat(o.material)[0]; });
+          const hautY = KAYKIT_LEVELS.board + ILYOS_ESSAI_BAS_CASE;
+          const pointe = modele.clone();
+          pointe.color?.multiply(new THREE.Color(0x8a8278));
+          kaykitEssaiTerreDegrade(pointe, hautY, 2.4);
+          const flanc = new THREE.MeshStandardMaterial({ color: new THREE.Color(KAYKIT_ESSAI_TERRE).convertSRGBToLinear(), roughness: .95 });
+          if (KAYKIT_ESSAI_PALETTE) { kaykitEssaiTerreDegrade(flanc, hautY, 2.4); flanc.transparent = false; }
+          kaykit3D.rocheVillage.set(cle, { pointe, flanc });
+        }
+        return kaykit3D.rocheVillage.get(cle);
+      }
+
       // Archipel de pierre : la montagne KayKit retournée sous les châteaux est
       // blanc-gris ; on la passe dans la roche gris-brun des coques d'îles.
       // Matériau cloné une fois par matériau source (cache), jamais modifié
       // sur place : le même asset sert à l'archipel lointain.
       function kaykitTeinterRocheIle(objet) {
-        if (ILYOS_RENDU_ANCIEN || !objet || !kaykit3D) return;
+        if (!objet || !kaykit3D) return;
+        // Îles flottantes : les villages pendent dans la même roche qu'elles.
+        const rocheFlottante = kaykitRocheVillage();
+        if (rocheFlottante) {
+          objet.traverse(child => { if (child.isMesh) child.material = rocheFlottante.pointe; });
+          objet.scale.y *= KAYKIT_VILLAGE_ETIREMENT;
+          return;
+        }
+        if (ILYOS_RENDU_ANCIEN) return;
         kaykit3D.rocheIle = kaykit3D.rocheIle || new Map();
         objet.traverse(child => {
           if (!child.isMesh || !child.material) return;
@@ -8797,7 +8845,7 @@
           const topColor = sanctuary ? 0x8fd8d4 : 0x70bd72;
           const sideColor = sanctuary ? 0x496f77 : 0x506949;
           const topMat = new THREE.MeshStandardMaterial({ color: topColor, map: kaykitCanvasTexture(sanctuary ? 'sanctuary' : 'pedestal', sanctuary ? '#9fe8df' : '#79c77b', sanctuary ? '#5aaeb1' : '#4f9e61'), roughness: .82 });
-          const sideMat = new THREE.MeshStandardMaterial({ color: sideColor, roughness: .96 });
+          const sideMat = (!sanctuary && kaykitRocheVillage()?.flanc) || new THREE.MeshStandardMaterial({ color: sideColor, roughness: .96 });
           const mesh = new THREE.Mesh(geometry, [topMat, sideMat]);
           mesh.rotation.x = Math.PI / 2;
           mesh.position.y = .47;
@@ -14733,6 +14781,9 @@
             kaykitAppliquerRoche(rocheIles);
             kaykit3D.islandObjectRegistry.forEach(entry => disposeKayKitObjects(entry.objects));
             kaykit3D.islandObjectRegistry.clear();
+            // Les hameaux portent la roche des îles : rebâtis avec elle.
+            disposeKayKitObjects([...kaykit3D.hameauRegistry.values()].filter(Boolean));
+            kaykit3D.hameauRegistry.clear();
             kaykit3D.islandsSignature = null;
           }
           // Rebâtit grille + cases-cibles si la taille du plateau a changé.
@@ -19028,6 +19079,7 @@
         if (setupOverlayIsCustom()) {
           state.rules = {
             allowDissolve: !!els.symmetricAllowDissolveCheckbox?.checked,
+            premierSansInvocation: !!document.getElementById("symmetricFirstNoSummonCheckbox")?.checked,
             islandLimitPerPlayer: 0,
             shapeLimitPerOwner: Number(els.symmetricIslandLimitSelect?.value ?? SHAPE_LIMIT_PER_OWNER_DEFAULT) || 0,
             gardiensPartages: !!state.rules?.gardiensPartages,
@@ -19070,6 +19122,7 @@
         // valeur par défaut posée à la création de state).
         state.rules = {
           allowDissolve: !!els.symmetricAllowDissolveCheckbox?.checked,
+          premierSansInvocation: !!document.getElementById("symmetricFirstNoSummonCheckbox")?.checked,
           /* Le sélecteur du duel symétrique pilote désormais le stock de
               CHAQUE forme, et non plus un total d'îles. islandLimitPerPlayer
               reste à 0 : la règle du plafond total existe toujours dans le
@@ -23983,7 +24036,7 @@
             }
           }
           if (nameEl) {
-            nameEl.textContent = p ? (p.isAI && !tablee ? CPU_STYLES[p.aiStyle]?.nom || "CPU" : p.name) : "";
+            nameEl.textContent = p ? (p.isAI && !tablee && !p.nomPropre ? CPU_STYLES[p.aiStyle]?.nom || "CPU" : p.name) : "";
             nameEl.classList.toggle("hud-v2-player-name-active", !!isActiveTurn);
             nameEl.dataset.titre = p && p.titre ? p.titre : "";
           }
@@ -30094,6 +30147,9 @@
          - Une invocation par tour, 6 gardiens au maximum.
          - Le gardien invoqué agit tout de suite (Taekun, 12/12).
          - La pose d'île reste obligatoire et fait toujours naître son gardien.
+         - Règle commune `rules.premierSansInvocation` (Taekun, 20/12, duel et
+           Personnalisé) : au tour 1 de la partie, le premier joueur n'invoque
+           personne, ni par sa pose d'île ni par un portail.
 
          Action de moteur : INVOCATION { r, c, paiement? } — paiement : les
          2 types de cartes payés (["PUSH", "MAGIC"]…), sinon l'ordre par défaut.
@@ -30117,7 +30173,13 @@
 
       /** La pose de ce joueur fait-elle naître son gardien ? */
       function poseFaitNaitreGardien(ownerId) {
+        if (premierTourSansInvocation()) return false;
         return !armeeTerrain() || guardianCount(ownerId) === 0;
+      }
+
+      /** Premier tour de la partie sous la règle « premier tour sans invocation ». */
+      function premierTourSansInvocation(source = state) {
+        return !!source?.rules?.premierSansInvocation && source.turn === 1;
       }
 
       /** Une pose de ce joueur ajouterait-elle un gardien ? (planner) */
@@ -30171,6 +30233,7 @@
         if (!portailsActifs()) return "pas de portails dans cette partie";
         if (playerId !== state.currentPlayer) return "seul le joueur qui a la main invoque";
         if (state.invocationFaiteCeTour) return "une invocation a déjà eu lieu ce tour";
+        if (premierTourSansInvocation()) return "pas d’invocation au premier tour";
         if (!canCreateGuardian(playerId)) return `${MAX_GUARDIANS_PER_PLAYER} gardiens au maximum`;
         if (cartesDisponibles(state.players[playerId]) < COUT_PORTAIL) return `il faut ${COUT_PORTAIL} cartes`;
         if (!casesDePortail(playerId).length) return "aucune île où tu es majoritaire";
@@ -30677,6 +30740,13 @@
            129-13) ; 1000 contre 450 23-16-1, plus d'écart. Faire décroître la
            valeur en fin de partie n'apporte rien (25-28-7). */
         carteConservee: 700,
+        /* Valeur relative de la 1re, 2e… 5e carte gardée d'un même type.
+           Vide = toutes pareilles. */
+        carteConserveeRang: null,
+        /* RIPOSTE PAYANTE. Part de carteConservee créditée pour chaque carte
+           que l'adversaire dépense dans sa riposte : une menace qui lui vide la
+           main n'est pas gratuite. 0 = la riposte ne coûte rien, comme avant. */
+        riposteCout: 0,
         potentielReserveMax: 400,
         formeConsommee: 90,
 
@@ -32287,7 +32357,14 @@
            terminer le tour et la perdre. */
         const cartes = plannerTotalConservable(playerId);
         const jouables = plannerTotalRessources(playerId);
-        ajouter("reserve", cartes * PLAN_POIDS.carteConservee,
+        const rangs = PLAN_POIDS.carteConserveeRang;
+        let valeurCartes = cartes;
+        if (rangs) {
+          const gardees = plannerRessourcesConservables(playerId);
+          valeurCartes = ["MOVE", "PUSH", "MAGIC"].reduce((total, type) =>
+            total + rangs.slice(0, gardees[type] || 0).reduce((a, b) => a + b, 0), 0);
+        }
+        ajouter("reserve", valeurCartes * PLAN_POIDS.carteConservee,
           cartes === jouables
             ? `${cartes} carte(s) conservable(s)`
             : `${cartes} conservable(s) sur ${jouables} jouable(s)`);
@@ -33907,12 +33984,29 @@
           for (const etape of action.actions) if (!plannerAppliquerAction(etape)) return null;
           return action;
         }
+        return plannerValidationImmediate(action, plannerAppliquerFeuille(action));
+      }
+
+      function plannerAppliquerFeuille(action) {
         if (action.type === "DEPOT") return applyFreeDropCore(action.charId, action.r, action.c);
         if (action.type === "VOL") return applyFreeStealCore(action.charId, action.artifactId);
         if (action.type === "DISSOLUTION") return applyDissolutionCore(action.islandId);
         if (action.type === "RAMASSAGE") return applyFreePickupCore(action.charId, action.artifactId);
         if (action.type === "TRANSMISSION") return applyFreeHandoffCore(action.deId, action.versId);
         return appliquerActionNoyau(action);
+      }
+
+      /* Option « Validation immédiate » (rules-core.js) : la partie réelle
+         valide après chaque action (validerCouronnesImmediates, turns.js) et le
+         moteur de règles aussi (reglesAppliquer, regles.js). Le planner et le
+         self-play passent par ici : sans ce décompte, le CPU croyait le point
+         remis au tour suivant, et un banc avec l'option jouait la règle
+         classique. */
+      function plannerValidationImmediate(action, resultat) {
+        if (resultat && action.type !== "FIN_TOUR" && validationImmediate() && state.winner === null) {
+          scoreCrownsAtTurnStart(state.players[state.currentPlayer], { immediat: true });
+        }
+        return resultat;
       }
 
       function plannerActionGratuite(action) {
@@ -34746,6 +34840,8 @@
 
           const avantRiposte = evaluateStrategicState(playerId);
           const ressourcesAvant = plannerRessources(adverse.id);
+          const prixCarte = PLAN_POIDS.riposteCout * PLAN_POIDS.carteConservee;
+          const gardeesAvant = prixCarte ? plannerTotalConservable(adverse.id) : 0;
 
           const reponse = yield* plannerChercherPlanEtapes(adverse.id, {
             largeurFaisceau: PLAN_RIPOSTE.largeurFaisceau,
@@ -34764,8 +34860,10 @@
             const garantie = ["MOVE", "PUSH", "MAGIC"].every(type =>
               (ressourcesAvant[type] - ressourcesApres[type]) <= reserveGarantie[type]);
             const menace = degat * (garantie ? 1 : PLAN_RIPOSTE.poidsMenacePlausible);
+            const depense = prixCarte
+              ? prixCarte * (gardeesAvant - plannerTotalConservable(adverse.id)) : 0;
             return {
-              note: noteSansEstimation - menace,
+              note: noteSansEstimation - menace + depense,
               riposte: plan.map(a => a.type),
               menace: Math.round(menace),
               garantie
@@ -42179,8 +42277,11 @@
          que l'IA et le planner la voient aussi. */
       const CREATURES_FORCE_FATALE = 3;
       const creaturesResoudrePousseeBase = resoudrePousseeBloc;
-      resoudrePousseeBloc = function resoudrePousseeBlocCreatures(startR, startC, dr, dc, force) {
-        const plan = creaturesResoudrePousseeBase(startR, startC, dr, dc, force);
+      /* Les options (`depuisMur`) passent telles quelles : sans elles, un
+         mur poussé de face ne balayait jamais sa file, car la base croyait
+         qu'on poussait la première pièce à travers ce même mur. */
+      resoudrePousseeBloc = function resoudrePousseeBlocCreatures(startR, startC, dr, dc, force, options) {
+        const plan = creaturesResoudrePousseeBase(startR, startC, dr, dc, force, options);
         if (!plan || Math.floor(force || 1) < CREATURES_FORCE_FATALE || !creaturesActives()) return plan;
         let tues = 0;
         plan.mouvements.forEach(mv => {
@@ -46471,6 +46572,1195 @@
         setTimeout(() => campagneOuvrir(), 900);
       }
 
+      /* =====================================================================
+         AVENTURE SOLO — « La Grande Traversée » (région I : les Îles du Levant)
+
+         Choix de Taekun (doc « Campagne solo : aventure continue », 15/11) :
+         forme A (monde ouvert, ponts qu'on fait pivoter, îles trouvées qu'on
+         pose, duel sur place), but de C (ton village t'a confié sa couronne,
+         tu la portes jusqu'au sanctuaire), briques 1 (ton héros), 2
+         (compagnons recrutés), 3 (duel sur place), 4 (les lieux) et 8
+         (sauvegarde continue).
+
+         Une seule partie 3D, jamais d'écran de partie :
+         — EXPLORATION : le héros marche librement (clic sur une case de terre
+           reliée), sans cartes. Un clic sur le pivot doré d'un pont le fait
+           tourner d'un quart de tour (le suivant possible). Une île trouvée
+           va dans le sac ; on la pose près de soi, on peut la reprendre.
+         — DUEL SUR PLACE : en entrant dans l'arène d'un rival, ses gardiens
+           se lèvent et la partie reprend ses vraies règles (cartes, CPU), sur
+           le terrain tel qu'on l'a laissé. Pas de pose d'île. Gagné : un
+           porteur de ta troupe passe la Porte (point validé au début de ton
+           tour, comme au village), ou tous ses gardiens tombent. Perdu : le
+           rival ramène la couronne chez lui, ou ton héros tombe. On reprend
+           alors juste avant l'arène.
+         — Le rival vaincu te rejoint : il marche derrière toi.
+
+         Tout le monde de la région vit dans `AV` (module) et se sauvegarde à
+         chaque pas sur l'appareil (AVENTURE_CLE). `state.rules.aventure` ne
+         porte que ce que les règles et le planner doivent voir : duel en
+         cours et cases de la Porte.
+
+         Lancement : bouton ☼ AVENTURE du menu, ou ?aventure dans l'adresse.
+         ===================================================================== */
+      const AVENTURE_CLE = "ilyos-aventure-v1";
+      const AVENTURE_GRID = 21;
+
+      const AVENTURE_HEROS = [
+        { modele: "hero0", portrait: "assets/hud/knight-portrait.png" },
+        { modele: "hero1", portrait: "assets/hud/mage-portrait.png" },
+        { modele: "hero2", portrait: "assets/collection/portrait-rogue.webp" },
+        { modele: "hero3", portrait: "assets/collection/portrait-barbarian.webp" }
+      ];
+
+      /* Région I. Coordonnées [ligne, colonne] sur 21 × 21 ; ligne 0 au nord.
+         Ton village au sud-est, le camp du Gué au nord-est, le sanctuaire à
+         l'ouest. Chaque île est dessinée à la main. */
+      const AVENTURE_REGIONS = [{
+        id: "levant",
+        nom: "Les Îles du Levant",
+        depart: [19, 19],
+        village: { r: 20, c: 20 },
+        iles: {
+          // Le hameau et la prairie
+          H1: [[20, 18], [20, 19], [19, 19], [19, 20]],
+          H2: [[18, 18], [18, 19], [17, 18], [17, 19]],
+          D1: [[18, 17], [18, 16], [17, 16], [17, 15]],
+          H3: [[16, 18], [16, 17], [15, 17]],
+          H4: [[14, 16], [14, 17], [15, 16]],
+          // Le pont du Levant (pivot doré au milieu)
+          P1: [[12, 15], [12, 16], [12, 17]],
+          // La berge nord
+          N1: [[10, 15], [10, 16], [9, 16]],
+          N2: [[9, 17], [8, 17], [8, 18]],
+          // L'arène du Gué
+          R1: [[5, 17], [5, 18], [4, 17], [4, 18]],
+          R8: [[5, 15], [5, 16], [6, 15]],
+          R4: [[3, 15], [3, 16], [3, 17], [4, 16]],
+          R2: [[2, 17], [2, 18], [1, 18]],
+          RV: [[0, 19], [1, 19], [1, 20]],
+          R5: [[2, 13], [2, 14], [3, 14]],
+          R7: [[4, 14], [5, 14], [5, 13]],
+          R6: [[2, 11], [2, 12], [1, 12]],
+          R9: [[5, 12], [4, 12], [4, 11]],
+          G: [[2, 10], [3, 10], [4, 10]],
+          // Vers le sanctuaire
+          W1: [[2, 9], [2, 8], [2, 7], [1, 8]],
+          P2: [[0, 6], [1, 6], [2, 6]],
+          T: [[5, 6], [5, 5], [6, 5]],
+          S: [[1, 2], [2, 1], [2, 2], [2, 3], [3, 2]],
+          // Îles lointaines, pour le paysage
+          F1: [[13, 4], [13, 5], [14, 5]],
+          F2: [[17, 9], [17, 10], [18, 10]],
+          F3: [[9, 2], [9, 3], [10, 3]],
+          F4: [[11, 19], [12, 19], [12, 20]],
+          F5: [[15, 11], [16, 11], [16, 12]],
+          F6: [[19, 12], [20, 12], [20, 13]]
+        },
+        ponts: { P1: [12, 16], P2: [2, 6] },
+        arene: ["R1", "R8", "R4", "R2", "RV", "R5", "R7", "R6", "R9", "G"],
+        sanctuaire: "S",
+        objets: [{ id: "ile-prairie", r: 17, c: 15, forme: [[0, 0], [1, 0], [1, 1]] }],
+        rival: {
+          id: "gue", nom: "LE GUÉ", modele: "hero3", secours: "hero2Hooded",
+          portrait: "assets/collection/portrait-barbarian.webp",
+          gardiens: [[2, 14], [3, 17]], niveau: "easy",
+          porte: [[2, 10], [3, 10], [4, 10]], village: { r: 0, c: 20 }
+        },
+        decor: [
+          // prairie
+          ["F:Tree_1_A", 17, 15, 1.1, .3, -.25, -.2], ["F:Tree_2_B", 18, 16, 1.0, 1.2, -.2, .2],
+          ["F:Bush_1_A", 17, 16, 0.32, 0, 0.36, 0.36], ["F:Grass_1_A", 18, 17, 0.25, 0, 0.36, -0.36],
+          ["F:Tree_3_A", 16, 18, .9, 2.1, .3, .25], ["F:Grass_2_A", 15, 17, 0.25, 1, -0.36, 0.36],
+          ["F:Bush_4_A", 20, 18, 0.32, 0, -0.36, 0.36], ["F:Rock_1_C", 17, 19, 0.32, .4, 0.36, -0.36],
+          ["F:Bush_2_B", 14, 17, 0.32, 2, 0.36, -0.36],
+          // berge nord
+          ["F:Tree_4_A", 10, 15, 1.15, .5, -.25, -.2], ["F:Rock_2_A", 8, 18, 0.32, 0, 0.36, -0.36],
+          ["F:Bush_3_A", 9, 17, 0.32, 1, 0.36, 0.36], ["F:Grass_1_B", 9, 16, 0.25, 0, -0.36, -0.36],
+          // camp du Gué
+          ["MP:tent", 1, 18, .85, .9], ["MP:weaponrack", 5, 18, .5, .3, .2, -.25],
+          ["MP:flag_red", 0, 19, 1.0, 0, -.2, -.2], ["MP:barrel", 2, 18, .32, 0, .25, -.25],
+          ["MP:crate_A_big", 4, 18, .38, .5, .25, .25], ["F:Tree_Bare_1_B", 5, 13, 1.2, 2, -.2, .2],
+          ["F:Rock_3_D", 1, 12, 0.32, 0, -0.36, -0.36], ["MP:target", 3, 15, .6, 1.2, -.3, -.3],
+          ["F:Bush_1_C", 4, 11, 0.32, 0, -0.36, 0.36],
+          // la Porte et l'ouest
+          ["MB:neutral/wall_straight_gate", 3, 10, .95, Math.PI / 2],
+          ["F:Tree_2_A", 1, 8, 1.0, 2.5, -.2, -.2], ["F:Rock_1_A", 2, 7, 0.32, 0, 0.36, 0.36],
+          ["F:Tree_Bare_2_A", 6, 5, 1.2, 1.7], ["F:Rock_2_B", 5, 5, 0.32, 0, -0.36, 0.36],
+          // le sanctuaire
+          ["MB:yellow/building_tower_A_yellow", 1, 2, 1.35, 0], ["F:Rock_3_B", 3, 2, 0.32, .2, 0.36, 0.36],
+          ["F:Bush_3_B", 2, 1, 0.32, 0, -0.36, -0.36],
+          // îles lointaines
+          ["F:Tree_1_B", 13, 5, 1.0, .3], ["F:Tree_Bare_1_A", 17, 10, 1.3, .8], ["F:Rock_1_D", 9, 3, .5, .3],
+          ["F:Tree_3_B", 12, 19, .95, 1.1], ["F:Bush_2_C", 16, 11, .4, 0], ["F:Tree_4_B", 20, 12, 1.0, 2]
+        ]
+      }];
+
+      let aventurePreparation = false;
+      let AV = null;          // le monde de la région en cours
+      let avOccupe = false;   // marche, rotation ou annonce en cours
+
+      function aventure(source = state) {
+        return source?.rules?.aventure || null;
+      }
+      const aventureDuel = (source = state) => !!aventure(source)?.duel;
+      const avRegion = () => AVENTURE_REGIONS.find(r => r.id === AV?.region) || AVENTURE_REGIONS[0];
+
+      /* ---------- Sauvegarde continue --------------------------------------- */
+      function avLire() {
+        try { return JSON.parse(localStorage.getItem(AVENTURE_CLE)) || null; } catch (_) { return null; }
+      }
+      function avEcrire() {
+        if (!AV || !state || !aventure()) return;
+        const heros = characterById(AV.herosId);
+        if (!heros) return;
+        AV.pos = [heros.r, heros.c];
+        AV.iles = state.islands.filter(is => is.avCle).map(is => ({ cle: is.avCle, cells: is.cells.map(([r, c]) => [r, c]), sac: is.avSac || null }));
+        AV.compagnons = (state.characters || []).filter(g => g.avRecrue).map(g => ({ modele: g.modele, r: g.r, c: g.c, portrait: g.avPortrait }));
+        try { localStorage.setItem(AVENTURE_CLE, JSON.stringify(AV)); } catch (_) { }
+      }
+
+      /* ---------- Hooks : taille, règles, rendu ------------------------------ */
+      const aventureNormalizeBase = normalizeBoardSize;
+      normalizeBoardSize = function normalizeBoardSizeAventure(taille) {
+        if ((aventurePreparation || aventure()) && Number(taille) === AVENTURE_GRID) return AVENTURE_GRID;
+        return aventureNormalizeBase(taille);
+      };
+      const aventureIsSanctuaryBase = isSanctuary;
+      isSanctuary = function isSanctuaryAventure(r, c) {
+        return aventure() ? false : aventureIsSanctuaryBase(r, c);
+      };
+      // Pas de pose d'île en duel, et la partie ne s'arrête jamais faute de place.
+      const aventureLimiteBase = islandLimitReachedForPlayer;
+      islandLimitReachedForPlayer = function islandLimitReachedForPlayerAventure(playerId) {
+        return aventure() ? true : aventureLimiteBase(playerId);
+      };
+      const aventureFinPoseBase = finParPoseImpossible;
+      finParPoseImpossible = function finParPoseImpossibleAventure(playerId) {
+        return aventure() ? false : aventureFinPoseBase(playerId);
+      };
+      // En duel, le « village » du voyageur est la Porte de l'arène.
+      const aventureCasesVillageBase = cornerCrownCellsForVillage;
+      cornerCrownCellsForVillage = function cornerCrownCellsForVillageAventure(village) {
+        const av = aventure();
+        if (av?.duel && village && state?.players?.[0]
+          && villagesForPlayer(state.players[0]).some(v => v.r === village.r && v.c === village.c)) {
+          return av.porte.map(([r, c]) => [r, c]);
+        }
+        return aventureCasesVillageBase(village);
+      };
+      // Un seul point décide du duel (aussi dans les calculs du CPU).
+      const aventureScoreBase = scoreCrownForPlayer;
+      scoreCrownForPlayer = function scoreCrownForPlayerAventure(player, char, throughExit = false, artifact = artifactCarriedBy(char?.id), options = {}) {
+        if (!aventureDuel()) return aventureScoreBase(player, char, throughExit, artifact, options);
+        player.score = 1;
+        state.winner = player.id;
+        if (!ilyosSimulationActive) setTimeout(() => avFinDuel(player.id === 0), 900);
+        return undefined;
+      };
+      // La couronne ne retourne jamais au centre : elle revient au héros.
+      const aventureResetBase = resetArtifactObject;
+      resetArtifactObject = function resetArtifactObjectAventure(artifact) {
+        if (!aventure() || !artifact) return aventureResetBase(artifact);
+        const heros = (state.characters || []).find(g => g.id === AV?.herosId) || (state.characters || []).find(g => g.avHeros);
+        if (heros && artifact === state.artifact) {
+          artifact.active = true;
+          artifact.carrierId = heros.id;
+          artifact.r = heros.r;
+          artifact.c = heros.c;
+        } else {
+          artifact.active = false;
+          artifact.carrierId = null;
+        }
+      };
+      // Chaque gardien de l'aventure garde son propre modèle KayKit.
+      const aventureHerosAssetBase = resolveHeroAssetKey;
+      resolveHeroAssetKey = function resolveHeroAssetKeyAventure(character, index) {
+        if (aventure() && character?.modele && KAYKIT_ASSETS[character.modele]) {
+          return character.modele;
+        }
+        return aventureHerosAssetBase(character, index);
+      };
+      // Pas de plongeon d'ouverture : on arrive déjà auprès du héros.
+      const aventurePlongeeBase = kaykitPlongeeOuverture;
+      kaykitPlongeeOuverture = function kaykitPlongeeOuvertureAventure(...args) {
+        if (aventurePreparation || aventure()) return false;
+        return aventurePlongeeBase(...args);
+      };
+      // Duel : une seule couronne à gagner, pas trois.
+      const aventureScoreHudBase = rotationScoreHud;
+      rotationScoreHud = function rotationScoreHudAventure(joueur) {
+        if (!aventureDuel()) return aventureScoreHudBase(joueur);
+        const gagne = (joueur?.score || 0) > 0;
+        return `<span class="hud-v2-balises-score av-score${gagne ? " is-gagne" : ""}" title="Une couronne décide du duel">${AV_COURONNE_SVG}</span>`;
+      };
+      // La sauvegarde de l'aventure est la sienne : pas de « Reprendre » classique.
+      const aventureSaveBase = saveLocalSessionNow;
+      saveLocalSessionNow = function saveLocalSessionNowAventure(...args) {
+        if (aventure()) return;
+        return aventureSaveBase(...args);
+      };
+
+      /* ---------- Mise en place du monde ------------------------------------ */
+      function avAjouterIle(cle, cells) {
+        const id = tutoAddIsland(cells, 0);
+        const ile = state.islands.find(is => is.id === id);
+        ile.avCle = cle;
+        return ile;
+      }
+
+      function avInstaller() {
+        const region = avRegion();
+        state.rules = { ...(state.rules || {}), disableSecondCrown: true, aventure: { region: region.id, duel: false, porte: region.rival.porte } };
+        state.players[0].name = "VOYAGEUR";
+        state.players[1].name = region.rival.nom;
+        state.players[1].isAI = true;
+        state.players[1].aiDifficulty = region.rival.niveau;
+        state.players[0].villages = [{ ...region.village }];
+        state.players[0].village = { ...region.village };
+        state.players[1].villages = [{ ...region.rival.village }];
+        state.players[1].village = { ...region.rival.village };
+        state.players.forEach(p => { p.score = 0; });
+        state.islands = [];
+        state.characters = [];
+        const sauvees = new Map((AV.iles || []).filter(i => !i.sac).map(i => [i.cle, i.cells]));
+        Object.entries(region.iles).forEach(([cle, cells]) => avAjouterIle(cle, sauvees.get(cle) || cells));
+        (AV.iles || []).filter(i => i.sac).forEach(i => {
+          const ile = avAjouterIle(i.cle, i.cells);
+          ile.avSac = i.sac;
+        });
+        const [hr, hc] = AV.pos || region.depart;
+        state.characters.push({ id: "av-heros", player: 0, r: hr, c: hc, modele: AV.heros, avHeros: true });
+        AV.herosId = "av-heros";
+        (AV.compagnons || []).forEach((g, i) => {
+          state.characters.push({ id: `av-compagnon-${i}`, player: 0, r: g.r, c: g.c, modele: g.modele, avRecrue: true, avPortrait: g.portrait });
+        });
+        state.nextCharId = 400;
+        state.currentPlayer = 0;
+        state.round = 1;
+        state.artifact.active = true;
+        state.artifact.carrierId = "av-heros";
+        state.artifact.r = hr;
+        state.artifact.c = hc;
+        if (state.secondArtifact) { state.secondArtifact.active = false; state.secondArtifact.carrierId = null; }
+        state.couronnesEnAttente = [];
+        state.islandPlacedThisTurn = true;
+        // Modèles différés (rival, recrues) : chargés dès l'arrivée.
+        [region.rival.modele, region.rival.secours, AV.heros, ...(AV.compagnons || []).map(g => g.modele)]
+          .forEach(m => { try { ensureKayKitAsset(m); } catch (_) { } });
+      }
+
+      const aventureStartBase = startLocalGame;
+      startLocalGame = function startLocalGameAventure(...args) {
+        try {
+          return aventureStartBase(...args);
+        } finally {
+          aventurePreparation = false;
+        }
+      };
+
+      const aventureBeginTurnBase = beginTurn;
+      beginTurn = function beginTurnAventure(...args) {
+        if (aventurePreparation && state && !aventure()) {
+          avInstaller();
+          aventurePreparation = false;
+          const resultat = aventureBeginTurnBase(...args);
+          avEntrerExploration({ arrivee: true });
+          return resultat;
+        }
+        return aventureBeginTurnBase(...args);
+      };
+
+      // Le duel se vérifie après chaque geste, quand l'écran se redessine.
+      const aventureRenderAllBase = renderAll;
+      renderAll = function renderAllAventure(...args) {
+        const r = aventureRenderAllBase(...args);
+        if (aventureDuel() && !ilyosSimulationActive && state.winner === null && !avOccupe) {
+          const heros = characterById(AV?.herosId);
+          if (!heros) { state.winner = 1; setTimeout(() => avFinDuel(false), 900); }
+          else if (!(state.characters || []).some(g => g.player === 1 && !g.creature)) { state.winner = 0; setTimeout(() => avFinDuel(true), 900); }
+        }
+        if (aventure() && !aventureDuel()) avMajHud();
+        return r;
+      };
+
+      /* ---------- Exploration : clics et survol ------------------------------ */
+      const aventureClicBase = onCellClick;
+      onCellClick = function onCellClickAventure(event) {
+        if (!aventure() || aventureDuel()) return aventureClicBase(event);
+        const r = Number(event.currentTarget.dataset.r);
+        const c = Number(event.currentTarget.dataset.c);
+        avClic(r, c);
+      };
+      const aventureSurvolBase = onCellEnter;
+      onCellEnter = function onCellEnterAventure(event) {
+        if (!aventure() || aventureDuel()) return aventureSurvolBase(event);
+        const r = Number(event.currentTarget.dataset.r);
+        const c = Number(event.currentTarget.dataset.c);
+        avSurvol(r, c);
+      };
+
+      function avHeros() { return characterById(AV?.herosId); }
+      const avCle = (r, c) => `${r},${c}`;
+      const avPortee = (r, c, heros = avHeros()) => !!heros && Math.abs(heros.r - r) + Math.abs(heros.c - c) <= 3;
+
+      // Chemin le plus court sur la terre, à travers les compagnons.
+      function avChemin(depart, arrivee) {
+        const libre = (r, c) => {
+          if (!isLand(r, c)) return false;
+          const g = characterAt(r, c);
+          return !g || g.player === 0;
+        };
+        if (!libre(arrivee[0], arrivee[1])) return null;
+        const prec = new Map([[avCle(...depart), null]]);
+        const file = [depart];
+        while (file.length) {
+          const [r, c] = file.shift();
+          if (r === arrivee[0] && c === arrivee[1]) break;
+          for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const nr = r + dr, nc = c + dc;
+            if (!inside(nr, nc) || prec.has(avCle(nr, nc)) || !libre(nr, nc)) continue;
+            prec.set(avCle(nr, nc), [r, c]);
+            file.push([nr, nc]);
+          }
+        }
+        if (!prec.has(avCle(...arrivee))) return null;
+        const chemin = [];
+        for (let p = arrivee; p && !(p[0] === depart[0] && p[1] === depart[1]); p = prec.get(avCle(...p))) chemin.unshift(p);
+        return chemin;
+      }
+
+      const avIleDeCle = cle => state.islands.find(is => is.avCle === cle);
+      function avDansArene(r, c) {
+        const ile = islandAt(r, c);
+        return !!ile && avRegion().arene.includes(ile.avCle) && !AV.vaincus.includes(avRegion().rival.id);
+      }
+      function avPivotEn(r, c) {
+        const region = avRegion();
+        for (const [cle] of Object.entries(region.ponts)) {
+          const ile = avIleDeCle(cle);
+          const pivot = ile && avPivotIle(ile);
+          if (pivot && pivot[0] === r && pivot[1] === c) return ile;
+        }
+        return null;
+      }
+      // Le pivot suit l'île : la case qui était le pivot au départ reste fixe
+      // (une rotation autour d'elle ne la déplace pas).
+      function avPivotIle(ile) {
+        const p = avRegion().ponts[ile.avCle];
+        return p && ile.cells.some(([r, c]) => r === p[0] && c === p[1]) ? p : null;
+      }
+
+      function avClic(r, c) {
+        if (avOccupe || !state || state.winner !== null) return;
+        const heros = avHeros();
+        if (!heros) return;
+        // Pose de l'île du sac
+        if (AV.pose) return avPoser(r, c);
+        // Pivot doré d'un pont : il tourne
+        const pont = avPivotEn(r, c);
+        if (pont) {
+          if (!avPortee(r, c)) return refuserAction("Approche-toi du pont.");
+          return avTournerPont(pont);
+        }
+        const chemin = avChemin([heros.r, heros.c], [r, c]);
+        if (!chemin || !chemin.length) {
+          if (!(heros.r === r && heros.c === c)) playSfx("error");
+          return;
+        }
+        avMarcher(chemin);
+      }
+
+      function avSurvol(r, c) {
+        if (!AV || avOccupe) return;
+        if (AV.pose) {
+          state.hoverAnchor = [r, c];
+          updatePlacementPreview(r, c);
+          return;
+        }
+        const heros = avHeros();
+        const cible = heros && (avPivotEn(r, c) ? (avPortee(r, c) ? [r, c] : null)
+          : (avChemin([heros.r, heros.c], [r, c])?.length ? [r, c] : null));
+        const avant = AV.survol ? AV.survol.join(",") : "";
+        AV.survol = cible;
+        if ((cible ? cible.join(",") : "") !== avant) avSync3D();
+      }
+
+      /* ---------- Marche ----------------------------------------------------- */
+      function avMarcher(cheminComplet) {
+        const heros = avHeros();
+        // On s'arrête au seuil de l'arène : le rival se lève là.
+        let chemin = cheminComplet;
+        const entree = chemin.findIndex(([r, c]) => avDansArene(r, c));
+        if (entree >= 0) chemin = chemin.slice(0, entree + 1);
+        const depart = [heros.r, heros.c];
+        const trace = [depart, ...chemin];
+        const duree = 120 + chemin.length * 260;
+        avOccupe = true;
+        AV.survol = null;
+        AV.avantArene = entree >= 0 ? (trace[trace.length - 2] || depart) : null;
+        // Les compagnons suivent dans les pas du héros.
+        const compagnons = state.characters.filter(g => g.avRecrue);
+        const piste = [...(AV.piste || []), ...trace].filter((p, i, t) => i === 0 || p[0] !== t[i - 1][0] || p[1] !== t[i - 1][1]);
+        compagnons.forEach((g, i) => {
+          const cible = piste[piste.length - 2 - i];
+          if (!cible || (cible[0] === g.r && cible[1] === g.c)) return;
+          const sonChemin = avChemin([g.r, g.c], cible) || [cible];
+          const de = [g.r, g.c];
+          g.r = cible[0]; g.c = cible[1];
+          queueKayKitActionAnimation(g.id, "move", duree, { r: g.r, c: g.c }, sonChemin, null, de);
+        });
+        AV.piste = piste.slice(-6);
+        heros.r = chemin[chemin.length - 1][0];
+        heros.c = chemin[chemin.length - 1][1];
+        playMovePath(chemin, duree);
+        queueKayKitActionAnimation(heros.id, "move", duree, { r: heros.r, c: heros.c }, chemin, () => {
+          avOccupe = false;
+          renderAll();
+          avApresMarche(chemin);
+        }, depart);
+        avCamera(heros.r, heros.c, { duree: Math.max(500, duree) });
+        renderAll();
+      }
+
+      function avApresMarche(chemin) {
+        const heros = avHeros();
+        // Îles trouvées sur le chemin
+        const region = avRegion();
+        region.objets.forEach(o => {
+          if (AV.ramasses.includes(o.id)) return;
+          if (!chemin.some(([r, c]) => r === o.r && c === o.c)) return;
+          AV.ramasses.push(o.id);
+          AV.sac.push({ id: o.id, forme: o.forme.map(p => [...p]), pose: false });
+          playSfx("card");
+          kaykitApresRamassage?.(heros.id, () => {});
+        });
+        avEcrire();
+        avSync3D();
+        if (avDansArene(heros.r, heros.c)) return avDefi();
+        const sanctuaire = avIleDeCle(region.sanctuaire);
+        if (sanctuaire && sanctuaire.cells.some(([r, c]) => r === heros.r && c === heros.c) && !AV.fini) avFinRegion();
+      }
+
+      /* ---------- Ponts ------------------------------------------------------ */
+      function avTournerPont(ile) {
+        const [pr, pc] = avPivotIle(ile);
+        let rotation = null, quarts = 0;
+        for (const essai of [1, 2, 3]) {
+          const r = calculateIslandRotationAroundPivot(ile, pr, pc, 1, essai);
+          if (r.valid) { rotation = r; quarts = essai; break; }
+        }
+        if (!rotation) return refuserAction("Le pont est bloqué.");
+        avOccupe = true;
+        const degres = quarts === 3 ? -90 : quarts * 90;
+        queueKayKitActionAnimation(AV.herosId, "magic", 1000, { r: pr, c: pc });
+        playIslandMagicRotation(ile.id, degres, pr, pc, 500);
+        playSfx("magic");
+        ile.cells = rotation.absCells;
+        ile.relCells = rotation.relCells;
+        ile.anchor = rotation.anchor;
+        (rotation.characterMoves || []).forEach(d => { d.char.r = d.r; d.char.c = d.c; });
+        (rotation.artifactMoves || []).forEach(d => { d.artifact.r = d.r; d.artifact.c = d.c; });
+        AV.piste = [];
+        kaykitGelerCalqueIles(true);
+        animateIslandLiftRotation(ile.id, quarts * 90, () => {
+          kaykitGelerCalqueIles(false);
+          avOccupe = false;
+          renderAll();
+          avEcrire();
+          avSync3D();
+        });
+      }
+
+      /* ---------- Le sac : îles trouvées ------------------------------------- */
+      function avChoisirSac(i) {
+        if (avOccupe || aventureDuel()) return;
+        const piece = AV.sac[i];
+        if (!piece) return;
+        if (piece.pose) {
+          // Reprendre l'île posée, si personne n'est dessus.
+          const ile = state.islands.find(is => is.avSac === piece.id);
+          if (ile && state.characters.some(g => ile.cells.some(([r, c]) => r === g.r && c === g.c))) {
+            return refuserAction("Quelqu'un se tient sur cette île.");
+          }
+          if (ile) state.islands = state.islands.filter(is => is !== ile);
+          piece.pose = false;
+          playSfx("card");
+          renderAll();
+          avEcrire();
+          avSync3D();
+          return;
+        }
+        if (AV.pose && AV.pose.i === i) {
+          // Deuxième clic : la forme tourne d'un quart de tour.
+          const min = f => ({ r: Math.min(...f.map(p => p[0])), c: Math.min(...f.map(p => p[1])) });
+          const t = piece.forme.map(([r, c]) => [c, -r]);
+          const m = min(t);
+          piece.forme = t.map(([r, c]) => [r - m.r, c - m.c]);
+          playSfx("card");
+        } else {
+          AV.pose = { i };
+        }
+        state.phase = "PLACE_ISLAND";
+        state.selectedIslandShape = "tuto";
+        state.placementCells = piece.forme.map(p => [...p]);
+        state.placementOriginIndex = 0;
+        if (state.hoverAnchor) updatePlacementPreview(...state.hoverAnchor);
+        avMajHud(true);
+        scheduleKayKitSync();
+      }
+
+      function avAnnulerPose() {
+        if (!AV?.pose) return;
+        AV.pose = null;
+        state.phase = "ACTION_SELECT";
+        state.placementCells = null;
+        state.selectedIslandShape = null;
+        state.hoverAnchor = null;
+        avMajHud(true);
+        scheduleKayKitSync();
+      }
+
+      function avPoser(r, c) {
+        const piece = AV.sac[AV.pose.i];
+        const cells = previewAbsoluteCells(r, c);
+        const libre = cells.length && cells.every(([cr, cc]) => inside(cr, cc) && !isLand(cr, cc));
+        if (!libre) return refuserAction("Cette forme ne tient pas ici.");
+        if (!cells.some(([cr, cc]) => avPortee(cr, cc))) return refuserAction("Pose l'île près de toi.");
+        const ile = avAjouterIle(`sac-${piece.id}`, cells);
+        ile.avSac = piece.id;
+        piece.pose = true;
+        avAnnulerPose();
+        playIslandDrop(ile.id);
+        playSfx("island");
+        renderAll();
+        avEcrire();
+        avSync3D();
+      }
+
+      /* ---------- Caméra ----------------------------------------------------- */
+      function avCamera(r, c, { duree = 700, recul = null, polaire = null } = {}) {
+        if (!kaykit3D?.camera) return;
+        const tel = typeof kaykitVueTelephone === "function" && kaykitVueTelephone();
+        const p = kaykitCellPosition(r, c, .35);
+        kaykit3D.cameraMode = "free";
+        kaykit3D.autoFit = false;
+        kaykit3D.userRotated = true;
+        kaykitAllerSousAngle(new THREE.Vector3(p.x, p.y, p.z), recul ?? (tel ? 7.2 : 6.2), polaire ?? .92, duree);
+      }
+
+      /* ---------- Entrer en exploration ------------------------------------- */
+      function avEntrerExploration({ arrivee = false } = {}) {
+        document.body.classList.add("av-exploration");
+        document.body.classList.add("av-on");
+        avStyle();
+        avMajHud(true);
+        state.phase = "ACTION_SELECT";
+        state.inputLocked = false;
+        state.selectedCharId = null;
+        state.reachable = new Set();
+        els.gameScreen.classList.remove("ai-turn");
+        stopTurnTimer?.();
+        renderAll();
+        const heros = avHeros();
+        if (arrivee) avTitreRegion();
+        const cadrer = () => { if (heros) avCamera(heros.r, heros.c, { duree: arrivee ? 1400 : 800 }); avSync3D(); };
+        cadrer();
+        // Les couches d'ouverture de partie reprennent la caméra : on recadre après elles.
+        if (arrivee) [400, 1200, 2400].forEach(t => setTimeout(() => { if (!avOccupe && aventure() && !aventureDuel()) cadrer(); }, t));
+      }
+
+      /* ---------- Duel sur place --------------------------------------------- */
+      function avPhoto() {
+        return {
+          iles: state.islands.map(is => ({ ...is, cells: is.cells.map(p => [...p]), relCells: (is.relCells || []).map(p => [...p]), anchor: { ...is.anchor } })),
+          characters: state.characters.map(g => ({ ...g })),
+          artifact: { ...state.artifact },
+          AV: JSON.parse(JSON.stringify({ ...AV, pose: null }))
+        };
+      }
+
+      function avDefi() {
+        const region = avRegion();
+        const rival = region.rival;
+        // Retour possible juste avant l'arène, si le duel tourne mal.
+        const photo = avPhoto();
+        const heros = avHeros();
+        if (AV.avantArene) {
+          const h = photo.characters.find(g => g.id === heros.id);
+          [h.r, h.c] = AV.avantArene;
+          photo.artifact.r = h.r; photo.artifact.c = h.c;
+          photo.AV.pos = [...AV.avantArene];
+        }
+        AV.photoDuel = photo;
+        avOccupe = true;
+        const modele = AV.heros === rival.modele ? rival.secours : rival.modele;
+        rival.gardiens.forEach(([r, c], i) => {
+          if (characterAt(r, c)) return;
+          state.characters.push({ id: `av-${rival.id}-${i}`, player: 1, r, c, modele, avRival: rival.id });
+        });
+        playSfx("crown");
+        kaykitChoc?.(1);
+        renderAll();
+        avBandeau(`<span class="av-pt" style="background-image:url(${rival.portrait})"></span><b>${rival.nom}</b>${AV_EPEES_SVG}`);
+        const [pr, pc] = [(heros.r + rival.porte[1][0]) / 2, (heros.c + rival.porte[1][1]) / 2];
+        avCamera(pr, pc, { duree: 1300, recul: typeof kaykitReculPourCarre === "function" ? kaykitReculPourCarre(10) : 11, polaire: .78 });
+        setTimeout(() => avCommencerDuel(), 2100);
+      }
+
+      function avCommencerDuel() {
+        avOccupe = false;
+        document.getElementById("avBandeau")?.remove();
+        document.body.classList.remove("av-exploration");
+        state.rules = { ...state.rules, aventure: { ...aventure(), duel: true } };
+        state.players.forEach(p => { p.score = 0; p.hand = []; p.discard = []; p.deck = createDeck(p.id); p.stash = { MOVE: 0, PUSH: 0, MAGIC: 0 }; });
+        state.winner = null;
+        state.currentPlayer = 0;
+        state.turn = 1;
+        state.round = 1;
+        avMajHud(true);
+        beginTurn();
+        setTimeout(() => {
+          const a = document.getElementById("hudV2ActiveName"), o = document.getElementById("hudV2OpponentName");
+          if (a) a.textContent = "VOYAGEUR";
+          if (o) o.textContent = avRegion().rival.nom;
+        }, 300);
+      }
+
+      function avFinDuel(victoire) {
+        if (!aventureDuel()) return;
+        aiRunToken++;
+        stopTurnTimer?.();
+        const region = avRegion();
+        state.rules = { ...state.rules, aventure: { ...aventure(), duel: false } };
+        if (!victoire) {
+          avOccupe = true;
+          const carte = avVoile(`
+            <div class="av-rival" style="background-image:url(${region.rival.portrait})"></div>
+            <h2 class="av-titre">${region.rival.nom}</h2>
+            <p class="av-texte">${characterById(AV.herosId) ? "Il t'a pris la couronne." : "Tu es tombé."}</p>
+            <div class="av-actions"><button type="button" class="av-btn is-or" data-av="reprendre">↺ Reprendre</button></div>`);
+          carte.querySelector("[data-av='reprendre']").addEventListener("click", () => {
+            avFermerVoile();
+            avRestaurer(AV.photoDuel);
+          });
+          return;
+        }
+        // Victoire : un gardien du rival se joint à la troupe, les autres s'effacent.
+        AV.vaincus.push(region.rival.id);
+        const rivaux = state.characters.filter(g => g.avRival === region.rival.id);
+        let recrue = rivaux[0] || null;
+        rivaux.slice(1).forEach(g => { queueKayKitCharacterFall?.(g.id, null); });
+        state.characters = state.characters.filter(g => !g.avRival || g === recrue);
+        const heros = avHeros();
+        if (!recrue && heros) {
+          const voisin = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dr, dc]) => [heros.r + dr, heros.c + dc]).find(([r, c]) => isLand(r, c) && !characterAt(r, c));
+          if (voisin) {
+            recrue = { id: `av-${region.rival.id}-r`, r: voisin[0], c: voisin[1], modele: AV.heros === region.rival.modele ? region.rival.secours : region.rival.modele };
+            state.characters.push(recrue);
+          }
+        }
+        if (recrue) {
+          recrue.player = 0;
+          recrue.avRecrue = true;
+          recrue.avPortrait = region.rival.portrait;
+          delete recrue.avRival;
+          queueKayKitActionAnimation(recrue.id, "victory", 1200);
+        }
+        if (heros) {
+          state.artifact.active = true;
+          state.artifact.carrierId = heros.id;
+          queueKayKitActionAnimation(heros.id, "victory", 1400);
+        }
+        state.winner = null;
+        state.players.forEach(p => { p.score = 0; p.hand = []; });
+        state.currentPlayer = 0;
+        AV.photoDuel = null;
+        AV.piste = [];
+        playSfx("crown");
+        avBandeau(`<span class="av-pt" style="background-image:url(${region.rival.portrait})"></span><i>✦</i><span class="av-pt is-heros" style="background-image:url(${avPortraitHeros()})"></span>`);
+        setTimeout(() => document.getElementById("avBandeau")?.remove(), 2600);
+        avEntrerExploration();
+        avEcrire();
+      }
+
+      function avRestaurer(photo) {
+        if (!photo) return;
+        aiRunToken++;
+        state.islands = photo.iles;
+        state.characters = photo.characters;
+        Object.assign(state.artifact, photo.artifact);
+        AV = { ...photo.AV, photoDuel: null };
+        state.rules = { ...state.rules, aventure: { ...aventure(), duel: false } };
+        state.winner = null;
+        state.players.forEach(p => { p.score = 0; p.hand = []; });
+        state.currentPlayer = 0;
+        avOccupe = false;
+        kaykit3D && (kaykit3D.islandsSignature = null);
+        avEntrerExploration();
+        avEcrire();
+      }
+
+      /* ---------- Fin de la région ------------------------------------------ */
+      function avFinRegion() {
+        AV.fini = true;
+        avEcrire();
+        const heros = avHeros();
+        if (heros) queueKayKitActionAnimation(heros.id, "victory", 1600);
+        playSfx("crown");
+        setTimeout(() => {
+          const carte = avVoile(`
+            <div class="av-kicker">Région I</div>
+            <h2 class="av-titre">${avRegion().nom}</h2>
+            <div class="av-troupe">${[avPortraitHeros(), ...state.characters.filter(g => g.avRecrue).map(g => g.avPortrait)].map(src => `<span class="av-pt" style="background-image:url(${src})"></span>`).join("")}<span class="av-cour">♛</span></div>
+            <p class="av-texte">La couronne veille sur le sanctuaire. La suite du voyage arrive bientôt.</p>
+            <div class="av-actions">
+              <button type="button" class="av-btn" data-av="rester">Rester</button>
+              <button type="button" class="av-btn is-or" data-av="menu">Menu</button>
+            </div>`);
+          carte.addEventListener("click", ev => {
+            const a = ev.target.closest("[data-av]")?.dataset.av;
+            if (a === "rester") avFermerVoile();
+            if (a === "menu") avQuitter();
+          });
+        }, 1500);
+      }
+
+      /* ---------- 3D : pivots, îles à ramasser, survol, décor ---------------- */
+      const AV_OR = 0xffc63d;
+      const avMatOr = () => new THREE.MeshBasicMaterial({ color: AV_OR, transparent: true, opacity: .9, depthWrite: false, toneMapped: false });
+
+      function avAnneauPivot(r, c, actif) {
+        const g = new THREE.Group();
+        const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c) + .03);
+        const s = KAYKIT_CELL_SPACING;
+        const mat = avMatOr();
+        mat.opacity = actif ? 1 : .5;
+        const anneau = new THREE.Mesh(new THREE.RingGeometry(s * .25, s * .315, 40, 1, .5, Math.PI * 1.55), mat);
+        anneau.rotation.x = -Math.PI / 2;
+        g.add(anneau);
+        // pointe de flèche au bout de l'arc : « ça tourne »
+        const pointe = new THREE.Mesh(new THREE.CircleGeometry(s * .085, 3), mat);
+        pointe.rotation.x = -Math.PI / 2;
+        const a = .5 + Math.PI * 1.55;
+        pointe.position.set(Math.cos(a) * s * .285, 0, -Math.sin(a) * s * .285);
+        pointe.rotation.z = a + Math.PI;
+        g.add(pointe);
+        const coeur = new THREE.Mesh(new THREE.CircleGeometry(s * .06, 20), mat);
+        coeur.rotation.x = -Math.PI / 2;
+        g.add(coeur);
+        g.position.set(p.x, p.y, p.z);
+        return g;
+      }
+
+      function avIlotARamasser(o) {
+        const g = new THREE.Group();
+        const p = kaykitCellPosition(o.r, o.c, kaykitCellSurfaceY(o.r, o.c) + .22);
+        const s = KAYKIT_CELL_SPACING * .2;
+        const herbe = new THREE.MeshStandardMaterial({ color: 0x3fae74, roughness: .85, emissive: 0x1d5a3a, emissiveIntensity: .35 });
+        const roche = new THREE.MeshStandardMaterial({ color: 0x3a3458, roughness: .9 });
+        o.forme.forEach(([dr, dc]) => {
+          const bloc = new THREE.Mesh(new THREE.BoxGeometry(s * .96, s * .35, s * .96), herbe);
+          bloc.position.set((dc - .5) * s, 0, (dr - .5) * s);
+          const pied = new THREE.Mesh(new THREE.BoxGeometry(s * .8, s * .7, s * .8), roche);
+          pied.position.set((dc - .5) * s, -s * .5, (dr - .5) * s);
+          g.add(bloc, pied);
+        });
+        const halo = new THREE.Mesh(new THREE.RingGeometry(KAYKIT_CELL_SPACING * .2, KAYKIT_CELL_SPACING * .24, 32), avMatOr());
+        halo.rotation.x = -Math.PI / 2;
+        halo.position.y = -.2;
+        g.add(halo);
+        g.position.set(p.x, p.y, p.z);
+        g.rotation.y = .5;
+        return g;
+      }
+
+      function avSync3D() {
+        if (!kaykit3D?.dynamicGroup) return;
+        const av = aventure();
+        // Grille et sol du sanctuaire central : cachés hors duel.
+        const grille = kaykit3D.boardGridObjects || {};
+        ["grid", "majorGrid", "gridFill"].forEach(n => { if (grille[n]) grille[n].visible = !av || !!av.duel; });
+        if (kaykit3D.crownCrossGroup) kaykit3D.crownCrossGroup.visible = !av;
+        const actuel = kaykit3D.aventureCalque;
+        const heros = av ? avHeros() : null;
+        const cle = av && AV ? `${av.duel}|${heros?.r},${heros?.c}|${AV.ramasses.join(";")}|${(AV.survol || []).join(",")}|${state.islands.map(is => `${is.id}:${is.cells.join(";")}`).join("/")}` : null;
+        if (actuel && actuel.parent && actuel.userData.cle === cle) return;
+        if (actuel) { disposeKayKitObjects([actuel]); kaykit3D.aventureCalque = null; }
+        if (!av || !AV) { avDecorRetirer(); return; }
+        avDecor();
+        const calque = new THREE.Group();
+        calque.userData.cle = cle;
+        if (!av.duel) {
+          Object.keys(avRegion().ponts).forEach(k => {
+            const ile = avIleDeCle(k);
+            const p = ile && avPivotIle(ile);
+            if (p) calque.add(avAnneauPivot(p[0], p[1], avPortee(p[0], p[1], heros)));
+          });
+          avRegion().objets.forEach(o => { if (!AV.ramasses.includes(o.id)) calque.add(avIlotARamasser(o)); });
+          if (AV.survol) {
+            const [r, c] = AV.survol;
+            const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c) + .03);
+            const m = avMatOr();
+            m.opacity = .55;
+            const anneau = new THREE.Mesh(new THREE.RingGeometry(KAYKIT_CELL_SPACING * .36, KAYKIT_CELL_SPACING * .42, 4, 1), m);
+            anneau.rotation.x = -Math.PI / 2;
+            anneau.rotation.z = Math.PI / 4;
+            anneau.position.set(p.x, p.y, p.z);
+            calque.add(anneau);
+          }
+        }
+        calque.traverse(o => { o.raycast = () => {}; });
+        kaykit3D.dynamicGroup.add(calque);
+        kaykit3D.aventureCalque = calque;
+      }
+
+      // Décor posé une fois par partie : arbres, camp, porte, sanctuaire.
+      const avModeles = new Map();
+      function avChargerModele(url) {
+        if (!avModeles.has(url)) {
+          avModeles.set(url, new Promise(ok => kaykit3D.loader.load(url, g => ok(g.scene), undefined, () => ok(null))));
+        }
+        return avModeles.get(url);
+      }
+      function avUrlDecor(nom) {
+        const [k, n] = nom.split(":");
+        if (k === "F") return `assets/kaykit/forestNature/${n}_Color1.gltf`;
+        if (k === "MP") return `assets/kaykit/medieval/decoration/props/${n}.gltf`;
+        if (k === "MN") return `assets/kaykit/medieval/decoration/nature/${n}.gltf`;
+        if (k === "MB") return `assets/kaykit/medieval/buildings/${n}.gltf`;
+        return null;
+      }
+      function avDecor() {
+        if (kaykit3D.aventureDecor?.parent) return;
+        const groupe = new THREE.Group();
+        groupe.name = "aventureDecor";
+        kaykit3D.aventureDecor = groupe;
+        (kaykit3D.root || kaykit3D.scene).add(groupe);
+        const s = KAYKIT_CELL_SPACING;
+        avRegion().decor.forEach(([nom, r, c, haut, rot = 0, dx = 0, dz = 0]) => {
+          const url = avUrlDecor(nom);
+          if (!url) return;
+          avChargerModele(url).then(source => {
+            if (!source || groupe !== kaykit3D?.aventureDecor) return;
+            const m = source.clone(true);
+            const bb = new THREE.Box3().setFromObject(m);
+            const h = Math.max(.001, bb.max.y - bb.min.y);
+            const k = haut * s / h;
+            const g = new THREE.Group();
+            g.add(m);
+            g.scale.setScalar(k);
+            const v = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c));
+            g.position.set(v.x + dx * s, v.y - bb.min.y * k, v.z + dz * s);
+            g.rotation.y = rot;
+            m.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.raycast = () => {}; } });
+            groupe.add(g);
+            kaykitOmbresARefaire = true;
+          });
+        });
+      }
+      function avDecorRetirer() {
+        const d = kaykit3D?.aventureDecor;
+        if (!d) return;
+        d.parent?.remove(d);
+        kaykit3D.aventureDecor = null;
+      }
+
+      const aventureSyncSceneBase = syncKayKitScene;
+      syncKayKitScene = function syncKayKitSceneAventure() {
+        aventureSyncSceneBase();
+        try { avSync3D(); } catch (erreur) { console.warn("[ILYOS] aventure 3D", erreur); }
+      };
+
+      /* ---------- Interface ------------------------------------------------- */
+      function avPortraitHeros() {
+        return (AVENTURE_HEROS.find(h => h.modele === AV?.heros) || AVENTURE_HEROS[0]).portrait;
+      }
+
+      function avStyle() {
+        if (document.getElementById("aventureStyle")) return;
+        const style = document.createElement("style");
+        style.id = "aventureStyle";
+        style.textContent = `
+          body.av-exploration #hudV2Top, body.av-exploration #hudV2Dock, body.av-exploration #turnRibbon,
+          body.av-exploration .hud-v2-vignette, body.av-exploration #kaykitEnsembleBtn, body.av-exploration #plateauTactiqueBtn,
+          body.av-exploration #ilyosHudOrganicV2, body.av-exploration .card-cycle-v7-card, body.av-exploration #altModeIntro,
+          body.av-exploration #toast, body.av-exploration .kaykit-status, body.av-exploration .v67-event-layer,
+          body.av-exploration .turn-context, body.av-exploration #hudV2IslandDrawer { display:none !important; }
+          html body.av-on[data-visual-mode] #gameScreen #ilyosHudOrganicV2 :is(#ov2Island,#ov2Invoke), body.av-on #hudV2IslandStatus { display:none !important; }
+          .av-score{display:inline-flex;align-items:center}
+          .av-score .av-cour{width:26px;height:21px;opacity:.5;filter:grayscale(.6)}
+          .av-score.is-gagne .av-cour{opacity:1;filter:drop-shadow(0 0 6px rgba(255,210,90,.8))}
+          #avHud{position:fixed;left:16px;top:14px;z-index:80;display:flex;align-items:center;gap:12px;pointer-events:none;font-family:Cinzel,Georgia,serif}
+          #avHud .av-pt{width:70px;height:70px;border-width:3px}
+          #avHud .av-col{display:flex;flex-direction:column;gap:7px}
+          #avHud .av-nom{color:#f6e7c1;font-size:16px;letter-spacing:.14em;text-shadow:0 2px 4px rgba(0,0,0,.6)}
+          #avHud .av-troupe{display:flex;gap:6px;align-items:center}
+          #avHud .av-slot{width:26px;height:26px;border-radius:50%;border:1.5px dashed rgba(246,231,193,.5);background:rgba(16,20,40,.45) center 22%/150% auto no-repeat}
+          #avHud .av-slot.plein{border:2px solid #ddb653;background-color:#1b2140}
+          #avHud .av-cour{width:30px;height:24px;margin-right:2px;filter:drop-shadow(0 0 6px rgba(255,210,90,.8))}
+          #avRegion{position:fixed;right:18px;top:16px;z-index:80;display:flex;align-items:center;gap:14px;color:#f6e7c1;font-family:Cinzel,Georgia,serif;
+            font-size:14px;letter-spacing:.22em;text-shadow:0 2px 6px rgba(0,0,0,.7);text-transform:uppercase}
+          #avRegion button{pointer-events:auto;width:38px;height:38px;border-radius:50%;border:1px solid rgba(221,182,83,.6);background:rgba(14,16,32,.7);
+            color:#f6e7c1;font-size:17px;cursor:pointer}
+          #avSac{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:80;display:flex;gap:10px}
+          #avSac button{width:58px;height:58px;border-radius:14px;cursor:pointer;display:grid;place-items:center;padding:0;
+            background:linear-gradient(180deg,rgba(28,34,64,.92),rgba(14,16,32,.92));border:1px solid rgba(221,182,83,.55);box-shadow:0 6px 14px rgba(0,0,0,.35)}
+          #avSac button.is-choisi{border:2px solid #ffd879;box-shadow:0 0 0 3px rgba(255,216,121,.25),0 6px 14px rgba(0,0,0,.35)}
+          #avSac button.is-pose{opacity:.55}
+          #avSac button.is-pose::after{content:"↺";position:absolute;margin:34px 0 0 34px;color:#ffd879;font:700 15px system-ui}
+          .av-pt{display:inline-block;width:46px;height:46px;border-radius:50%;background:#1b2140 50% 26%/150% auto no-repeat;border:2px solid #ddb653;
+            box-shadow:0 0 0 2px rgba(0,0,0,.4),0 6px 14px rgba(0,0,0,.35);flex:none}
+          #avTitre{position:fixed;left:0;right:0;top:13%;z-index:85;pointer-events:none;text-align:center;color:#fff3d6;
+            font:400 44px/1.1 Cinzel,Georgia,serif;letter-spacing:.12em;text-shadow:0 3px 18px rgba(0,0,0,.65),0 0 30px rgba(255,200,110,.35);transition:opacity 1s ease}
+          #avTitre small{display:block;margin-bottom:10px;font:700 12px/1 system-ui;letter-spacing:.34em;color:#ffd879;text-transform:uppercase}
+          #avTitre.is-parti{opacity:0}
+          #avBandeau{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:90;pointer-events:none;display:flex;align-items:center;gap:16px;
+            padding:12px 34px 12px 14px;border-radius:999px;color:#f6e7c1;font:400 24px/1 Cinzel,Georgia,serif;letter-spacing:.18em;
+            background:linear-gradient(90deg,rgba(40,18,60,0),rgba(40,18,60,.9) 16%,rgba(40,18,60,.9) 84%,rgba(40,18,60,0));text-shadow:0 2px 5px rgba(0,0,0,.6)}
+          #avBandeau .av-pt{width:62px;height:62px;border-color:#8052bc}
+          #avBandeau .av-pt.is-heros{border-color:#ddb653}
+          #avBandeau i{font-style:normal;color:#ffd879}
+          .av-voile{position:fixed;inset:0;z-index:2147483600;display:grid;place-items:center;padding:18px;
+            background:radial-gradient(ellipse at 50% 35%,rgba(26,32,70,.72),rgba(5,7,16,.9));color:#f6ecd4;font-family:system-ui,sans-serif}
+          .av-carte{width:min(460px,100%);padding:26px;border-radius:22px;text-align:center;
+            background:linear-gradient(180deg,rgba(24,28,52,.96),rgba(12,14,30,.97));border:1px solid rgba(255,216,121,.42);box-shadow:0 24px 60px rgba(0,0,0,.55)}
+          .av-kicker{font:700 11px/1 system-ui;letter-spacing:.24em;color:#ffd879;text-transform:uppercase}
+          .av-titre{margin:10px 0 8px;font:700 28px/1.1 Cinzel,Georgia,serif;color:#fff6df;letter-spacing:.04em}
+          .av-texte{margin:0 0 18px;font-size:15px;line-height:1.45;color:#e4dccb}
+          .av-rival{width:92px;height:92px;margin:0 auto;border-radius:50%;background:#2a1640 50% 26%/150% auto no-repeat;border:3px solid #8052bc}
+          .av-troupe{display:flex;justify-content:center;align-items:center;gap:10px;margin:14px 0 16px}
+          .av-troupe .av-cour{font-size:30px;color:#ffd879;text-shadow:0 0 12px rgba(255,210,90,.8)}
+          .av-heros{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:18px 0 20px}
+          .av-heros button{aspect-ratio:1;border-radius:50%;cursor:pointer;border:3px solid rgba(221,182,83,.35);background:#1b2140 50% 26%/150% auto no-repeat;
+            transition:transform .12s,border-color .12s}
+          .av-heros button:hover,.av-heros button:focus-visible{border-color:#ffd879;transform:translateY(-3px)}
+          .av-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+          .av-btn{padding:12px 22px;border-radius:999px;cursor:pointer;font:700 13px system-ui;letter-spacing:.08em;text-transform:uppercase;
+            background:transparent;color:#e4dccb;border:1px solid rgba(255,216,121,.35)}
+          .av-btn.is-or{background:linear-gradient(180deg,#ffe29a,#e0b552);color:#1b1530;border-color:#ffe29a}
+          @media (max-height:520px){
+            #avHud .av-pt{width:50px;height:50px}#avHud .av-nom{font-size:12px}#avHud .av-slot{width:20px;height:20px}
+            #avRegion{font-size:11px}#avTitre{font-size:28px}#avSac button{width:46px;height:46px}#avBandeau{font-size:16px;top:16%}#avBandeau .av-pt{width:44px;height:44px}
+          }
+          @media (max-width:640px){#avRegion span{display:none}}
+        `;
+        document.head.appendChild(style);
+      }
+
+      function avFormeSvg(forme) {
+        const s = 9, h = Math.max(...forme.map(p => p[0])) + 1, l = Math.max(...forme.map(p => p[1])) + 1;
+        const ox = (40 - l * (s + 2)) / 2, oy = (40 - h * (s + 2)) / 2;
+        return `<svg width="40" height="40" viewBox="0 0 40 40">${forme.map(([r, c]) => `<rect x="${ox + c * (s + 2)}" y="${oy + r * (s + 2)}" width="${s}" height="${s}" rx="2" fill="#7fd9a8" stroke="#2c5e48"/>`).join("")}</svg>`;
+      }
+      const AV_EPEES_SVG = `<svg class="av-epees" width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="#ffd879" stroke-width="2.2" stroke-linecap="round"><path d="M5 5l15 15M25 5L10 20M17 23l6-6M7 17l6 6M21 21l4 4M9 21l-4 4"/></svg>`;
+      const AV_COURONNE_SVG = `<svg class="av-cour" viewBox="0 0 30 24"><path d="M3 8l6 5 6-10 6 10 6-5-2 13H5z" fill="#ffcf3f" stroke="#a87a1a" stroke-width="1.2"/><circle cx="15" cy="16" r="2.2" fill="#ff2f4d"/></svg>`;
+
+      let avHudCle = "";
+      function avMajHud(force = false) {
+        if (!AV || !aventure()) return;
+        avStyle();
+        const exploration = !aventureDuel();
+        const compagnons = (state.characters || []).filter(g => g.avRecrue);
+        const cle = `${exploration}|${compagnons.map(g => g.avPortrait).join(",")}|${AV.sac.map(p => `${p.pose}:${p.forme.join(";")}`).join("/")}|${AV.pose?.i}`;
+        if (!force && cle === avHudCle && document.getElementById("avHud")) return;
+        avHudCle = cle;
+        ["avHud", "avSac", "avRegion"].forEach(id => document.getElementById(id)?.remove());
+        if (!exploration) return;
+        const hud = document.createElement("div");
+        hud.id = "avHud";
+        const slots = [0, 1, 2].map(i => compagnons[i]
+          ? `<span class="av-slot plein" style="background-image:url(${compagnons[i].avPortrait})"></span>`
+          : `<span class="av-slot"></span>`).join("");
+        hud.innerHTML = `<span class="av-pt" style="background-image:url(${avPortraitHeros()})"></span><div class="av-col"><div class="av-nom">VOYAGEUR</div><div class="av-troupe">${AV_COURONNE_SVG}${slots}</div></div>`;
+        document.body.appendChild(hud);
+        const region = document.createElement("div");
+        region.id = "avRegion";
+        region.innerHTML = `<span>${avRegion().nom}</span><button type="button" aria-label="Menu" title="Menu">☰</button>`;
+        region.querySelector("button").addEventListener("click", () => avMenu());
+        document.body.appendChild(region);
+        if (AV.sac.length) {
+          const sac = document.createElement("div");
+          sac.id = "avSac";
+          sac.innerHTML = AV.sac.map((p, i) => `<button type="button" data-i="${i}" class="${p.pose ? "is-pose" : ""}${AV.pose?.i === i ? " is-choisi" : ""}" aria-label="Île du sac">${avFormeSvg(p.forme)}</button>`).join("");
+          sac.addEventListener("click", ev => {
+            const b = ev.target.closest("[data-i]");
+            if (b) avChoisirSac(Number(b.dataset.i));
+          });
+          document.body.appendChild(sac);
+        }
+      }
+
+      // À l'arrivée : le nom de la région, en grand, puis il s'efface.
+      function avTitreRegion() {
+        avStyle();
+        document.getElementById("avTitre")?.remove();
+        const t = document.createElement("div");
+        t.id = "avTitre";
+        t.innerHTML = `<small>Région I</small>${avRegion().nom}`;
+        // Laisse la scène se poser avant d'annoncer la région.
+        t.classList.add("is-parti");
+        document.body.appendChild(t);
+        setTimeout(() => t.classList.remove("is-parti"), 600);
+        setTimeout(() => t.classList.add("is-parti"), 3600);
+        setTimeout(() => t.remove(), 4700);
+      }
+
+      function avBandeau(html) {
+        avStyle();
+        document.getElementById("avBandeau")?.remove();
+        const b = document.createElement("div");
+        b.id = "avBandeau";
+        b.innerHTML = html;
+        document.body.appendChild(b);
+      }
+
+      function avVoile(contenu) {
+        avStyle();
+        avFermerVoile();
+        const voile = document.createElement("div");
+        voile.id = "avVoile";
+        voile.className = "av-voile";
+        const carte = document.createElement("div");
+        carte.className = "av-carte";
+        carte.innerHTML = contenu;
+        voile.appendChild(carte);
+        document.body.appendChild(voile);
+        return carte;
+      }
+      function avFermerVoile() { document.getElementById("avVoile")?.remove(); }
+
+      function avMenu() {
+        const carte = avVoile(`
+          <div class="av-kicker">La Grande Traversée</div>
+          <h2 class="av-titre">${avRegion().nom}</h2>
+          <p class="av-texte">Ton voyage est gardé à chaque pas.</p>
+          <div class="av-actions">
+            <button type="button" class="av-btn" data-av="recommencer">Recommencer</button>
+            <button type="button" class="av-btn" data-av="menu">Menu</button>
+            <button type="button" class="av-btn is-or" data-av="continuer">Continuer</button>
+          </div>`);
+        carte.addEventListener("click", ev => {
+          const a = ev.target.closest("[data-av]")?.dataset.av;
+          if (a === "continuer") avFermerVoile();
+          if (a === "menu") avQuitter();
+          if (a === "recommencer") {
+            try { localStorage.removeItem(AVENTURE_CLE); } catch (_) { }
+            try { sessionStorage.setItem("ilyos.aventure", "1"); } catch (_) { }
+            avQuitter();
+          }
+        });
+      }
+
+      function avQuitter() {
+        state = null;
+        try { location.reload(); } catch (_) { }
+      }
+
+      /* Clavier en exploration : les raccourcis de partie (Entrée = fin du
+         tour, A Z E R, V…) n'ont pas de sens sans tour et finiraient le tour
+         pour rien. Seules les touches de caméra passent. Échap annule la pose,
+         sinon ouvre le menu de l'aventure. */
+      const AV_TOUCHES_CAMERA = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "+", "-", "=", "PageUp", "PageDown", "F11"]);
+      window.addEventListener("keydown", ev => {
+        if (!AV || !aventure() || aventureDuel()) return;
+        const balise = ev.target?.tagName?.toUpperCase?.() || "";
+        if (["INPUT", "TEXTAREA", "SELECT"].includes(balise)) return;
+        if (AV_TOUCHES_CAMERA.has(ev.key)) return;
+        ev.stopImmediatePropagation();
+        if (ev.key === "Escape") {
+          ev.preventDefault();
+          if (AV.pose) avAnnulerPose();
+          else if (document.getElementById("avVoile")) { if (!avOccupe) avFermerVoile(); }
+          else avMenu();
+        }
+      }, true);
+      document.addEventListener("contextmenu", ev => {
+        if (AV?.pose && aventure() && !aventureDuel()) { ev.preventDefault(); avAnnulerPose(); }
+      });
+
+      /* ---------- Lancement ------------------------------------------------- */
+      function avChoisirHeros() {
+        const carte = avVoile(`
+          <div class="av-kicker">La Grande Traversée</div>
+          <h2 class="av-titre">Ton héros</h2>
+          <div class="av-heros">${AVENTURE_HEROS.map((h, i) => `<button type="button" data-h="${i}" style="background-image:url(${h.portrait})" aria-label="Héros ${i + 1}"></button>`).join("")}</div>
+          <p class="av-texte">Ton village t'a confié sa couronne. Porte-la jusqu'au sanctuaire.</p>`);
+        carte.addEventListener("click", ev => {
+          const b = ev.target.closest("[data-h]");
+          if (!b) return;
+          avFermerVoile();
+          avLancer({ heros: AVENTURE_HEROS[Number(b.dataset.h)].modele });
+        });
+      }
+
+      function avOuvrir() {
+        const sauve = avLire();
+        if (sauve?.version === 1 && sauve.heros) return avLancer(sauve);
+        avChoisirHeros();
+      }
+
+      function avLancer(depart) {
+        AV = {
+          version: 1, region: AVENTURE_REGIONS[0].id, heros: depart.heros,
+          pos: depart.pos || null, iles: depart.iles || [], sac: depart.sac || [], ramasses: depart.ramasses || [],
+          vaincus: depart.vaincus || [], compagnons: depart.compagnons || [], fini: !!depart.fini, piste: []
+        };
+        const champ = (id, valeur) => { const el = document.getElementById(id); if (el) el.value = valeur; };
+        els.playerCount.value = "1";
+        renderSetupFields();
+        const select = document.getElementById("boardSizeSelect");
+        if (select && ![...select.options].some(o => o.value === String(AVENTURE_GRID))) {
+          const o = document.createElement("option");
+          o.value = String(AVENTURE_GRID);
+          o.textContent = "21 × 21";
+          o.hidden = true;
+          select.appendChild(o);
+        }
+        champ("boardSizeSelect", String(AVENTURE_GRID));
+        champ("startingBoardSelect", "classic");
+        champ("turnTimerSelect", "0");
+        champ("aiDifficultySelect", "easy");
+        aventurePreparation = true;
+        (document.getElementById("altStartBtn") || els.startBtn).click();
+      }
+
+      window.ILYOS_AVENTURE = {
+        ouvrir: () => avOuvrir(),
+        lancer: (heros = "hero0") => { try { localStorage.removeItem(AVENTURE_CLE); } catch (_) { } avLancer({ heros }); },
+        etat: () => AV ? {
+          ...JSON.parse(JSON.stringify({ ...AV, photoDuel: null })), duel: aventureDuel(), occupe: avOccupe,
+          heros: (h => h ? [h.r, h.c] : null)(avHeros()), winner: state?.winner ?? null,
+          rivaux: (state?.characters || []).filter(g => g.player === 1).map(g => [g.r, g.c])
+        } : null,
+        /* Banc et captures : gestes de l'exploration. */
+        clic: (r, c) => avClic(r, c),
+        sac: i => avChoisirSac(i),
+        poser: (r, c) => { if (AV?.pose) { state.hoverAnchor = [r, c]; avPoser(r, c); } },
+        survol: (r, c) => avSurvol(r, c),
+        camera: (r, c, o) => avCamera(r, c, o || {}),
+        /* Banc : le duel en cours joué par le CPU des deux côtés. */
+        toutCPU: () => {
+          if (!aventureDuel()) return false;
+          state.players[0].isAI = true;
+          state.players[0].aiDifficulty = "normal";
+          const token = ++aiRunToken;
+          setTimeout(() => runAITurn(token), 50);
+          return true;
+        },
+        /* Banc : clôt le duel en cours comme gagné ou perdu. */
+        terminerDuel: victoire => { if (aventureDuel()) { state.winner = victoire ? 0 : 1; avFinDuel(!!victoire); } },
+        reprendre: () => { avFermerVoile(); avRestaurer(AV?.photoDuel); },
+        effacer: () => { try { localStorage.removeItem(AVENTURE_CLE); } catch (_) { } }
+      };
+
+      if (/[?&]aventure\b/.test(location.search)) setTimeout(() => avOuvrir(), 900);
+      try {
+        if (sessionStorage.getItem("ilyos.aventure") === "1") {
+          sessionStorage.removeItem("ilyos.aventure");
+          setTimeout(() => avOuvrir(), 900);
+        }
+      } catch (_) { }
       /* =====================================================================
          TUTORIEL — « La Première Ascension »
 
@@ -52517,7 +53807,11 @@
         VII: "Acte VII · Les Six Couleurs",
         VIII: "Acte VIII · Les Trônes dispersés",
         IX: "Acte IX · Les Bâtisseurs",
-        X: "Acte X · Les Murs étoilés"
+        X: "Acte X · Les Murs étoilés",
+        XI: "Acte XI · Le Grand Œuvre",
+        XII: "Acte XII · Les Murs mouvants",
+        XIII: "Acte XIII · Les Grands Remparts",
+        XIV: "Acte XIV · Les Gestes rares"
       };
 
       /* Les trois principes anciens ne sont JAMAIS présentés comme des
@@ -56792,6 +58086,12 @@
           puzzleSolve(index, plafond, secondesMax, noeudsMax),
         /* Banc de conception : cherche sur une définition qui n'est pas
            (encore) dans la campagne, puis la retire. N'écrit rien d'autre. */
+        /* Rejoue la solution d'une définition hors catalogue (conception). */
+        essaiVerif: def => {
+          PUZZLES.push(def);
+          try { return puzzleVerify(PUZZLES.length - 1); }
+          finally { PUZZLES.pop(); }
+        },
         essai: (def, plafond, secondesMax, noeudsMax) => {
           PUZZLES.push(def);
           try { return puzzleSolve(PUZZLES.length - 1, plafond, secondesMax, noeudsMax); }
@@ -56854,9 +58154,8 @@
       /* =====================================================================
          PUZZLES — la collection
 
-         Quarante énigmes, de la leçon de poussée aux Murs étoilés, au-delà
-         des Grands Archipels. Le moteur vit dans js/game/puzzle.js ; ce fragment ne
-         contient que des données, et leur ORDRE est celui de la campagne :
+         Cinquante et une énigmes, de la leçon de poussée aux Gestes rares.
+         Le moteur vit dans js/game/puzzle.js ; ce fragment ne contient que des données, et leur ORDRE est celui de la campagne :
          « Les Voies d'Ilyos » se joue de haut en bas de ce tableau, pas dans
          l'ordre des identifiants, qui ne dit plus que l'ancienneté.
 
@@ -59960,6 +61259,703 @@
             {a: "MOVE", who: "H", to: [0, 0]},
             {a: "PUSH", who: "H", on: [1, 0], force: 1}
           ]
+        },
+        /* -----------------------------------------------------------------
+           LE GRAND ŒUVRE — Acte XI, toutes les mécaniques d'un seul tour.
+           La Barre tourne pour ouvrir le chemin, le Crochet tourne deux fois
+           pour fermer la brèche du nord ; le Gardien du sud traverse en
+           diagonale, vole la couronne au rival, la lâche, et l'autre Gardien
+           entre au village. Le Crochet tourne encore : la couronne, poussée de
+           trois cases, traverse le vide jusqu'au pied du village, où elle est
+           ramassée ; le rival qui tient la dernière case est chassé.
+
+           Toute la main sert (16 cartes). Optimum 16 PROUVÉ hors moteur
+           (recherche par coût croissant, 289 554 nœuds), solution unique ;
+           conçu par montée de colline sur « magie + vol + passes + lancer ». */
+        {
+          id: "p47-grand-oeuvre",
+          acte: "XI",
+          principe: "TRACE",
+          verite: "Chaque carte de la main a une seule place.",
+          title: "Le grand œuvre",
+          tagline: "Seize cartes, seize gestes. Aucun n'est de trop, aucun n'est évident.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 1]],
+            [[1, 0]],
+            [[2, 0]],
+            [[3, 1]],
+            [[3, 2]],
+            [[3, 3]],
+            [[4, 4]],
+            [[5, 5]],
+            [[6, 6]],
+            {key: "CROCHET", cells: [[1, 3], [1, 4], [0, 4]]},
+            {key: "BARRE", cells: [[2, 4], [2, 5], [2, 6]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 6, c: 6},
+            {key: "H", p: 0, r: 1, c: 0},
+            {key: "R", p: 1, r: 4, c: 4, crown: 1},
+            {key: "T", p: 1, r: 2, c: 5},
+            {key: "S", p: 1, r: 0, c: 1}
+          ],
+          hand: {MOVE: 8, PUSH: 4, MAGIC: 4},
+          par: 16,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le grand œuvre est accompli",
+          winLine: "Deux îles, un vol, un lancer par-dessus le vide : pas une carte de trop.",
+          failLine: "Il restait une carte, ou il en manquait une.",
+          solution: [
+            {a: "MAGIC", island: "BARRE", pivot: [2, 6], turns: 1, direction: -1},
+            {a: "MAGIC", island: "CROCHET", pivot: [1, 4], turns: 1, direction: -1},
+            {a: "MAGIC", island: "CROCHET", pivot: [2, 4], turns: 2, direction: 1},
+            {a: "MOVE", who: "G", to: [5, 5]},
+            {a: "MOVE", who: "G", to: [4, 6]},
+            {a: "MOVE", who: "G", to: [3, 5]},
+            {a: "MOVE", who: "G", to: [3, 4]},
+            {a: "TRANSFER", who: "R", to: "G"},
+            {a: "DROP", who: "G", on: [3, 5]},
+            {a: "MOVE", who: "H", to: [0, 0]},
+            {a: "MAGIC", island: "CROCHET", pivot: [2, 4], turns: 2, direction: 1},
+            {a: "PUSH", who: "G", on: [1, 3], force: 3},
+            {a: "PICKUP", who: "H", on: [1, 0]},
+            {a: "PUSH", who: "H", on: [0, 1], force: 1}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           L'ARCHIPEL DES SEPT FORMES — Acte XI, toutes les mécaniques.
+           Sept îles de sept formes (barre, serpent, domino, équerre, T, carré,
+           croix), une couronne tenue par un rival au cœur d'une forteresse,
+           deux rivaux sur la porte du village, et six Gardiens : l'armée est
+           pleine, la pose d'île ne fait donc naître PERSONNE, elle ne sert que
+           de pont (deux cartes).
+
+           Deux routes connues. Sans pont, le chevalier du sud-est traverse
+           tout l'archipel (29 cartes, toute la main). Avec le pont posé au
+           pied de la forteresse, le Gardien oublié du sud vole la couronne, la
+           lance par-dessus le vide jusqu'au Domino qui tourne, et la Barre la
+           ramène au village : 19 cartes, meilleure connue (recherche en
+           faisceau, plateau trop grand pour une preuve exhaustive). */
+        {
+          id: "p48-sept-formes",
+          acte: "XI",
+          principe: "TRACE",
+          verite: "Le plus court chemin passe par le Gardien qu'on oublie.",
+          title: "L'archipel des sept formes",
+          tagline: "Sept îles, six Gardiens, une forteresse. Et un pont qui n'existe pas encore.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 13,
+          sanctuary: false,
+          focus: [6, 6],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 1]],
+            [[4, 8]],
+            [[5, 8]],
+            [[6, 5]],
+            [[5, 5]],
+            [[6, 7]],
+            [[7, 5]],
+            [[7, 7]],
+            [[8, 6]],
+            [[11, 4]],
+            [[12, 4]],
+            [[8, 7]],
+            [[12, 0]],
+            [[0, 12]],
+            [[12, 9]],
+            {key: "BARRE", cells: [[2, 2], [2, 3], [2, 4]]},
+            {key: "SERPENT", cells: [[6, 10], [6, 11], [7, 9], [7, 10]]},
+            {key: "DOMINO", cells: [[4, 5], [4, 6]]},
+            {key: "EQUERRE", cells: [[4, 0], [5, 0], [5, 1]]},
+            {key: "TE", cells: [[3, 11], [2, 11], [1, 11], [2, 12]]},
+            {key: "CARRE", cells: [[10, 11], [10, 12], [11, 11], [11, 12]]},
+            {key: "CROIX", cells: [[8, 9], [9, 8], [9, 9], [9, 10], [10, 9]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 11, c: 12},
+            {key: "H", p: 0, r: 2, c: 2},
+            {key: "K", p: 0, r: 12, c: 4},
+            {key: "R", p: 1, r: 8, c: 6, crown: 1},
+            {key: "U", p: 1, r: 4, c: 5},
+            {key: "V", p: 1, r: 5, c: 5},
+            {key: "X", p: 1, r: 4, c: 8},
+            {key: "S", p: 1, r: 0, c: 1},
+            {key: "T", p: 1, r: 2, c: 3},
+            {key: "A", p: 0, r: 12, c: 0},
+            {key: "B", p: 0, r: 0, c: 12},
+            {key: "C", p: 0, r: 12, c: 9}
+          ],
+          hand: {MOVE: 14, PUSH: 8, MAGIC: 7},
+          placement: {formes: {l3: 1}, payante: true},
+          par: 19,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Les sept formes ont parlé",
+          winLine: "Un pont, un vol, un lancer, trois îles qui tournent : la couronne est rentrée.",
+          failLine: "La couronne n'est pas rentrée, ou la main n'a pas suffi.",
+          solution: [
+            {a: "MAGIC", island: "BARRE", pivot: [2, 2], turns: 2, direction: 1},
+            {a: "MAGIC", island: "BARRE", pivot: [2, 1], turns: 1, direction: -1},
+            {a: "PUSH", who: "H", on: [0, 1], force: 1},
+            {a: "MOVE", who: "K", to: [11, 4]},
+            {a: "POSE", forme: "l3", cells: [[9, 5], [9, 6], [10, 5]], ile: "PONT"},
+            {a: "MOVE", who: "K", to: [10, 5]},
+            {a: "MOVE", who: "K", to: [9, 6]},
+            {a: "TRANSFER", who: "R", to: "K"},
+            {a: "MAGIC", island: "PONT", pivot: [9, 5], turns: 1, direction: -1},
+            {a: "MOVE", who: "K", to: [7, 5]},
+            {a: "DROP", who: "K", on: [6, 5]},
+            {a: "MAGIC", island: "DOMINO", pivot: [4, 5], turns: 2, direction: 1},
+            {a: "PUSH", who: "K", on: [6, 5], force: 2},
+            {a: "MAGIC", island: "DOMINO", pivot: [4, 4], turns: 2, direction: 1},
+            {a: "MAGIC", island: "BARRE", pivot: [3, 1], turns: 1, direction: 1},
+            {a: "PICKUP", who: "H", on: [4, 3]},
+            {a: "MAGIC", island: "BARRE", pivot: [3, 1], turns: 1, direction: -1},
+            {a: "MOVE", who: "H", to: [0, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE VILLAGE ASSIÉGÉ — Acte XI, l'invocation et la file.
+           Trois rivaux tiennent le village lui-même. La couronne, volée au
+           sud-est, voyage sur le Mât qui tourne, est poussée par-dessus le
+           vide jusqu'au Crochet ; une île posée fait naître un Gardien DANS
+           le siège, et la file des rivaux est repoussée jusqu'à libérer la
+           place.
+
+           10 cartes : meilleure connue (recherche en faisceau, 20 000 états
+           par couche). La recherche exhaustive dépasse la mémoire dès 4 cartes
+           (la pose multiplie les états) : le minimum n'est pas prouvé.
+           Conçue par montée de colline en exigeant magie sur 2 îles, vol,
+           lancer, poussée de file, pose ET invocation utilisée. */
+        {
+          id: "p49-village-assiege",
+          acte: "XI",
+          principe: "TRACE",
+          verite: "On ne reprend pas un village : on y fait naître quelqu'un.",
+          title: "Le village assiégé",
+          tagline: "Ton village est occupé. Ta couronne est à l'autre bout. Ta main est petite.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [4, 4],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[1, 0]],
+            [[3, 2]],
+            [[3, 4]],
+            [[3, 1]],
+            [[3, 3]],
+            [[0, 1]],
+            {key: "CROCHET", cells: [[5, 2], [5, 1], [6, 1]]},
+            {key: "MAT", cells: [[5, 7], [6, 7], [7, 7]]}
+          ],
+          guardians: [
+            {key: "R", p: 1, r: 7, c: 7, crown: 1},
+            {key: "T", p: 1, r: 5, c: 2},
+            {key: "H", p: 0, r: 3, c: 1},
+            {key: "S", p: 1, r: 0, c: 1},
+            {key: "U", p: 1, r: 1, c: 0},
+            {key: "W", p: 1, r: 0, c: 0},
+            {key: "G", p: 0, r: 5, c: 7}
+          ],
+          hand: {MOVE: 10, PUSH: 6, MAGIC: 5},
+          placement: {formes: {l3: 1}, payante: true},
+          par: 10,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le siège est levé",
+          winLine: "Un vol, un lancer, une île posée au milieu des assiégeants.",
+          failLine: "Le village est encore tenu.",
+          solution: [
+            {a: "MOVE", who: "G", to: [6, 7]},
+            {a: "TRANSFER", who: "R", to: "G"},
+            {a: "DROP", who: "G", on: [5, 7]},
+            {a: "MAGIC", island: "MAT", pivot: [5, 7], turns: 1, direction: 1},
+            {a: "MAGIC", island: "MAT", pivot: [5, 5], turns: 2, direction: 1},
+            {a: "PUSH", who: "G", on: [5, 3], force: 1},
+            {a: "MAGIC", island: "CROCHET", pivot: [5, 1], turns: 1, direction: -1},
+            {a: "PICKUP", who: "H", on: [4, 1]},
+            {a: "POSE", forme: "l3", cells: [[1, 1], [1, 2], [2, 1]], spawn: [1, 1], key: "N1", ile: "POSEE"},
+            {a: "DROP", who: "H", on: [2, 1]},
+            {a: "PUSH", who: "N1", on: [1, 0], force: 1},
+            {a: "PUSH", who: "H", on: [2, 1], force: 1},
+            {a: "PICKUP", who: "N1", on: [1, 1]},
+            {a: "PUSH", who: "N1", on: [0, 0], force: 1}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE BALAI — Acte XII, les murs mouvants.
+           Trois rivaux tiennent tout le village. Sous lui, un mur étoilé.
+           Poussé de face, un mur glisse d'une ligne par carte et balaie la
+           file de chaque case qu'il traverse : deux crans, et le village est
+           vide. Encore faut-il atteindre le mur.
+
+           Optimum 8 PROUVÉ par le chercheur du jeu (recherche exhaustive par
+           coût croissant, règles réelles des murs, 334 888 nœuds). */
+        {
+          id: "p50-balai",
+          acte: "XII",
+          principe: "TRACE",
+          verite: "Un mur qui avance emporte tout ce qu'il traverse.",
+          title: "Le balai",
+          tagline: "Trois rivaux dans ton village. Un seul mur pour les chasser tous.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [3, 2],
+          villages: {0: [[0, 0]]},
+          islands: [
+            {key: "NID", cells: [[0, 0], [0, 1], [1, 0], [1, 1]]},
+            {key: "QUAI", cells: [[2, 0], [2, 1], [2, 2]]},
+            {key: "PONT", cells: [[4, 2], [4, 3], [5, 3]]},
+            {key: "ROC", cells: [[6, 4], [6, 5]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 6, c: 5, crown: 1},
+            {key: "R1", p: 1, r: 0, c: 1},
+            {key: "R2", p: 1, r: 1, c: 0},
+            {key: "R3", p: 1, r: 1, c: 1}
+          ],
+          murs: [{key: "BALAI", o: "h", i: 2, j: 0, n: 2}],
+          hand: {MOVE: 4, PUSH: 2, MAGIC: 2},
+          par: 8,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le village est balayé",
+          winLine: "Deux crans de mur, trois rivaux dans le vide.",
+          failLine: "Le mur n'a pas avancé assez loin.",
+          solution: [
+            {a: "MAGIC", island: "ROC", pivot: [6, 4], turns: 2, direction: 1},
+            {a: "MOVE", who: "G", to: [5, 3]},
+            {a: "MAGIC", island: "PONT", pivot: [4, 2], turns: 2, direction: 1},
+            {a: "MOVE", who: "G", to: [2, 1]},
+            {a: "POUSSER_MUR", who: "G", mur: "BALAI", force: 2},
+            {a: "MOVE", who: "G", to: [1, 0]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LA BUTÉE — Acte XII, les murs mouvants.
+           La couronne doit traverser le vide jusqu'au hameau, mais un mur se
+           dresse en travers de la Rive : poussé de face au-dessus du vide, il
+           ne borde plus aucune île et tombe. Lancée, la couronne atterrit au
+           pied de l'autre Gardien. Reste le Verrou qui ferme le village : on
+           ne le traverse pas, on le fait glisser dans sa longueur.
+           Le rival et le Sceau sont là pour qui passe par la porte.
+
+           Optimum 11 PROUVÉ par le chercheur du jeu (recherche exhaustive par
+           coût croissant, règles réelles des murs, 7 002 nœuds). */
+        {
+          id: "p51-butee",
+          acte: "XII",
+          principe: "MESURE",
+          verite: "Un mur qui ne touche plus aucune île tombe.",
+          title: "La butée",
+          tagline: "Un mur arrête la couronne. Un autre ferme le village. Aucun n'est là où il faut.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [2, 3],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 0]],
+            [[0, 1]],
+            [[1, 0]],
+            {key: "HAMEAU", cells: [[2, 0], [2, 1], [3, 1]]},
+            {key: "RIVE", cells: [[2, 4], [2, 5], [2, 6]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 2, c: 6, crown: 1},
+            {key: "H", p: 0, r: 3, c: 1},
+            {key: "R", p: 1, r: 2, c: 0}
+          ],
+          murs: [{key: "SCEAU", o: "h", i: 2, j: 0, n: 1}, {key: "BUTEE", o: "v", i: 1, j: 4, n: 2}, {key: "VERROU", o: "v", i: 1, j: 1, n: 1}],
+          hand: {MOVE: 6, PUSH: 5, MAGIC: 0},
+          par: 11,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "La couronne a franchi le vide",
+          winLine: "Un mur dans le vide, un lancer, un verrou qui glisse.",
+          failLine: "Un mur est resté en travers.",
+          solution: [
+            {a: "MOVE", who: "G", to: [2, 4]},
+            {a: "POUSSER_MUR", who: "G", mur: "BUTEE", force: 1},
+            {a: "MOVE", who: "G", to: [2, 5]},
+            {a: "DROP", who: "G", on: [2, 4]},
+            {a: "PUSH", who: "G", on: [2, 4], force: 3},
+            {a: "MOVE", who: "H", to: [2, 1]},
+            {a: "POUSSER_MUR", who: "H", mur: "VERROU", force: 1},
+            {a: "MOVE", who: "H", to: [1, 0]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LA FORTERESSE AUX QUATRE PORTES — Acte XIII, les grands remparts.
+           Le village est muré sur ses quatre côtés, deux rivaux dedans. La
+           couronne part du coin opposé d'un plateau 13×13. Plusieurs pistes
+           se valent presque : faire « marcher » le Quai par trois Magies,
+           lancer la couronne sur la Lance puis faire tourner la Tour, ou
+           marcher. Et quatre portes : la case du coin (1,1) en ouvre deux à
+           la fois, et chaque mur poussé de face balaie le rival qu'il borde.
+
+           12 = MEILLEURE CONNUE, non prouvée (13×13 avec Magie : la recherche
+           exhaustive dépasse la mémoire). Deux lignes différentes à 12, toutes
+           deux rejouées dans le vrai moteur : le Quai qui marche (ci-dessous)
+           et la Lance + la Tour. Faisceau de 60 000 positions sans mieux. */
+        {
+          id: "p52-forteresse",
+          acte: "XIII",
+          principe: "TRACE",
+          verite: "Une seule case ouvre deux portes.",
+          title: "La forteresse aux quatre portes",
+          tagline: "Ton village est muré des quatre côtés. La couronne est à l'autre bout du monde.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 13,
+          sanctuary: false,
+          focus: [5, 5],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 0]],
+            [[0, 1]],
+            [[1, 0]],
+            [[1, 1]],
+            {key: "NORD", cells: [[0, 2], [0, 3], [0, 4], [0, 5]]},
+            {key: "OUEST", cells: [[2, 0], [3, 0], [4, 0], [5, 0]]},
+            {key: "TOUR", cells: [[2, 2], [2, 3], [3, 2]]},
+            {key: "LANCE", cells: [[5, 5], [6, 5], [7, 5], [8, 5], [9, 5]]},
+            {key: "ECHELLE", cells: [[1, 8], [2, 8], [3, 8], [4, 8], [5, 8]]},
+            {key: "QUAI", cells: [[9, 6], [9, 7], [9, 8], [9, 9]]},
+            {key: "DEPART", cells: [[10, 9], [10, 10]]},
+            {key: "PONTON", cells: [[6, 8], [7, 8], [8, 8]]}
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 10, c: 10, crown: 1},
+            {key: "H", p: 0, r: 2, c: 3},
+            {key: "R1", p: 1, r: 0, c: 1},
+            {key: "R2", p: 1, r: 1, c: 0}
+          ],
+          murs: [
+            {key: "HERSE", o: "v", i: 2, j: 3, n: 1},
+            {key: "GRILLE", o: "v", i: 10, j: 10, n: 1},
+            {key: "PORTEN", o: "v", i: 0, j: 2, n: 1},
+            {key: "PORTEO", o: "h", i: 2, j: 0, n: 1},
+            {key: "TOIT", o: "h", i: 1, j: 1, n: 1},
+            {key: "FLANC", o: "v", i: 1, j: 1, n: 1}
+          ],
+          hand: {MOVE: 6, PUSH: 4, MAGIC: 3},
+          par: 12,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Les quatre portes n'ont rien gardé",
+          winLine: "Une île qui marche, une main tendue, deux murs balayés depuis un seul coin.",
+          failLine: "Un rival tient encore une porte.",
+          solution: [
+            {a: "MOVE", who: "G", to: [9, 9]},
+            {a: "MAGIC", island: "QUAI", pivot: [9, 6], turns: 1, direction: -1},
+            {a: "MAGIC", island: "QUAI", pivot: [6, 6], turns: 2, direction: 1},
+            {a: "MAGIC", island: "QUAI", pivot: [3, 6], turns: 1, direction: 1},
+            {a: "TRANSFER", who: "G", to: "H"},
+            {a: "POUSSER_MUR", who: "G", mur: "HERSE", force: 1},
+            {a: "MOVE", who: "H", to: [2, 2]},
+            {a: "MOVE", who: "H", to: [1, 1]},
+            {a: "POUSSER_MUR", who: "H", mur: "TOIT", force: 1},
+            {a: "POUSSER_MUR", who: "H", mur: "FLANC", force: 1},
+            {a: "MOVE", who: "H", to: [0, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           PAR-DESSUS LA DOUVE — Acte XIII, les grands remparts.
+           Une terre de 9×9 trouée d'une douve, sans aucune Magie. Le village
+           est enfermé dans un carré de 3×3 par deux longs remparts, deux
+           rivaux dedans. Trois murs dans la plaine ferment chacune des routes
+           à pied. Les pistes : marcher en poussant un mur de plaine, lancer
+           la couronne par-dessus la douve vers l'aide, puis choisir le balai
+           — le rempart sud poussé vers le nord ou la tour poussée vers
+           l'ouest. Trois crans, et toute la rangée est vidée.
+
+           Optimum 17 PROUVÉ (main exacte : toutes les cartes) par recherche
+           exhaustive par coût croissant hors moteur (règles des murs recopiées,
+           9,6 millions de positions). Exactement 4 lignes optimales, toutes
+           rejouées dans le vrai moteur : le même lancer, puis la tour ou le
+           rempart, poussé de trois crans d'un coup ou en un puis deux. */
+        {
+          id: "p53-douve",
+          acte: "XIII",
+          principe: "CADENCE",
+          verite: "Un mur poussé de trois crans vide toute une rangée.",
+          title: "Par-dessus la douve",
+          tagline: "Deux remparts enferment ton village. Trois murs ferment la plaine. Une douve te sépare de ton aide.",
+          brief: "Ramène la couronne jusqu'à ton village.",
+          board: 11,
+          sanctuary: false,
+          focus: [4, 4],
+          villages: {0: [[0, 0]]},
+          islands: [
+            [[0, 0]],
+            [[0, 1]],
+            [[1, 0]],
+            [[0, 2], [0, 3], [0, 4], [0, 5]],
+            [[0, 7], [0, 8]],
+            [[1, 1], [1, 2], [1, 3], [1, 4]],
+            [[1, 5], [1, 6], [1, 7], [1, 8]],
+            [[2, 0], [2, 1], [2, 2], [2, 3]],
+            [[2, 5], [2, 6]],
+            [[2, 8]],
+            [[3, 0], [3, 1], [3, 2], [3, 3]],
+            [[3, 4]],
+            [[3, 7], [3, 8]],
+            [[4, 0]],
+            [[4, 2], [4, 3], [4, 4]],
+            [[4, 6], [4, 7], [4, 8]],
+            [[5, 0]],
+            [[5, 2]],
+            [[5, 6], [5, 7], [5, 8]],
+            [[6, 0], [6, 1], [6, 2], [6, 3]],
+            [[6, 5], [6, 6], [6, 7], [6, 8]],
+            [[7, 0], [7, 1], [7, 2]],
+            [[7, 4], [7, 5], [7, 6]],
+            [[7, 8]],
+            [[8, 0], [8, 1], [8, 2], [8, 3]],
+            [[8, 5], [8, 6], [8, 7], [8, 8]]
+          ],
+          guardians: [
+            {key: "G", p: 0, r: 8, c: 8, crown: 1},
+            {key: "H", p: 0, r: 4, c: 4},
+            {key: "R1", p: 1, r: 0, c: 1},
+            {key: "R2", p: 1, r: 1, c: 0},
+            {key: "R3", p: 1, r: 5, c: 7}
+          ],
+          murs: [
+            {key: "REMPART", o: "h", i: 3, j: 0, n: 3},
+            {key: "TOUR", o: "v", i: 0, j: 3, n: 3},
+            {key: "LONGUE", o: "v", i: 6, j: 6, n: 3},
+            {key: "BARRE", o: "h", i: 6, j: 0, n: 3},
+            {key: "GRILLE", o: "h", i: 2, j: 6, n: 3}
+          ],
+          hand: {MOVE: 12, PUSH: 5, MAGIC: 0},
+          par: 17,
+          goal: {type: "crownDelivered", player: 0},
+          winTitle: "Le balai a tout emporté",
+          winLine: "Un lancer par-dessus la douve, puis un rempart qui balaie la rangée entière.",
+          failLine: "Il manque une carte : un rival tient encore le village.",
+          solution: [
+            {a: "MOVE", who: "G", to: [7, 8]},
+            {a: "MOVE", who: "G", to: [6, 8]},
+            {a: "MOVE", who: "G", to: [5, 8]},
+            {a: "MOVE", who: "G", to: [4, 7]},
+            {a: "DROP", who: "G", on: [4, 6]},
+            {a: "MOVE", who: "H", to: [3, 4]},
+            {a: "PUSH", who: "G", on: [4, 6], force: 2},
+            {a: "PICKUP", who: "H", on: [4, 4]},
+            {a: "MOVE", who: "H", to: [2, 3]},
+            {a: "POUSSER_MUR", who: "H", mur: "TOUR", force: 3},
+            {a: "MOVE", who: "H", to: [1, 2]},
+            {a: "MOVE", who: "H", to: [0, 1]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LA MOISSON — Acte XIV, les gestes rares.
+           Six rivaux, deux cartes POUSSER : aucune poussée ordinaire ne suffit, un
+           mur poussé de face doit emporter trois rivaux d'un coup, deux fois. Il
+           faut donc aligner les rivaux contre le mur en tournant leurs îles, et le
+           mur doit ensuite servir une seconde fois ailleurs qu'à son départ.
+           Piège : une rotation de trop laisse de la terre derrière un rival, et il
+           recule au lieu de tomber.
+
+           Optimum 10 PROUVÉ (main exacte) par recherche exhaustive par coût
+           croissant hors moteur, avec élagage sûr (rivaux restants > trois par
+           carte POUSSER). Une seule solution trouvée, rejouée dans le vrai moteur. */
+        {
+          id: "p54-moisson",
+          acte: "XIV",
+          principe: "MESURE",
+          verite: "Un mur ne sert pas qu'une fois.",
+          title: "La moisson",
+          tagline: "Six rivaux. Deux cartes Pousser. Compte bien.",
+          brief: "Fais tomber les six rivaux hors du plateau.",
+          focus: [3, 4],
+          board: 11,
+          sanctuary: false,
+          villages: {},
+          islands: [
+            {key: "IA", cells: [[1, 2], [2, 2], [3, 2]]},
+            {key: "IB", cells: [[3, 6], [3, 7], [4, 6]]},
+            {key: "IC", cells: [[2, 5], [3, 5]]},
+            [[4, 3]],
+            [[5, 4]],
+            [[5, 5]],
+            [[4, 7]]
+          ],
+          guardians: [
+            {key: "R1", p: 1, r: 2, c: 5},
+            {key: "R2", p: 1, r: 2, c: 2},
+            {key: "R3", p: 1, r: 3, c: 5},
+            {key: "R4", p: 1, r: 3, c: 2},
+            {key: "R5", p: 1, r: 3, c: 7},
+            {key: "A", p: 0, r: 5, c: 5},
+            {key: "R6", p: 1, r: 1, c: 2}
+          ],
+          murs: [
+            {key: "M1", o: "h", i: 4, j: 2, n: 3}
+          ],
+          hand: {MOVE: 4, PUSH: 2, MAGIC: 4},
+          par: 10,
+          goal: {type: "eliminateAll"},
+          winTitle: "Six rivaux, deux gestes",
+          winLine: "Les îles les ont alignés, le mur a fait le reste.",
+          failLine: "Il reste un rival debout, et plus rien pour le pousser.",
+          solution: [
+            {a: "MOVE", who: "A", to: [5, 4]},
+            {a: "MAGIC", island: "IA", pivot: [3, 2], turns: 1, direction: 1},
+            {a: "MAGIC", island: "IC", pivot: [2, 5], turns: 2, direction: 1},
+            {a: "MAGIC", island: "IB", pivot: [4, 6], turns: 1, direction: -1},
+            {a: "MOVE", who: "A", to: [4, 3]},
+            {a: "POUSSER_MUR", who: "A", mur: "M1", force: 1},
+            {a: "MOVE", who: "A", to: [3, 3]},
+            {a: "MAGIC", island: "IA", pivot: [3, 4], turns: 1, direction: 1, mode: "deux"},
+            {a: "POUSSER_MUR", who: "A", mur: "M1", force: 1}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE PASSEUR — Acte XIV, les gestes rares.
+           Trois rives séparées, une seule île mobile. Chacun est presque chez lui,
+           mais porte la couronne d'un autre. Ce ne sont pas les Gardiens qui
+           voyagent : ils posent leur couronne sur la Barque, et c'est elle qui fait
+           la tournée. Trois rotations pour trois livraisons.
+
+           Optimum 10 PROUVÉ avec cette main (exacte) par recherche exhaustive par
+           coût croissant hors moteur (2,2 millions de positions). */
+        {
+          id: "p55-passeur",
+          acte: "XIV",
+          principe: "TRACE",
+          verite: "Celui qui voyage n'est pas celui qui arrive.",
+          title: "Le passeur",
+          tagline: "Trois rives, une seule barque, et chacun porte la couronne d'un autre.",
+          brief: "Assieds chaque Gardien sur le trône de sa couleur, sa propre couronne en tête.",
+          focus: [5, 5],
+          board: 11,
+          sanctuary: false,
+          villages: {},
+          islands: [
+            {key: "I1", cells: [[5, 3], [5, 4], [5, 5]]},
+            [[4, 3]],
+            [[3, 3]],
+            [[6, 5]],
+            [[7, 5]],
+            [[3, 7]],
+            [[4, 7]],
+            [[3, 8]]
+          ],
+          guardians: [
+            {key: "BL", p: 0, r: 3, c: 3, crown: 2, couleur: 1},
+            {key: "RO", p: 0, r: 7, c: 5, crown: 3, couleur: 2},
+            {key: "JA", p: 0, r: 3, c: 7, crown: 1, couleur: 3}
+          ],
+          hand: {MOVE: 7, PUSH: 0, MAGIC: 3},
+          par: 10,
+          goal: {type: "couleursAuTrone", trones: {1: [3, 3], 2: [7, 5], 3: [3, 8]}},
+          winTitle: "La tournée est finie",
+          winLine: "Trois rotations, trois couronnes rendues.",
+          failLine: "Une couronne est restée sur la mauvaise rive.",
+          solution: [
+            {a: "MOVE", who: "BL", to: [4, 3]},
+            {a: "DROP", who: "BL", on: [5, 3]},
+            {a: "MOVE", who: "RO", to: [6, 5]},
+            {a: "DROP", who: "RO", on: [5, 5]},
+            {a: "MAGIC", island: "I1", pivot: [5, 4], turns: 1, direction: -1},
+            {a: "PICKUP", who: "RO", on: [6, 4]},
+            {a: "MOVE", who: "JA", to: [4, 7]},
+            {a: "MAGIC", island: "I1", pivot: [4, 4], turns: 1, direction: -1},
+            {a: "DROP", who: "JA", on: [4, 6]},
+            {a: "MAGIC", island: "I1", pivot: [4, 5], turns: 2, direction: 1},
+            {a: "PICKUP", who: "JA", on: [4, 6]},
+            {a: "PICKUP", who: "BL", on: [4, 4]},
+            {a: "MOVE", who: "BL", to: [3, 3]},
+            {a: "MOVE", who: "RO", to: [7, 5]},
+            {a: "MOVE", who: "JA", to: [3, 8]}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LES CINQ EXILÉS — Acte XIV, les gestes rares.
+           Un 13×13, onze îles mobiles, cinq Gardiens rejetés aux bords du monde et
+           quatre rivaux en travers. N'importe quel Gardien peut prendre n'importe
+           quelle case de la croix : qui va où est la première décision, et l'ordre
+           d'arrivée la seconde, car le premier assis gêne les suivants.
+
+           23 = MEILLEURE CONNUE, non prouvée (13×13 avec Magie : la recherche
+           exhaustive est hors de portée). Faisceaux de 10 000 positions sans mieux ;
+           un faisceau de 4 000 ne trouve aucune solution. */
+        {
+          id: "p56-exiles",
+          acte: "XIV",
+          principe: "CADENCE",
+          verite: "Le premier arrivé ferme la porte aux autres.",
+          title: "Les cinq exilés",
+          tagline: "Cinq Gardiens aux cinq bouts du monde, et une croix qui les attend.",
+          brief: "Réunis tes cinq Gardiens sur les cinq cases marquées, au centre.",
+          focus: [6, 6],
+          board: 13,
+          sanctuary: false,
+          villages: {},
+          islands: [
+            {key: "I1", cells: [[12, 7], [11, 8], [11, 7], [11, 6], [10, 7]]},
+            {key: "I2", cells: [[7, 10], [7, 9], [6, 11], [6, 10]]},
+            {key: "I3", cells: [[2, 7], [2, 8], [3, 7], [3, 8]]},
+            {key: "I4", cells: [[5, 3], [4, 3], [6, 4], [5, 4]]},
+            {key: "I5", cells: [[9, 3], [9, 4], [9, 5], [10, 4]]},
+            {key: "I6", cells: [[1, 3], [0, 2], [1, 2], [2, 2], [1, 1]]},
+            {key: "I7", cells: [[3, 4], [4, 5], [3, 5], [2, 5], [3, 6]]},
+            {key: "I8", cells: [[1, 12], [1, 11], [2, 11]]},
+            {key: "I9", cells: [[12, 2], [11, 2], [10, 2]]},
+            {key: "I10", cells: [[5, 7], [6, 8], [5, 8], [4, 8], [5, 9]]},
+            {key: "I11", cells: [[9, 6], [8, 6], [8, 5]]},
+            [[6, 6]],
+            [[5, 6]],
+            [[6, 5]],
+            [[6, 7]],
+            [[7, 6]],
+            [[2, 6]],
+            [[4, 6]]
+          ],
+          guardians: [
+            {key: "A", p: 0, r: 1, c: 3},
+            {key: "B", p: 0, r: 9, c: 3},
+            {key: "C", p: 0, r: 1, c: 12},
+            {key: "D", p: 0, r: 2, c: 11},
+            {key: "E", p: 0, r: 11, c: 2},
+            {key: "R1", p: 1, r: 9, c: 6},
+            {key: "R2", p: 1, r: 2, c: 5},
+            {key: "R3", p: 1, r: 6, c: 5},
+            {key: "R4", p: 1, r: 3, c: 7}
+          ],
+          hand: {MOVE: 12, PUSH: 4, MAGIC: 8},
+          par: 23,
+          goal: {type: "occupyCells", player: 0, cells: [[6, 6], [5, 6], [6, 5], [6, 7], [7, 6]]},
+          winTitle: "Tous rentrés",
+          winLine: "Cinq routes, une seule croix, et personne n'est resté dehors.",
+          failLine: "Une case de la croix est restée vide.",
+          solution: [
+            {a: "MAGIC", island: "I8", pivot: [2, 11], turns: 2, direction: 1},
+            {a: "MAGIC", island: "I8", pivot: [3, 10], turns: 2, direction: 1},
+            {a: "MAGIC", island: "I5", pivot: [9, 4], turns: 2, direction: 1},
+            {a: "MAGIC", island: "I9", pivot: [10, 2], turns: 2, direction: 1},
+            {a: "MOVE", who: "B", to: [8, 5]},
+            {a: "MOVE", who: "E", to: [9, 3]},
+            {a: "MAGIC", island: "I5", pivot: [8, 4], turns: 2, direction: 1},
+            {a: "PUSH", who: "B", on: [7, 5], force: 1},
+            {a: "MOVE", who: "C", to: [3, 9]},
+            {a: "PUSH", who: "C", on: [4, 9], force: 1},
+            {a: "MOVE", who: "C", to: [4, 8]},
+            {a: "MAGIC", island: "I10", pivot: [5, 8], turns: 2, direction: 1},
+            {a: "MAGIC", island: "I6", pivot: [2, 2], turns: 1, direction: 1},
+            {a: "MOVE", who: "A", to: [3, 4]},
+            {a: "MAGIC", island: "I7", pivot: [3, 5], turns: 1, direction: -1},
+            {a: "MOVE", who: "D", to: [6, 7]},
+            {a: "PUSH", who: "C", on: [6, 7], force: 1},
+            {a: "MOVE", who: "C", to: [6, 7]},
+            {a: "MOVE", who: "A", to: [5, 6]},
+            {a: "MOVE", who: "B", to: [7, 6]}
+          ]
         }
       );
       /* =====================================================================
@@ -61115,7 +63111,7 @@
             },
             {
               theme: "Île",
-              texte: "Chaque île posée fait naître un gardien, jusqu’à 6 sur le plateau",
+              texte: "Chaque île posée fait naître un gardien, jusqu’à 6 par équipe",
               consigne: "Clique la case dorée pour y faire naître ton premier gardien",
               naissance: [7, 7], cible: [[7, 7]],
               but: () => quickNaissanceFaite(7, 7, "g1")
@@ -61330,7 +63326,7 @@
             },
             {
               texte: "Pour marquer, rapporte une couronne sur une des 6 cases de tes villages : 3 cases dans chacun de tes deux coins dorés",
-              suite: "SUIVANT", bloque: true, zone: QK_VILLAGES, cible: QK_VILLAGES, vue: [5, 5], zoom: -.7
+              suite: "SUIVANT", bloque: true, zone: QK_VILLAGES, cible: QK_VILLAGES, vue: [7, 5], zoom: -4
             },
             {
               texte: "Chaque tour, tu pioches 5 cartes. Chacune permet une action, et celles que tu ne joues pas restent en réserve",
@@ -61913,6 +63909,14 @@
           body.quick-mode .ov2-v12-instruction-text { display: none !important; }
           body.quick-mode.quick-sans-fin #endTurnBtn, body.quick-mode.quick-sans-fin #ov2End { visibility: hidden !important; }
           html body.quick-mode #toast { top: calc(var(--plaque-cy, 46px) + 132px) !important; }
+          /* La consigne dit déjà ce que racontent la carte d'information
+             (« Couronne récupérée », « RIVAL commence son tour »…) et la
+             légende de la réserve : une seule voix à la fois. */
+          body.quick-mode #ov2Toast, body.quick-mode .cc-reserve-legende { display: none !important; }
+          /* Les cartes piochées passent dans la bande de la consigne : la
+             consigne s'efface le temps qu'elles se rangent. */
+          #qk-layer .qk-bot { transition: bottom .22s ease, opacity .25s ease; }
+          body.quick-mode:has(.card-cycle-v10-drawing) #qk-layer .qk-bot { opacity: 0; }
           body.quick-mode[data-qk-forme] .island-choice:not(.qk-forme) { opacity: .28; filter: grayscale(.7); }
           #qk-layer { position: fixed; inset: 0; pointer-events: none; z-index: 9000;
             --font-ilyos-display: 'Cinzel Decorative', Georgia, serif;
@@ -62010,7 +64014,6 @@
           #qk-layer .qk-med-ok { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 17px; height: 17px;
             border-radius: 50%; font: 700 10px/1 Inter, sans-serif; color: #1d1405; background: linear-gradient(#ffe7a6, #e2b24c); }
           #qk-layer .qk-med-lien { flex: none; width: 14px; height: 1.5px; margin-top: 22px; background: rgba(255,214,120,.3); }
-          #qk-layer .qk-bot { transition: bottom .22s ease; }
           @media (max-height: 520px) and (orientation: landscape) {
             #qk-layer .qk-top { top: 54px; }
             #qk-layer .qk-bot { bottom: 110px; max-width: min(560px, 62vw); }
@@ -62103,6 +64106,7 @@
           calque.querySelector(".qk-bar").innerHTML = QK_INTRO_CHAPITRES.map((t, i) =>
             `<i class="${i === rang ? "cur" : i < rang ? "ok" : ""}" title="${t}"></i>`).join("");
           calque.querySelector(".qk-reprendre").hidden = !etape || !!etape.suite;
+          calque.querySelector(".qk-reprendre").textContent = "↺ RECOMMENCER";
           return calque;
         }
         const theme = rival ? null : etape?.theme || null;
@@ -62113,6 +64117,7 @@
           `<i class="${t === theme ? "cur" : QUICK.vus.has(t) ? "ok" : ""}" title="${t}"></i>`).join("");
         calque.querySelector(".qk-reprendre").hidden = !!rival || !etape || !!etape.suite || !!etape.final
           || (QUICK.tour === 0 && QUICK.etape === 0);
+        calque.querySelector(".qk-reprendre").textContent = "↺ REPRENDRE LE TOUR";
         return calque;
       }
 
@@ -62218,8 +64223,9 @@
           return r !== etape.naissance[0] || c !== etape.naissance[1];
         }
         // Une couronne voisine se lance (ou se contourne) une fois le gardien
-        // choisi : cliquée d'abord, elle serait ramassée.
-        if (etape.attendre && state.phase === "ACTION_SELECT"
+        // choisi, en visant la case dorée : cliquée, avant comme après le
+        // gardien, elle serait ramassée et le geste raté.
+        if (etape.attendre && ["ACTION_SELECT", "SMART_CHAR"].includes(state.phase)
           && r === etape.attendre[0] && c === etape.attendre[1]) return true;
         const ch = characterAt(r, c);
         if (etape.bloqueGardiens && ch && state.phase === "ACTION_SELECT") return true;
@@ -62320,8 +64326,23 @@
         if (etape.final) {
           QUICK.fini = true;
           try { localStorage.setItem("ilyos.quick.fait", "1"); } catch (_) { }
-          QUICK.enchainement = setTimeout(() => { QUICK.enchainement = null; quickFin(); }, 5000);
+          quickFinApresLePoint();
         }
+      }
+
+      /* Le point marqué se voit avant la carte de fin. L'étape s'ouvre avant
+         que la pioche du tour ne commence : on attend de l'avoir vue passer
+         (ou 2,5 s sans elle), puis 3 s pour la couronne validée (bandeau,
+         hameau, score). Garde-fou : 9 s au plus. */
+      function quickFinApresLePoint(depuis = Date.now(), vue = false) {
+        const pioche = !!document.querySelector(".card-cycle-v10-drawing") || !!state?.turnTransitioning;
+        const ecoule = Date.now() - depuis;
+        const attendre = ecoule < 9000 && (pioche || (!vue && ecoule < 2500));
+        if (attendre) {
+          QUICK.enchainement = setTimeout(() => quickFinApresLePoint(depuis, vue || pioche), 200);
+          return;
+        }
+        QUICK.enchainement = setTimeout(() => { QUICK.enchainement = null; quickFin(); }, 3000);
       }
 
       function quickSuivant() {
@@ -62503,6 +64524,12 @@
       function quickCarrefour() {
         clearTimeout(QUICK.enchainement);
         QUICK.enchainement = null;
+        // La flèche ↶ garde le pivot de la magie : ses fantômes resteraient
+        // dessinés sous la carte.
+        if (state?.selectedActionType) {
+          try { cancelSelectedCard(); } catch (_) { }
+          tutoRender();
+        }
         quickPoserRepere(null);
         quickMettreEnAvant(null);
         quickOuvrirCarte(`${quickMedaillons(QK_CHAPITRES.length)}
@@ -62626,6 +64653,939 @@
           actif: QUICK.active, intro: QUICK.intro, tour: QUICK.tour, etape: QUICK.etape, fini: QUICK.fini,
           rival: !!QUICK.relais, total: QUICK_TOURS.length, cles: { ...QUICK.cles }
         })
+      };
+      /* =====================================================================
+         LA TABLE D'OS — apprendre le jeu en affrontant un squelette
+
+         Ossian, un squelette mage géant, est assis derrière le plateau. Le
+         joueur ne connaît pas les règles : il ne sait que se déplacer. Le duel
+         avance en cinq manches, une règle de plus à chaque fois, et Ossian
+         utilise toujours la nouvelle action CONTRE le joueur avant qu'il ne
+         l'ait. Puis une tablette d'os gravée se brise : l'action est à lui.
+
+           I   Déplacer + le but (rapporter une couronne au village)
+           II  Poser une île
+           III Pousser
+           IV  Voler la couronne
+           V   Magie
+           puis un vrai duel complet, en trois couronnes.
+
+         Une manche se gagne à la PREMIÈRE couronne validée. Perdue, on la
+         rejoue. La progression est retenue sur l'appareil.
+
+         Ce fragment ne change aucune règle de la partie normale. Il prépare
+         une partie solo ordinaire (startLocalGame, comme la campagne) puis la
+         restreint le temps d'une manche, par les mêmes points d'entrée que
+         les autres modes : composition des pioches, islandLimitReachedForPlayer
+         (pas d'île en manche I), applyFreeStealCore et beginCrownRecovery (pas
+         de vol avant la manche IV). Tout passe par `state.rules.tableOs`, que
+         la simulation du CPU recopie : Ossian joue avec les mêmes limites.
+
+         Léger par construction : le géant est UN modèle KayKit déjà présent
+         (Skeleton_Mage), figé dans une pose (une seule mise à jour du
+         squelette par changement d'humeur), et les tablettes sont du SVG.
+
+         Point d'entrée : l'événement `ilyos-table-os-requested` (bouton
+         ☠ TABLE D'OS du menu) ou `window.ILYOS_TABLE_OS.ouvrir()`.
+         ===================================================================== */
+
+      const TOS_STOCKAGE = "ilyos-table-os-v1";
+      const TOS_PORTRAIT = "assets/collection/portrait-skeleton-mage.webp";
+      const TOS_ROMAINS = ["I", "II", "III", "IV", "V"];
+
+      /* Une manche : les cartes de la pioche, ce qui est permis, la scène que
+         joue Ossian avant de donner la règle, et l'endroit du HUD où la
+         tablette vient se poser. */
+      const TOS_MANCHES = [
+        { cartes: ["MOVE"], ile: false, vol: false, demo: "couronne", vers: "ov2LeftScore", glyphes: ["MOVE", "CROWN"], ia: "easy" },
+        { cartes: ["MOVE"], ile: true, vol: false, demo: "ile", vers: "ov2Island", glyphes: ["ISLAND"], ia: "easy" },
+        { cartes: ["MOVE", "PUSH"], ile: true, vol: false, demo: "poussee", vers: "ov2Push", glyphes: ["PUSH"], ia: "easy" },
+        { cartes: ["MOVE", "PUSH"], ile: true, vol: true, demo: "vol", vers: "ov2LeftScore", glyphes: ["STEAL"], ia: "easy" },
+        { cartes: ["MOVE", "PUSH", "MAGIC"], ile: true, vol: true, demo: "magie", vers: "ov2Magic", glyphes: ["MAGIC"], ia: "normal" }
+      ];
+      const TOS_DUEL = TOS_MANCHES.length + 1;
+
+      /* Villages : un seul chacun, face à face. Le tien en bas à gauche,
+         celui d'Ossian en haut à droite, sous le regard du géant. */
+      const TOS_VILLAGE_TOI = { r: 10, c: 0 };
+      const TOS_VILLAGE_OSSIAN = { r: 0, c: 10 };
+      const tosMiroir = cells => cells.map(([r, c]) => [10 - r, 10 - c]);
+
+      /* Manche I : pas d'île à poser, donc des sentiers déjà là, larges de
+         deux cases (un gardien seul ne peut pas barrer la route de l'autre). */
+      const TOS_SENTIER = [
+        [[9, 0], [10, 1], [9, 1], [9, 2], [8, 1], [8, 2]],
+        [[7, 2], [7, 3], [6, 2], [6, 3]],
+        [[5, 2], [5, 3]],
+        [[6, 4], [7, 4]]
+      ];
+
+      const TOS = {
+        manche: 0,          // 1 à 5, 6 = duel complet ; 0 hors du mode
+        phase: "off",       // demo | jeu | fin
+        demande: null,
+        enPreparation: null,
+        geant: null,
+        pose: null,
+        dom: null,
+        jeton: 0
+      };
+
+      /* ---------- Progression ------------------------------------------- */
+      function tosCharger() {
+        try {
+          const brut = JSON.parse(localStorage.getItem(TOS_STOCKAGE) || "null");
+          return { atteinte: Math.max(1, Math.min(TOS_DUEL, Number(brut?.atteinte) || 1)), vaincu: !!brut?.vaincu };
+        } catch (_) { return { atteinte: 1, vaincu: false }; }
+      }
+      function tosEnregistrer(p) {
+        try { localStorage.setItem(TOS_STOCKAGE, JSON.stringify(p)); } catch (_) { }
+      }
+
+      function tosRegles(source = state) { return source?.rules?.tableOs || null; }
+      function tosManche(source = state) {
+        const t = tosRegles(source);
+        return t ? TOS_MANCHES[t.manche - 1] || null : null;
+      }
+
+      /* ---------- Limites de la manche (jeu réel ET simulation) ---------- */
+      const tosLimiteIleBase = islandLimitReachedForPlayer;
+      islandLimitReachedForPlayer = function islandLimitReachedForPlayerTableOs(playerId) {
+        const m = tosManche();
+        if (m && !m.ile) return true;
+        return tosLimiteIleBase(playerId);
+      };
+      const tosFinPoseBase = finParPoseImpossible;
+      finParPoseImpossible = function finParPoseImpossibleTableOs(playerId) {
+        const m = tosManche();
+        if (m && !m.ile) return false;
+        return tosFinPoseBase(playerId);
+      };
+      const tosVolBase = applyFreeStealCore;
+      applyFreeStealCore = function applyFreeStealCoreTableOs(...args) {
+        const m = tosManche();
+        if (m && !m.vol) return null;
+        return tosVolBase(...args);
+      };
+      const tosRecuperationBase = beginCrownRecovery;
+      beginCrownRecovery = function beginCrownRecoveryTableOs(claimers, options = {}) {
+        const m = tosManche();
+        if (m && !m.vol && options.stealTargetId) {
+          tosRefusScelle();
+          return false;
+        }
+        return tosRecuperationBase(claimers, options);
+      };
+
+      // Portrait et nom d'Ossian dans le HUD.
+      const tosPortraitBase = progressionPortraitDuJoueur;
+      progressionPortraitDuJoueur = function progressionPortraitDuJoueurTableOs(joueur) {
+        if (tosRegles() && joueur && joueur.id === 1) return TOS_PORTRAIT;
+        return tosPortraitBase(joueur);
+      };
+
+      /* Caméra plus basse (24° au lieu de 37°) : le géant se voit derrière le
+         plateau. Le réglage public de l'inclinaison de face est posé le temps
+         du mode, puis rendu tel quel ; le téléphone garde son cadrage. */
+      const TOS_INCLINAISON = 24;
+      function tosCamera(actif) {
+        if (actif) {
+          if (!("inclinaisonAvant" in TOS)) TOS.inclinaisonAvant = window.ILYOS_FRONT_PITCH_DEG;
+          if (kaykitVueTelephone()) return;
+          window.ILYOS_FRONT_PITCH_DEG = TOS_INCLINAISON;
+          try { window.ILYOS_applyFrontCameraPreset?.(); } catch (_) { }
+        } else if ("inclinaisonAvant" in TOS) {
+          window.ILYOS_FRONT_PITCH_DEG = TOS.inclinaisonAvant;
+          delete TOS.inclinaisonAvant;
+        }
+      }
+
+      /* ---------- Mise en place ---------------------------------------- */
+      function tosPioche(joueurId, cartes) {
+        const compo = CARD_BLUEPRINTS.map(a => (cartes.includes(a) ? a : "MOVE"));
+        return createDeck(joueurId, compo);
+      }
+
+      function tosInstaller(demande) {
+        if (!state) return;
+        const n = demande.manche;
+        const m = TOS_MANCHES[n - 1] || null;
+        state.rules = {
+          ...(state.rules || {}),
+          disableSecondCrown: n !== TOS_DUEL,
+          tableOs: { manche: n }
+        };
+        const [toi, ossian] = state.players;
+        toi.villages = [{ ...TOS_VILLAGE_TOI }];
+        toi.village = { ...TOS_VILLAGE_TOI };
+        ossian.villages = [{ ...TOS_VILLAGE_OSSIAN }];
+        ossian.village = { ...TOS_VILLAGE_OSSIAN };
+        ossian.name = "OSSIAN";
+        ossian.nomPropre = true;
+        ossian.heros = "heroSkeletonMinion";
+        state.aiDifficulty = m ? m.ia : "normal";
+        if (m) {
+          state.players.forEach((p, i) => {
+            p.deck = tosPioche(i, m.cartes);
+            p.hand = [];
+            p.discard = [];
+            p.reserveCards = [];
+            p.stash = { MOVE: 0, PUSH: 0, MAGIC: 0 };
+          });
+        }
+        tosPlateau(n);
+        state.currentPlayer = 0;
+        state.islandPlacedThisTurn = m ? !m.ile : false;
+        state.tableOsDemo = !!m;
+        try { clearKayKitVillages(); } catch (_) { }
+      }
+
+      // La position de départ de la manche (la démonstration la rejoue après).
+      function tosPlateau(n) {
+        state.islands = [];
+        state.characters = [];
+        state.nextIslandId = 1;
+        Object.assign(state.artifact, { active: true, carrierId: null, r: CENTER.r, c: CENTER.c });
+        Object.assign(state.secondArtifact, { active: false, carrierId: null, r: CENTER.r, c: CENTER.c });
+        state.couronnesEnAttente = [];
+        state.centerCrownTakenThisTurn = false;
+        if (n === 1) {
+          TOS_SENTIER.forEach(cells => tutoAddIsland(cells, 0));
+          TOS_SENTIER.forEach(cells => tutoAddIsland(tosMiroir(cells), 1));
+          state.characters.push({ id: `tos-${n}-toi`, player: 0, r: 9, c: 1 });
+          state.characters.push({ id: `tos-${n}-os`, player: 1, r: 1, c: 9 });
+        }
+        state.players.forEach(p => { p.score = 0; });
+        state.nextCharId = Math.max(state.nextCharId || 100, 400);
+      }
+
+      /* ---------- Lancement --------------------------------------------- */
+      function tosLancer(n) {
+        TOS.manche = n;
+        const m = TOS_MANCHES[n - 1];
+        const champ = (id, valeur) => { const el = document.getElementById(id); if (el) el.value = valeur; };
+        els.playerCount.value = "1";
+        try { renderSetupFields(); } catch (_) { }
+        champ("boardSizeSelect", "11");
+        champ("startingBoardSelect", "classic");
+        champ("turnTimerSelect", "0");
+        champ("aiDifficultySelect", m ? m.ia : "normal");
+        tosFermer();
+        TOS.demande = { manche: n };
+        try { ensureKayKitAsset("heroSkeletonMage"); ensureKayKitAsset("heroSkeletonMinion"); } catch (_) { }
+        (document.getElementById("altStartBtn") || els.startBtn).click();
+        // Lancé depuis la frise ouverte au menu : le menu s'efface devant la partie.
+        const cadre = document.getElementById("ilyos-menu-v11-frame");
+        if (cadre && !els.gameScreen.classList.contains("hidden")) {
+          cadre.hidden = true;
+          document.body.classList.remove("ilyos-menu-v11-active");
+        }
+      }
+
+      /* « Rejouer » sur l'écran de fin du duel : le duel recommence contre
+         Ossian, pas une partie ordinaire. (replay() demande la dernière
+         Rotation juste avant de relancer : c'est le point d'entrée commun.) */
+      const tosRedemanderBase = rotationRedemanderDerniere;
+      rotationRedemanderDerniere = function rotationRedemanderDerniereTableOs(...args) {
+        const t = tosRegles();
+        if (t) {
+          TOS.jeton++;
+          TOS.duelFini = false;
+          TOS.manche = t.manche;
+          TOS.demande = { manche: t.manche };
+          return undefined;
+        }
+        return tosRedemanderBase(...args);
+      };
+
+      const tosStartBase = startLocalGame;
+      startLocalGame = function startLocalGameTableOs() {
+        const demande = TOS.demande;
+        TOS.demande = null;
+        if (!demande) { TOS.manche = 0; TOS.phase = "off"; tosCamera(false); }
+        TOS.enPreparation = demande;
+        try {
+          return tosStartBase();
+        } finally {
+          TOS.enPreparation = null;
+        }
+      };
+
+      // La plongée d'ouverture passerait à travers le géant : la table est déjà là.
+      const tosPlongeeBase = kaykitPlongeeOuverture;
+      kaykitPlongeeOuverture = function kaykitPlongeeOuvertureTableOs(...args) {
+        if (TOS.enPreparation || tosRegles()) return undefined;
+        return tosPlongeeBase(...args);
+      };
+
+      const tosBeginTurnBase = beginTurn;
+      beginTurn = function beginTurnTableOs(...args) {
+        if (TOS.enPreparation && state && !tosRegles()) {
+          tosInstaller(TOS.enPreparation);
+          TOS.enPreparation = null;
+          tosCamera(true);
+        }
+        /* Manche finie (la frise va s'ouvrir) : plus aucun tour ne commence,
+           sinon le CPU continuerait à poser des îles sous la frise. */
+        if (tosRegles() && TOS.phase === "fin") return undefined;
+        /* Manche qui commence : Ossian montre d'abord la nouvelle règle, mains
+           vides ; le vrai premier tour (pioche, bandeau) ne s'ouvre qu'après. */
+        if (state && state.tableOsDemo && !ilyosSimulationActive) {
+          state.tableOsDemo = false;
+          TOS.phase = "demo";
+          TOS.donne = false;
+          state.inputLocked = true;
+          tosCorps();
+          renderAll();
+          scheduleKayKitSync();
+          const jeton = TOS.jeton;
+          tosAttendreScene(jeton).then(ok => (ok ? tosDemonstration(jeton) : false)).then(fini => {
+            if (!fini || jeton !== TOS.jeton || !tosRegles()) return;
+            TOS.phase = "jeu";
+            tosCorps();
+            tosBeginTurnBase(...args);
+          });
+          return undefined;
+        }
+        const resultat = tosBeginTurnBase(...args);
+        if (tosRegles() && TOS.phase !== "jeu" && TOS.manche === TOS_DUEL) {
+          TOS.phase = "jeu";
+          tosCorps();
+          // Pas de démonstration avant le duel : le géant arrive dès que son modèle est chargé.
+          const jeton = TOS.jeton;
+          tosAttendreScene(jeton).then(() => { if (jeton === TOS.jeton && TOS.geant) scheduleKayKitSync(); });
+        }
+        return resultat;
+      };
+
+      /* Fin de manche : à la première couronne validée. Vérifiée à chaque
+         dessin, comme la victoire de la campagne. */
+      const tosRenderAllBase = renderAll;
+      renderAll = function renderAllTableOs(...args) {
+        const r = tosRenderAllBase(...args);
+        if (ilyosSimulationActive) return r;
+        const t = tosRegles();
+        if (!t) { if (TOS.geant) tosRetirerGeant(); return r; }
+        tosAssurerGeant();
+        if (TOS.phase === "jeu" && t.manche < TOS_DUEL && state.winner === null) {
+          const marque = state.players.findIndex(p => (p.score || 0) >= 1);
+          if (marque >= 0) tosFinManche(marque === 0);
+        }
+        if (t.manche === TOS_DUEL && state.winner !== null && state.winner !== undefined && !TOS.duelFini) {
+          TOS.duelFini = true;
+          if (state.winner === 0) tosEnregistrer({ ...tosCharger(), vaincu: true });
+          tosPoser(state.winner === 0 ? "vaincu" : "rire");
+        }
+        return r;
+      };
+
+      const tosTourCpuBase = runAITurn;
+      runAITurn = function runAITurnTableOs(...args) {
+        if (tosRegles() && TOS.phase === "fin") return Promise.resolve();
+        return tosTourCpuBase(...args);
+      };
+
+      /* Plateau plein sans couronne validée : la manche se départage comme
+         une partie (couronne la plus proche de son village), sans l'écran de
+         victoire d'une vraie partie. */
+      const tosPlateauPleinBase = terminerPartiePlateauPlein;
+      terminerPartiePlateauPlein = function terminerPartiePlateauPleinTableOs(...args) {
+        const t = tosRegles();
+        if (t && t.manche < TOS_DUEL && !ilyosSimulationActive) {
+          if (TOS.phase === "jeu") tosFinManche(state.winner === 0);
+          return undefined;
+        }
+        return tosPlateauPleinBase(...args);
+      };
+
+      function tosFinManche(gagne) {
+        TOS.phase = "fin";
+        state.inputLocked = true;
+        try { aiRunToken++; } catch (_) { }
+        try { stopTurnTimer(); } catch (_) { }
+        const n = tosRegles().manche;
+        tosPoser(gagne ? "vaincu" : "rire");
+        if (gagne) {
+          const p = tosCharger();
+          if (p.atteinte < n + 1) tosEnregistrer({ ...p, atteinte: n + 1 });
+        }
+        setTimeout(() => tosFrise(gagne ? n + 1 : n, { gagne, perdu: !gagne }), 1700);
+      }
+
+      /* ---------- Démonstrations d'Ossian -------------------------------- */
+      // TOS.lenteur > 1 étire les temps morts des démonstrations (captures).
+      const tosPause = ms => new Promise(res => setTimeout(res, ms * (TOS.lenteur || 1)));
+
+      /* La démonstration attend la fin de la plongée d'ouverture et le géant
+         (son modèle est chargé à la demande). */
+      async function tosAttendreScene(jeton) {
+        const debut = performance.now();
+        await tosPause(1200);
+        while (jeton === TOS.jeton && !TOS.geant && performance.now() - debut < 9000) {
+          tosAssurerGeant();
+          await tosPause(200);
+        }
+        await tosPause(500);
+        return jeton === TOS.jeton;
+      }
+
+      async function tosDemonstration(jeton) {
+        const t = tosRegles();
+        const m = tosManche();
+        if (!t || !m || jeton !== TOS.jeton) return false;
+        const vivant = () => jeton === TOS.jeton && tosRegles()?.manche === t.manche;
+        const courant = state.currentPlayer;
+        const mainOssian = state.players[1].hand;
+        tosPoser("geste");
+        try {
+          await TOS_DEMOS[m.demo](vivant);
+        } catch (e) {
+          console.warn("[ILYOS] démonstration d'Ossian interrompue", e);
+        }
+        if (!vivant()) return false;
+        await tosPause(900);
+        // La position de départ revient, la main du joueur reste la sienne.
+        state.players[1].hand = mainOssian;
+        tosPlateau(t.manche);
+        state.currentPlayer = courant;
+        state.phase = "ACTION_SELECT";
+        state.selectedActionType = null;
+        state.selectedCharId = null;
+        state.reachable = new Set();
+        state.islandPlacedThisTurn = !m.ile;
+        tosPoser("repos");
+        renderAll();
+        scheduleKayKitSync();
+        tosPlateauEntier();
+        await tosTablette(m);
+        return vivant();
+      }
+
+      function tosGardien(id, player, r, c) {
+        const g = { id, player, r, c };
+        state.characters.push(g);
+        return g;
+      }
+      function tosDessiner() { renderAll(); scheduleKayKitSync(); }
+      // Retour au plateau entier, cadrage automatique : le géant est dans le champ.
+      function tosPlateauEntier() {
+        if (!kaykit3D || kaykitVueTelephone()) return;
+        try {
+          kaykit3D.vueRapprochee = false;
+          kaykitTelephoneCadrer(null, { duree: 600 });
+          kaykit3D.autoFit = true;
+        } catch (_) { }
+      }
+      function tosSuivre() {
+        /* Les démonstrations se jouent plateau entier : le géant reste dans
+           le cadre, et le geste se lit à sa place sur le plateau. */
+      }
+      async function tosPas(g, chemin, vivant) {
+        for (const [r, c] of chemin) {
+          if (!vivant()) return;
+          g.r = r; g.c = c;
+          const porte = artifactCarriedBy(g.id);
+          if (porte) { porte.r = r; porte.c = c; }
+          try { playSfx("move", { c }); } catch (_) { }
+          tosDessiner();
+          await tosPause(560);
+        }
+      }
+      function tosPreparerTour(type) {
+        state.currentPlayer = 1;
+        state.players[1].hand = [type, "MOVE"].map((action, i) => ({ id: `TOS-${action}-${i}-${Date.now()}`, action, used: false }));
+      }
+
+      const TOS_DEMOS = {
+        // I — Ossian rapporte la couronne à son village : c'est le but.
+        async couronne(vivant) {
+          const g = tosGardien("tos-demo-1", 1, 2, 8);
+          giveArtifactToCharacter(state.artifact, g);
+          Object.assign(state.artifact, { r: 2, c: 8 });
+          tosDessiner();
+          tosSuivre(1, 9);
+          await tosPause(800);
+          tosCarteOs(g, "MOVE");
+          await tosPause(900);
+          await tosPas(g, [[1, 8], [1, 9], [0, 9]], vivant);
+          if (!vivant()) return;
+          state.currentPlayer = 1;
+          scoreCrownsAtTurnStart(state.players[1]);
+          document.body.classList.remove("tos-sans-but");
+          tosPoser("joie");
+          tosDessiner();
+          await tosPause(2200);
+        },
+        // II — Ossian pose une île : un gardien y naît.
+        async ile(vivant) {
+          tosSuivre(1, 9);
+          await tosPause(900);
+          if (!vivant()) return;
+          tutoAddIsland([[1, 10], [1, 9], [2, 9], [2, 8]], 1);
+          try { playSfx("island"); } catch (_) { }
+          tosDessiner();
+          await tosPause(900);
+          if (!vivant()) return;
+          const g = tosGardien("tos-demo-2", 1, 1, 9);
+          try { animateCellPulse(1, 9, "spawn-arrival"); playSfx("spawn"); } catch (_) { }
+          tosDessiner();
+          await tosPause(700);
+          await tosPas(g, [[2, 9], [2, 8]], vivant);
+          await tosPause(900);
+        },
+        // III — Ossian te pousse dans le vide.
+        async poussee(vivant) {
+          const toi = tosGardien("tos-demo-3a", 0, 6, 5);
+          const os = tosGardien("tos-demo-3b", 1, 5, 5);
+          Object.assign(state.artifact, { r: 5, c: 4 }); // la couronne s'écarte : Ossian se tient au centre
+          tosDessiner();
+          tosSuivre(6, 5, .6);
+          await tosPause(1100);
+          if (!vivant()) return;
+          tosCarteOs(os, "PUSH");
+          await tosPause(1000);
+          tosPreparerTour("PUSH");
+          state.phase = "ACTION";
+          state.selectedActionType = "PUSH";
+          state.selectedActionCount = 1;
+          state.pushForceChoice = 1;
+          state.selectedCharId = os.id;
+          state.reachable = new Set(orthogonalNeighbors(5, 5).map(([r, c]) => key(r, c)));
+          handlePushClick(toi.r, toi.c);
+          await tosPause(2400);
+        },
+        // IV — Ossian vole la couronne que tu portais.
+        async vol(vivant) {
+          const toi = tosGardien("tos-demo-4a", 0, 6, 5);
+          const os = tosGardien("tos-demo-4b", 1, 5, 4);
+          tutoAddIsland([[6, 4]], 1);
+          giveArtifactToCharacter(state.artifact, toi);
+          Object.assign(state.artifact, { r: 6, c: 5 });
+          tosDessiner();
+          tosSuivre(6, 5, .6);
+          await tosPause(1000);
+          if (!vivant()) return;
+          await tosPas(os, [[6, 4]], vivant);
+          state.currentPlayer = 1;
+          const couronne = artifactCarriedBy(toi.id);
+          if (couronne && tosVolBase(os.id, couronne.id)) {
+            try { animateCellPulse(os.r, os.c, "crown-burst"); playSfx("crownTake"); } catch (_) { }
+          }
+          tosPoser("joie");
+          tosDessiner();
+          await tosPause(1900);
+        },
+        // V — Ossian fait tourner l'île sous tes pieds.
+        async magie(vivant) {
+          const idIle = tutoAddIsland([[7, 6], [7, 7], [8, 6], [8, 7]], 1);
+          tutoAddIsland([[6, 6]], 1);
+          const toi = tosGardien("tos-demo-5a", 0, 7, 7);
+          const os = tosGardien("tos-demo-5b", 1, 6, 6);
+          tosDessiner();
+          tosSuivre(7, 6, .5);
+          await tosPause(1100);
+          if (!vivant() || !toi) return;
+          tosCarteOs(os, "MAGIC");
+          await tosPause(1000);
+          tosPreparerTour("MAGIC");
+          state.phase = "ACTION";
+          state.selectedActionType = "MAGIC";
+          state.selectedActionCount = 1;
+          state.selectedIslandId = idIle;
+          state.selectedMagicPivot = [7, 6];
+          state.magicPreviewSteps = 1;
+          updateMagicPreview();
+          confirmMagicRotation();
+          await tosPause(2300);
+        }
+      };
+
+      /* ---------- Le géant ------------------------------------------------ */
+      // Place du géant, en cases : rangée derrière le plateau, taille, enfoncement.
+      const TOS_GEANT = { r: -8, hauteur: 8.2, dy: -5.9, incline: 0 };
+      /* Téléphone en portrait : la caméra plonge presque à la verticale. Le
+         géant, plus proche et plus petit, se renverse en arrière pour lever
+         son visage vers elle : sinon on ne voit que le dessus du chapeau. */
+      const TOS_GEANT_TEL = { r: -2, hauteur: 5.6, dy: -4.4, incline: -.9 };
+      const tosReglageGeant = () => (kaykitVueTelephone() ? TOS_GEANT_TEL : TOS_GEANT);
+      const TOS_POSES = {
+        repos: { clip: "Idle", t: 1.2 },
+        geste: { clip: "Spellcast_Raise", t: .5 },
+        joie: { clip: "Cheer", t: .5 },
+        rire: { clip: "Taunt", t: .9 },
+        vaincu: { clip: "Hit_B", t: .25 }
+      };
+
+      function tosAssurerGeant() {
+        if (TOS.geant || !kaykit3D?.assets) return;
+        const src = kaykit3D.assets.get("heroSkeletonMage");
+        if (!src) { try { ensureKayKitAsset("heroSkeletonMage"); } catch (_) { } return; }
+        const modele = THREE.SkeletonUtils?.clone ? THREE.SkeletonUtils.clone(src) : src.clone(true);
+        const groupe = new THREE.Group();
+        groupe.name = "tableOsGeant";
+        groupe.add(modele);
+        modele.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; } });
+        const clips = kaykit3D.assetAnimations.get("heroSkeletonMage") || [];
+        TOS.geant = { groupe, modele, clips, melangeur: new THREE.AnimationMixer(modele), action: null };
+        (kaykit3D.root || kaykit3D.scene).add(groupe);
+        tosPoser(TOS.pose || "repos", true);
+      }
+
+      function tosRetirerGeant() {
+        const g = TOS.geant;
+        TOS.geant = null;
+        if (!g) return;
+        try { g.melangeur.stopAllAction(); } catch (_) { }
+        g.groupe.parent?.remove(g.groupe);
+      }
+
+      /* Une pose = une image figée du clip : le squelette n'est mis à jour
+         qu'ici, jamais à chaque image. */
+      function tosPoser(nom, force = false) {
+        if (!force && TOS.pose === nom && TOS.geant?.posee === nom) return;
+        TOS.pose = nom;
+        const g = TOS.geant;
+        if (!g) return;
+        const pose = TOS_POSES[nom] || TOS_POSES.repos;
+        const clip = g.clips.find(c => c.name === pose.clip) || g.clips.find(c => c.name === "Idle");
+        g.melangeur.stopAllAction();
+        const R = tosReglageGeant();
+        g.groupe.scale.setScalar(1);
+        g.groupe.position.set(0, 0, 0);
+        g.groupe.rotation.set(0, 0, 0);
+        if (clip) {
+          const action = g.melangeur.clipAction(clip);
+          action.reset().play();
+          g.melangeur.update(pose.t);
+        }
+        // Boîte mesurée dans le repère du groupe (échelle 1, à l'origine) :
+        // la matrice monde du groupe et celle de la racine du plateau n'y entrent pas.
+        g.groupe.updateMatrixWorld(true);
+        const boite = new THREE.Box3().setFromObject(g.modele)
+          .applyMatrix4(g.groupe.matrixWorld.clone().invert());
+        const hauteur = Math.max(.01, boite.max.y - boite.min.y);
+        const p0 = kaykitCellPosition(0, 0), p1 = kaykitCellPosition(0, 1);
+        const pas = Math.abs(p1.x - p0.x) || 1;
+        const echelle = R.hauteur * pas / hauteur;
+        g.groupe.scale.setScalar(echelle);
+        g.groupe.rotation.x = R.incline || 0;
+        const ancre = kaykitCellPosition(R.r, (GRID - 1) / 2);
+        g.groupe.position.set(ancre.x, (ancre.y || 0) - boite.min.y * echelle + R.dy * pas, ancre.z);
+        g.posee = nom;
+      }
+
+      /* ---------- Carte d'os jouée par Ossian ---------------------------- */
+      const TOS_IMAGES_CARTES = {
+        MOVE: "assets/cartes/kaykit/deplacer-face.webp",
+        PUSH: "assets/cartes/kaykit/pousser-gazon.webp",
+        MAGIC: "assets/cartes/kaykit/magie-gazon.webp"
+      };
+      function tosEcran(r, c) {
+        if (!kaykit3D?.camera || !kaykit3D.renderer) return null;
+        const v0 = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c));
+        const v = new THREE.Vector3(v0.x, v0.y, v0.z).project(kaykit3D.camera);
+        const cadre = kaykit3D.renderer.domElement.getBoundingClientRect();
+        return { x: cadre.left + (v.x + 1) / 2 * cadre.width, y: cadre.top + (1 - v.y) / 2 * cadre.height };
+      }
+      function tosCarteOs(g, type) {
+        const pt = tosEcran(g.r, g.c);
+        if (!pt) return;
+        const carte = document.createElement("div");
+        carte.className = "tos-carte";
+        carte.innerHTML = `<img src="${TOS_IMAGES_CARTES[type]}" alt="">`;
+        /* Au-dessus du gardien ; trop près du haut (sous le HUD), la carte
+           se pose à côté de lui. */
+        let gauche = pt.x - 128, haut = pt.y - 210;
+        if (haut < 96) { haut = Math.max(96, pt.y - 90); gauche = pt.x + 34; }
+        carte.style.left = `${Math.max(8, Math.min(innerWidth - 136, gauche))}px`;
+        carte.style.top = `${haut}px`;
+        document.body.appendChild(carte);
+        try { playSfx("card"); } catch (_) { }
+        setTimeout(() => carte.classList.add("tos-part"), 1700 * (TOS.lenteur || 1));
+        setTimeout(() => carte.remove(), 2300 * (TOS.lenteur || 1));
+      }
+
+      /* ---------- Tablettes d'os (SVG) ------------------------------------ */
+      const TOS_GLYPHES = {
+        MOVE: `<g transform="translate(26 32)" fill="#3f3222"><g transform="rotate(-18 24 24)"><ellipse cx="17" cy="14" rx="5.1" ry="8.1"/><circle cx="13.2" cy="24.2" r="2.1"/><circle cx="17.1" cy="23.2" r="2.15"/><circle cx="20.7" cy="21.6" r="1.85"/><ellipse cx="31" cy="31.5" rx="5.1" ry="8.1"/><circle cx="27.1" cy="41.1" r="2.1"/><circle cx="31" cy="40.1" r="2.15"/><circle cx="34.6" cy="38.5" r="1.85"/></g></g>`,
+        CROWN: `<g transform="translate(50 58)" fill="#3f3222"><path d="M-20 8 L-22 -12 L-10 -2 L0 -18 L10 -2 L22 -12 L20 8Z"/><rect x="-20" y="11" width="40" height="6" rx="2"/></g>`,
+        ISLAND: `<g transform="translate(50 56)" fill="none" stroke="#3f3222" stroke-width="3.2" stroke-linejoin="round"><path d="M-20 -6 L0 -16 L20 -6 L0 4Z" fill="rgba(63,50,34,.25)"/><path d="M-20 -6 V4 L0 14 L20 4 V-6 M0 4 V14"/><path d="M-12 8 L-6 20 M8 10 L4 22 M14 6 L16 14" stroke-width="2.4"/></g>`,
+        PUSH: `<g transform="translate(26 32)" fill="none" stroke="#3f3222" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 24h23M23 14l10 10-10 10"/><path d="M39 11l2.2 7 6.8 2.2-6.8 2.2-2.2 7-2.2-7-6.8-2.2 6.8-2.2 2.2-7Z" fill="#3f3222" stroke-width="1"/></g>`,
+        STEAL: `<g transform="translate(50 56)" fill="#3f3222"><path d="M-17 -2 L-18 -16 L-9 -9 L-1 -20 L7 -9 L16 -16 L15 -2Z"/><rect x="-17" y="0" width="32" height="5" rx="2"/><path d="M-12 18 H14 M8 12 L15 18 L8 24" stroke="#3f3222" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></g>`,
+        MAGIC: `<g transform="translate(26 32)" fill="none" stroke="#3f3222" stroke-width="3.4" stroke-linejoin="round"><path d="M24 6 L42 24 L24 42 L6 24Z" fill="rgba(63,50,34,.18)"/><path d="M24 15 L33 24 L24 33 L15 24Z" fill="#3f3222"/><path d="M36 5 a16 16 0 0 1 7 9" stroke-linecap="round"/><path d="M44 9 l-1 6 -5 -2" stroke-linecap="round"/></g>`,
+        CRANE: `<g transform="translate(50 56)" fill="none" stroke="#3f3222" stroke-width="3" stroke-linejoin="round"><path d="M-15 2 Q-16 -19 0 -20 Q16 -19 15 2 Q14 8 9 9 L9 15 L-9 15 L-9 9 Q-14 8 -15 2Z" fill="rgba(63,50,34,.12)"/><circle cx="-6.5" cy="-2" r="4.2" fill="#3f3222"/><circle cx="6.5" cy="-2" r="4.2" fill="#3f3222"/><path d="M0 4 L-2 8 L2 8Z" fill="#3f3222" stroke-width="1.5"/><path d="M-4 15 V11 M0 15 V11 M4 15 V11" stroke-width="2"/></g>`
+      };
+
+      function tosGlyphe(noms) {
+        if (noms.length === 2) {
+          return `<g transform="translate(0 10)">${TOS_GLYPHES[noms[0]]}</g><g transform="translate(20 -18) scale(.6)">${TOS_GLYPHES[noms[1]]}</g>`;
+        }
+        return TOS_GLYPHES[noms[0]] || TOS_GLYPHES.CRANE;
+      }
+
+      function tosTabletteSvg(glyphe, { scellee = false, fissures = true } = {}) {
+        const id = `tos${Math.random().toString(36).slice(2, 7)}`;
+        return `<svg viewBox="0 0 100 112" aria-hidden="true"><defs>
+          <linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${scellee
+            ? '<stop offset="0" stop-color="#c8bda4"/><stop offset="1" stop-color="#776b54"/>'
+            : '<stop offset="0" stop-color="#f3ead6"/><stop offset=".55" stop-color="#d6c7a3"/><stop offset="1" stop-color="#a8966f"/>'}</linearGradient></defs>
+          <path d="M10 6 Q30 1 50 4 Q72 1 90 7 Q96 30 94 55 Q97 80 91 104 Q70 109 50 106 Q28 110 9 104 Q3 80 6 55 Q3 30 10 6Z" fill="url(#${id})" stroke="#5b4a32" stroke-width="2.2"/>
+          <path d="M16 12 Q30 9 46 11" stroke="rgba(255,255,255,.55)" stroke-width="2" fill="none" stroke-linecap="round"/>
+          ${fissures ? '<path d="M70 8 L64 24 L71 33 L63 47" stroke="#4a3b27" stroke-width="1.6" fill="none" opacity=".75"/><path d="M12 78 L24 82 L28 95" stroke="#4a3b27" stroke-width="1.4" fill="none" opacity=".6"/><path d="M88 70 L80 76" stroke="#4a3b27" stroke-width="1.3" fill="none" opacity=".6"/>' : ""}
+          ${glyphe}</svg>`;
+      }
+
+      /* Les boutons du dock encore inconnus portent le sceau d'Ossian. Le sceau
+         est un enfant du bouton : il suit le dock quelle que soit sa mise en
+         page (PC, téléphone). */
+      function tosSceaux() {
+        const t = tosRegles();
+        /* Pendant la démonstration, l'action montrée reste scellée : elle ne
+           s'ouvre qu'à l'arrivée de la tablette gagnée. */
+        const n = t ? t.manche - (TOS.phase === "demo" && !TOS.donne ? 1 : 0) : TOS_DUEL;
+        const scelles = { ov2Island: n < 2, ov2Push: n < 3, ov2Magic: n < 5 };
+        Object.entries(scelles).forEach(([id, scelle]) => {
+          const b = document.getElementById(id);
+          if (!b) return;
+          b.classList.toggle("tos-scelle", !!scelle);
+          let sceau = b.querySelector(":scope > .tos-sceau");
+          if (scelle && !sceau) {
+            sceau = document.createElement("span");
+            sceau.className = "tos-sceau";
+            sceau.innerHTML = tosTabletteSvg(TOS_GLYPHES.CRANE, { scellee: true });
+            b.appendChild(sceau);
+          } else if (!scelle && sceau) sceau.remove();
+        });
+      }
+
+      function tosRefusScelle() {
+        document.querySelectorAll(".tos-scelle").forEach(b => {
+          b.classList.remove("tos-secoue");
+          void b.offsetWidth;
+          b.classList.add("tos-secoue");
+        });
+      }
+
+      // La tablette gagnée se brise, puis file se poser sur l'action apprise.
+      async function tosTablette(m) {
+        tosStyle();
+        const cible = document.getElementById(m.vers);
+        const voile = document.createElement("div");
+        voile.className = "tos-don";
+        voile.innerHTML = `<div class="tos-don-tab">${tosTabletteSvg(tosGlyphe(m.glyphes))}</div>
+          ${[0, 1, 2, 3, 4].map(i => `<span class="tos-eclat tos-eclat-${i}">${tosTabletteSvg(TOS_GLYPHES.CRANE, { scellee: true, fissures: false })}</span>`).join("")}`;
+        document.body.appendChild(voile);
+        try { playSfx("crown"); } catch (_) { }
+        await tosPause(1500);
+        const tab = voile.querySelector(".tos-don-tab");
+        if (cible && tab) {
+          const a = tab.getBoundingClientRect();
+          const b = cible.getBoundingClientRect();
+          const dx = b.left + b.width / 2 - (a.left + a.width / 2);
+          const dy = b.top + b.height / 2 - (a.top + a.height / 2);
+          tab.style.transform = `translate(${dx}px, ${dy}px) scale(.28) rotate(6deg)`;
+          tab.style.opacity = ".2";
+        }
+        voile.classList.add("tos-don-part");
+        await tosPause(700);
+        voile.remove();
+        TOS.donne = true;
+        tosSceaux();
+        if (m.vers === "ov2LeftScore") document.body.classList.remove("tos-sans-but");
+        if (cible) {
+          cible.classList.add("tos-halo");
+          setTimeout(() => cible.classList.remove("tos-halo"), 2600);
+        }
+      }
+
+      /* ---------- Frise des manches ---------------------------------------- */
+      function tosFermer() {
+        if (TOS.dom) { TOS.dom.remove(); TOS.dom = null; }
+      }
+
+      function tosFrise(prochaine, { gagne = false, perdu = false } = {}) {
+        tosStyle();
+        tosFermer();
+        const p = tosCharger();
+        const atteinte = Math.max(p.atteinte, prochaine);
+        const voile = document.createElement("div");
+        voile.className = "tos-frise-voile";
+        const tablettes = TOS_MANCHES.map((m, i) => {
+          const n = i + 1;
+          const ouverte = n < atteinte;
+          const eveil = n === Math.min(prochaine, TOS_MANCHES.length) && prochaine <= TOS_MANCHES.length;
+          const classe = eveil ? "tos-eveil" : ouverte ? "tos-ouverte" : "tos-fermee";
+          // Une manche déjà atteinte se rejoue : toucher sa tablette la choisit.
+          const choix = n <= atteinte ? ` data-tos-manche="${n}" role="button" tabindex="0" aria-label="Manche ${TOS_ROMAINS[i]}"` : "";
+          return `<div class="tos-case ${classe}"${choix}><div class="tos-tab">${tosTabletteSvg(ouverte || eveil ? tosGlyphe(m.glyphes) : TOS_GLYPHES.CRANE,
+            { scellee: !(ouverte || eveil), fissures: !ouverte })}</div><b>${TOS_ROMAINS[i]}</b></div>`;
+        }).join("");
+        const finale = prochaine > TOS_MANCHES.length;
+        voile.innerHTML = `<div class="tos-frise${finale ? " tos-finale" : ""}${perdu ? " tos-perdu" : ""}">${tablettes}</div>
+          <div class="tos-actions">
+            <button type="button" class="tos-bouton" data-tos="quitter" aria-label="Retour au menu" title="Menu">☰</button>
+            <button type="button" class="tos-bouton tos-jouer" data-tos="jouer" aria-label="${finale ? "Duel" : perdu ? "Rejouer la manche" : "Jouer la manche"}" title="${finale ? "Duel" : TOS_ROMAINS[prochaine - 1] || ""}">${perdu ? "↻" : finale ? "♛" : "▶"}</button>
+          </div>`;
+        voile.addEventListener("click", ev => {
+          const manche = Number(ev.target.closest("[data-tos-manche]")?.dataset.tosManche);
+          if (manche && manche !== prochaine) { tosFrise(manche); return; }
+          const action = ev.target.closest("[data-tos]")?.dataset.tos;
+          if (action === "jouer") { TOS.jeton++; TOS.duelFini = false; tosLancer(Math.min(prochaine, TOS_DUEL)); }
+          else if (action === "quitter") tosQuitter();
+        });
+        voile.addEventListener("keydown", ev => {
+          if ((ev.key === "Enter" || ev.key === " ") && ev.target.dataset?.tosManche) { ev.preventDefault(); ev.target.click(); }
+        });
+        document.body.appendChild(voile);
+        TOS.dom = voile;
+        if (gagne) { try { playSfx("crown"); } catch (_) { } }
+      }
+
+      function tosOuvrir() {
+        const p = tosCharger();
+        tosFrise(p.vaincu ? TOS_DUEL : p.atteinte);
+      }
+
+      function tosQuitter() {
+        tosFermer();
+        TOS.jeton++;
+        state = null;
+        try { location.reload(); } catch (_) { }
+      }
+
+      /* ---------- Habillage --------------------------------------------- */
+      function tosCorps() {
+        tosStyle();
+        const t = tosRegles();
+        document.body.classList.toggle("table-os", !!t);
+        document.body.classList.toggle("tos-sans-but", !!t && t.manche === 1 && TOS.phase === "demo");
+        document.body.classList.toggle("tos-demo", !!t && TOS.phase === "demo");
+        document.body.classList.toggle("tos-manche", !!t && t.manche < TOS_DUEL);
+        tosSceaux();
+      }
+
+      // Le dock est redessiné par le HUD : les sceaux sont replacés à chaque fois.
+      const tosRenderControlsBase = typeof renderControls === "function" ? renderControls : null;
+      if (tosRenderControlsBase) {
+        renderControls = function renderControlsTableOs(...args) {
+          const r = tosRenderControlsBase(...args);
+          if (!ilyosSimulationActive && document.body.classList.contains("table-os")) {
+            if (!tosRegles()) { document.body.classList.remove("table-os", "tos-sans-but", "tos-demo", "tos-manche"); document.querySelectorAll(".tos-sceau").forEach(s => s.remove()); document.querySelectorAll(".tos-scelle").forEach(b => b.classList.remove("tos-scelle")); }
+            else tosSceaux();
+          }
+          return r;
+        };
+      }
+
+      function tosStyle() {
+        if (document.getElementById("ilyos-table-os-style")) return;
+        const st = document.createElement("style");
+        st.id = "ilyos-table-os-style";
+        st.textContent = `
+          body.table-os #hudV2Instruction, body.table-os #ov2Instruction { visibility: hidden !important; }
+          body.table-os #ov2Toast, body.table-os #hudV2Toast { visibility: hidden !important; }
+          /* Le bandeau « Couronne validée · 1 / 3 » compte un duel en 3 couronnes : une manche se joue en une seule. */
+          body.tos-manche .cv-bandeau { display: none !important; }
+          body.tos-sans-but #ov2LeftScore, body.tos-sans-but #ov2RightScore { opacity: .12; }
+          body.table-os[data-visual-mode="alternative"] #gameScreen #ilyosHudOrganicV2 .ov2-action.tos-scelle.tos-scelle.tos-scelle {
+            display: flex !important; position: relative; pointer-events: auto; cursor: default;
+            background: none !important; border-color: transparent !important; box-shadow: none !important; filter: none !important;
+          }
+          body.table-os #ilyosHudOrganicV2 .ov2-action.tos-scelle::before, body.table-os #ilyosHudOrganicV2 .ov2-action.tos-scelle::after { opacity: 0 !important; }
+          body.table-os #ilyosHudOrganicV2 .ov2-action.tos-scelle > :not(.tos-sceau) { visibility: hidden !important; }
+          .tos-sceau { position: absolute; left: 50%; top: 50%; height: 104%; aspect-ratio: 100 / 112; transform: translate(-50%, -50%);
+            filter: drop-shadow(0 5px 8px rgba(0,0,0,.55)); pointer-events: none; z-index: 3; }
+          .tos-sceau svg, .tos-tab svg, .tos-don-tab svg, .tos-eclat svg { width: 100%; height: 100%; display: block; overflow: visible; }
+          /* Le dock du téléphone taille les icônes de ses boutons et les découpe en
+             hexagone : la tablette scellée garde sa taille et sa forme. */
+          html body.table-os[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-action.tos-scelle .tos-sceau svg,
+          html body.table-os[data-visual-mode] #gameScreen #ilyosHudOrganicV2 #ov2Island.tos-scelle .tos-sceau svg {
+            width: 100% !important; height: 100% !important; flex: none !important; }
+          html body.table-os[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-action.tos-scelle.tos-scelle,
+          html body.table-os[data-visual-mode] #gameScreen #ilyosHudOrganicV2 #ov2Island.tos-scelle.tos-scelle {
+            clip-path: none !important; background: none !important; border-color: transparent !important; box-shadow: none !important; }
+          .tos-secoue .tos-sceau { animation: tosSecoue .38s ease-out 1; }
+          @keyframes tosSecoue { 0%,100% { transform: translate(-50%,-50%) } 25% { transform: translate(-56%,-50%) rotate(-4deg) } 60% { transform: translate(-45%,-50%) rotate(3deg) } }
+          .tos-halo { box-shadow: 0 0 0 2px rgba(240,228,200,.95), 0 0 26px 8px rgba(236,222,190,.55) !important; border-radius: 18px; }
+          .tos-carte { position: fixed; z-index: 70; width: 112px; aspect-ratio: 5 / 7; padding: 9px; border-radius: 10px; pointer-events: none;
+            background: linear-gradient(160deg, #f1e8d2, #c9b994 55%, #9f8e6c); transform: rotate(-7deg) translateY(16px); opacity: 0;
+            box-shadow: 0 10px 24px rgba(0,0,0,.6), 0 0 22px rgba(236,222,190,.45); animation: tosCarte .35s ease-out forwards;
+            transition: opacity .5s ease, transform .5s ease; }
+          .tos-carte::after { content: ""; position: absolute; inset: 9px; border-radius: 6px; box-shadow: inset 0 0 0 1.5px rgba(70,52,30,.55); }
+          /* Cadre d'os : une articulation bombée à chaque coin. */
+          .tos-carte::before { content: ""; position: absolute; inset: -7px; pointer-events: none;
+            background:
+              radial-gradient(circle at 9px 9px, #f6efdc 0 7px, #b9a77f 8px, transparent 9px),
+              radial-gradient(circle at calc(100% - 9px) 9px, #f6efdc 0 7px, #b9a77f 8px, transparent 9px),
+              radial-gradient(circle at 9px calc(100% - 9px), #f6efdc 0 7px, #b9a77f 8px, transparent 9px),
+              radial-gradient(circle at calc(100% - 9px) calc(100% - 9px), #f6efdc 0 7px, #b9a77f 8px, transparent 9px); }
+          .tos-carte img { width: 100%; height: 100%; object-fit: cover; border-radius: 7px; display: block; filter: sepia(.25) saturate(.85); }
+          .tos-carte.tos-part { opacity: 0 !important; transform: rotate(-7deg) translateY(-30px) !important; }
+          @keyframes tosCarte { to { opacity: 1; transform: rotate(-7deg) translateY(0); } }
+          .tos-don { position: fixed; inset: 0; z-index: 72; pointer-events: none; }
+          .tos-don-tab { position: absolute; left: 50%; top: 46%; width: 150px; height: 168px; margin: -84px 0 0 -75px;
+            filter: drop-shadow(0 0 22px rgba(240,226,190,.8)) drop-shadow(0 10px 14px #000);
+            animation: tosApparait .5s cubic-bezier(.2,1.4,.4,1) 1 both; transition: transform .7s cubic-bezier(.5,0,.3,1), opacity .7s ease; }
+          @keyframes tosApparait { from { transform: scale(.4) rotate(-12deg); opacity: 0 } to { transform: none; opacity: 1 } }
+          .tos-eclat { position: absolute; left: 50%; top: 46%; width: 30px; height: 34px; margin: -17px 0 0 -15px; opacity: 0;
+            animation: tosEclat 1.1s ease-out .45s 1 forwards; }
+          @keyframes tosEclat { 0% { opacity: .9; transform: translate(0,0) } 100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) } }
+          .tos-eclat-0 { --dx: -120px; --dy: -40px; --rot: -70deg } .tos-eclat-1 { --dx: 110px; --dy: -70px; --rot: 60deg }
+          .tos-eclat-2 { --dx: 90px; --dy: 70px; --rot: 120deg } .tos-eclat-3 { --dx: -90px; --dy: 80px; --rot: -110deg }
+          .tos-eclat-4 { --dx: 10px; --dy: -120px; --rot: 30deg }
+          .tos-frise-voile { position: fixed; inset: 0; z-index: 2147483100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 42px;
+            background: radial-gradient(ellipse at 50% 55%, rgba(8,6,14,.35), rgba(8,6,14,.86)); }
+          .tos-frise { display: flex; gap: clamp(10px, 2.2vw, 28px); align-items: flex-end; }
+          .tos-case { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+          .tos-case .tos-tab { width: clamp(72px, 10vw, 134px); aspect-ratio: 100 / 112; filter: drop-shadow(0 8px 14px #000); }
+          .tos-case.tos-eveil .tos-tab { width: clamp(92px, 13vw, 170px); filter: drop-shadow(0 0 22px rgba(240,226,190,.85)) drop-shadow(0 8px 14px #000); }
+          .tos-case b { font: 600 clamp(15px, 1.6vw, 22px)/1 'Cinzel', Georgia, serif; color: #e9dcc0; letter-spacing: .12em; text-shadow: 0 2px 6px #000; }
+          .tos-case.tos-fermee b { color: rgba(233,220,192,.35); }
+          .tos-case[data-tos-manche] { cursor: pointer; }
+          .tos-case[data-tos-manche]:not(.tos-eveil):hover .tos-tab { filter: drop-shadow(0 0 12px rgba(240,226,190,.5)) drop-shadow(0 8px 14px #000); }
+          .tos-case[data-tos-manche]:focus-visible { outline: 3px solid #f3d27f; outline-offset: 6px; border-radius: 10px; }
+          .tos-actions { display: flex; gap: 18px; }
+          .tos-bouton { width: 64px; height: 64px; border-radius: 50%; border: 2px solid #5b4a32; cursor: pointer; font: 600 26px/1 Georgia, serif; color: #3f3222;
+            background: radial-gradient(circle at 35% 30%, #f3ead6, #cdbd98 60%, #9f8e6c); box-shadow: 0 8px 18px rgba(0,0,0,.6); }
+          .tos-bouton.tos-jouer { width: 84px; height: 84px; font-size: 34px; box-shadow: 0 0 24px rgba(240,226,190,.55), 0 8px 18px rgba(0,0,0,.6); }
+          .tos-bouton:hover { filter: brightness(1.08); }
+          .tos-bouton:focus-visible { outline: 3px solid #f3d27f; outline-offset: 3px; }
+          @media (prefers-reduced-motion: reduce) { .tos-don-tab, .tos-eclat, .tos-carte, .tos-secoue .tos-sceau { animation: none !important; } .tos-carte { opacity: 1; } }
+        `;
+        document.head.appendChild(st);
+      }
+
+      window.addEventListener("ilyos-table-os-requested", () => tosOuvrir());
+      // Téléphone tourné : le géant reprend la place qui va avec le cadrage.
+      window.addEventListener("resize", () => { if (TOS.geant) setTimeout(() => tosPoser(TOS.pose || "repos", true), 300); }, { passive: true });
+
+      window.ILYOS_TABLE_OS = {
+        ouvrir: tosOuvrir,
+        // Accès direct à une manche (tests, captures) ; 6 = duel complet.
+        lancer: n => { TOS.jeton++; TOS.duelFini = false; tosLancer(Math.max(1, Math.min(TOS_DUEL, n | 0))); },
+        frise: (n = 1, options = {}) => tosFrise(n, options),
+        poser: nom => tosPoser(nom, true),
+        lenteur: (f = 1) => { TOS.lenteur = Math.max(1, Number(f) || 1); return TOS.lenteur; },
+        // Réglage de la place du géant (captures) : { r, hauteur, dy } en cases.
+        geant: (reglage = {}) => { const R = tosReglageGeant(); Object.assign(R, reglage); tosPoser(TOS.pose || "repos", true); return { ...R }; },
+        etat: () => ({
+          manche: tosRegles()?.manche || 0, phase: TOS.phase, geant: !!TOS.geant, pose: TOS.pose, progression: tosCharger(),
+          // Ce que chacun peut jouer et ce qu'il a déjà posé (bancs).
+          cartes: state ? state.players.map(p => [...(p.deck || []), ...(p.hand || []), ...(p.discard || [])].map(c => c.action)) : [],
+          iles: state ? state.players.map(p => state.islands.filter(i => i.owner === p.id).length) : [],
+          scores: state ? state.players.map(p => p.score || 0) : [],
+          frise: !!document.querySelector(".tos-frise"),
+          tour: state ? { n: state.turn, joueur: state.currentPlayer, cpu: !!state.aiThinking, verrou: !!state.inputLocked, gagnant: state.winner } : null
+        }),
+        /* Banc : le CPU joue aussi ta place, pour vérifier qu'il respecte les
+           règles de la manche (pas d'île en I, pas de vol avant IV). */
+        toutCPU: () => {
+          if (!tosRegles() || TOS.phase !== "jeu") return false;
+          state.players.forEach(p => { p.isAI = true; });
+          const jeton = ++aiRunToken;
+          setTimeout(() => runAITurn(jeton), 50);
+          return true;
+        }
       };
       /* =====================================================================
          PROGRESSION DU JOUEUR — niveau, XP, quêtes et offrande du jour
@@ -66587,6 +69547,7 @@
         carte?.querySelectorAll("select[data-pas], select[data-seg], select[data-compteur]").forEach(lierListeMenu);
         [els.customPaidIslandsCheckbox, els.customScorerLeavesCheckbox, document.getElementById("customImmediateScoreCheckbox"),
           document.getElementById("customWallsCheckbox"), document.getElementById("customPortalsCheckbox"), document.getElementById("customArmyCheckbox"),
+          document.getElementById("symmetricFirstNoSummonCheckbox"),
           els.symmetricAllowDissolveCheckbox]
           .forEach(caseACocher => caseACocher?.addEventListener("change", majMenuPerso));
 

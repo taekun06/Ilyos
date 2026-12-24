@@ -534,8 +534,11 @@
          que l'IA et le planner la voient aussi. */
       const CREATURES_FORCE_FATALE = 3;
       const creaturesResoudrePousseeBase = resoudrePousseeBloc;
-      resoudrePousseeBloc = function resoudrePousseeBlocCreatures(startR, startC, dr, dc, force) {
-        const plan = creaturesResoudrePousseeBase(startR, startC, dr, dc, force);
+      /* Les options (`depuisMur`) passent telles quelles : sans elles, un
+         mur poussé de face ne balayait jamais sa file, car la base croyait
+         qu'on poussait la première pièce à travers ce même mur. */
+      resoudrePousseeBloc = function resoudrePousseeBlocCreatures(startR, startC, dr, dc, force, options) {
+        const plan = creaturesResoudrePousseeBase(startR, startC, dr, dc, force, options);
         if (!plan || Math.floor(force || 1) < CREATURES_FORCE_FATALE || !creaturesActives()) return plan;
         let tues = 0;
         plan.mouvements.forEach(mv => {

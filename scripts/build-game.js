@@ -70,6 +70,9 @@ const fragmentNames = [
   // Campagne coop « L'Archipel qui s'éteint » (maquette, acte I) : enveloppe
   // les modes ci-dessus (effondrement, rotation, tour d'équipe).
   'campagne.js',
+  // Aventure solo (Grande Traversée) : enveloppe les mêmes points que la
+  // campagne (pose, sanctuaire, début de tour, rendu, sync 3D), après elle.
+  'aventure.js',
   // Moteur/scénario historique « La Première Ascension ».
   'tutorial.js',
   // Nouvelle première découverte. Réutilise le moteur ci-dessus et conserve
@@ -91,6 +94,10 @@ const fragmentNames = [
   // Quick : apprendre toutes les règles en quelques scènes, à la souris.
   // Mêmes fabriques que les énigmes (tutoAddIsland, tutoRender).
   'quick.js',
+  // La Table d'os : duel contre Ossian, le squelette, en cinq manches qui
+  // ajoutent chacune une règle. Enveloppe startLocalGame, beginTurn et
+  // renderAll après la campagne, et les limites (île, vol) du moteur.
+  'table-os.js',
   // Profil du joueur : XP et niveau. N'appelle que des fonctions déjà
   // déclarées ; l'écran de fin, les puzzles et les tutoriels l'appellent.
   'progression.js',
