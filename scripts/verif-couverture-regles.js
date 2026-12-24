@@ -205,6 +205,18 @@ const assert = require('node:assert/strict');
             return creaturesPrendreButin(butin) && creaturesButinEnAttente(0) === 0
               && paquetTaille(state.players[0]) !== avant;
           }) };
+        /* CATAPULTE (option rules.catapulte, maquette du 24/12) : A lance son
+           allié porteur B par-dessus un trou, vers son village (0,0). */
+        benchPoserPosition({ seed: 7, islandPlacedThisTurn: true, aiPlayer: 0, rules: { catapulte: true },
+          islands: [{ owner: 0, cells: [[3,1],[3,3],[3,4]] }, { owner: 1, cells: [[8,8]] }],
+          characters: [{ id: 'A', player: 0, r: 3, c: 4 }, { id: 'B', player: 0, r: 3, c: 3 }, { id: 'E', player: 1, r: 8, c: 8 }],
+          crowns: [{ r: 3, c: 3, carrierId: 'B', active: true }, null],
+          hands: [['PUSH'], []] });
+        state.currentPlayer = 0;
+        const catapulte = avecGrilleTerre(() => plannerCandidatsPush(0)).find(a => a.catapulte) || null;
+        resultat.CATAPULTE = { genere: !!catapulte,
+          applique: !!catapulte && withSimulatedState(cloneStateForSimulation(), () =>
+            !!plannerAppliquerAction(catapulte) && characterById('B').c === 1 && !!state.catapulteCeTour) };
         state.characters = state.characters.filter(c => !c.creature);
         /* ROTATION · CARTES À POUVOIR (rotation-pouvoirs.js, 24/12) : le CPU
            choisit chaque carte cochée par Taekun (plannerChoisirPouvoir) et

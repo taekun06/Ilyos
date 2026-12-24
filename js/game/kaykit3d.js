@@ -12946,13 +12946,16 @@
             // désormais glisser : c'est court, mais c'est ce qui rend la poussée
             // lisible. Seuil sur la distance pour ne pas déclencher un glissement
             // sur un simple recalage de surface.
+            const vol = movedLogically ? kaykitPrendreVolCatapulte(id) : 0;
             if (movedLogically && delta > .05 && !kaykitReducedMotion()) {
               visual.shove = {
                 // Glisse au contact (après l'arrêt bref s'il y en a un).
                 startedAt: performance.now() + kaykitAvantDepart(),
-                duration: 240,
+                duration: vol ? 300 + vol * 90 : 240,
                 from: visual.wrapper.position.clone(),
-                to: new THREE.Vector3(p.x, p.y, p.z)
+                to: new THREE.Vector3(p.x, p.y, p.z),
+                // Catapulte : un arc au-dessus du vide, plus haut quand il va loin.
+                arc: vol ? .7 + vol * .22 : 0
               };
             } else if (!visual.shove) {
               visual.wrapper.position.set(p.x, p.y, p.z);
@@ -13207,6 +13210,21 @@
         emitVisualEvent("magicCast", { id: visual.id, target });
       }
 
+      /* Catapulte (rules-core.js) : le noyau annonce le vol AVANT de déplacer
+         le gardien ; la synchronisation suivante (glissade ou chute) le lit
+         une fois et dessine un arc au lieu d'une glissade. */
+      function kaykitMarquerVolCatapulte(id, cases) {
+        if (ilyosSimulationActive || !kaykit3D) return;
+        (kaykit3D.volsCatapulte ||= new Map()).set(String(id), { cases, at: performance.now() });
+      }
+      function kaykitPrendreVolCatapulte(id) {
+        const vols = kaykit3D?.volsCatapulte;
+        const vol = vols?.get(String(id));
+        if (!vol) return 0;
+        vols.delete(String(id));
+        return performance.now() - vol.at < 3000 ? vol.cases : 0;
+      }
+
       /** Chute dans le vide : trajectoire courte vers la couche nuageuse. */
       function playCharacterFall(visual, direction = null) {
         if (ilyosSimulationActive) return;
@@ -13235,6 +13253,8 @@
         }
 
         const reduced = kaykitReducedMotion();
+        // Catapulte qui finit dans le vide : le vol garde son arc.
+        const vol = kaykitPrendreVolCatapulte(visual.id);
         // Poussée : la chute commence quand le coup a touché.
         const contact = kaykitAvantContact();
         const depart = kaykitAvantDepart();
@@ -13242,8 +13262,9 @@
           startedAt: performance.now() + depart,
           // `ejectRatio` : part du temps total consacrée au trajet horizontal
           // au-dessus du plateau, avant que la gravité ne prenne le dessus.
-          ejectRatio: to ? .26 : 0,
-          duration: reduced ? 260 : 820,
+          ejectRatio: to ? (vol ? .45 : .26) : 0,
+          arc: vol && to ? .7 + vol * .22 : .12,
+          duration: reduced ? 260 : vol ? 1100 : 820,
           from,
           to,
           fromY: from.y,
@@ -14079,8 +14100,10 @@
             const t = THREE.MathUtils.clamp((now - shove.startedAt) / Math.max(1, shove.duration), 0, 1);
             // Départ vif puis freinage : un corps poussé part d'un coup et
             // ralentit, il n'accélère pas progressivement.
-            const eased = 1 - Math.pow(1 - t, 3);
+            // Un vol de Catapulte avance régulièrement et décrit une cloche.
+            const eased = shove.arc ? t * t * (3 - 2 * t) : 1 - Math.pow(1 - t, 3);
             visual.wrapper.position.lerpVectors(shove.from, shove.to, eased);
+            if (shove.arc) visual.wrapper.position.y += Math.sin(eased * Math.PI) * shove.arc;
             if (t >= 1) {
               visual.wrapper.position.copy(shove.to);
               visual.shove = null;
@@ -14101,7 +14124,7 @@
               const k = t / eject;
               visual.wrapper.position.lerpVectors(fall.from, fall.to, k * (2 - k));
               // Petit soulèvement : le corps est projeté, il ne glisse pas.
-              visual.wrapper.position.y = fall.fromY + Math.sin(k * Math.PI) * .12;
+              visual.wrapper.position.y = fall.fromY + Math.sin(k * Math.PI) * (fall.arc ?? .12);
             } else {
               if (fall.to) visual.wrapper.position.x = fall.to.x, visual.wrapper.position.z = fall.to.z;
               const g = eject >= 1 ? 0 : (t - eject) / (1 - eject);

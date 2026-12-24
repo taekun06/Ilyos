@@ -922,7 +922,7 @@
     const s = typeof source === "string" ? JSON.parse(source) : source;
     if (!s || !Array.isArray(s.players) || s.players.length !== 2) throw new Error("duel à 2 joueurs seulement");
     const regles = s.rules || {};
-    for (const option of ["ilesPayantes", "validationImmediate", "gardienRetireAuPoint", "allowDissolve", "gardiensPartages", "disableSecondCrown", "islandLimitPerPlayer"]) {
+    for (const option of ["ilesPayantes", "validationImmediate", "gardienRetireAuPoint", "allowDissolve", "gardiensPartages", "disableSecondCrown", "islandLimitPerPlayer", "catapulte"]) {
       if (regles[option]) throw new Error("option hors portée : " + option);
     }
     if (s.rotation || (Array.isArray(s.murs) && s.murs.length) || (s.extraArtifacts || []).length) throw new Error("mode hors portée");

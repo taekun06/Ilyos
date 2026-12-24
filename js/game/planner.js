@@ -2385,17 +2385,49 @@
         return [[CENTER.r, CENTER.c]];
       }
 
+      /* Catapulte (option, rules-core.js) : lancer un allié collé. Une option
+         par force qui fait atterrir debout ; jamais un vol dans le vide. Le
+         pré-classement ne fait que trier : le résultat est jugé par la
+         recherche, qui applique le même noyau (applyPushCore). */
+      function plannerCandidatsCatapulte(playerId, pousseur, cible, budget, options) {
+        if (!catapulteActive() || state.catapulteCeTour) return;
+        const dr = cible.r - pousseur.r;
+        const dc = cible.c - pousseur.c;
+        const porteur = characterCarriesCrown(cible.id);
+        const villages = crownValidationCellsForPlayer(state.players[playerId]);
+        const versVillage = (vr, vc) => Math.min(...villages.map(([a, b]) => Math.abs(a - vr) + Math.abs(b - vc)));
+        for (let force = 1; force <= budget; force++) {
+          const plan = resoudreCatapulte(pousseur, cible.r, cible.c, dr, dc, force);
+          if (!plan || plan.mouvements.some(mv => mv.chute && String(mv.id) === String(cible.id))) continue;
+          let indice = 6 - force;
+          const [ar, ac] = plan.arrivee;
+          const gain = versVillage(cible.r, cible.c) - versVillage(ar, ac);
+          if (porteur) indice += 20 * gain;
+          if (!porteur && looseArtifactAt(ar, ac)) indice += 50;
+          plan.mouvements.forEach(mv => {
+            const g = mv.kind === "char" && mv.chute ? characterById(mv.id) : null;
+            if (g) indice += memeEquipe(g.player, playerId) ? -120 : 90;
+          });
+          options.push({ type: "PUSH", pusherId: pousseur.id, r: cible.r, c: cible.c, force, indice,
+            catapulte: true, ejection: plan.chutes > 0 });
+        }
+      }
+
       function plannerCandidatsPush(playerId) {
         const budget = availableActionCount("PUSH", state.players[playerId]);
         if (budget < 1) return [];
         const options = [];
 
         for (const pousseur of plannerGardiensDe(playerId)) {
+          if (gardienLanceCeTour(pousseur)) continue;
           for (const [r, c] of orthogonalNeighbors(pousseur.r, pousseur.c)) {
             const cible = characterAt(r, c);
             const couronne = cible ? null : looseArtifactAt(r, c);
             if (!cible && !couronne) continue;
-            if (cible && cible.player === playerId) continue;
+            if (cible && cible.player === playerId) {
+              plannerCandidatsCatapulte(playerId, pousseur, cible, budget, options);
+              continue;
+            }
 
             /* Règle V67 : aucune force n'est refusée, elle règle seulement la
                distance parcourue par le bloc. Toutes les forces ne produisent
