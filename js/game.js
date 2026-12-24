@@ -19971,11 +19971,34 @@
           return;
         }
 
-        requestAnimationFrame(() => {
+        requestAnimationFrame(() => kaykitApresMenu(() => {
           initKayKit3D();
           resizeKayKit3D(true);
           scheduleKayKitSync();
-        });
+        }));
+      }
+
+      /* CHARGEMENT SUR TÉLÉPHONE (2026-12-24). Au démarrage, la scène 3D
+         lançait tout de suite ses téléchargements (personnages, ciel, hameaux :
+         près de 6 Mo) pendant que le menu chargeait les siens : sur un réseau de
+         téléphone, le menu n'apparaissait qu'après une dizaine de secondes. Tant
+         qu'aucune partie n'existe, la scène attend donc que le cadre du menu ait
+         fini de charger (au plus 8 s). Toute partie lancée avant (renderBoard ->
+         scheduleKayKitSync) crée la scène sur-le-champ, comme avant. */
+      function kaykitApresMenu(fn) {
+        let fait = false;
+        const lancer = () => { if (!fait) { fait = true; fn(); } };
+        if (kaykit3D || state) return lancer();
+        const attendreCadre = () => {
+          const cadre = document.getElementById("ilyos-menu-v11-frame");
+          let pret = !cadre;
+          try { pret = pret || cadre.contentDocument?.readyState === "complete" && !/^about:/.test(cadre.contentDocument.URL); } catch (_) { pret = true; }
+          if (pret) return lancer();
+          cadre.addEventListener("load", () => setTimeout(lancer, 0), { once: true });
+          setTimeout(lancer, 8000);
+        };
+        if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => setTimeout(attendreCadre, 0), { once: true });
+        else attendreCadre();
       }
 
       function showAlternativeIntro() {
