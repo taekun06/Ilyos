@@ -212,7 +212,9 @@
         if (!player) return [];
         const sortes = new Set();
         if (action === "RAPPEL") {
-          (player.discard || []).forEach(c => { if (c && !c.temporaire) sortes.add(c.action); });
+          /* Pas de Rappel par un Rappel : rejouée en boucle, la paire ne
+             faisait rien d'autre (mesuré en self-play, 12 rappels pour rien). */
+          (player.discard || []).forEach(c => { if (c && !c.temporaire && c.action !== "RAPPEL") sortes.add(c.action); });
         } else if (action === "OFFRANDE") {
           if (paquetTaille(player) - 1 <= PAQUET_MINIMUM) return [];
           let offrandes = 0;
@@ -235,8 +237,11 @@
         if (def.pouvoir === "cible" || def.pouvoir === "gardien") {
           if (!pouvoirGardiensPossibles(action, player.id).length) return `${def.nom} : aucun gardien ne peut s’en servir ici.`;
         }
+        /* Une Inspiration par tour : sur un petit paquet, elle se repiochait et
+           se rejouait jusqu'à 4 fois par tour (+3 cartes, 5 victoires sur 6). */
+        if (action === "INSPIRATION" && player.inspirationTour === state.turn) return "Une seule Inspiration par tour.";
         if (def.pouvoir === "choix" && !pouvoirChoixPossibles(action, player).length) {
-          return action === "RAPPEL" ? "Rappel : ta défausse est vide." : "Offrande : rien à exiler (paquet minimum atteint).";
+          return action === "RAPPEL" ? "Rappel : rien à reprendre dans ta défausse." : "Offrande : rien à exiler (paquet minimum atteint).";
         }
         return null;
       }
@@ -259,6 +264,7 @@
         } else if (action.action === "INSPIRATION") {
           // Pioche d'abord : la carte, encore en main, ne peut pas se repiocher.
           drawCards(player, (player.hand || []).length + 2);
+          player.inspirationTour = state.turn;
           paquetDefausserForte(player, carte);
           etapes.push({ kind: "pioche", n: 2 });
         } else if (action.action === "RAPPEL") {
@@ -771,6 +777,22 @@
         return pouvoirEndTurnBase(force);
       };
 
+      /* Self-play (diagnostics.js) : les mêmes choix que pouvoirsJouerIA, sans
+         attente ni présentation, pour que les bancs jouent aussi les pouvoirs.
+         pouvoirJournal compte les cartes jouées (mesure d'équilibre). */
+      const pouvoirJournal = [];
+      function pouvoirsJouerSimule(playerId, moment) {
+        let joues = 0;
+        for (let i = 0; i < 4 && state.winner === null && state.currentPlayer === playerId; i++) {
+          let action = null;
+          try { action = cpuAvecStyle(playerId, () => plannerChoisirPouvoir(playerId, moment)); } catch (erreur) { action = null; }
+          if (!action || !pouvoirAppliquer(action)) break;
+          pouvoirJournal.push({ joueur: playerId, tour: state.turn, action: action.action, choix: action.choix ?? null });
+          joues++;
+        }
+        return joues;
+      }
+
       window.ILYOS_ROTATION_POUVOIRS = {
         /* Bancs : cibles, candidats et application, sur l'état courant. */
         cibles: (action, charId) => pouvoirCibles(action, characterById(charId)),
@@ -781,5 +803,6 @@
         carte: action => pouvoirJouerCarte(action),
         mode: () => (pouvoirPlateauEnCours() ? { ...pouvoirMode } : null),
         clic: (r, c) => (pouvoirPlateauEnCours() ? (pouvoirClicCase(r, c), true) : false),
-        impacts: (action, charId, r, c) => pouvoirSimulerImpacts(action, charId, r, c)
+        impacts: (action, charId, r, c) => pouvoirSimulerImpacts(action, charId, r, c),
+        journal: (vider = false) => { const copie = pouvoirJournal.slice(); if (vider) pouvoirJournal.length = 0; return copie; }
       };

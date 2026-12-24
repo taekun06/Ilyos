@@ -259,16 +259,20 @@ const assert = require('node:assert/strict');
         const ancre = choisi('fin', a => a.action === 'ANCRE' && a.charId === 'A');
         resultat['ANCRE (résiste à la force 1)'] = { genere: !!ancre && !ancreDebut,
           applique: applique(ancre, () => resoudrePousseeBloc(5, 1, 0, -1, 1) === null && !!resoudrePousseeBloc(5, 1, 0, -1, 2)) };
-        // Inspiration : pioche 2 cartes.
-        pouvoir([[[5,1]]], [{ id: 'A', player: 0, r: 5, c: 1 }], ['INSPIRATION', 'MOVE']);
+        // Inspiration : pioche 2 cartes, une seule fois par tour.
+        pouvoir([[[5,1]]], [{ id: 'A', player: 0, r: 5, c: 1 }], ['INSPIRATION', 'INSPIRATION', 'MOVE']);
         const inspiration = choisi('debut', a => a.action === 'INSPIRATION');
-        resultat['INSPIRATION (pioche 2)'] = { genere: !!inspiration,
-          applique: applique(inspiration, () => state.players[0].hand.length === 3) };
+        resultat['INSPIRATION (pioche 2, une par tour)'] = { genere: !!inspiration,
+          applique: !!inspiration && withSimulatedState(cloneStateForSimulation(), () =>
+            !!pouvoirAppliquer(inspiration) && state.players[0].hand.length === 4
+            && state.players[0].discard.some(c => c.action === 'INSPIRATION')
+            && !!pouvoirRefus('INSPIRATION', state.players[0])) };
         // Rappel : le CPU reprend son Bélier plutôt qu'un Déplacer.
         pouvoir([[[5,1]]], [{ id: 'A', player: 0, r: 5, c: 1 }], ['RAPPEL']);
-        state.players[0].discard = [{ id: 'x1', action: 'MOVE' }, { id: 'x2', action: 'BELIER', restant: 2 }];
+        state.players[0].discard = [{ id: 'x1', action: 'MOVE' }, { id: 'x2', action: 'BELIER', restant: 2 }, { id: 'x3', action: 'RAPPEL' }];
         const rappel = choisi('debut', a => a.action === 'RAPPEL' && a.choix === 'BELIER');
-        resultat['RAPPEL (carte défaussée)'] = { genere: !!rappel,
+        resultat['RAPPEL (carte défaussée, pas un Rappel)'] = { genere: !!rappel
+          && !pouvoirsCandidats(0).some(a => a.action === 'RAPPEL' && a.choix === 'RAPPEL'),
           applique: applique(rappel, () => state.players[0].hand.some(c => c.action === 'BELIER')) };
         // Offrande : le CPU exile sa Boue et pioche une carte.
         pouvoir([[[5,1]]], [{ id: 'A', player: 0, r: 5, c: 1 }], ['OFFRANDE', 'BOUE', 'PUSH']);
