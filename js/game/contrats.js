@@ -4,9 +4,10 @@
          des 19 contrats »). Pensé pour 4 joueurs, chacun pour soi.
 
          — Chaque joueur tient 2 contrats secrets, tirés d'une pile de 19.
-         — Au début de chaque manche, un contrat est retourné au milieu :
-           l'ÉDIT de la manche. Le premier qui le remplit le prend et gagne
-           sa valeur + 1. Non pris, il est remplacé à la manche suivante.
+         — Un contrat est retourné au milieu : l'ÉDIT, commun à tous. Le
+           premier qui le remplit le prend et gagne sa valeur + 1 ; un
+           nouvel Édit sort aussitôt. Non pris après un tour de table, il est
+           remplacé.
          — Les contrats sont vérifiés À LA FIN DE TON TOUR, sur ce que tu as
            fait pendant le tour (journal) et sur la position du plateau. Un
            contrat rempli est révélé, rapporte ses points, puis tu en tires
@@ -14,7 +15,7 @@
          — Changer de contrat : une fois par tour, au lieu de poser ton île.
          — Une couronne ramenée au village vaut 3 points (et ne fait plus
            gagner à 3).
-         — Dès qu'un joueur a 7 points, on finit le tour de table ; le plus
+         — Dès qu'un joueur atteint la cible (12 points), on finit le tour de table ; le plus
            de points gagne, puis le plus de contrats remplis, sinon nul.
 
          Tout vit dans `state.rotation.contrats`, qui voyage avec l'état
@@ -26,8 +27,15 @@
          sont ajoutés à son score (pointsMarques du planner) ; pendant son
          propre tour, un contrat déjà rempli vaut presque un point.
          ===================================================================== */
-      const CONTRATS_CIBLE = 9;
-      const CONTRATS_POINTS_COURONNE = 3;
+      /* Réglables par l'adresse (&cible=, &couronne=) pour les bancs. */
+      const contratsParam = (nom, defaut, min, max) => {
+        const brut = new URLSearchParams(location.search).get(nom);
+        if (brut === null || brut === "") return defaut;
+        const v = Number(brut);
+        return Number.isInteger(v) && v >= min && v <= max ? v : defaut;
+      };
+      const CONTRATS_CIBLE = contratsParam("cible", 12, 3, 30);
+      const CONTRATS_POINTS_COURONNE = contratsParam("couronne", 3, 1, 9);
 
       /* Familles : une par geste du jeu (icône et teinte de la carte). */
       const CONTRATS_FAMILLES = {
@@ -92,6 +100,18 @@
       }
 
       /* Appelé par rotationInstaller (rotation.js). */
+      /* La couronne marque dès que son porteur atteint son village (règle
+         « Validation immédiate » du Personnalisé). Banc du 24/12 : à 4, un
+         porteur qui attendait son tour sur le village était jeté dans le vide
+         5 fois sur 6 pendant les 3 tours adverses ; aucune couronne marquée. */
+      const CONTRATS_VALIDATION_IMMEDIATE = contratsParam("immediat", 1, 0, 1) === 1;
+
+      const contratsImmediateBase = validationImmediate;
+      validationImmediate = function validationImmediateContrats(source = state) {
+        if (CONTRATS_VALIDATION_IMMEDIATE && source?.rotation?.but === "contrats") return true;
+        return contratsImmediateBase(source);
+      };
+
       function contratsInstaller() {
         const pile = shuffle(CONTRATS_LISTE.map(k => k.id));
         const mains = {};
@@ -358,17 +378,28 @@
             contratsReveler(sortant, remplis);
           }
         }
-        const dernier = state.currentPlayer === state.players.length - 1;
+        const editPris = !!sortant && remplis.some(k => k.edit);
         const resultat = contratsPassageBase.apply(this, arguments);
         const modif = { journal: contratsJournalVide(), debut: contratsInstantane(), change: false };
-        /* Nouvelle manche : nouvel Édit (pris ou non), dans la vraie partie
+        /* Nouvel Édit dès que le précédent est pris, ou quand il a fait un
+           tour de table sans preneur. Avant, il changeait à chaque manche :
+           le premier joueur le voyait toujours le premier (banc du 24/12 :
+           le joueur 1 gagnait 8 parties sur 8). Dans la vraie partie
            seulement — l'IA ne devine pas la pioche. */
-        if (dernier && !ilyosSimulationActive) {
+        if (!ilyosSimulationActive) {
           const cc = state.rotation.contrats;
-          const defausse = cc.edit ? [...cc.defausse, cc.edit] : cc.defausse;
-          const tire = contratsTirer({ ...cc, defausse, edit: null });
-          Object.assign(modif, { pile: tire.pile, defausse: tire.defausse, edit: tire.id });
-          if (tire.id) setTimeout(() => contratsAnnoncerEdit(tire.id), 2600);
+          const depuis = Number.isFinite(cc.editTour) ? cc.editTour : 1;
+          const use = !cc.edit || state.turn - depuis >= state.players.length;
+          if (editPris || use) {
+            const defausse = cc.edit ? [...cc.defausse, cc.edit] : cc.defausse;
+            const tire = contratsTirer({ ...cc, defausse, edit: null });
+            Object.assign(modif, { pile: tire.pile, defausse: tire.defausse, edit: tire.id, editTour: state.turn });
+            if (tire.id) setTimeout(() => contratsAnnoncerEdit(tire.id), 2600);
+          }
+          if (editPris) {
+            const stats = cc.stats || {};
+            modif.stats = { ...stats, edits: { ...(stats.edits || {}), [sortant.id]: ((stats.edits || {})[sortant.id] || 0) + 1 } };
+          }
         }
         contratsEcrire(modif);
         return resultat;
@@ -380,7 +411,25 @@
         const faits = { ...stats.remplis };
         [...(c.mains[playerId] || []), c.edit].filter(Boolean).forEach(id => { tenus[id] = (tenus[id] || 0) + 1; });
         remplis.forEach(k => { faits[k.id] = (faits[k.id] || 0) + 1; });
-        contratsEcrire({ stats: { ...stats, tenus, remplis: faits } });
+        // Couronnes : fins de tour en portant une, et plus courte distance
+        // d'un porteur à son village (diagnostic des bancs).
+        let porte = stats.porte || 0;
+        let plusPres = Number.isFinite(stats.plusPres) ? stats.plusPres : 99;
+        contratsGardiens().forEach(g => {
+          if (!artifactCarriedBy(g.id)) return;
+          const proprio = state.players[proprietaireGardien(g)];
+          if (!proprio) return;
+          if (memeEquipe(proprio.id, playerId)) porte++;
+          crownValidationCellsForPlayer(proprio).forEach(([r, c2]) => {
+            plusPres = Math.min(plusPres, Math.abs(r - g.r) + Math.abs(c2 - g.c));
+          });
+        });
+        // Porteurs du joueur sortant posés sur son village : on regardera au
+        // début de son prochain tour ce qu'ils sont devenus.
+        const sortant = state.players[playerId];
+        const guet = contratsGardiens().filter(g => g.player === playerId && artifactCarriedBy(g.id)
+          && sortant && isCrownValidationCell(sortant, g.r, g.c)).map(g => g.id);
+        contratsEcrire({ stats: { ...stats, tenus, remplis: faits, porte, plusPres, guet: { ...(stats.guet || {}), [playerId]: guet } } });
       }
 
       /* Une couronne ramenée vaut 3 points et ne fait plus gagner à 3. */
@@ -400,7 +449,7 @@
         resetArtifactObject(artifact);
       };
 
-      /* Fin au tour de table : dès 7 points, chacun finit la manche. */
+      /* Fin au tour de table : dès la cible atteinte, chacun finit la manche. */
       function contratsDecompteFin() {
         if (!butContrats() || state.winner !== null) return false;
         const meilleur = Math.max(...state.players.map(p => p.score || 0));
@@ -446,6 +495,29 @@
 
       const contratsScoreDebutBase = scoreCrownsAtTurnStart;
       scoreCrownsAtTurnStart = function scoreCrownsAtTurnStartContrats(player, options = {}) {
+        if (butContrats() && !options.immediat && !ilyosSimulationActive && player && state.winner === null) {
+          // Diagnostic des bancs : porteurs sur leur village au début de leur tour, et bloqués.
+          const surVillage = (state.characters || []).filter(g => g.player === player.id && !estNeutre(g)
+            && artifactCarriedBy(g.id) && isCrownValidationCell(player, g.r, g.c));
+          if (surVillage.length) {
+            const stats = state.rotation.contrats.stats || {};
+            const bloques = surVillage.filter(g => validationBloqueeParAdversaire(player, g.r, g.c)).length;
+            contratsEcrire({ stats: { ...stats, auVillage: (stats.auVillage || 0) + surVillage.length, bloques: (stats.bloques || 0) + bloques } });
+          }
+          const stats = state.rotation.contrats.stats || {};
+          const guet = (stats.guet || {})[player.id] || [];
+          if (guet.length) {
+            const issues = { ...(stats.issues || {}) };
+            guet.forEach(id => {
+              const g = characterById(id);
+              const issue = !g ? "tombe" : !artifactCarriedBy(id) ? "couronnePerdue"
+                : !isCrownValidationCell(player, g.r, g.c) ? "chasse"
+                : validationBloqueeParAdversaire(player, g.r, g.c) ? "bloque" : "marque";
+              issues[issue] = (issues[issue] || 0) + 1;
+            });
+            contratsEcrire({ stats: { ...stats, issues, guet: { ...stats.guet, [player.id]: [] } } });
+          }
+        }
         const marques = contratsScoreDebutBase(player, options);
         if (butContrats() && !options.immediat) contratsDecompteFin();
         return marques;
@@ -582,7 +654,7 @@
           + `<i></i><b>${p.score || 0}</b><em>${c.remplis[p.id] || 0}</em></li>`).join("");
         const editHtml = c.edit
           ? contratsCarte(c.edit, { edit: true, pret: prets.has(c.edit) })
-          : `<div class="ct-carte ct-vide"><span>Pris · un nouvel Édit à la prochaine manche</span></div>`;
+          : `<div class="ct-carte ct-vide"><span>Plus d’Édit : la pile est vide</span></div>`;
         const main = lecteur ? (c.mains[lecteur.id] || []) : [];
         const titreMain = lecteur ? (lecteur.id === actif?.id ? (actif.isAI ? `CONTRATS DE ${actif.name}` : "TES CONTRATS") : `TES CONTRATS · ${lecteur.name}`) : `CONTRATS DE ${actif?.name || ""}`;
         const mainHtml = lecteur
@@ -590,7 +662,7 @@
           : `<div class="ct-dos-rang">${[0, 1].map(() => `<div class="ct-dos" style="--camp:${actif?.color || "#e8c98a"}"></div>`).join("")}</div>`;
         panneau.innerHTML = `<div class="ct-titre"><span>CONTRATS</span><small>${CONTRATS_CIBLE} points pour gagner</small></div>`
           + `<ol class="ct-scores">${scores}</ol>`
-          + `<div class="ct-lbl">ÉDIT DE LA MANCHE <small>+1</small></div>${editHtml}`
+          + `<div class="ct-lbl">ÉDIT COMMUN <small>+1</small></div>${editHtml}`
           + `<div class="ct-lbl">${titreMain}</div><div class="ct-main">${mainHtml}</div>`
           + (peutChanger ? `<div class="ct-aide">↻ changer un contrat coûte ta pose d’île</div>` : "");
       }
@@ -640,7 +712,7 @@
         }
       };
 
-      /* HUD : points sur 7 à la place des trois couronnes. */
+      /* HUD : points sur la cible à la place des trois couronnes. */
       const contratsScoreHudBase = rotationScoreHud;
       rotationScoreHud = function rotationScoreHudContrats(joueur) {
         if (!butContrats() || !joueur) return contratsScoreHudBase(joueur);
@@ -656,7 +728,7 @@
         const c = contrats();
         if (!c || ilyosSimulationActive || c.annonce || state.winner !== null) return resultat;
         contratsEcrire({ annonce: true });
-        setTimeout(() => showToast(`Contrats : remplis tes contrats secrets et l’Édit de la manche. Une couronne ramenée vaut ${CONTRATS_POINTS_COURONNE} points. ${CONTRATS_CIBLE} points pour gagner.`), 1400);
+        setTimeout(() => showToast(`Contrats : remplis tes contrats secrets et l’Édit commun. Une couronne ramenée vaut ${CONTRATS_POINTS_COURONNE} points. ${CONTRATS_CIBLE} points pour gagner.`), 1400);
         return resultat;
       };
 
@@ -687,7 +759,7 @@
       window.ILYOS_CONTRATS = {
         etat: () => (contrats() ? JSON.parse(JSON.stringify(contrats())) : null),
         /* Banc : issue et durée de la partie. */
-        bilan: () => (contrats() ? { vainqueur: state.winner, tour: state.turn, manche: state.round,
+        bilan: () => (contrats() ? { immediat: validationImmediate(), vainqueur: state.winner, tour: state.turn, manche: state.round,
           scores: state.players.map(p => p.score || 0), remplis: { ...contrats().remplis }, stats: contrats().stats } : null),
         remplis: playerId => (butContrats() ? contratsRemplisPar(playerId ?? state.currentPlayer) : null),
         liste: () => CONTRATS_LISTE.map(k => ({ ...k })),

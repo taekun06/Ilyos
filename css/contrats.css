@@ -305,7 +305,7 @@
   text-shadow: 0 0 12px rgba(255, 214, 120, .5);
 }
 
-/* Score du HUD : un petit parchemin plié, puis les points sur 7. */
+/* Score du HUD : un petit parchemin plié, puis les points sur la cible. */
 .ct-score-icone {
   align-self: center;
   width: 10px;
