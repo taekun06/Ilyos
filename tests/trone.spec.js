@@ -15,7 +15,7 @@ test('trône · mise en place, poussée vers une case libre, chasse, point du ro
 
   const depart = await page.evaluate(() => ({ r: ILYOS_ROTATION.etat(), joueurs: ILYOS_TEST.joueurs(), trone: ILYOS_TRONE.trone() }));
   expect(depart.joueurs.map(j => j.ia)).toEqual([false, true, true, true]);
-  expect(depart.r).toMatchObject({ but: 'balises', variante: 'trone', regle: 'survie', cible: 4 });
+  expect(depart.r).toMatchObject({ but: 'balises', variante: 'trone', regle: 'survie', cible: 4, coule: true });
   expect(depart.trone).toEqual([6, 6]);
 
   // Premier tour humain : l'île posée d'office fait naître un gardien. Les

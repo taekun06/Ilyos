@@ -181,6 +181,8 @@
         Object.assign(state.rotation, voulue.variante === "trone" ? {
           variante: "trone",
           regle: voulue.regle === "doc" ? "doc" : "survie",
+          // Plus de place pour poser : l'île vide la plus ancienne coule (trone.js).
+          coule: voulue.regle !== "doc",
           cible: TRONE_CIBLE,
           balises: [[CENTER.r, CENTER.c]],
           mobiles: [],
@@ -333,7 +335,7 @@
         if (premierTour && !ilyosSimulationActive) {
           state.rotation.annonce = true;
           setTimeout(() => showToast(butTrone()
-            ? `Le Trône : commence ton tour assis sur le Trône doré du centre pour marquer 1 point. Assis sur le Trône doré, tu marques 1 point chaque fois qu’un rival finit son tour sans t’en chasser. Le roi ne se pousse que vers une case libre ; le chasser fait piocher 1 carte. ${rotationCible()} points pour gagner.`
+            ? `Le Trône : commence ton tour assis sur le Trône doré du centre pour marquer 1 point. Assis sur le Trône doré, tu marques 1 point chaque fois qu’un rival finit son tour sans t’en chasser. Le roi ne se pousse que vers une case libre ; le chasser fait piocher 1 carte. Plus de place pour poser : l’île vide la plus ancienne coule. ${rotationCible()} points pour gagner.`
             : `Rotation · Balises : tiens une balise allumée jusqu’à ton tour suivant pour marquer. ${rotationCible()} points pour gagner.`), 1400);
         }
       };

@@ -40020,6 +40020,8 @@
         Object.assign(state.rotation, voulue.variante === "trone" ? {
           variante: "trone",
           regle: voulue.regle === "doc" ? "doc" : "survie",
+          // Plus de place pour poser : l'île vide la plus ancienne coule (trone.js).
+          coule: voulue.regle !== "doc",
           cible: TRONE_CIBLE,
           balises: [[CENTER.r, CENTER.c]],
           mobiles: [],
@@ -40172,7 +40174,7 @@
         if (premierTour && !ilyosSimulationActive) {
           state.rotation.annonce = true;
           setTimeout(() => showToast(butTrone()
-            ? `Le Trône : commence ton tour assis sur le Trône doré du centre pour marquer 1 point. Assis sur le Trône doré, tu marques 1 point chaque fois qu’un rival finit son tour sans t’en chasser. Le roi ne se pousse que vers une case libre ; le chasser fait piocher 1 carte. ${rotationCible()} points pour gagner.`
+            ? `Le Trône : commence ton tour assis sur le Trône doré du centre pour marquer 1 point. Assis sur le Trône doré, tu marques 1 point chaque fois qu’un rival finit son tour sans t’en chasser. Le roi ne se pousse que vers une case libre ; le chasser fait piocher 1 carte. Plus de place pour poser : l’île vide la plus ancienne coule. ${rotationCible()} points pour gagner.`
             : `Rotation · Balises : tiens une balise allumée jusqu’à ton tour suivant pour marquer. ${rotationCible()} points pour gagner.`), 1400);
         }
       };
@@ -44055,6 +44057,14 @@
            roi (les CPU gardent leurs cartes Pousser en réserve : 0 point en
            31 tours en 11×11) ; force 1 + 1 par garde collé au Trône (un
            point tous les 10 tours environ).
+             · quand plus personne ne peut poser d'île, la plus ancienne île
+               vide coule (au lieu de finir la partie « plateau plein »).
+           Banc du 24/12 (CPU Normal, 13×13, 4 joueurs) : sans îles qui
+           coulent, 2 parties sur 6 finissaient plateau plein avant 4 points
+           (3 sur 18 avec une cible de 3) ; avec, 12 sur 12 vont au but, en
+           37 à 39 tours de moyenne, pour 3 comme pour 4 points. « Finis ton
+           tour assis = +1 » (réglage moment: "fin") va au but aussi, en 30
+           tours, mais chaque partie se joue à 1 point près.
            ?trone&regle=doc rend la règle du doc (state.rotation.regle).
 
          Le Trône est une VARIANTE des Balises (butTrone, rotation.js) : une
@@ -44188,6 +44198,23 @@
         return base + montant;
       };
 
+      /* ---------- Îles qui se libèrent (réglage « coule ») -----------------
+         Plus de place pour poser (pour tous, ou pour le joueur qui prend la
+         main) : au lieu de finir la partie, la plus ancienne île sans
+         personne dessus coule (même règle que le but
+         Effondrement), jusqu'à ce qu'une île tienne de nouveau. */
+      const troneFinPoseBase = finParPoseImpossible;
+      finParPoseImpossible = function finParPoseImpossibleTrone(playerId) {
+        if (butTrone() && state.rotation.coule && state.winner === null) {
+          for (let i = 0; i < 4 && (plateauSansPlace() || poseImpossiblePour(playerId)); i++) {
+            const ile = effondrementProchaineIle();
+            if (!ile) break;
+            effondrementCouler();
+          }
+        }
+        return troneFinPoseBase(playerId);
+      };
+
       /* ---------- Lancement par l'adresse -----------------------------------
          ?trone : un humain contre 3 CPU ; ?trone=4 quatre humains ;
          ?trone=2 deux humains contre 2 CPU. &cpu=expert règle le niveau,
@@ -44200,7 +44227,12 @@
         const sortant = state.players[state.currentPlayer];
         const roi = butTrone() && state.rotation.regle !== "doc" && state.winner === null && sortant ? troneRoi() : null;
         const maitre = roi ? state.players[proprietaireGardien(roi)] : null;
-        if (maitre && !memeEquipe(maitre.id, sortant.id)) {
+        // Moment du point : « survie » = à la fin de chaque tour RIVAL où le
+        // roi tient encore ; « fin » = à la fin de SON propre tour, assis.
+        const marque = maitre && (state.rotation.moment === "fin"
+          ? memeEquipe(maitre.id, sortant.id)
+          : !memeEquipe(maitre.id, sortant.id));
+        if (marque) {
           state.players.forEach(p => { if (memeEquipe(p.id, maitre.id)) p.score = (p.score || 0) + 1; });
           if (maitre.score >= rotationCible()) state.winner = maitre.id;
           if (!ilyosSimulationActive) troneAnnoncerPoint(maitre, roi);
@@ -44286,6 +44318,16 @@
         /* Banc : la poussée du roi depuis chaque bras, à cette force, est-elle
            permise ? */
         sortiesLibres: () => troneSortiesLibres(),
+        /* Bancs : réglages de la partie en cours (cible, moment, coule). */
+        regler(reglages = {}) {
+          if (!butTrone()) return null;
+          const r = {};
+          if (Number(reglages.cible) > 0) r.cible = Number(reglages.cible);
+          if (["survie", "fin"].includes(reglages.moment)) r.moment = reglages.moment;
+          if (reglages.coule !== undefined) r.coule = !!reglages.coule;
+          state.rotation = { ...state.rotation, ...r };
+          return { cible: state.rotation.cible, moment: state.rotation.moment || "survie", coule: !!state.rotation.coule };
+        },
         poussable(force) {
           const cellule = troneCase();
           if (!cellule) return null;
