@@ -42,7 +42,8 @@
         X: "Acte X · Les Murs étoilés",
         XI: "Acte XI · Le Grand Œuvre",
         XII: "Acte XII · Les Murs mouvants",
-        XIII: "Acte XIII · Les Grands Remparts"
+        XIII: "Acte XIII · Les Grands Remparts",
+        XIV: "Acte XIV · Les Gestes rares"
       };
 
       /* Les trois principes anciens ne sont JAMAIS présentés comme des
