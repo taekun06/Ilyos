@@ -94,6 +94,10 @@ const fragmentNames = [
   // Quick : apprendre toutes les règles en quelques scènes, à la souris.
   // Mêmes fabriques que les énigmes (tutoAddIsland, tutoRender).
   'quick.js',
+  // La Table d'os : duel contre Ossian, le squelette, en cinq manches qui
+  // ajoutent chacune une règle. Enveloppe startLocalGame, beginTurn et
+  // renderAll après la campagne, et les limites (île, vol) du moteur.
+  'table-os.js',
   // Profil du joueur : XP et niveau. N'appelle que des fonctions déjà
   // déclarées ; l'écran de fin, les puzzles et les tutoriels l'appellent.
   'progression.js',

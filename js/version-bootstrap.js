@@ -491,6 +491,8 @@ document.title = "ILYOS — Les îles célestes";
         // CAMPAGNE : l'écran des chapitres de la campagne coop (js/game/campagne.js).
         if (action === 'campagne') window.ILYOS_CAMPAGNE?.ouvrir();
         if (action === 'aventure') window.ILYOS_AVENTURE?.ouvrir();
+        // DÉFIS › TABLE D'OS : duel contre Ossian, règles découvertes en jouant (js/game/table-os.js).
+        if (action === 'table-os') window.dispatchEvent(new CustomEvent('ilyos-table-os-requested'));
         if (action === 'boucles') {
           window.dispatchEvent(new CustomEvent('ilyos-boucles-requested'));
           setTimeout(() => syncFrame(frame), 120);
