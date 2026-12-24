@@ -1,0 +1,140 @@
+/* ILYOS — MAQUETTE de l'onglet SUCCÈS (menu/succes-maquette.js).
+   Même langage que le reste du panneau « Archipel » : nuit bleue, or
+   gravé, Cinzel/Almendra. Médailles en SVG, aucune animation. */
+
+.sc-onglet{display:grid;gap:22px}
+.sc-etiquette{display:block;margin-bottom:8px;font:700 11px/1 'Cinzel Decorative',Georgia,serif;letter-spacing:.2em;color:#cbb88f}
+
+/* Bilan : total, tableau d'honneur par palier, succès les plus proches */
+.sc-bilan{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1.15fr);align-items:center;gap:26px;padding:18px 24px;border-radius:20px;background:radial-gradient(90% 140% at 0% 0%,rgba(244,210,142,.16),transparent 55%),linear-gradient(180deg,rgba(255,255,255,.03),rgba(255,255,255,.06));box-shadow:inset 0 0 0 1px rgba(244,210,142,.22)}
+.sc-total{position:relative;width:112px;height:112px;display:grid;place-items:center}
+.sc-total svg{position:absolute;inset:0}
+.sc-total::before{content:"";position:absolute;inset:14px;border-radius:50%;background:radial-gradient(circle at 50% 30%,#2b5675,#0b1a28);box-shadow:inset 0 0 0 1px rgba(244,210,142,.35)}
+.sc-total b{position:relative;display:flex;align-items:baseline;gap:3px;font:900 34px/1 'Cinzel Decorative',Georgia,serif;color:#f4d28e;text-shadow:0 0 16px rgba(244,210,142,.45)}
+.sc-total b small{font-size:13px;color:#cbb88f;text-shadow:none}
+.sc-paliers ul{display:flex;gap:10px;margin:0;padding:0;list-style:none}
+.sc-paliers li{display:grid;grid-template-columns:auto auto;align-items:center;column-gap:8px;padding:6px 12px 6px 6px;border-radius:14px;background:rgba(3,9,15,.45);box-shadow:inset 0 0 0 1px rgba(244,210,142,.14)}
+.sc-paliers li svg{grid-row:1 / span 2}
+.sc-paliers li span{font:700 13px/1 'Nunito Sans',sans-serif;color:#a99a79}
+.sc-paliers li span b{font:900 19px/1 'Cinzel Decorative',Georgia,serif;color:#fff1d2}
+.sc-paliers li small{font:800 9.5px/1 'Nunito Sans',sans-serif;letter-spacing:.16em}
+.sc-paliers .sc-or small{color:#f4d28e}.sc-paliers .sc-argent small{color:#d6dee9}.sc-paliers .sc-bronze small{color:#e7a877}
+.sc-dernier{margin:10px 0 0;font-size:12.5px;color:#a99a7c}
+.sc-dernier b{font-family:'Almendra',Georgia,serif;font-size:14px;color:#efe0bd}
+.sc-proches{display:grid;gap:8px;align-content:center}
+.sc-proches .sc-etiquette{margin-bottom:0}
+.sc-proche{display:flex;align-items:center;gap:12px;min-width:0}
+.sc-proche>span{display:grid;gap:4px;flex:1;min-width:0}
+.sc-proche b{font:700 16px/1.1 'Almendra',Georgia,serif;color:#fff3d6}
+.sc-proche small{font-size:11.5px;font-weight:700;color:#a99a7c;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Filtres par famille */
+.sc-filtres{display:flex;flex-wrap:wrap;gap:8px}
+.sc-filtres button{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;border:1px solid rgba(221,169,64,.32);background:rgba(3,9,15,.4);color:#cdbf9f;font:700 11.5px/1 'Cinzel Decorative',Georgia,serif;letter-spacing:.12em;cursor:pointer}
+.sc-filtres button small{font:800 10.5px/1 'Nunito Sans',sans-serif;letter-spacing:0;padding:3px 6px;border-radius:999px;background:rgba(255,255,255,.08);color:#b9ab8d}
+.sc-filtres button:hover{color:#f5e5c4;border-color:rgba(255,214,120,.7)}
+.sc-filtres button[aria-checked="true"]{color:#24170a;border-color:transparent;background:linear-gradient(180deg,#f7dc95,#d6a54a)}
+.sc-filtres button[aria-checked="true"] small{background:rgba(36,23,10,.18);color:#3a260c}
+
+/* Sections et cartes */
+.sc-section h3{align-items:baseline}
+.sc-section-compte{margin-left:auto;font:900 12.5px/1 'Cinzel Decorative',Georgia,serif;letter-spacing:.06em;color:#cbb88f}
+.sc-grille{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0;padding:0;list-style:none}
+.sc-carte{position:relative;display:grid;grid-template-columns:78px minmax(0,1fr);grid-template-rows:1fr auto;column-gap:14px;row-gap:10px;padding:14px 14px 12px;border-radius:16px;border:1px solid rgba(221,169,64,.22);background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(0,0,0,.22))}
+.sc-carte.obtenu{border-color:rgba(244,210,142,.5);background:radial-gradient(110% 120% at 0% 0%,rgba(244,210,142,.16),transparent 55%),linear-gradient(180deg,rgba(255,255,255,.05),rgba(0,0,0,.2))}
+.sc-carte.obtenu.sc-or{border-color:rgba(255,214,120,.85);box-shadow:0 0 22px rgba(255,214,120,.14)}
+.sc-medaille{position:relative;isolation:isolate;grid-row:1 / span 2;align-self:start;width:78px;height:78px}
+.sc-med{display:block;overflow:visible}
+.sc-med.on{filter:drop-shadow(0 4px 8px rgba(0,0,0,.55)) drop-shadow(0 0 10px rgba(244,210,142,.25))}
+.sc-med.off{filter:drop-shadow(0 3px 6px rgba(0,0,0,.5))}
+.sc-anneau{fill:none;stroke-width:3}
+.sc-med.on .sc-anneau{stroke:rgba(40,22,4,.55)}
+.sc-med.off .sc-anneau{stroke:rgba(244,210,142,.12)}
+.sc-arc{fill:none;stroke:#f4d28e;stroke-width:3.4;stroke-linecap:round;filter:drop-shadow(0 0 3px rgba(244,210,142,.7))}
+.sc-med.on .sc-champ{stroke:rgba(255,244,214,.35);stroke-width:1}
+.sc-glyphe .f{fill:var(--gf)}
+.sc-glyphe .f.o{opacity:.72}
+.sc-glyphe .s{fill:none;stroke:var(--gf);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sc-glyphe .d{stroke:#0d2233;fill:#0d2233}
+.sc-glyphe .s.d{fill:none}
+.sc-med.off .sc-glyphe .f{fill:#33465a}
+.sc-med.off .sc-glyphe .s{stroke:#40566c}
+.sc-med.off .sc-glyphe .d{stroke:#1a2735;fill:#1a2735}
+.sc-med.off .sc-glyphe .s.d{fill:none}
+.sc-med.off.sc-or .sc-listel{stroke:rgba(244,210,142,.38);stroke-width:1}
+.sc-med.off.sc-argent .sc-listel{stroke:rgba(214,222,233,.3);stroke-width:1}
+.sc-med.off.sc-bronze .sc-listel{stroke:rgba(231,168,119,.3);stroke-width:1}
+.sc-carte.encours .sc-med.off .sc-glyphe .f{fill:#4b6178}
+.sc-carte.encours .sc-med.off .sc-glyphe .s{stroke:#5a7189}
+/* Ruban sous les médailles d'or */
+.sc-ruban{position:absolute;left:50%;bottom:-9px;z-index:-1;width:44px;height:22px;transform:translateX(-50%);background:linear-gradient(90deg,#8e2f2f,#c64a4a 30%,#c64a4a 70%,#8e2f2f);clip-path:polygon(0 0,100% 0,100% 100%,78% 70%,62% 100%,62% 40%,38% 40%,38% 100%,22% 70%,0 100%)}
+.sc-carte:not(.obtenu) .sc-ruban{filter:grayscale(.8) brightness(.45)}
+
+.sc-texte{display:grid;align-content:start;gap:4px;min-width:0}
+.sc-palier{font:800 9.5px/1 'Nunito Sans',sans-serif;letter-spacing:.18em}
+.sc-or .sc-palier{color:#f4d28e}.sc-argent .sc-palier{color:#d6dee9}.sc-bronze .sc-palier{color:#e7a877}
+.sc-carte:not(.obtenu) .sc-palier{opacity:.7}
+.sc-texte b{font:700 18px/1.1 'Almendra',Georgia,serif;color:#fff3d6}
+.sc-carte:not(.obtenu) .sc-texte b{color:#d9ccb0}
+.sc-carte.secret .sc-texte b{color:#a99a7c;font-style:italic}
+.sc-but{font-size:13px;line-height:1.35;color:#cdbf9f}
+.sc-but i{color:#b7a98a}
+.sc-bas{display:flex;align-items:center;gap:10px;margin-top:4px}
+.sc-barre{flex:1;height:7px;border-radius:999px;background:rgba(255,255,255,.08);box-shadow:inset 0 1px 2px rgba(0,0,0,.6);overflow:hidden}
+.sc-barre i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#c48a2c,#f7dc95)}
+.sc-compte{font:800 12px/1 'Nunito Sans',sans-serif;color:#efe0bd;white-space:nowrap}
+.sc-quand{font:800 11.5px/1 'Nunito Sans',sans-serif;color:#efc979}
+.sc-quand.verrou{color:#7f7663}
+
+/* Récompense : vignette + nature + nom, en pied de carte */
+.sc-recompense{grid-column:2;display:flex;align-items:center;gap:10px;min-width:0;padding:7px 10px 7px 7px;border-radius:12px;background:rgba(3,9,15,.45);box-shadow:inset 0 0 0 1px rgba(244,210,142,.14)}
+.sc-recompense>span{display:grid;gap:2px;min-width:0;font:700 13px/1.15 'Almendra',Georgia,serif;color:#efe0bd}
+.sc-recompense>span small{font:800 9.5px/1 'Nunito Sans',sans-serif;letter-spacing:.12em;text-transform:uppercase;color:#a99a79}
+.sc-carte:not(.obtenu) .sc-recompense .sc-prix{filter:saturate(.45) brightness(.72)}
+.sc-carte .sc-recompense.voile .sc-prix{filter:blur(3px) brightness(.5)}
+.sc-recompense.voile>span{color:#8d826c}
+.sc-prix{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:50%}
+.sc-prix-gemme{background:radial-gradient(circle at 34% 28%,rgba(255,255,255,.95) 0 6%,rgba(255,255,255,.35) 16%,var(--c) 42%,color-mix(in srgb,var(--c) 55%,#000) 100%);box-shadow:0 0 0 2px rgba(11,26,40,.9),0 0 0 3.5px rgba(221,169,64,.75)}
+.sc-prix-ciel{width:52px;border-radius:8px;background:#0d1d2b center 62%/cover no-repeat;box-shadow:inset 0 0 0 1px rgba(221,169,64,.45)}
+.sc-prix-plaque{border-radius:8px;width:40px;height:26px;background:linear-gradient(180deg,#f4d28e,#c9a45d 55%,#9c7428);clip-path:polygon(10% 0,90% 0,100% 50%,90% 100%,10% 100%,0 50%)}
+.sc-prix-plaque svg{width:20px;height:20px}
+.sc-prix-cadre{width:38px;height:38px;background:radial-gradient(circle,rgba(244,210,142,.16),transparent 70%)}
+.sc-prix-cadre svg{width:38px;height:38px;overflow:visible}
+.sc-prix-effet{background:radial-gradient(circle at 50% 120%,rgba(255,214,120,.45),transparent 65%),linear-gradient(180deg,#14283b,#07131e);box-shadow:inset 0 0 0 1px rgba(221,169,64,.45)}
+.sc-effet-etoiles{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Cg fill='%23fff3c9'%3E%3Cpath d='M10 7l1 2.4 2.5.3-1.9 1.7.5 2.5L10 12.6 7.9 13.9l.5-2.5-1.9-1.7 2.5-.3z'/%3E%3Cpath d='M23 12l.8 1.8 1.9.2-1.4 1.3.4 1.9-1.7-1-1.7 1 .4-1.9-1.4-1.3 1.9-.2z'/%3E%3Cpath d='M15 21l.7 1.5 1.6.2-1.2 1.1.3 1.6-1.4-.8-1.4.8.3-1.6-1.2-1.1 1.6-.2z'/%3E%3Ccircle cx='26' cy='24' r='.9'/%3E%3Ccircle cx='6' cy='20' r='.8'/%3E%3C/g%3E%3C/svg%3E"),radial-gradient(circle at 50% 120%,rgba(255,214,120,.45),transparent 65%),linear-gradient(180deg,#14283b,#07131e)}
+.sc-effet-couronnes{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 34'%3E%3Cg fill='%23f2cd77'%3E%3Cpath d='M7 14l.8-4.6 2 1.8 1.4-3.2 1.4 3.2 2-1.8.8 4.6z'/%3E%3Cpath d='M18 21l.7-4 1.8 1.6 1.2-2.8 1.2 2.8 1.8-1.6.7 4z'/%3E%3Cpath d='M10 27l.5-2.8 1.2 1.1.9-2 .9 2 1.2-1.1.5 2.8z'/%3E%3C/g%3E%3C/svg%3E"),radial-gradient(circle at 50% 120%,rgba(255,214,120,.45),transparent 65%),linear-gradient(180deg,#14283b,#07131e)}
+
+/* Icône de l'onglet ; cinq onglets tiennent encore sur une ligne à côté du nom */
+.pp-onglets button svg.sc-icone{width:18px;height:18px}
+@media (min-width:821px){
+  .ar-entete:has(.pp-onglets>:nth-child(5)) .ar-identite .pp-barre{width:min(270px,30vw)}
+  .pp-onglets:has(>:nth-child(5)) button{padding:10px 11px;letter-spacing:.08em;gap:6px}
+}
+
+@media (max-width:1100px){.sc-grille{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:820px),(max-height:520px){
+  .sc-bilan{grid-template-columns:auto minmax(0,1fr);gap:14px 16px;padding:14px}
+  .sc-total{width:84px;height:84px}
+  .sc-total::before{inset:11px}
+  .sc-total b{font-size:25px}
+  .sc-total b small{font-size:10.5px}
+  .sc-paliers ul{gap:5px}
+  .sc-paliers li{column-gap:4px;padding:4px 7px 4px 4px;border-radius:11px}
+  .sc-paliers li svg{width:26px;height:26px}
+  .sc-paliers li span b{font-size:15px}
+  .sc-paliers li small{font-size:8px;letter-spacing:.08em}
+  .sc-paliers li span{white-space:nowrap;font-size:11px}
+  .sc-dernier{display:none}
+  .sc-proches{grid-column:1 / -1}
+  .sc-filtres{flex-wrap:nowrap;gap:5px;overflow-x:auto;margin:0 -2px;padding:0 2px;scrollbar-width:none}
+  .sc-filtres button{flex:none;padding:7px 10px;font-size:10px;letter-spacing:.06em}
+  .sc-grille{grid-template-columns:1fr;gap:8px}
+  .sc-carte{grid-template-columns:62px minmax(0,1fr);column-gap:12px;row-gap:8px;padding:12px 12px 10px}
+  .sc-medaille,.sc-medaille svg{width:62px;height:62px}
+  .sc-ruban{width:36px;height:18px;bottom:-7px}
+  .sc-texte b{font-size:16.5px}
+  .sc-but{font-size:12.5px}
+  .sc-section h3 small{order:1}
+  .pp-onglets:has(>:nth-child(5)) button{font-size:8.8px;letter-spacing:.02em;gap:3px;padding:9px 2px}
+  .pp-onglets:has(>:nth-child(5)) button svg{width:12px;height:12px}
+}
