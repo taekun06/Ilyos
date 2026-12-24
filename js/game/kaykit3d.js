@@ -3594,6 +3594,8 @@
             child.receiveShadow = false;
           });
           kaykitTeinterRocheIle(roche);
+          const flanc = kaykitRocheVillage()?.flanc;
+          if (flanc) socle.traverse(o => { if (o.isMesh && o.geometry?.type === "ExtrudeGeometry" && Array.isArray(o.material)) o.material = [o.material[0], flanc]; });
           socle.add(roche);
           socle.userData.ilyosSocleRocheux = true;
           reprises++;
@@ -7064,7 +7066,9 @@
         const ile = ileId ? state.islands?.find(item => item.id === ileId) : null;
         if (!ile?.cells?.length) {
           const centre = new THREE.Vector3(0, hauteur, 0);
-          kaykitAllerSousAngle(centre, kaykitReculPourCarre(GRID), KAYKIT_PLONGEE);
+          // Au téléphone, le bord proche déborde en largeur : recul du plateau entier.
+          const recul = Math.max(kaykitReculPourCarre(GRID), kaykitVueTelephone() ? kaykitTelephoneRecul(true) : 0);
+          kaykitAllerSousAngle(centre, recul, KAYKIT_PLONGEE);
           return centre;
         }
         const rs = ile.cells.map(([r]) => r), cs = ile.cells.map(([, c]) => c);
@@ -7308,7 +7312,7 @@
       }
 
       // Recul du mode courant, à l'échelle du plateau (11 ou 13).
-      function kaykitTelephoneRecul(ensemble = !!kaykit3D?.vueEnsemble) {
+      function kaykitTelephoneRecul(ensemble = !!kaykit3D && !kaykitRapprocheActif()) {
         return (ensemble ? KAYKIT_TELEPHONE.ensemble : KAYKIT_TELEPHONE.rapproche) * (GRID / 11);
       }
       window.ILYOS_reculTelephone = () => kaykitTelephoneRecul();
@@ -7320,7 +7324,18 @@
          rend le cadrage habituel. */
       function kaykitRapprocheActif() {
         if (!kaykit3D) return false;
-        return kaykitVueTelephone() ? !kaykit3D.vueEnsemble : !!kaykit3D.vueRapprochee;
+        if (!kaykitVueTelephone()) return !!kaykit3D.vueRapprochee;
+        return !(kaykit3D.vueEnsemble ?? kaykitOuvertureTelephone());
+      }
+
+      /* OUVERTURE au téléphone : tant qu'aucun joueur humain n'a de gardien, il
+         n'y a personne à suivre et la vue rapprochée laissait les quatre
+         villages hors de l'écran au moment de choisir où poser sa première île.
+         On montre donc le plateau entier jusqu'au premier gardien, sauf si le
+         joueur a déjà choisi sa vue avec le bouton (vueEnsemble défini). */
+      function kaykitOuvertureTelephone() {
+        if (!state?.players?.length || state.tutorial || state.puzzle || state.quick) return false;
+        return !(state.characters || []).some(ch => !state.players[ch.player]?.isAI);
       }
       // Recul du plateau entier hors portrait : celui de la vue habituelle.
       function kaykitReculEnsemble() {
@@ -7690,7 +7705,8 @@
       ];
 
       function kaykitHameauPret() {
-        return KAYKIT_HAMEAU_MODELES.every(cle => kaykit3D.assets.has(cle) || kaykit3D.failedAssets.has(cle));
+        // Les montagnes aussi : ce sont les pointes rocheuses sous le village.
+        return [...KAYKIT_HAMEAU_MODELES, "bareMountainA", "bareMountainB", "bareMountainC"].every(cle => kaykit3D.assets.has(cle) || kaykit3D.failedAssets.has(cle));
       }
 
       /* Fusion minimale des maillages d'un groupe, par texture : pas de
@@ -7768,7 +7784,7 @@
            qui se lisait comme un socle blanc posé sur le ciel, devient de
            l'herbe sur un bloc de roche sombre, avec des pointes rocheuses
            dessous, comme les îles et les plateformes de château. */
-        const roche = new THREE.MeshStandardMaterial({ color: new THREE.Color(0x34303d).convertSRGBToLinear(), roughness: .95 });
+        const roche = kaykitRocheVillage()?.flanc || new THREE.MeshStandardMaterial({ color: new THREE.Color(0x34303d).convertSRGBToLinear(), roughness: .95 });
         const herbe = new THREE.MeshStandardMaterial({ color: 0x70bd72, map: kaykitCanvasTexture('pedestal', '#79c77b', '#4f9e61'), roughness: .82 });
         const quai = (px0, px1, py0, py1, cle) => {
           const [ax, az] = W(px0, py0), [bx, bz] = W(px1, py1);
@@ -8366,12 +8382,44 @@
         return texture;
       }
 
+      // Îles flottantes : roche des villages, identique à celle des îles et
+      // accordée à la roche équipée dans la collection. Les pointes sont étirées
+      // pour descendre comme celles des îles. Deux matériaux partagés par roche ;
+      // null pour les autres styles d'îles, qui gardent leur socle d'origine.
+      const KAYKIT_VILLAGE_ETIREMENT = 2.2;
+      function kaykitRocheVillage() {
+        const source = kaykit3D?.assets.get("bareMountainA");
+        if (ILYOS_ILES_ESSAI !== "gazon" || !source) return null;
+        kaykit3D.rocheVillage = kaykit3D.rocheVillage || new Map();
+        const cle = ILYOS_ESSAI_ROCHE || "ombre";
+        if (!kaykit3D.rocheVillage.has(cle)) {
+          let modele = null;
+          source.traverse(o => { if (!modele && o.isMesh) modele = [].concat(o.material)[0]; });
+          const hautY = KAYKIT_LEVELS.board + ILYOS_ESSAI_BAS_CASE;
+          const pointe = modele.clone();
+          pointe.color?.multiply(new THREE.Color(0x8a8278));
+          kaykitEssaiTerreDegrade(pointe, hautY, 2.4);
+          const flanc = new THREE.MeshStandardMaterial({ color: new THREE.Color(KAYKIT_ESSAI_TERRE).convertSRGBToLinear(), roughness: .95 });
+          if (KAYKIT_ESSAI_PALETTE) { kaykitEssaiTerreDegrade(flanc, hautY, 2.4); flanc.transparent = false; }
+          kaykit3D.rocheVillage.set(cle, { pointe, flanc });
+        }
+        return kaykit3D.rocheVillage.get(cle);
+      }
+
       // Archipel de pierre : la montagne KayKit retournée sous les châteaux est
       // blanc-gris ; on la passe dans la roche gris-brun des coques d'îles.
       // Matériau cloné une fois par matériau source (cache), jamais modifié
       // sur place : le même asset sert à l'archipel lointain.
       function kaykitTeinterRocheIle(objet) {
-        if (ILYOS_RENDU_ANCIEN || !objet || !kaykit3D) return;
+        if (!objet || !kaykit3D) return;
+        // Îles flottantes : les villages pendent dans la même roche qu'elles.
+        const rocheFlottante = kaykitRocheVillage();
+        if (rocheFlottante) {
+          objet.traverse(child => { if (child.isMesh) child.material = rocheFlottante.pointe; });
+          objet.scale.y *= KAYKIT_VILLAGE_ETIREMENT;
+          return;
+        }
+        if (ILYOS_RENDU_ANCIEN) return;
         kaykit3D.rocheIle = kaykit3D.rocheIle || new Map();
         objet.traverse(child => {
           if (!child.isMesh || !child.material) return;
@@ -8414,7 +8462,7 @@
           const topColor = sanctuary ? 0x8fd8d4 : 0x70bd72;
           const sideColor = sanctuary ? 0x496f77 : 0x506949;
           const topMat = new THREE.MeshStandardMaterial({ color: topColor, map: kaykitCanvasTexture(sanctuary ? 'sanctuary' : 'pedestal', sanctuary ? '#9fe8df' : '#79c77b', sanctuary ? '#5aaeb1' : '#4f9e61'), roughness: .82 });
-          const sideMat = new THREE.MeshStandardMaterial({ color: sideColor, roughness: .96 });
+          const sideMat = (!sanctuary && kaykitRocheVillage()?.flanc) || new THREE.MeshStandardMaterial({ color: sideColor, roughness: .96 });
           const mesh = new THREE.Mesh(geometry, [topMat, sideMat]);
           mesh.rotation.x = Math.PI / 2;
           mesh.position.y = .47;
@@ -14350,6 +14398,9 @@
             kaykitAppliquerRoche(rocheIles);
             kaykit3D.islandObjectRegistry.forEach(entry => disposeKayKitObjects(entry.objects));
             kaykit3D.islandObjectRegistry.clear();
+            // Les hameaux portent la roche des îles : rebâtis avec elle.
+            disposeKayKitObjects([...kaykit3D.hameauRegistry.values()].filter(Boolean));
+            kaykit3D.hameauRegistry.clear();
             kaykit3D.islandsSignature = null;
           }
           // Rebâtit grille + cases-cibles si la taille du plateau a changé.
