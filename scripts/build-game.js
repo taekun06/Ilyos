@@ -64,6 +64,12 @@ const fragmentNames = [
   // But Traversée : enveloppe les noyaux de coups, le passage de tour, le HUD,
   // l'évaluation et la sync 3D.
   'rotation-traversee.js',
+  // But Pèlerin (maquette) : enveloppe poussée, chute, passage de tour, HUD,
+  // évaluation et sync 3D ; s'appuie sur la flèche et la teinte des créatures.
+  'rotation-pelerin.js',
+  // But Moisson (maquette) : cristaux nés des îles posées, enveloppe les
+  // noyaux de coups, le HUD, l'évaluation et la sync 3D.
+  'rotation-moisson.js',
   // 2 contre 2, tour d'équipe simultané (essai) : enveloppe beginTurn,
   // endTurn, le passage de tour et renderControls après tous les modes.
   'equipe-simul.js',
