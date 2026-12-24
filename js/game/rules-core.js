@@ -119,7 +119,12 @@
               ? pushLooseArtifact(couronne, dr, dc, force, r, c)
               : appliquerPousseeDepuis(r, c, dr, dc, force);
         if (!resultat) return null;
-        if (vol) state.catapulteCeTour = { lanceurId: pousseur.id, lanceId: vol.lanceId };
+        if (vol) {
+          state.catapulteCeTour = { lanceurId: pousseur.id, lanceId: vol.lanceId };
+          // Compte des Catapultes jouées, lu par les bancs de self-play.
+          const joueur = state.players?.[state.currentPlayer];
+          if (joueur) joueur.catapultes = (joueur.catapultes || 0) + 1;
+        }
 
         const depense = consumeSelectedActionCore("PUSH", force);
         return { type: "PUSH", pusherId, vers: [r, c], force: depense, resultat, catapulte: !!vol };
@@ -712,7 +717,8 @@
         if (!lance || lance.neutre || lance.creature || lance.id === pousseur.id
           || lance.player == null || lance.player < 0 || !memeEquipe(lance.player, pousseur.player)) return undefined;
 
-        const portee = Math.max(1, Math.floor(force || 1)) + 1;
+        // Portée : force + 1 (proposée) ; rules.catapultePortee = "exacte" la ramène à la force (banc).
+        const portee = Math.max(1, Math.floor(force || 1)) + (state.rules?.catapultePortee === "exacte" ? 0 : 1);
         const ar = startR + dr * portee;
         const ac = startC + dc * portee;
         const depart = [startR, startC];
