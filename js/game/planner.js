@@ -3579,12 +3579,29 @@
           for (const etape of action.actions) if (!plannerAppliquerAction(etape)) return null;
           return action;
         }
+        return plannerValidationImmediate(action, plannerAppliquerFeuille(action));
+      }
+
+      function plannerAppliquerFeuille(action) {
         if (action.type === "DEPOT") return applyFreeDropCore(action.charId, action.r, action.c);
         if (action.type === "VOL") return applyFreeStealCore(action.charId, action.artifactId);
         if (action.type === "DISSOLUTION") return applyDissolutionCore(action.islandId);
         if (action.type === "RAMASSAGE") return applyFreePickupCore(action.charId, action.artifactId);
         if (action.type === "TRANSMISSION") return applyFreeHandoffCore(action.deId, action.versId);
         return appliquerActionNoyau(action);
+      }
+
+      /* Option « Validation immédiate » (rules-core.js) : la partie réelle
+         valide après chaque action (validerCouronnesImmediates, turns.js) et le
+         moteur de règles aussi (reglesAppliquer, regles.js). Le planner et le
+         self-play passent par ici : sans ce décompte, le CPU croyait le point
+         remis au tour suivant, et un banc avec l'option jouait la règle
+         classique. */
+      function plannerValidationImmediate(action, resultat) {
+        if (resultat && action.type !== "FIN_TOUR" && validationImmediate() && state.winner === null) {
+          scoreCrownsAtTurnStart(state.players[state.currentPlayer], { immediat: true });
+        }
+        return resultat;
       }
 
       function plannerActionGratuite(action) {
