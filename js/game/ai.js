@@ -208,6 +208,8 @@
           discardLastUndoSnapshot();
           return false;
         }
+        // Journal des coups (regles.js) : l'arbitre en ligne rejoue le tour.
+        reglesNoter({ type: "RAMASSAGE", charId: option.char.id, artifactId: option.artifact.id });
 
         state.selectedCharId = option.char.id;
         state.phase = "ACTION_SELECT";
@@ -292,6 +294,7 @@
             discardLastUndoSnapshot();
             return false;
           }
+          reglesNoter({ type: "TRANSMISSION", deId: option.carrier.id, versId: option.ally.id });
 
           state.selectedCharId = option.ally.id;
           renderAll();
@@ -312,6 +315,7 @@
         liveArtifact.carrierId = null;
         liveArtifact.r = option.dropR;
         liveArtifact.c = option.dropC;
+        reglesNoter({ type: "DEPOT", charId: option.carrier.id, r: option.dropR, c: option.dropC });
         renderAll();
         animateCellPulse(option.dropR, option.dropC, "crown-burst");
         showToast(`${nomJoueurIA()} pose la couronne entre deux alliés.`);
@@ -322,6 +326,7 @@
           discardLastUndoSnapshot();
           return false;
         }
+        reglesNoter({ type: "RAMASSAGE", charId: option.ally.id, artifactId: liveArtifact.id });
 
         state.selectedCharId = option.ally.id;
         renderAll();
@@ -473,6 +478,7 @@
         artifact.carrierId = null;
         artifact.r = option.dropR;
         artifact.c = option.dropC;
+        reglesNoter({ type: "DEPOT", charId: option.carrier.id, r: option.dropR, c: option.dropC });
         state.phase = "ACTION_SELECT";
         renderAll();
         animateCellPulse(option.dropR, option.dropC, "crown-burst");
@@ -508,8 +514,8 @@
             [option.carrier.id]
           );
 
-          if (ally) {
-            giveArtifactToCharacter(pushedArtifact, ally);
+          if (ally && giveArtifactToCharacter(pushedArtifact, ally)) {
+            reglesNoter({ type: "RAMASSAGE", charId: ally.id, artifactId: pushedArtifact.id });
             state.selectedCharId = ally.id;
             renderAll();
             animateCellPulse(ally.r, ally.c, "crown-burst");

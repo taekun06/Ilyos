@@ -565,6 +565,15 @@
         return choixEnCours() ? state.players[choix.ordre[choix.pris.length]] : null;
       }
 
+      /* Le joueur de cet écran peut-il prendre la carte en cours ? Pas
+         pendant le tour de choix d'un ordinateur ; en ligne, seulement le sien
+         (sinon l'hôte choisissait aussi à la place de l'invité). */
+      function choixAMoi() {
+        const joueur = choixJoueurAuTrait();
+        if (!joueur || joueur.isAI) return false;
+        return !state.onlineMode || (onlineConnected && joueur.id === localPlayerIndex);
+      }
+
       function choixInstaller() {
         if (!paquetActif() || state.rotation.choix || state.turn !== 1) return;
         const marche = state.rotation.marche;
@@ -613,6 +622,10 @@
           }
           renderAll();
           choixProgrammerIA();
+          /* En ligne, la carte prise part tout de suite : le choix se joue
+             hors du tour (currentPlayer ne suit pas l'ordre du choix), donc
+             scheduleOnlineSync() ne l'enverrait pas. */
+          if (state.onlineMode) forceOnlineSync();
         }
         return true;
       }
@@ -852,26 +865,27 @@
           choixPanneau.addEventListener("click", evenement => {
             evenement.stopPropagation();
             const bouton = evenement.target.closest("[data-choix]");
-            if (bouton && !choixJoueurAuTrait()?.isAI) choixPrendre(Number(bouton.dataset.choix));
+            if (bouton && choixAMoi()) choixPrendre(Number(bouton.dataset.choix));
           });
           ["pointerdown", "mousedown", "touchstart", "wheel"].forEach(t => choixPanneau.addEventListener(t, e => e.stopPropagation(), { passive: true }));
           ecran.appendChild(choixPanneau);
         }
         const choix = state.rotation.choix;
         const joueur = choixJoueurAuTrait();
-        const empreinte = JSON.stringify([choix.cartes, choix.pris, joueur?.id]);
+        const empreinte = JSON.stringify([choix.cartes, choix.pris, joueur?.id, choixAMoi()]);
         choixPanneau.hidden = false;
         choixVeiller();
         if (empreinte === choixEmpreinte) return;
         choixEmpreinte = empreinte;
         const ia = !!joueur?.isAI;
+        const bloque = !choixAMoi();
         const cartes = choix.cartes.map((action, i) => {
           const def = PAQUET_CARTES[action];
           const forte = def.valeur > 1;
           const prise = choix.pris.find(x => x.index === i);
           const preneur = prise ? state.players[prise.joueur] : null;
           return `<button type="button" class="rt-mcarte rt-ccarte${forte ? " forte" : ""}${prise ? " prise" : ""}" data-choix="${i}"
-              ${ia || prise ? "disabled" : ""} ${preneur ? `style="--pc:${preneur.color}"` : ""}
+              ${bloque || prise ? "disabled" : ""} ${preneur ? `style="--pc:${preneur.color}"` : ""}
               title="${preneur ? `Prise par ${defaitesEchapper(preneur.name)}` : `Prendre ${def.nom} (remplace un Déplacer)`}">
             <span class="rt-mcarte-ico">${paquetIcone(action)}${paquetMarque(def) ? `<em>${paquetMarque(def)}</em>` : ""}</span>
             <b>${def.nom}</b><i>${def.effet}</i>${preneur ? `<u>${defaitesEchapper(preneur.name)}</u>` : ""}</button>`;
