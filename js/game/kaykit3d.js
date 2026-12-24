@@ -10048,7 +10048,9 @@
              joueur à l'autre — les cases éclairées du précédent resteraient
              affichées pour le suivant. */
           draftPick: state.draft ? [state.draft.index, state.currentPlayer] : null,
-          dropHover: state.phase === "DROP_TREASURE" && kaykit3D.hoverCell ? [kaykit3D.hoverCell.r, kaykit3D.hoverCell.c] : null
+          dropHover: state.phase === "DROP_TREASURE" && kaykit3D.hoverCell ? [kaykit3D.hoverCell.r, kaykit3D.hoverCell.c] : null,
+          // Carte à pouvoir en cours (rotation-pouvoirs.js) : carte, gardien, survol.
+          pouvoir: pouvoirCleApercu()
         });
         if (previewKey === kaykit3D.actionPreviewKey) return;
         kaykit3D.actionPreviewKey = previewKey;
@@ -10057,6 +10059,12 @@
         kaykit3D.interactiveMeshes = (kaykit3D.interactiveMeshes || []).filter(object => !!object?.parent);
         kaykit3D.animatedObjects = kaykit3D.animatedObjects.filter(object => object?.parent);
 
+        if (pouvoirPlateauEnCours()) {
+          /* Carte à pouvoir du marché (rotation-pouvoirs.js) : anneaux au
+             repos, résultat final au survol. */
+          pouvoirDessinerApercu();
+          return;
+        }
         if (invocationPortailEnCours()) {
           /* Portails (portails.js) : toutes les cases où l'on peut invoquer. */
           const hoverKey = state.hoverAnchor ? key(state.hoverAnchor[0], state.hoverAnchor[1]) : null;

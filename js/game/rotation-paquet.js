@@ -31,6 +31,20 @@
            Déplacer, ou un SAUT par-dessus une case (gardien, œuf ou vide)
            vers la case juste derrière, sur une île libre. */
         BOND: { type: "MOVE", valeur: 1, saut: true, nom: "Bond", effet: "Saute par-dessus une case", texte: "Saute par-dessus une case." },
+        /* Cartes à POUVOIR (doc des nouvelles cartes, cochées par Taekun le
+           2026-11-02) : elles ne valent aucune action de base, seulement leur
+           effet (rotation-pouvoirs.js). `pouvoir` dit comment elles se jouent :
+           « cible » (un gardien puis une case), « gardien » (un gardien),
+           « instant » (au clic) ou « choix » (une carte à désigner). */
+        ECHANGE: { type: "MOVE", valeur: 1, pouvoir: "cible", marque: "⇄", nom: "Échange", effet: "Échange avec un adversaire collé", texte: "Échange ta place avec un gardien adverse collé au tien." },
+        CHARGE: { type: "PUSH", valeur: 1, pouvoir: "cible", marque: "»", nom: "Charge", effet: "Avance puis pousse", texte: "Avance d’une case, puis pousse en force 1." },
+        FILEE: { type: "MOVE", valeur: 1, pouvoir: "cible", marque: "⇥", nom: "Filée", effet: "File tout droit", texte: "Avance en ligne droite jusqu’à être bloqué." },
+        GRAPPIN: { type: "PUSH", valeur: 1, pouvoir: "cible", marque: "↩", nom: "Grappin", effet: "Tire un gardien aligné", texte: "Tire d’une case vers toi un gardien aligné, jusqu’à 3 cases." },
+        SOUFFLE: { type: "PUSH", valeur: 1, pouvoir: "gardien", marque: "✱", nom: "Souffle", effet: "Repousse tous les voisins", texte: "Pousse d’une case tous les gardiens collés au tien." },
+        ANCRE: { type: "PUSH", valeur: 1, pouvoir: "gardien", marque: "⚓\uFE0E", nom: "Ancre", effet: "Résiste à la force 1", texte: "Jusqu’à ton prochain tour, ce gardien résiste aux poussées de force 1." },
+        INSPIRATION: { type: "MAGIC", valeur: 1, pouvoir: "instant", marque: "✦", nom: "Inspiration", effet: "Pioche 2 cartes", texte: "Pioche 2 cartes." },
+        RAPPEL: { type: "MAGIC", valeur: 1, pouvoir: "choix", marque: "↺", nom: "Rappel", effet: "Reprend une carte défaussée", texte: "Reprends en main une carte de ta défausse." },
+        OFFRANDE: { type: "MAGIC", valeur: 1, pouvoir: "choix", marque: "⇅", nom: "Offrande", effet: "Exile une carte, pioche-en une", texte: "Exile une carte de ta main, puis pioche-en une." },
         MOVE: { type: "MOVE", valeur: 1, nom: "Déplacer", effet: "1 case" },
         PUSH: { type: "PUSH", valeur: 1, nom: "Pousser", effet: "Force 1" },
         MAGIC: { type: "MAGIC", valeur: 1, nom: "Magie", effet: "Tourne une île" }
@@ -38,18 +52,27 @@
       /* Nom et type affichés des cartes fortes (pioche, défausse, infobulles). */
       /* Carte du marché à part (forte ou à pouvoir) : nom d'action propre. */
       function defSpeciale(def) {
-        return !!def && (def.valeur > 1 || !!def.saut);
+        return !!def && (def.valeur > 1 || !!def.saut || !!def.pouvoir);
+      }
+      /** Petit signe du logo d'une carte du marché (+2, ×2, ↷, ⇄…). */
+      function paquetMarque(def) {
+        if (!def) return "";
+        return def.reserve ? `+${def.valeur}` : def.marque ? def.marque : def.valeur > 1 ? `×${def.valeur}` : def.saut ? "↷" : "";
       }
       Object.entries(PAQUET_CARTES).forEach(([cle, def]) => {
         if (defSpeciale(def)) ACTIONS[cle] = { ...ACTIONS[def.type], name: def.nom, desc: def.effet, type: def.type };
       });
       ACTIONS.BOUE = { name: "Boue", icon: "🟫", desc: "Ne fait rien : affine ton paquet pour t’en débarrasser.", bg: "#5a4a32" };
-      /* 22 cartes : 3 au marché et 9 révélées au choix de départ, dont 3
+      /* 40 cartes : 3 au marché et 9 révélées au choix de départ, dont 3
          reviennent sous la pile en duel. */
       const PAQUET_PILE_MARCHE = [
         "ELAN", "ELAN", "ELAN", "ELAN", "BELIER", "BELIER", "BELIER", "BELIER",
         "ARCANE", "ARCANE", "ARCANE", "BOND", "BOND", "BOND",
-        "PUSH", "PUSH", "PUSH", "PUSH", "MAGIC", "MAGIC", "MAGIC", "MAGIC"
+        "PUSH", "PUSH", "PUSH", "PUSH", "MAGIC", "MAGIC", "MAGIC", "MAGIC",
+        // Cartes à pouvoir : deux de chaque.
+        "ECHANGE", "ECHANGE", "CHARGE", "CHARGE", "FILEE", "FILEE",
+        "GRAPPIN", "GRAPPIN", "SOUFFLE", "SOUFFLE", "ANCRE", "ANCRE",
+        "INSPIRATION", "INSPIRATION", "RAPPEL", "RAPPEL", "OFFRANDE", "OFFRANDE"
       ];
       const PAQUET_PRIX = 2;
       const PAQUET_MINIMUM = 8;
@@ -63,9 +86,10 @@
         return !!carte && carte.action in PAQUET_CARTES && defSpeciale(PAQUET_CARTES[carte.action]);
       }
 
-      /** Cartes fortes de ce type encore chargées dans la main. */
+      /** Cartes fortes de ce type encore chargées dans la main. Les cartes
+       *  à pouvoir n'en sont pas : elles ne valent aucune action de base. */
       function paquetCartesFortes(type, player) {
-        return (player?.hand || []).filter(c => carteForte(c) && PAQUET_CARTES[c.action].type === type
+        return (player?.hand || []).filter(c => carteForte(c) && !PAQUET_CARTES[c.action].pouvoir && PAQUET_CARTES[c.action].type === type
           && (c.restant ?? PAQUET_CARTES[c.action].valeur) > 0);
       }
 
@@ -232,6 +256,8 @@
           else choisirPaiementPortail(type);
           return;
         }
+        // Carte à pouvoir : elle a son propre geste (rotation-pouvoirs.js).
+        if (PAQUET_CARTES[action]?.pouvoir) { pouvoirJouerCarte(action); return; }
         const joueur = currentPlayer();
         const carte = carteForte({ action }) ? (joueur.hand || []).find(c => c.action === action && carteForte(c)) : null;
         if (carte && PAQUET_CARTES[action].reserve) {
@@ -478,12 +504,14 @@
       PLAN_POIDS.marcheStrategie = 3;
       // Cartes favorites d'un style (styles-cpu.js), ajoutées à la priorité.
       PLAN_POIDS.paquetPreference = null;
-      const PAQUET_PRIORITE = { BELIER: 6, ELAN: 5, ARCANE: 5, BOND: 4, MAGIC: 3, PUSH: 2, MOVE: 0 };
+      const PAQUET_PRIORITE = { BELIER: 6, ELAN: 5, ARCANE: 5, BOND: 4, MAGIC: 3, PUSH: 2, MOVE: 0,
+        // Cartes à pouvoir : le CPU sait les jouer (rotation-pouvoirs.js).
+        GRAPPIN: 4.5, CHARGE: 4.5, INSPIRATION: 4.5, ECHANGE: 4, SOUFFLE: 3.5, ANCRE: 3.5, FILEE: 3, RAPPEL: 3, OFFRANDE: 2.5 };
       function plannerChoisirAchat(playerId) {
         const player = state?.players?.[playerId];
         if (paquetRefusAchat(player)) return null;
         const reste = (player.hand || []).reduce((total, c) =>
-          total + (c.used || !(c.action in PAQUET_CARTES) ? 0 : carteForte(c) ? (c.restant ?? 0) : 1), 0);
+          total + (c.used || !(c.action in PAQUET_CARTES) || PAQUET_CARTES[c.action].pouvoir ? 0 : carteForte(c) ? (c.restant ?? 0) : 1), 0);
         if (reste < PAQUET_PRIX) return null;
         const visibles = state.rotation.marche.visibles;
         /* Bancs : PLAN_POIDS.marcheStrategie 1 = ne jamais acheter, 2 = carte
@@ -803,7 +831,7 @@
           const forte = def.valeur > 1;
           return `<button type="button" class="rt-mcarte rt-mcarte-${def.type.toLowerCase()}${forte ? " forte" : ""}" data-marche="${i}"
               ${refus ? "disabled" : ""} title="${refus || (butin ? `Prendre ${def.nom} gratuitement (butin)` : `Acheter ${def.nom} pour 2 cartes`)}">
-            <span class="rt-mcarte-ico">${paquetIcone(action)}${def.reserve ? "<em>+2</em>" : forte ? "<em>×2</em>" : def.saut ? "<em>↷</em>" : ""}</span>
+            <span class="rt-mcarte-ico">${paquetIcone(action)}${paquetMarque(def) ? `<em>${paquetMarque(def)}</em>` : ""}</span>
             <b>${def.nom}</b><i>${def.effet}</i></button>`;
         }).join("");
         paquetPanneau.classList.toggle("butin", !!butin);
@@ -859,7 +887,7 @@
           return `<button type="button" class="rt-mcarte rt-ccarte${forte ? " forte" : ""}${prise ? " prise" : ""}" data-choix="${i}"
               ${bloque || prise ? "disabled" : ""} ${preneur ? `style="--pc:${preneur.color}"` : ""}
               title="${preneur ? `Prise par ${defaitesEchapper(preneur.name)}` : `Prendre ${def.nom} (remplace un Déplacer)`}">
-            <span class="rt-mcarte-ico">${paquetIcone(action)}${def.reserve ? "<em>+2</em>" : forte ? "<em>×2</em>" : def.saut ? "<em>↷</em>" : ""}</span>
+            <span class="rt-mcarte-ico">${paquetIcone(action)}${paquetMarque(def) ? `<em>${paquetMarque(def)}</em>` : ""}</span>
             <b>${def.nom}</b><i>${def.effet}</i>${preneur ? `<u>${defaitesEchapper(preneur.name)}</u>` : ""}</button>`;
         }).join("");
         const pris = state.players.map(p => {
@@ -924,7 +952,7 @@
       function paquetFaceSpeciale(action) {
         const def = PAQUET_CARTES[action];
         if (!def) return "";
-        const marque = def.reserve ? `+${def.valeur}` : def.valeur > 1 ? `×${def.valeur}` : def.saut ? "↷" : "";
+        const marque = paquetMarque(def);
         return `<span class="cc-logo"><span class="cc-logo-rond">${paquetIcone(action)}${marque ? `<em>${marque}</em>` : ""}</span></span>`
           + `<span class="cc-texte"><b>${def.nom}</b><i>${def.texte || def.effet}</i></span>`;
       }
@@ -971,6 +999,8 @@
           if (g.forte ? !aMoi : (!bouton || bouton.disabled)) classes.push("rt-main-off");
           const active = state.selectedActionType === g.type && (state.phase === "ACTION" || state.phase === "SMART_CHAR");
           if (active && (g.forte ? armee?.action === g.action : !armee)) classes.push("rt-main-actif");
+          // Carte à pouvoir en cours de geste (rotation-pouvoirs.js).
+          if (pouvoirActionEnCours() === g.action) classes.push("rt-main-actif");
           /* Portails : la carte de base qui paie l'invocation en cours. */
           const paye = g.forte ? 0 : (paiementPortailParType()[g.type] || 0);
           if (paye) classes.push("rt-main-paye");
@@ -1020,7 +1050,7 @@
          (js/deck-discard-viewer-v2.js), qui ne lisent que l'état sauvegardé. */
       window.ILYOS_CARTES_SPECIALES = Object.fromEntries([
         ...Object.entries(PAQUET_CARTES).filter(([, def]) => defSpeciale(def))
-          .map(([cle, def]) => [cle, { nom: def.nom, type: def.type, valeur: def.valeur, marque: def.reserve ? `+${def.valeur}` : def.valeur > 1 ? `×${def.valeur}` : def.saut ? "↷" : "", effet: def.effet, texte: def.texte || def.effet, get face() { return paquetFaceSpeciale(cle); } }]),
+          .map(([cle, def]) => [cle, { nom: def.nom, type: def.type, valeur: def.valeur, marque: paquetMarque(def), effet: def.effet, texte: def.texte || def.effet, get face() { return paquetFaceSpeciale(cle); } }]),
         ["BOUE", { nom: "Boue", type: null, valeur: 0, effet: "Ne fait rien" }]
       ]);
 

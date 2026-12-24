@@ -206,6 +206,79 @@ const assert = require('node:assert/strict');
               && paquetTaille(state.players[0]) !== avant;
           }) };
         state.characters = state.characters.filter(c => !c.creature);
+        /* ROTATION · CARTES À POUVOIR (rotation-pouvoirs.js, 24/12) : le CPU
+           choisit chaque carte cochée par Taekun (plannerChoisirPouvoir) et
+           le moteur l'applique. Rangée 5 : ce qui n'est pas une île est du vide. */
+        const pouvoir = (cellules, gardiens, main, couronnes = [null, null]) => {
+          benchPoserPosition({ seed: 7, islandPlacedThisTurn: true, aiPlayer: 0,
+            islands: [...cellules.map(cells => ({ owner: 0, cells })), { owner: 1, cells: [[9,9]] }],
+            characters: [...gardiens, { id: 'Z', player: 1, r: 9, c: 9 }], crowns: couronnes, hands: [main, []] });
+          state.currentPlayer = 0;
+          state.phase = 'ACTION_SELECT';
+          state.winner = null;
+          state.rotation = { but: 'couronnes', couches: { deckbuilding: true },
+            marche: { visibles: ['PUSH', 'MAGIC', 'ELAN'], pile: [], achatTour: 0, exils: {}, affiner: {} } };
+          state.players[0].deck = ['MOVE', 'PUSH', 'MAGIC', 'MOVE', 'MOVE', 'PUSH', 'MOVE', 'MAGIC'].map((action, i) => ({ id: 'k' + i, action, used: false }));
+          state.players[0].discard = [];
+        };
+        const choisi = (moment, filtre) => { const a = plannerChoisirPouvoir(0, moment); return a && filtre(a) ? a : null; };
+        const applique = (action, test) => !!action && withSimulatedState(cloneStateForSimulation(), () =>
+          !!pouvoirAppliquer(action) && test() && state.players[0].discard.some(c => c.action === action.action)
+          && !state.players[0].hand.some(c => c.action === action.action));
+        // Échange : A prend la place du porteur adverse B, collé à lui.
+        pouvoir([[[5,1],[5,2],[5,3]]], [{ id: 'A', player: 0, r: 5, c: 1 }, { id: 'B', player: 1, r: 5, c: 2 }], ['ECHANGE', 'MOVE'],
+          [null, { r: 5, c: 2, carrierId: 'B', active: true }]);
+        const echange = pouvoirsCandidats(0).find(a => a.action === 'ECHANGE' && a.r === 5 && a.c === 2) || null;
+        resultat['ÉCHANGE (adverse collé)'] = { genere: !!echange && availableActionCount('MOVE') === 1,
+          applique: applique(echange, () => characterById('A').c === 2 && characterById('B').c === 1) };
+        // Charge : A avance d'une case et pousse B dans le vide.
+        pouvoir([[[5,0],[5,1],[5,2]]], [{ id: 'A', player: 0, r: 5, c: 0 }, { id: 'B', player: 1, r: 5, c: 2 }], ['CHARGE']);
+        const charge = choisi('debut', a => a.action === 'CHARGE' && a.r === 5 && a.c === 2);
+        resultat['CHARGE (pas + poussée)'] = { genere: !!charge,
+          applique: applique(charge, () => characterById('A').c === 1 && !characterById('B')) };
+        // Filée : A file jusqu'au bout de la rangée.
+        pouvoir([[[5,0],[5,1],[5,2],[5,3],[5,4]]], [{ id: 'A', player: 0, r: 5, c: 0 }], ['FILEE']);
+        const filee = pouvoirsCandidats(0).find(a => a.action === 'FILEE') || null;
+        // Elle s'arrête sur la dernière case libre de la ligne (le sanctuaire du centre compte).
+        resultat['FILÉE (tout droit)'] = { genere: !!filee && filee.c >= 4 && !pouvoirCaseLibre(5, filee.c + 1),
+          applique: applique(filee, () => characterById('A').c === filee.c) };
+        // Grappin : A tire B, à 3 cases, dans le trou qui les sépare.
+        pouvoir([[[5,0],[5,1]], [[5,3]]], [{ id: 'A', player: 0, r: 5, c: 0 }, { id: 'B', player: 1, r: 5, c: 3 }], ['GRAPPIN']);
+        const grappin = choisi('debut', a => a.action === 'GRAPPIN' && a.c === 3);
+        resultat['GRAPPIN (tire, 3 cases)'] = { genere: !!grappin,
+          applique: applique(grappin, () => !characterById('B') && characterById('A').c === 0) };
+        // Souffle : A repousse ses deux voisins ; celui du bord tombe.
+        pouvoir([[[5,0],[5,1],[5,2],[5,3]]], [{ id: 'A', player: 0, r: 5, c: 1 }, { id: 'B', player: 1, r: 5, c: 0 }, { id: 'C', player: 1, r: 5, c: 2 }], ['SOUFFLE']);
+        const souffle = choisi('debut', a => a.action === 'SOUFFLE');
+        resultat['SOUFFLE (tous les voisins)'] = { genere: !!souffle,
+          applique: applique(souffle, () => !characterById('B') && characterById('C').c === 3) };
+        // Ancre : le porteur A, collé à B au bord du vide, résiste à la force 1.
+        pouvoir([[[5,1],[5,2],[5,3]]], [{ id: 'A', player: 0, r: 5, c: 1 }, { id: 'B', player: 1, r: 5, c: 2 }], ['ANCRE'],
+          [{ r: 5, c: 1, carrierId: 'A', active: true }, null]);
+        const ancreDebut = pouvoirsCandidats(0, 'debut').some(a => a.action === 'ANCRE');
+        const ancre = choisi('fin', a => a.action === 'ANCRE' && a.charId === 'A');
+        resultat['ANCRE (résiste à la force 1)'] = { genere: !!ancre && !ancreDebut,
+          applique: applique(ancre, () => resoudrePousseeBloc(5, 1, 0, -1, 1) === null && !!resoudrePousseeBloc(5, 1, 0, -1, 2)) };
+        // Inspiration : pioche 2 cartes, une seule fois par tour.
+        pouvoir([[[5,1]]], [{ id: 'A', player: 0, r: 5, c: 1 }], ['INSPIRATION', 'INSPIRATION', 'MOVE']);
+        const inspiration = choisi('debut', a => a.action === 'INSPIRATION');
+        resultat['INSPIRATION (pioche 2, une par tour)'] = { genere: !!inspiration,
+          applique: !!inspiration && withSimulatedState(cloneStateForSimulation(), () =>
+            !!pouvoirAppliquer(inspiration) && state.players[0].hand.length === 4
+            && state.players[0].discard.some(c => c.action === 'INSPIRATION')
+            && !!pouvoirRefus('INSPIRATION', state.players[0])) };
+        // Rappel : le CPU reprend son Bélier plutôt qu'un Déplacer.
+        pouvoir([[[5,1]]], [{ id: 'A', player: 0, r: 5, c: 1 }], ['RAPPEL']);
+        state.players[0].discard = [{ id: 'x1', action: 'MOVE' }, { id: 'x2', action: 'BELIER', restant: 2 }, { id: 'x3', action: 'RAPPEL' }];
+        const rappel = choisi('debut', a => a.action === 'RAPPEL' && a.choix === 'BELIER');
+        resultat['RAPPEL (carte défaussée, pas un Rappel)'] = { genere: !!rappel
+          && !pouvoirsCandidats(0).some(a => a.action === 'RAPPEL' && a.choix === 'RAPPEL'),
+          applique: applique(rappel, () => state.players[0].hand.some(c => c.action === 'BELIER')) };
+        // Offrande : le CPU exile sa Boue et pioche une carte.
+        pouvoir([[[5,1]]], [{ id: 'A', player: 0, r: 5, c: 1 }], ['OFFRANDE', 'BOUE', 'PUSH']);
+        const offrande = choisi('debut', a => a.action === 'OFFRANDE' && a.choix === 'BOUE');
+        resultat['OFFRANDE (exile, pioche)'] = { genere: !!offrande,
+          applique: applique(offrande, () => !state.players[0].hand.some(c => c.action === 'BOUE') && state.players[0].hand.length === 2) };
         state.rotation = null;
         /* MURS ÉTOILÉS (murs.js, 14/11) : un mur bloque le passage et sert de
            garde-fou ; l'IA le pousse et le fait tourner (le mur seul, ou

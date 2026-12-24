@@ -1090,6 +1090,8 @@
                  qui ne lit que ces classes, garde la zone par cette marque. */
               classes.push(hideReachableAfterCharacterChoice ? "reachable-zone" : "reachable");
             }
+            // Carte à pouvoir en cours (rotation-pouvoirs.js) : gardiens et cibles.
+            classes.push(...pouvoirClassesCase(r, c));
             if (state.selectedCharId && char?.id === state.selectedCharId) classes.push("selected-character");
             if (
               char
