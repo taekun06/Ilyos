@@ -30793,7 +30793,7 @@
         // Valeur du 1er, 2e… gardien ; au-delà de la table, `gardien`.
         gardienMarginal: [570, 380, 250, 190, 160],
         // Poids d'un gardien adverse en jeu, relatif à l'un des miens (style Combat : plus).
-        gardienAdverse: 1,
+        gardienAdverse: 2,
         gardienExpose: 425,
         /* Gardien adverse que JE peux éjecter (style Combat, styles-cpu.js).
            0 = ignoré. */
@@ -30851,13 +30851,16 @@
            129-13) ; 1000 contre 450 23-16-1, plus d'écart. Faire décroître la
            valeur en fin de partie n'apporte rien (25-28-7). */
         carteConservee: 700,
-        /* Valeur relative de la 1re, 2e… 5e carte gardée d'un même type.
+        /* Valeur relative de la 1re, 2e… 5e carte gardée d'un même type : la
+           première sert presque à coup sûr, la cinquième rarement.
            Vide = toutes pareilles. */
-        carteConserveeRang: null,
+        carteConserveeRang: [1.3, 1.15, 1, 0.85, 0.7],
         /* RIPOSTE PAYANTE. Part de carteConservee créditée pour chaque carte
            que l'adversaire dépense dans sa riposte : une menace qui lui vide la
-           main n'est pas gratuite. 0 = la riposte ne coûte rien, comme avant. */
-        riposteCout: 0,
+           main n'est pas gratuite. 0 = la riposte ne coûte rien, comme avant.
+           Avec carteConserveeRang et gardienAdverse 2, contre les trois
+           réglages d'avant (0, vide, 1) : 47-29-4 en classique. */
+        riposteCout: 0.5,
         potentielReserveMax: 400,
         formeConsommee: 90,
 
@@ -34953,7 +34956,8 @@
 
           const avantRiposte = evaluateStrategicState(playerId);
           const ressourcesAvant = plannerRessources(adverse.id);
-          const prixCarte = PLAN_POIDS.riposteCout * PLAN_POIDS.carteConservee;
+          // Les buts sans couronne ont leur propre barème : non mesuré, donc nul.
+          const prixCarte = butSansCouronnes() ? 0 : PLAN_POIDS.riposteCout * PLAN_POIDS.carteConservee;
           const gardeesAvant = prixCarte ? plannerTotalConservable(adverse.id) : 0;
 
           const reponse = yield* plannerChercherPlanEtapes(adverse.id, {

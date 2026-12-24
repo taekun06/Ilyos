@@ -140,7 +140,9 @@ async function main() {
      Une main contient plus de cartes d'un type que la réserve ne pourra en
      accueillir. Le surplus ne verra jamais le tour suivant : il ne doit donc
      porter AUCUNE valeur de conservation. Mesuré sur le terme lui-même, parce
-     qu'à 5 points la carte, le comportement ne trahirait pas le défaut. */
+     qu'à 5 points la carte, le comportement ne trahirait pas le défaut.
+     Le terme attendu est celui que l'évaluateur donne aux seules cartes
+     conservables (`gardees`, déjà en réserve, main vide). */
   const TERMES = [
     {
       nom: 'G · réserve pleine + 3 MOVE en main → 5 comptées, pas 8',
@@ -148,7 +150,7 @@ async function main() {
         hands: { 0: ['MOVE', 'MOVE', 'MOVE'], 1: [] },
         islands: [{ shapeKey: 'line3', owner: 0, cells: [[9, 1], [9, 2], [9, 3]] }],
         characters: [{ id: 'ia-1', player: 0, r: 9, c: 2 }] },
-      jouables: 8, conservables: 5
+      jouables: 8, conservables: 5, gardees: { MOVE: 5 }
     },
     {
       nom: 'G · réserve 4 MOVE + 3 MOVE en main → 5 comptées, pas 7',
@@ -156,7 +158,7 @@ async function main() {
         hands: { 0: ['MOVE', 'MOVE', 'MOVE'], 1: [] },
         islands: [{ shapeKey: 'line3', owner: 0, cells: [[9, 1], [9, 2], [9, 3]] }],
         characters: [{ id: 'ia-1', player: 0, r: 9, c: 2 }] },
-      jouables: 7, conservables: 5
+      jouables: 7, conservables: 5, gardees: { MOVE: 5 }
     },
     {
       nom: 'G · aucun surplus : les deux lectures coïncident',
@@ -164,7 +166,7 @@ async function main() {
         hands: { 0: ['MOVE', 'PUSH'], 1: [] },
         islands: [{ shapeKey: 'line3', owner: 0, cells: [[9, 1], [9, 2], [9, 3]] }],
         characters: [{ id: 'ia-1', player: 0, r: 9, c: 2 }] },
-      jouables: 4, conservables: 4
+      jouables: 4, conservables: 4, gardees: { MOVE: 3, PUSH: 1 }
     }
   ];
 
@@ -175,10 +177,11 @@ async function main() {
   let termesJustes = 0;
   for (const t of TERMES) {
     const r = await page.evaluate(s => window.ILYOS_BENCH.termeReserve(s), t.spec);
-    const attendu = t.conservables * r.poidsUnitaire;
+    const { montant: attendu } = await page.evaluate(s => window.ILYOS_BENCH.termeReserve(s),
+      { ...t.spec, stash: { 0: t.gardees }, hands: { 0: [], 1: [] } });
     const ok = r.jouables === t.jouables
       && r.conservables === t.conservables
-      && r.montant === attendu;
+      && attendu > 0 && r.montant === attendu;
     if (ok) termesJustes++;
     console.log(`${t.nom.padEnd(56, '.')} ${ok ? 'OK' : 'ÉCHEC'}`);
     if (!ok) {
