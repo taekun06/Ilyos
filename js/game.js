@@ -55944,7 +55944,25 @@
              largeur du bas, la bascule passe juste au-dessus, a droite. */
           @media (orientation:portrait) and (max-width:820px){
             body.puzzle-mode #plateauTactiqueBtn,
-            body.puzzle-mode.puzzle-multi #plateauTactiqueBtn{bottom:112px !important;right:12px !important;}}
+            body.puzzle-mode.puzzle-multi #plateauTactiqueBtn{bottom:112px !important;right:12px !important;}
+            /* L'interface téléphone (css/portrait-mobile.css) range la bascule
+               en haut : son « top » l'emportait sur le « top:auto » d'ici, et
+               le bouton s'étirait du haut jusqu'à 112 px du bas. */
+            html:root body.puzzle-mode #plateauTactiqueBtn{
+              top:auto !important;left:auto !important;transform-origin:bottom right !important;}}
+          /* Même conflit pour la rangée d'actions : l'interface téléphone la
+             cale entre Annuler et FIN, et le translateX(-50%) d'ici la
+             poussait alors à moitié hors de l'écran. */
+          html[data-interface-tel="on"] body.puzzle-mode[data-visual-mode] #gameScreen.puzzle-on #ilyosHudOrganicV2 .ov2-dock{
+            transform:none !important;}
+          /* Téléphone à l'horizontale : l'interface téléphone réduit les ronds
+             à 28 px et range la bascule 2D en haut à gauche. Les 12 px de
+             marge d'ici ne laissaient alors plus aucune place au pictogramme,
+             et le « bottom » de la bascule l'étirait sur toute la hauteur. */
+          @media (orientation:landscape) and (max-height:500px){
+            html[data-interface-tel="on"] body.puzzle-mode #gameScreen.puzzle-on #ilyosHudOrganicV2 .ov2-action .ov2-ico{
+              padding:4px !important;}
+            html[data-interface-tel="on"] body.puzzle-mode #plateauTactiqueBtn{bottom:auto !important;}}
           /* Les barres de rotation se rangent en bas à droite (voir
              css/hud-consolidation-v12.css), juste au-dessus de la bascule 2D —
              et de « Fin du tour » quand l'énigme dure plusieurs tours. */
@@ -64471,7 +64489,7 @@
             },
             {
               texte: "Pour marquer, rapporte une couronne sur une des 6 cases de tes villages : 3 cases dans chacun de tes deux coins dorés",
-              suite: "SUIVANT", bloque: true, zone: QK_VILLAGES, cible: QK_VILLAGES, vue: [7, 5], zoom: -4
+              suite: "SUIVANT", bloque: true, zone: QK_VILLAGES, cible: QK_VILLAGES, vue: [7, 5], zoom: -4, cadre: QK_VILLAGES
             },
             {
               texte: "Chaque tour, tu pioches 5 cartes. Chacune permet une action, et celles que tu ne joues pas restent en réserve",
@@ -65466,7 +65484,12 @@
         quickPoserRepere(cibles || null, etape.zone || []);
         quickMarquerForme();
         quickMettreEnAvant(etape.dock);
-        if (etape.vue) quickSuivre(etape.vue[0], etape.vue[1], etape.zoom ?? .3);
+        /* Téléphone en portrait (vue rapprochée) : suivre une seule case
+           laissait les deux villages hors de l'écran pendant qu'on en parlait.
+           Le cadre élargit la vue jusqu'à contenir toutes ses cases. */
+        if (etape.cadre && kaykitRapprocheActif()) {
+          try { kaykit3D.autoFit = false; kaykitTelephoneCadrer(etape.cadre, { duree: 700 }); } catch (_) { }
+        } else if (etape.vue) quickSuivre(etape.vue[0], etape.vue[1], etape.zoom ?? .3);
         quickAfficher();
         if (etape.final) {
           QUICK.fini = true;
@@ -66680,10 +66703,10 @@
           .tos-eclat-4 { --dx: 10px; --dy: -120px; --rot: 30deg }
           .tos-frise-voile { position: fixed; inset: 0; z-index: 2147483100; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 42px;
             background: radial-gradient(ellipse at 50% 55%, rgba(8,6,14,.35), rgba(8,6,14,.86)); }
-          .tos-frise { display: flex; gap: clamp(10px, 2.2vw, 28px); align-items: flex-end; }
+          .tos-frise { display: flex; gap: clamp(6px, 2.2vw, 28px); max-width: 100vw; align-items: flex-end; }
           .tos-case { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-          .tos-case .tos-tab { width: clamp(72px, 10vw, 134px); aspect-ratio: 100 / 112; filter: drop-shadow(0 8px 14px #000); }
-          .tos-case.tos-eveil .tos-tab { width: clamp(92px, 13vw, 170px); filter: drop-shadow(0 0 22px rgba(240,226,190,.85)) drop-shadow(0 8px 14px #000); }
+          .tos-case .tos-tab { width: min(clamp(72px, 10vw, 134px), 15.5vw); aspect-ratio: 100 / 112; filter: drop-shadow(0 8px 14px #000); }
+          .tos-case.tos-eveil .tos-tab { width: min(clamp(92px, 13vw, 170px), 20vw); filter: drop-shadow(0 0 22px rgba(240,226,190,.85)) drop-shadow(0 8px 14px #000); }
           .tos-case b { font: 600 clamp(15px, 1.6vw, 22px)/1 'Cinzel', Georgia, serif; color: #e9dcc0; letter-spacing: .12em; text-shadow: 0 2px 6px #000; }
           .tos-case.tos-fermee b { color: rgba(233,220,192,.35); }
           .tos-case[data-tos-manche] { cursor: pointer; }
