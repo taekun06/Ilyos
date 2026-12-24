@@ -476,6 +476,8 @@
          « jamais d'achat », couronnes 29-56) ; payé seulement avec les cartes
          qui seraient perdues (stratégie 3), il gagne 25-11-4 (couronnes 57-29). */
       PLAN_POIDS.marcheStrategie = 3;
+      // Cartes favorites d'un style (styles-cpu.js), ajoutées à la priorité.
+      PLAN_POIDS.paquetPreference = null;
       const PAQUET_PRIORITE = { BELIER: 6, ELAN: 5, ARCANE: 5, BOND: 4, MAGIC: 3, PUSH: 2, MOVE: 0 };
       function plannerChoisirAchat(playerId) {
         const player = state?.players?.[playerId];
@@ -508,7 +510,7 @@
           .reduce((total, k) => total + paquetCompte(player, k) * PAQUET_CARTES[k].valeur, 0);
         visibles.forEach((action, i) => {
           const manque = 6 - Math.min(6, valeurDuType(PAQUET_CARTES[action].type));
-          const n = PAQUET_PRIORITE[action] + manque * .4;
+          const n = PAQUET_PRIORITE[action] + (PLAN_POIDS.paquetPreference?.[action] || 0) + manque * .4;
           if (n > note) { note = n; meilleur = i; }
         });
         if (meilleur < 0) return null;
@@ -603,7 +605,7 @@
         }
         choix.cartes.forEach((action, i) => {
           if (choix.pris.some(x => x.index === i)) return;
-          const n = PAQUET_PRIORITE[action] + (6 - Math.min(6, valeurDuType(PAQUET_CARTES[action].type))) * .4;
+          const n = PAQUET_PRIORITE[action] + (PLAN_POIDS.paquetPreference?.[action] || 0) + (6 - Math.min(6, valeurDuType(PAQUET_CARTES[action].type))) * .4;
           if (n > note) { note = n; meilleur = i; }
         });
         return meilleur < 0 ? null : { type: "CHOIX_DEPART", index: meilleur };
@@ -642,7 +644,7 @@
       function choixJouerIA(playerId) {
         if (choixJoueurAuTrait()?.id !== playerId) return false;
         let index = null;
-        try { index = plannerChoisirDepart(playerId)?.index ?? null; } catch (erreur) { console.warn("[ILYOS] choix CPU", erreur); }
+        try { index = cpuAvecStyle(playerId, () => plannerChoisirDepart(playerId))?.index ?? null; } catch (erreur) { console.warn("[ILYOS] choix CPU", erreur); }
         const choix = state.rotation.choix;
         if (index === null) index = choix.cartes.findIndex((_, i) => !choix.pris.some(x => x.index === i));
         return index >= 0 && choixPrendre(index);
@@ -726,7 +728,7 @@
           return false;
         }
         if (paquetActif() && player?.isAI && state.winner === null) {
-          const achat = plannerChoisirAchat(player.id);
+          const achat = cpuAvecStyle(player.id, () => plannerChoisirAchat(player.id));
           if (achat) paquetAcheter(achat.index, achat.exiler);
         }
         return paquetEndTurnBase(force);

@@ -41,6 +41,12 @@ on:
       ref_b:
         description: Branche, tag ou commit du build de référence (vide = même build)
         default: ''
+      lots:
+        description: Numéros des lots en parallèle (JSON)
+        default: '[0,1,2,3]'
+      collecte:
+        description: Minutes de recueil de positions pour le barème (0 = parties normales)
+        default: '0'
 
 permissions:
   contents: read
@@ -53,7 +59,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lot: [0, 1, 2, 3]
+        lot: ${{ fromJSON(inputs.lots) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,6 +75,7 @@ jobs:
           git show "$(git rev-parse --verify "origin/$REF_B" 2>/dev/null || git rev-parse --verify "$REF_B")":js/game.js > "$RUNNER_TEMP/reference.js"
           echo "ILYOS_BUNDLE_B=$RUNNER_TEMP/reference.js" >> "$GITHUB_ENV"
       - name: Parties
+        if: inputs.collecte == '0'
         env:
           PARTIES: ${{ inputs.parties }}
           GRAINE: ${{ inputs.graine }}
@@ -86,3 +93,17 @@ jobs:
           depart=$(( GRAINE + LOT * (PARTIES / 2 + 1) ))
           node scripts/selfplay-node.js "$PARTIES" "$depart" 4 | tee "$RUNNER_TEMP/bilan.txt"
           { echo '```'; cat "$RUNNER_TEMP/bilan.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      # Positions et résultats de parties entre styles variés (voir le script).
+      - name: Recueil de positions
+        if: inputs.collecte != '0'
+        env:
+          GRAINE: ${{ inputs.graine }}
+          LOT: ${{ matrix.lot }}
+          MINUTES: ${{ inputs.collecte }}
+        run: node scripts/collecte-evaluation.js positions.jsonl "$(( GRAINE + LOT * 1000000 ))" "$MINUTES" 4
+      - uses: actions/upload-artifact@v4
+        if: inputs.collecte != '0'
+        with:
+          name: positions-${{ matrix.lot }}
+          path: positions.jsonl
+          retention-days: 7

@@ -16587,6 +16587,7 @@
           icon: player.icon || PLAYER_ICONS[index],
           isAI: !!player.isAI,
           aiDifficulty: player.aiDifficulty || null,
+          aiStyle: player.aiStyle || null,
           village: player.village || CORNERS[index] || CORNERS[0],
           villages: Array.isArray(player.villages) && player.villages.length
             ? player.villages
@@ -19426,7 +19427,7 @@
         const pick = draftCurrentPick();
         if (!pick || !state?.players[pick.player]?.isAI) return;
 
-        const decision = decisionDraft();
+        const decision = cpuAvecStyle(pick.player, () => decisionDraft());
         const cree = appliquerDecisionDraft(decision);
         if (cree && decision.kind === "island") {
           playSfx("island");
@@ -19736,6 +19737,7 @@
             icon: PLAYER_ICONS[i],
             isAI: estIA(i),
             aiDifficulty: estIA(i) ? aiDifficulty : null,
+            aiStyle: estIA(i) ? cpuTirerStyle(aiDifficulty) : null,
             village: { ...villages[0] },
             villages,
             score: 0,
@@ -19846,6 +19848,7 @@
         els.gameScreen.classList.remove("hidden");
         startAmbient();
         showAlternativeIntro();
+        cpuAnnoncerStyle();
         // Plongée dans les nuages (kaykit3d.js) ; pas sous l'écran de mise en place.
         if (startingBoardMode !== "symmetric" && startingBoardMode !== "custom") kaykitPlongeeOuverture();
 
@@ -21300,9 +21303,13 @@
           const encoreUtile = () => token === aiRunToken && !!state && state.winner === null;
           // En arrière-plan si possible (planner.js, « RÉFLEXION EN
           // ARRIÈRE-PLAN ») ; `undefined` = à faire ici, comme avant.
-          rapport = await moteurReflechir(joueur, encoreUtile, null, MOTEUR_POIDS_ARRIERE_PLAN, MOTEUR_BUDGET_ARRIERE_PLAN);
+          rapport = await moteurReflechir(joueur, encoreUtile, null,
+            { ...MOTEUR_POIDS_ARRIERE_PLAN, ...cpuReglagesJoueur(joueur) }, MOTEUR_BUDGET_ARRIERE_PLAN);
           if (rapport === undefined) {
-            rapport = await plannerExecuterDecoupe(plannerChercherPlanRobusteEtapes(joueur), encoreUtile);
+            const memoireStyle = selfplayAppliquerPoids(cpuReglagesJoueur(joueur));
+            try {
+              rapport = await plannerExecuterDecoupe(plannerChercherPlanRobusteEtapes(joueur), encoreUtile);
+            } finally { selfplayAppliquerPoids(memoireStyle); }
           }
         } catch (erreur) {
           console.error("[ILYOS] planner en échec, repli sur la logique historique", erreur);
@@ -23978,7 +23985,7 @@
             }
           }
           if (nameEl) {
-            nameEl.textContent = p ? (p.isAI && !tablee ? "CPU" : p.name) : "";
+            nameEl.textContent = p ? (p.isAI && !tablee ? CPU_STYLES[p.aiStyle]?.nom || "CPU" : p.name) : "";
             nameEl.classList.toggle("hud-v2-player-name-active", !!isActiveTurn);
             nameEl.dataset.titre = p && p.titre ? p.titre : "";
           }
@@ -30392,8 +30399,18 @@
          sa position, pas par qui la porte ; et un gardien vaut ce qu'il fait,
          pas d'exister. Les bonus forfaitaires ont donc quasiment disparu. */
       const PLAN_POIDS = {
+        /* AJUSTÉ PAR RÉGRESSION (12/2026). 2 178 parties entre Experts aux
+           barèmes tirés au hasard (scripts/collecte-evaluation.js) : quels
+           termes, en fin de tour, annoncent le vainqueur ? Un point et une
+           validation prête étaient très sous-cotés (×2,5 et ×4 à 5,5), la
+           présence des gardiens, leur utilité et la mobilité très sur-cotées.
+           On a fait la MOITIÉ du chemin (racine du multiplicateur) : 53
+           victoires, 22 défaites, 5 nuls contre l'ancien barème sur 80
+           parties, couronnes 121 contre 53 ; le chemin entier gagne moins
+           (48-30-2). Les mesures plus anciennes citées ci-dessous comparent
+           des valeurs d'avant cet ajustement. */
         victoire: 1e6,
-        pointValide: 4000,
+        pointValide: 6300,
 
         /* Position physique d'une couronne, par distance au village. Non
            linéaire à dessein : deux cases valent bien plus que le double de
@@ -30419,7 +30436,7 @@
            81 victoires, 70 défaites, 9 nuls (53 %) ; 4000 fait moins bien
            (18-21-1 sur 40), 1000 ne se voit pas (20-18-2). Gain faible, gardé
            parce que le CPU doit connaître la règle de départage. */
-        departageFin: 2000,
+        departageFin: 2500,
         departageProximite: [1, 1, 0.85, 0.7, 0.55, 0.4, 0.28, 0.18, 0.1],
         departageEcartMax: 3,
         // Voir « QUI JOUE ENSUITE » dans l'évaluateur (0 = ancien calcul).
@@ -30450,7 +30467,7 @@
            gardien quand un porteur vient valider. Valeur par village, selon
            le nombre de poses légales (0, 1, 2, 3+), pondérée par la menace
            sur ce village ; le miroir compte contre moi. 0 = ignorée. */
-        placeIntervention: 800,
+        placeIntervention: 580,
         placeInterventionTable: [0, 0.6, 0.85, 1],
         /* Poussée longue prêtée à l'adversaire selon sa PIOCHE probable
            (plannerGraviteExpulsion). 0 = réserve seule, 1 = gardiens non
@@ -30542,6 +30559,7 @@
         riposteAutresIdees: 2,
         // La riposte jouée remplace l'estimation du péril d'une couronne au sol.
         riposteRemplacePeril: 1,
+        riposteRemplaceExpose: 0,
         /* Caches du planner, en masque (voir plannerCacheActif). 0 les
            contourne tous : calcul lent mais sans mémoire, qui sert de
            référence pour vérifier qu'un cache ne change aucun résultat. */
@@ -30553,9 +30571,9 @@
            12 contre 10 ; avec la poussée adverse probable et le blocage subi,
            contre la version du 03/10 : 40 parties, 60 % ± 7,7 (15-7-18),
            couronnes 26 contre 13, pertes de gardiens égales. */
-        courseParCase: 60,
+        courseParCase: 66,
         courseHorizon: 16,
-        perilCouronneSol: 1,
+        perilCouronneSol: 0.8,
         perilParPose: 0.5,
         apparitionObjectif: 200,
         apparitionAcces: 400,
@@ -30565,12 +30583,16 @@
         apparitionMobilite: 60,
         // Proximité de la couronne pour le choix d'une case de gardien.
         draftAccesGardien: 1200,
+        // Draft au contact des gardiens et îles adverses (style Combat). 0 = ignoré.
+        draftContact: 0,
         // Intention et pré-classement des poussées de couronne vers mon village.
         pousseeCouronne: 1,
         couronnePortee: 75,
         /* Porteur sur une case de validation libre : le point tombera au
            début de son prochain tour. Voir l'évaluateur. */
-        validationPrete: 1000,
+        validationPrete: 2000,
+        // Le même porteur chez l'adversaire : son point tombe avant que je rejoue.
+        validationPreteAdverse: 2350,
         /* Une couronne encore en attente entrera au sanctuaire au prochain
            tour : elle vaut déjà sa position future, à moitié prix. */
         couronneEnAttenteFacteur: 0.5,
@@ -30584,17 +30606,17 @@
         doubleTroisCases: 650,
 
         // Relais : environ 300 par action réellement économisée.
-        relaisParAction: 300,
-        relaisMaxParCouronne: 1000,
+        relaisParAction: 180,
+        relaisMaxParCouronne: 590,
         // Passe par une case commune : part du gain comptée (voir le relais).
         relaisADistance: 0.5,
 
         /* Exposition du porteur, jugée par la position où la couronne
            RESTERAIT. Les règles la font tomber sur la dernière case valide. */
-        exposeCouronneSure: 400,
-        exposeCouronneContestee: 900,
-        exposeCouronneFavorableAdverse: 1600,
-        exposeCatastrophe: 2400,
+        exposeCouronneSure: 320,
+        exposeCouronneContestee: 725,
+        exposeCouronneFavorableAdverse: 1290,
+        exposeCatastrophe: 1935,
         /* Porteur éjectable : c'est l'ADVERSAIRE qui joue, et son pousseur finit
            collé à la couronne tombée — il la ramasse dans la foulée. Le cas
            « sûr » (couronne à une case de mon village, ou sur ma case de
@@ -30605,18 +30627,23 @@
         porteurExposeRiposte: 1,
 
         // Gardien : présence faible, utilité positionnelle décisive.
-        gardien: 200,
+        gardien: 125,
         // Valeur du 1er, 2e… gardien ; au-delà de la table, `gardien`.
-        gardienMarginal: [900, 600, 400, 300, 250],
-        gardienExpose: 500,
+        gardienMarginal: [570, 380, 250, 190, 160],
+        // Poids d'un gardien adverse en jeu, relatif à l'un des miens (style Combat : plus).
+        gardienAdverse: 1,
+        gardienExpose: 425,
+        /* Gardien adverse que JE peux éjecter (style Combat, styles-cpu.js).
+           0 = ignoré. */
+        cibleAdverse: 0,
         utiliteGardienMax: 1800,
-        utiliteRamassage: 300,
-        utiliteRelais: 400,
-        utiliteDefense: 500,
-        utiliteInterception: 600,
-        utiliteMenace: 450,
-        utiliteMenaceMultiple: 900,
-        blocageValidation: 900,
+        utiliteRamassage: 170,
+        utiliteRelais: 230,
+        utiliteDefense: 800,
+        utiliteInterception: 345,
+        utiliteMenace: 260,
+        utiliteMenaceMultiple: 520,
+        blocageValidation: 530,
         // Gardien adverse sur une case de mes villages : miroir du blocage (0 = ignoré).
         blocageSubi: 1,
         /* Validation prête escomptée des parades blocage et pivot
@@ -30631,10 +30658,10 @@
 
         /* Urgence à deux points. Grands nombres, mais jamais terminaux : une
            menace n'est pas une défaite. */
-        urgenceDefaitePresqueForcee: 20000,
-        urgenceDefaiteForte: 12000,
-        urgenceVictoirePresquePrete: 15000,
-        urgenceVictoireForte: 8000,
+        urgenceDefaitePresqueForcee: 14000,
+        urgenceDefaiteForte: 8500,
+        urgenceVictoirePresquePrete: 10600,
+        urgenceVictoireForte: 5650,
 
         /* TERRAIN FONCTIONNEL. Les anciens critères — route abstraite,
              contrôle de surface, bordure de vide — sont abandonnés : ils ne
@@ -30648,14 +30675,20 @@
              gardien — l'utilité de ce gardien domine — mais devient le critère
              principal quand le plafond de gardiens est atteint, et c'est lui
              qui empêche alors le retour des égalités massives entre poses. */
-        terrainFonctionnel: 600,
-        accesCouronne: 400,
+        terrainFonctionnel: 270,
+        accesCouronne: 750,
 
-        /* Réserve : valeur intrinsèque faible, et UNIQUEMENT pour les cartes
-           réellement conservables après le plafond de 5 par type. Une carte
-           qui sera défaussée en fin de tour ne vaut rien à garder — voir
-           plannerRessourcesConservables. */
-        carteConservee: 5,
+        /* RÉSERVE : ce que vaut une carte gardée pour les tours suivants,
+           UNIQUEMENT si elle survit au plafond de 5 par type (voir
+           plannerRessourcesConservables). Longtemps fixée à 7, donc nulle :
+           l'Expert dépensait tout à chaque tour. Dix parties jouées contre lui
+           (22/12) l'ont perdu 10-0 : il finissait ses tours avec 0,2 MOVE en
+           réserve contre 4,5 en face, et ne pouvait plus répondre à un gros
+           tour. Self-play classique : 300 contre 7 67-11-2, 450 contre 300
+           50-22-8, 700 contre 450 55-21-4, 700 contre 7 72-6-2 (couronnes
+           129-13) ; 1000 contre 450 23-16-1, plus d'écart. Faire décroître la
+           valeur en fin de partie n'apporte rien (25-28-7). */
+        carteConservee: 700,
         potentielReserveMax: 400,
         formeConsommee: 90,
 
@@ -30668,7 +30701,10 @@
         /* Lancer de couronne élargi (plannerCandidatsLancer) : couronne déjà
            au sol, receveur déjà sur place, île posée au vide sans gardien à
            créer. 0 = seulement le lancer du porteur vers un gardien apparu. */
-        lancerElargi: 0
+        lancerElargi: 0,
+        /* Amener une couronne sur une île puis la pivoter vers mon village,
+           en un seul coup proposé (plannerCandidatsTransport). 0 = ignoré. */
+        transportMagie: 0
       };
 
       /** Proximité décroissante et bornée, tirée d'une distance de déplacement
@@ -31523,14 +31559,17 @@
         const m = plannerMemoEval;
         return m !== null && m.etat === state && PLAN_POIDS.memoEvaluation !== 0 ? m.valeurs : null;
       }
-      function evaluateStrategicState(playerId) {
+      function plannerAvecMemoEvaluation(fn) {
         const precedente = plannerMemoEval;
         plannerMemoEval = { etat: state, valeurs: new Map() };
         try {
-          return evaluateStrategicStateSansMemo(playerId);
+          return fn();
         } finally {
           plannerMemoEval = precedente;
         }
+      }
+      function evaluateStrategicState(playerId) {
+        return plannerAvecMemoEvaluation(() => evaluateStrategicStateSansMemo(playerId));
       }
       function evaluateStrategicStateSansMemo(playerId) {
         /* Minion neutre (rules-core.js) : la position s'évalue en fin de
@@ -31946,7 +31985,8 @@
                   ? `${porteur.id} — blocage ${risques.blocage}, pivot ${Math.round(risques.pivot * 100) / 100}`
                   : `${porteur.id} — garantie`);
             } else {
-              ajouter("validationPreteAdverse", -PLAN_POIDS.validationPrete, porteur.id);
+              ajouter("validationPreteAdverse",
+                -(PLAN_POIDS.validationPreteAdverse ?? PLAN_POIDS.validationPrete), porteur.id);
             }
           }
 
@@ -32071,7 +32111,8 @@
           for (let i = 0; i < n; i++) total += i < table.length ? table[i] : PLAN_POIDS.gardien;
           return total;
         };
-        ajouter("gardiensPresents", valeurEquipe(miens.length) - valeurEquipe(siens.length),
+        ajouter("gardiensPresents",
+          valeurEquipe(miens.length) - valeurEquipe(siens.length) * PLAN_POIDS.gardienAdverse,
           `${miens.length} contre ${siens.length}`);
 
         const couronnesLibres = activeArtifacts().filter(a => !a.carrierId && Number.isFinite(a.r));
@@ -32152,6 +32193,10 @@
             }
             gardiensExposes += gravite * (1 + (PLAN_POIDS.exposeRole || 0) * role);
           }
+        }
+        if (adverse && PLAN_POIDS.cibleAdverse) {
+          const cibles = siens.reduce((somme, g) => somme + plannerGraviteExpulsion(adverse.id, g.r, g.c, true), 0);
+          ajouter("cibleAdverse", cibles * PLAN_POIDS.cibleAdverse, `${cibles.toFixed(2)} gardien(s) adverse(s) éjectable(s)`);
         }
         ajouter("gardiensExposes", -gardiensExposes * PLAN_POIDS.gardienExpose,
           `${gardiensExposes.toFixed(2)} gardien(s) éjectable(s), pondérés par la force requise`);
@@ -32241,8 +32286,8 @@
           ajouter("placeIntervention", place, notes.join(" / "));
         }
 
-        /* RESSOURCES : faibles, et à potentiel plafonné. Une carte doit être
-           dépensée dès qu'elle crée plus de valeur que ce potentiel.
+        /* RESSOURCES : une carte doit être dépensée dès qu'elle crée plus de
+           valeur que ce qu'elle vaut gardée (PLAN_POIDS.carteConservee).
 
            On ne compte QUE les cartes réellement conservables après le
            plafond de 5 par type. Une sixième MOVE ne verra jamais le tour
@@ -33517,6 +33562,169 @@
         return options.slice(0, PLAN_LANCER_MAX);
       }
 
+      /* TRANSPORT PAR MAGIE — « amener la couronne sur une île, puis la faire
+         pivoter vers mon village », proposé comme UN coup.
+
+         Cinq victoires de Taekun contre l'Expert, ses tours rejoués par le
+         planner (12/2026) : aux tours qui décident, il amène un porteur ou une
+         couronne sur la bonne case d'une île et la pivote de quatre à six cases
+         d'un coup. L'Expert ne le voyait pas, même avec un faisceau trois fois
+         plus large : l'étape « marcher vers cette case-là » ne sert aucune
+         intention (elle s'éloigne parfois du village), donc elle n'était jamais
+         générée ; et la riposte simulée, qui emploie les mêmes générateurs, ne
+         craignait pas ce coup-là non plus.
+
+         On part donc de la FIN : quelles rotations légales amènent une case X
+         sur une case Y bien plus proche de mon village, et la couronne peut-elle
+         être en X ce tour-ci — portée par un gardien qui y va, ou déposée depuis
+         une case voisine ? Les meilleures sont jouées en simulation ; la
+         recherche continue ensuite depuis l'état obtenu. */
+      const PLAN_TRANSPORT = { max: 4, essais: 14, gainMin: 2, rotationsEnCache: 24 };
+      const plannerCacheRotations = new Map();
+
+      /* Rotations dont l'arrivée est libre de tout autre terrain. Ne dépend que
+         du terrain, donc partagé par tous les nœuds de même forme ; les gardiens
+         sont contrôlés à la simulation. Chaque entrée : trajets [de, vers]. */
+      function plannerRotationsDuTerrain() {
+        const cle = plannerEmpreinteTerrain();
+        const connu = plannerCacheActif(4) ? plannerCacheRotations.get(cle) : null;
+        if (connu) return connu;
+        const rotations = [];
+        const occupe = new Map();
+        state.islands.forEach((ile, i) => ile.cells.forEach(([r, c]) => occupe.set(r * GRID + c, i)));
+        state.islands.forEach((ile, i) => {
+          const vues = new Set();
+          for (const [pr, pc] of ile.cells) {
+            for (const pas of [1, 2, 3]) {
+              const arrivee = ile.cells.map(([r, c]) => {
+                const dr = r - pr, dc = c - pc;
+                return pas === 1 ? [pr + dc, pc - dr] : pas === 2 ? [pr - dr, pc - dc] : [pr - dc, pc + dr];
+              });
+              if (arrivee.some(([r, c]) => !inside(r, c) || villageAt(r, c) || isSanctuary(r, c)
+                || (occupe.get(r * GRID + c) ?? i) !== i)) continue;
+              const signature = arrivee.join("|");
+              if (vues.has(signature)) continue;
+              vues.add(signature);
+              rotations.push({ rang: i, pivot: [pr, pc], direction: pas === 3 ? -1 : 1, turns: pas === 3 ? 1 : pas,
+                trajets: ile.cells.map((de, k) => [de, arrivee[k]]) });
+            }
+          }
+        });
+        if (plannerCacheRotations.size >= PLAN_TRANSPORT.rotationsEnCache) {
+          plannerCacheRotations.delete(plannerCacheRotations.keys().next().value);
+        }
+        plannerCacheRotations.set(cle, rotations);
+        return rotations;
+      }
+
+      function plannerCandidatsTransport(playerId) {
+        if (!PLAN_POIDS.transportMagie || mursActifs()) return [];
+        const moi = state.players[playerId];
+        if (availableActionCount("MAGIC", moi) < 1) return [];
+        const rotations = plannerRotationsDuTerrain();
+        if (!rotations.length) return [];
+        const budgetMove = availableActionCount("MOVE", moi);
+        const validation = crownValidationCellsForPlayer(moi);
+        const versMoi = (r, c) => Math.min(...validation.map(([vr, vc]) => Math.abs(r - vr) + Math.abs(c - vc)));
+        const miens = plannerGardiensDe(playerId);
+
+        /* Où la couronne peut-elle aller, et à quel prix ? `portee` : cases que
+           son porteur atteint (coût en Déplacer), la sienne comprise. */
+        const portees = (gardien, budget) => {
+          const cases = new Map([[key(gardien.r, gardien.c), 0]]);
+          if (budget > 0) {
+            const portee = movementRange(gardien, budget);
+            for (const k of portee) {
+              const cout = portee.costs.get(k);
+              if (Number.isFinite(cout) && cout > 0) cases.set(k, cout);
+            }
+          }
+          return cases;
+        };
+        const sources = [];
+        for (const couronne of activeArtifacts()) {
+          const porteur = couronne.carrierId ? characterById(couronne.carrierId) : null;
+          if (porteur && porteur.player === playerId) {
+            sources.push({ gardien: porteur, prelude: [], cases: portees(porteur, budgetMove),
+              depart: versMoi(porteur.r, porteur.c) });
+            continue;
+          }
+          const [cr, cc] = porteur ? [porteur.r, porteur.c] : [couronne.r, couronne.c];
+          if (!Number.isFinite(cr)) continue;
+          // Prise d'abord : le gardien libre qui arrive à côté au moindre coût.
+          let prise = null;
+          for (const g of miens) {
+            if (characterCarriesCrown(g.id)) continue;
+            for (const [k, cout] of portees(g, budgetMove)) {
+              const [r, c] = k.split(",").map(Number);
+              if (Math.abs(r - cr) + Math.abs(c - cc) !== 1) continue;
+              if (!prise || cout < prise.cout) prise = { g, r, c, cout };
+            }
+          }
+          if (!prise) continue;
+          const prelude = [];
+          if (prise.cout) prelude.push({ type: "MOVE", charId: prise.g.id, r: prise.r, c: prise.c, cost: prise.cout });
+          prelude.push(porteur ? { type: "VOL", charId: prise.g.id, artifactId: couronne.id, deId: porteur.id }
+            : { type: "RAMASSAGE", charId: prise.g.id, artifactId: couronne.id });
+          const cases = withSimulatedState(copieRapide(state), () => {
+            for (const a of prelude) if (!plannerAppliquerAction(a)) return null;
+            return portees(characterById(prise.g.id), budgetMove - prise.cout);
+          });
+          if (cases) sources.push({ gardien: prise.g, prelude, cases, depart: versMoi(cr, cc), pris: prise.cout });
+        }
+        if (!sources.length) return [];
+
+        const essais = [];
+        for (const source of sources) {
+          const ids = new Set([source.gardien.id]);
+          for (const rotation of rotations) {
+            for (const [[xr, xc], [yr, yc]] of rotation.trajets) {
+              if (xr === yr && xc === yc) continue;
+              const gain = source.depart - versMoi(yr, yc);
+              if (gain < PLAN_TRANSPORT.gainMin) continue;
+              const occupant = characterAt(xr, xc);
+              if (occupant && !ids.has(occupant.id)) continue;
+              const cout = source.cases.get(key(xr, xc));
+              if (cout !== undefined) {
+                // Le porteur monte sur l'île et voyage avec la couronne.
+                essais.push({ source, rotation, de: [xr, xc], cout, depot: null, rang: gain * 10 - cout * 3 });
+                continue;
+              }
+              if (!isLand(xr, xc)) continue;
+              // Sinon il la dépose dessus depuis une case voisine.
+              let mieux = null;
+              for (const [r, c] of orthogonalNeighbors(xr, xc)) {
+                const prix = source.cases.get(key(r, c));
+                if (prix !== undefined && (!mieux || prix < mieux.cout)) mieux = { r, c, cout: prix };
+              }
+              if (mieux) {
+                essais.push({ source, rotation, de: [mieux.r, mieux.c], cout: mieux.cout, depot: [xr, xc],
+                  rang: gain * 10 - mieux.cout * 3 - 8 });
+              }
+            }
+          }
+        }
+        essais.sort((a, b) => b.rang - a.rang);
+
+        const options = [];
+        for (const essai of essais.slice(0, PLAN_TRANSPORT.essais)) {
+          const { source, rotation, de, cout, depot } = essai;
+          const actions = [...source.prelude];
+          if (cout) actions.push({ type: "MOVE", charId: source.gardien.id, r: de[0], c: de[1], cost: cout });
+          if (depot) actions.push({ type: "DEPOT", charId: source.gardien.id, r: depot[0], c: depot[1] });
+          actions.push({ type: "MAGIC", islandId: state.islands[rotation.rang].id, pivot: rotation.pivot,
+            direction: rotation.direction, turns: rotation.turns });
+          // Une rotation seule est déjà proposée par plannerCandidatsMagic.
+          const note = withSimulatedState(copieRapide(state), () => {
+            for (const action of actions) if (!plannerAppliquerAction(action)) return null;
+            return evaluateStrategicState(playerId);
+          });
+          if (note !== null) options.push({ type: "SEQUENCE", actions, gain: note });
+        }
+        options.sort((a, b) => b.gain - a.gain);
+        return options.slice(0, PLAN_TRANSPORT.max);
+      }
+
       /* Transitions GRATUITES : elles ne consomment aucune carte et ne comptent
          pas comme une décision coûteuse. Elles ne sont plus des scripts joués
          avant le cerveau mais de vraies arêtes du graphe de recherche, ce qui
@@ -34197,6 +34405,7 @@
                 ...plannerCandidatsMagic(playerId),
                 ...plannerCandidatsPose(playerId),
                 ...plannerCandidatsLancer(playerId),
+                ...plannerCandidatsTransport(playerId),
                 ...plannerCandidatsDissolution(playerId),
                 ...plannerCandidatsInvocation(playerId)
               ];
@@ -34507,8 +34716,14 @@
              la couronne n'a rien risqué. Garder aussi l'estimation compterait
              deux fois le même danger — dans P17, 800 points retenus contre un
              dépôt près de mon village que l'adversaire ne visait pas. */
-          const noteSansEstimation = PLAN_POIDS.riposteRemplacePeril
+          let noteSansEstimation = PLAN_POIDS.riposteRemplacePeril
             ? noeudFinal.note - plannerPerilSolDansNote(playerId) : noeudFinal.note;
+          /* Même double compte pour les gardiens et porteurs « exposés » : la
+             part `riposteRemplaceExpose` de ces menaces estimées est retirée. */
+          if (PLAN_POIDS.riposteRemplaceExpose) {
+            noteSansEstimation += PLAN_POIDS.riposteRemplaceExpose
+              * (plannerNotePotentiel(playerId) - noteSansEstimation);
+          }
 
           const reserveGarantie = Object.assign({ MOVE: 0, PUSH: 0, MAGIC: 0 },
             state.players[adverse.id] && state.players[adverse.id].stash);
@@ -34783,8 +34998,11 @@
            l'état prévu.
 
          Cas laissés à la page : autopsie active (elle a besoin des états
-         examinés, trop lourds à transférer), mode Rotation (marché, créatures :
-         pas encore vérifié dans le Worker), simulation en cours.
+         examinés, trop lourds à transférer), simulation en cours. Le mode
+         Rotation (marché, créatures) y restait aussi : l'Expert y jouait donc
+         avec la petite recherche de la page. Tout son état voyage dans
+         `state.rotation` ; vérifié plan pour plan sur deux parties réelles de
+         deckbuilding (scripts/verif-moteur-rotation.js).
          ===================================================================== */
       const MOTEUR_ATTENTE_MAX_MS = 30000;
       /* En arrière-plan, la recherche ne coûte plus d'images : l'Expert y
@@ -34804,7 +35022,7 @@
          quand il a tous ses gardiens, couronne éloignée du village adverse).
          Neutre entre deux CPU (19-19-2 sur 40, situations rares en self-play),
          gardé parce qu'il ne doit pas ignorer un coup légal utile. */
-      const MOTEUR_POIDS_ARRIERE_PLAN = { suiteApresRiposte: 0.5, lancerElargi: 1 };
+      const MOTEUR_POIDS_ARRIERE_PLAN = { suiteApresRiposte: 0.5, lancerElargi: 1, transportMagie: 1 };
       const MOTEUR_DANS_WORKER = typeof WorkerGlobalScope !== "undefined"
         && typeof self !== "undefined" && self instanceof WorkerGlobalScope;
       const moteur = {
@@ -34832,13 +35050,12 @@
            simulées, départages) ; sans graine commune, deux calculs de la même
            position peuvent différer sans qu'aucun ne soit faux. */
         const { graine = null, ...poids } = reglages;
-        const memoire = {};
-        for (const cle of Object.keys(poids)) { memoire[cle] = PLAN_POIDS[cle]; PLAN_POIDS[cle] = poids[cle]; }
+        const memoire = selfplayAppliquerPoids(poids);
         if (graine !== null) setTestRandomSeed(graine);
         try { return fn(); }
         finally {
           if (graine !== null) setTestRandomSeed(null);
-          for (const cle of Object.keys(memoire)) PLAN_POIDS[cle] = memoire[cle];
+          selfplayAppliquerPoids(memoire);
         }
       }
 
@@ -34853,7 +35070,7 @@
       function moteurAutorise() {
         if (MOTEUR_DANS_WORKER || moteur.enPanne || ilyosSimulationActive) return false;
         if (typeof Worker !== "function" || !state) return false;
-        if (plannerAutopsieActive() || state.rotation) return false;
+        if (plannerAutopsieActive()) return false;
         try {
           if (/(?:^|[?&])moteur=page(?:&|$)/.test(location.search)) return false;
         } catch (_) { return false; }
@@ -35080,7 +35297,20 @@
         let note = PLAN_POIDS.draftAcces * plannerProximite(dCouronne === undefined ? Infinity : dCouronne);
         note -= PLAN_POIDS.draftVulnerabilite * plannerDraftVulnerabilite(playerId, r, c, champs.adverse);
         if (adverse && isCrownValidationCell(adverse, r, c)) note += PLAN_POIDS.blocageValidation * 0.6;
-        return note;
+        return note + plannerDraftNoteContact(playerId, r, c);
+      }
+
+      /** Proximité à vol d'oiseau d'un gardien adverse, à défaut d'une de ses
+       *  îles (PLAN_POIDS.draftContact, style Combat). */
+      function plannerDraftNoteContact(playerId, r, c) {
+        const adverse = PLAN_POIDS.draftContact ? plannerAdversaire(playerId) : null;
+        if (!adverse) return 0;
+        const gardiens = plannerGardiensDe(adverse.id).map(g => [g.r, g.c]);
+        const cibles = gardiens.length ? gardiens
+          : state.islands.filter(i => i.owner === adverse.id).flatMap(i => i.cells);
+        if (!cibles.length) return 0;
+        return PLAN_POIDS.draftContact
+          * plannerProximite(Math.min(...cibles.map(([tr, tc]) => Math.abs(tr - r) + Math.abs(tc - c))));
       }
 
       function plannerDraftCouronnes() {
@@ -35206,12 +35436,104 @@
             const d = champCouronne.get(key(r, c));
             const course = PLAN_POIDS.draftAccesGardien
               * plannerProximite(d === undefined ? Infinity : d);
-            return evaluation + course - avecGrilleTerre(() => PLAN_POIDS.draftVulnerabilite
+            return evaluation + course + plannerDraftNoteContact(playerId, r, c) - avecGrilleTerre(() => PLAN_POIDS.draftVulnerabilite
               * plannerDraftVulnerabilite(playerId, r, c, plannerDraftChampAdverse(playerId)));
           });
           if (note > meilleureNote) { meilleureNote = note; meilleure = [r, c]; }
         }
         return meilleure;
+      }
+      /* =====================================================================
+         STYLES DU CPU EXPERT (demande de Taekun, 22/12)
+
+         Même moteur de recherche, autres priorités : un style est un jeu de
+         réglages de PLAN_POIDS (et des tables des modes) prêté pendant les
+         décisions de ce joueur — draft, choix de cartes et tours.
+
+         `fois` multiplie le réglage courant : un style suit donc les
+         réajustements du barème. `fixe` le remplace.
+         ===================================================================== */
+      const CPU_STYLES = {
+        // Court après la couronne et marque vite, quitte à s'exposer.
+        rush: {
+          nom: "Rush",
+          phrase: "CPU Rush : il fonce sur la couronne.",
+          fois: { courseParCase: 2.5, accesCouronne: 1.7, couronnePortee: 4,
+            validationPrete: 1.5, draftRoute: 2.5, draftAcces: 1.6, draftAccesGardien: 1.6, draftVulnerabilite: 0.8 },
+          fixe: { paquetPreference: { ELAN: 4, BOND: 4 } }
+        },
+        // Garde ses cartes, se protège, puis joue un très gros tour.
+        econome: {
+          nom: "Avare",
+          phrase: "CPU Avare : il garde ses cartes pour un gros tour.",
+          fois: { draftVulnerabilite: 1.5 },
+          fixe: { paquetPreference: { ARCANE: 4, MAGIC: 2 } }
+        },
+        // Chasse les gardiens adverses.
+        combat: {
+          nom: "Combat",
+          phrase: "CPU Combat : il chasse tes gardiens.",
+          fois: { carteConservee: 0.9 },
+          /* Draft : celui de l'Expert, sans prime au contact. Placer ses
+             gardiens au plus près des adverses (draftContact 500) lui coûtait
+             des parties : 16-22-2 contre Avare, 20-18-2 sans. */
+          // cibleAdverse reste bas : trop haut, il préfère menacer que tuer.
+          fixe: { gardienAdverse: 3, cibleAdverse: 300, paquetPreference: { BELIER: 4, PUSH: 3 } }
+        }
+      };
+
+      /** Style d'un nouveau CPU, au hasard. Seul l'Expert réfléchit avec le
+       *  planner, donc seul l'Expert a un style. `?style=rush` l'impose. */
+      function cpuTirerStyle(difficulte) {
+        if (difficulte !== "expert") return null;
+        try {
+          const impose = new URLSearchParams(location.search).get("style");
+          if (CPU_STYLES[impose]) return impose;
+        } catch (_) {}
+        const noms = Object.keys(CPU_STYLES);
+        return noms[Math.floor(gameRandom() * noms.length)];
+      }
+
+      /** Annonce le style au début de la partie (au téléphone, le bandeau ne
+       *  montre pas le nom du joueur). */
+      function cpuAnnoncerStyle() {
+        const partie = state;
+        const styles = [...new Set((state?.players || []).map(j => j.aiStyle).filter(s => CPU_STYLES[s]))];
+        if (styles.length !== 1) return;
+        setTimeout(() => {
+          if (state === partie) showToast(CPU_STYLES[styles[0]].phrase);
+        }, 1500);
+      }
+
+      /** Les réglages d'un style, en clés de PLAN_POIDS. `null` si inconnu. */
+      function cpuStylePoids(nom) {
+        const style = CPU_STYLES[nom];
+        if (!style) return null;
+        const poids = { ...style.fixe };
+        for (const [cle, facteur] of Object.entries(style.fois)) {
+          const base = PLAN_POIDS[cle];
+          poids[cle] = Array.isArray(base) ? base.map(v => v * facteur) : base * facteur;
+        }
+        return poids;
+      }
+
+      /** Déplie `{ style: "rush", … }` en réglages ; les autres clés priment. */
+      function cpuDeplierStyle(poids) {
+        if (!poids || !poids.style) return poids;
+        const { style, ...reste } = poids;
+        return { ...cpuStylePoids(style), ...reste };
+      }
+
+      /** Le style d'un joueur CPU, à joindre aux réglages prêtés. */
+      function cpuReglagesJoueur(playerId) {
+        const style = state?.players?.[playerId]?.aiStyle;
+        return style && CPU_STYLES[style] ? { style } : {};
+      }
+
+      /** Joue `fn` avec le style de ce joueur. */
+      function cpuAvecStyle(playerId, fn) {
+        const memoire = selfplayAppliquerPoids(cpuReglagesJoueur(playerId));
+        try { return fn(); } finally { selfplayAppliquerPoids(memoire); }
       }
       /* =====================================================================
          MOTEUR DE RÈGLES — porte d'entrée unique (refonte, étape 1)
@@ -39771,7 +40093,10 @@
         baliseExposee: 700,
         distanceBalise: 45,
         distanceBaliseEteinte: 12,
-        gardien: 150
+        gardien: 150,
+        // Carte gardée en réserve pour le tour suivant. Self-play : 120 contre 0
+        // 31-4-5, 240 contre 120 24-12-4 (22/12).
+        carte: 240
       };
 
       function rotationDistanceAuCamp(playerId, r, c) {
@@ -39810,6 +40135,7 @@
         const mesGardiens = (state.characters || []).filter(g => memeEquipe(g.player, playerId)).length;
         const sesGardiens = (state.characters || []).filter(g => !memeEquipe(g.player, playerId)).length;
         valeur += (mesGardiens - sesGardiens) * ROTATION_POIDS.gardien;
+        valeur += plannerTotalConservable(playerId) * ROTATION_POIDS.carte;
         if (plannerTraceEval) plannerTraceEval.push({ terme: "balises", montant: valeur, note: null });
         return valeur;
       }
@@ -40754,6 +41080,8 @@
          « jamais d'achat », couronnes 29-56) ; payé seulement avec les cartes
          qui seraient perdues (stratégie 3), il gagne 25-11-4 (couronnes 57-29). */
       PLAN_POIDS.marcheStrategie = 3;
+      // Cartes favorites d'un style (styles-cpu.js), ajoutées à la priorité.
+      PLAN_POIDS.paquetPreference = null;
       const PAQUET_PRIORITE = { BELIER: 6, ELAN: 5, ARCANE: 5, BOND: 4, MAGIC: 3, PUSH: 2, MOVE: 0 };
       function plannerChoisirAchat(playerId) {
         const player = state?.players?.[playerId];
@@ -40786,7 +41114,7 @@
           .reduce((total, k) => total + paquetCompte(player, k) * PAQUET_CARTES[k].valeur, 0);
         visibles.forEach((action, i) => {
           const manque = 6 - Math.min(6, valeurDuType(PAQUET_CARTES[action].type));
-          const n = PAQUET_PRIORITE[action] + manque * .4;
+          const n = PAQUET_PRIORITE[action] + (PLAN_POIDS.paquetPreference?.[action] || 0) + manque * .4;
           if (n > note) { note = n; meilleur = i; }
         });
         if (meilleur < 0) return null;
@@ -40881,7 +41209,7 @@
         }
         choix.cartes.forEach((action, i) => {
           if (choix.pris.some(x => x.index === i)) return;
-          const n = PAQUET_PRIORITE[action] + (6 - Math.min(6, valeurDuType(PAQUET_CARTES[action].type))) * .4;
+          const n = PAQUET_PRIORITE[action] + (PLAN_POIDS.paquetPreference?.[action] || 0) + (6 - Math.min(6, valeurDuType(PAQUET_CARTES[action].type))) * .4;
           if (n > note) { note = n; meilleur = i; }
         });
         return meilleur < 0 ? null : { type: "CHOIX_DEPART", index: meilleur };
@@ -40920,7 +41248,7 @@
       function choixJouerIA(playerId) {
         if (choixJoueurAuTrait()?.id !== playerId) return false;
         let index = null;
-        try { index = plannerChoisirDepart(playerId)?.index ?? null; } catch (erreur) { console.warn("[ILYOS] choix CPU", erreur); }
+        try { index = cpuAvecStyle(playerId, () => plannerChoisirDepart(playerId))?.index ?? null; } catch (erreur) { console.warn("[ILYOS] choix CPU", erreur); }
         const choix = state.rotation.choix;
         if (index === null) index = choix.cartes.findIndex((_, i) => !choix.pris.some(x => x.index === i));
         return index >= 0 && choixPrendre(index);
@@ -41004,7 +41332,7 @@
           return false;
         }
         if (paquetActif() && player?.isAI && state.winner === null) {
-          const achat = plannerChoisirAchat(player.id);
+          const achat = cpuAvecStyle(player.id, () => plannerChoisirAchat(player.id));
           if (achat) paquetAcheter(achat.index, achat.exiler);
         }
         return paquetEndTurnBase(force);
@@ -41746,10 +42074,14 @@
         // Les loups agissent à chaque fin de tour : on note l'état d'après eux.
         creaturesEvaluationEnCours = true;
         try {
-          return withSimulatedState(cloneStateForSimulation(), () => {
+          /* L'état noté est une copie : la grille de terre et la mémoire de
+             l'évaluation (planner.js), attachées à l'original, n'y servaient
+             pas. Reposées sur la copie — les loups ne touchent pas au terrain —
+             la même décision coûte deux à trois fois moins. */
+          return withSimulatedState(cloneStateForSimulation(), () => avecGrilleTerre(() => {
             loupsSimuler();
-            return creaturesEvaluerBase(playerId);
-          }) + bonus;
+            return plannerAvecMemoEvaluation(() => creaturesEvaluerBase(playerId));
+          })) + bonus;
         } finally {
           creaturesEvaluationEnCours = false;
         }
@@ -42631,7 +42963,10 @@
         // Rapprochement : distance moyenne entre mes gardiens et les siens.
         contact: 40,
         // Survie : gardien sur l'île qui coulera au tour suivant.
-        sursis: 600
+        sursis: 600,
+        // Carte gardée en réserve pour le tour suivant. Self-play : 300 contre 0
+        // 32-8 ; 600 contre 300 23-17 (22/12).
+        carte: 300
       };
 
       function effondrementEvaluer(playerId) {
@@ -42675,6 +43010,7 @@
           miens.forEach(a => { total += Math.min(...siens.map(b => Math.abs(a.r - b.r) + Math.abs(a.c - b.c))); });
           valeur -= (total / miens.length) * EFFONDREMENT_POIDS.contact;
         }
+        valeur += plannerTotalConservable(playerId) * EFFONDREMENT_POIDS.carte;
         if (plannerTraceEval) plannerTraceEval.push({ terme: "effondrement", montant: valeur, note: null });
         return valeur;
       }
@@ -43022,7 +43358,8 @@
       /* Évaluation provisoire de la maquette : cases reliées, cases coupées,
          gardiens en jeu et gardiens exposés au vide. À régler au banc si le
          mode est validé. */
-      const TERRITOIRE_POIDS = { case: 320, coupee: 70, gardien: 260, expose: 380, cible: 220 };
+      // carte : carte gardée en réserve. Self-play : 130 contre 0 25-15 ; 260 pas mieux.
+      const TERRITOIRE_POIDS = { case: 320, coupee: 70, gardien: 260, expose: 380, cible: 220, carte: 130 };
 
       function territoireEvaluer(playerId) {
         const moi = state.players[playerId];
@@ -43047,6 +43384,7 @@
           miens.forEach(g => { valeur -= plannerGraviteExpulsion(playerId, g.r, g.c, true) * TERRITOIRE_POIDS.expose; });
           if (adverse) siens.forEach(g => { valeur += plannerGraviteExpulsion(adverse.id, g.r, g.c, true) * TERRITOIRE_POIDS.cible; });
         });
+        valeur += plannerTotalConservable(playerId) * TERRITOIRE_POIDS.carte;
         if (plannerTraceEval) plannerTraceEval.push({ terme: "territoire", montant: valeur, note: null });
         return valeur;
       }
@@ -43389,7 +43727,8 @@
       /* ---------- IA ------------------------------------------------------- */
       /* Évaluation provisoire de la maquette : distance qui reste aux deux
          camps, gardiens en jeu, gardiens exposés au vide. */
-      const TRAVERSEE_POIDS = { distance: 260, enRoute: 400, gardien: 220, expose: 380, cible: 220 };
+      // carte : carte gardée en réserve. Self-play : 130 contre 0 21-9-10 ; 260 moins bien.
+      const TRAVERSEE_POIDS = { distance: 260, enRoute: 400, gardien: 220, expose: 380, cible: 220, carte: 130 };
 
       function traverseeEvaluer(playerId) {
         if (!state.players[playerId]) return 0;
@@ -43410,6 +43749,7 @@
           miens.forEach(g => { valeur -= plannerGraviteExpulsion(playerId, g.r, g.c, true) * TRAVERSEE_POIDS.expose; });
           if (adverse) siens.forEach(g => { valeur += plannerGraviteExpulsion(adverse.id, g.r, g.c, true) * TRAVERSEE_POIDS.cible; });
         });
+        valeur += plannerTotalConservable(playerId) * TRAVERSEE_POIDS.carte;
         if (plannerTraceEval) plannerTraceEval.push({ terme: "traversee", montant: valeur, note: null });
         return valeur;
       }
@@ -67816,10 +68156,12 @@
       /* Clés pointées pour les bornes de recherche, à comparer sans toucher au
          jeu : « PLAN_RIPOSTE.decisionsMax », « PLAN_BUDGET.etatsMax »… */
       // Tables réglables en self-play par « TABLE.champ » (modes de la Rotation compris).
-      const SELFPLAY_TABLES = { PLAN_BUDGET, PLAN_RIPOSTE, PLAN_RIPOSTE_CRITIQUE, PLAN_SECURITE,
+      const SELFPLAY_TABLES = { PLAN_BUDGET, PLAN_TRANSPORT,
+        PLAN_RACINE: PLAN_CANDIDATS.racine, PLAN_PROFOND: PLAN_CANDIDATS.profond, PLAN_RIPOSTE, PLAN_RIPOSTE_CRITIQUE, PLAN_SECURITE,
         ROTATION_POIDS, ROTATION_DRAFT, TERRITOIRE_POIDS, TRAVERSEE_POIDS, EFFONDREMENT_POIDS, CREATURES_POIDS };
       function selfplayAppliquerPoids(poids) {
         if (!poids) return null;
+        poids = cpuDeplierStyle(poids);
         const memoire = {};
         Object.keys(poids).forEach(cle => {
           const [table, champ] = cle.includes(".") ? cle.split(".") : [null, cle];
