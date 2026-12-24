@@ -39864,6 +39864,7 @@
            (magie). Les deux autres restent sur leur case.
          ===================================================================== */
       const ROTATION_CIBLE_BALISES = 10;
+      const TRONE_CIBLE = 4;
       let rotationDemande = null;
       let rotationEnPreparation = null;
       /* Demande de la dernière partie lancée : « Rejouer » la redépose
@@ -39873,6 +39874,15 @@
 
       function butBalises(source = state) {
         return source?.rotation?.but === "balises";
+      }
+
+      /* Le TRÔNE (maquette 4 joueurs, trone.js) est une variante des
+         Balises : une seule balise, fixe, sur la case centrale du
+         sanctuaire ; 4 points pour gagner, et le premier à 4 gagne aussitôt
+         (pas de fin de manche). Tout le reste (décompte au début du tour,
+         trône où le gardien s'assoit, évaluation de l'IA) est partagé. */
+      function butTrone(source = state) {
+        return butBalises(source) && source.rotation.variante === "trone";
       }
 
       function rotationCible(source = state) {
@@ -39896,7 +39906,8 @@
       }
 
       function baliseAllumee(r, c) {
-        return !!islandAt(r, c);
+        // Le Trône est sur le sanctuaire, terre fixe qui n'est pas une île.
+        return !!islandAt(r, c) || (butTrone() && isLand(r, c));
       }
 
       /** Gardien posé sur la balise, ou null. */
@@ -39978,6 +39989,11 @@
         const demandeNette = couches.includes("creatures") ? { but, couches, creatures: choixCreatures } : { but, couches };
         // Effondrement · Survie (rotation-effondrement.js).
         if (but === "effondrement" && demande?.variante === "survie") demandeNette.variante = "survie";
+        if (but === "balises" && demande?.variante === "trone") {
+          demandeNette.variante = "trone";
+          // Règle « doc » : point au début du tour, poussée de force 1.
+          if (demande.regle === "doc") demandeNette.regle = "doc";
+        }
         return demandeNette;
       }
 
@@ -40001,7 +40017,14 @@
         if (voulue.but === "territoire") territoireInstaller();
         if (voulue.but === "traversee") traverseeInstaller();
         if (voulue.but !== "balises") { rotationIntituleBilan(); return; }
-        Object.assign(state.rotation, {
+        Object.assign(state.rotation, voulue.variante === "trone" ? {
+          variante: "trone",
+          regle: voulue.regle === "doc" ? "doc" : "survie",
+          cible: TRONE_CIBLE,
+          balises: [[CENTER.r, CENTER.c]],
+          mobiles: [],
+          dernierDecompte: 0
+        } : {
           cible: ROTATION_CIBLE_BALISES,
           balises: rotationCasesBalises(),
           mobiles: shuffle([0, 1, 2, 3]).slice(0, 2).sort(),
@@ -40057,6 +40080,8 @@
          une égalité est un match nul. Rend true si la partie est finie. */
       function rotationDecompterBalises() {
         if (!butBalises() || state.winner !== null || state.turn <= 1) return false;
+        // Le Trône marque à la fin des tours adverses (trone.js), sauf règle « doc ».
+        if (butTrone() && state.rotation.regle !== "doc") return false;
         if (state.rotation.dernierDecompte === state.turn) return false;
         rotationEcrire().dernierDecompte = state.turn;
         const joueur = state.players[state.currentPlayer];
@@ -40077,7 +40102,9 @@
             });
             triggerScoreAnimation(joueur.id);
             playSfx("crownTake");
-            showToast(`${joueur.name} tient ${gagnes > 1 ? `${gagnes} balises` : "une balise"} : +${gagnes} (${joueur.score}/${rotationCible()})`);
+            showToast(butTrone()
+              ? `${joueur.name} règne sur le Trône : +1 (${joueur.score}/${rotationCible()})`
+              : `${joueur.name} tient ${gagnes > 1 ? `${gagnes} balises` : "une balise"} : +${gagnes} (${joueur.score}/${rotationCible()})`);
           }
         }
         const meilleur = Math.max(...state.players.map(p => p.score || 0));
@@ -40085,7 +40112,8 @@
         // Le tour n vient de s'ouvrir : la manche est complète quand chaque
         // joueur a eu autant de tours (n multiple du nombre de joueurs).
         const n = state.players.length;
-        if (state.turn % n !== 0) {
+        // Le Trône : le premier à 4 gagne aussitôt.
+        if (state.turn % n !== 0 && !butTrone()) {
           if (!ilyosSimulationActive && !state.rotation.derniereManche) {
             state.rotation.derniereManche = true;
             setTimeout(() => showToast(`${rotationCible()} points atteints : dernière manche, chacun rejoue jusqu’au bout du tour de table.`), 1600);
@@ -40102,8 +40130,9 @@
             setTimeout(() => showEgalite(scores), 900);
           } else {
             playVictoryCelebration(tete[0].id);
-            setTimeout(() => showVictory(tete[0],
-              `${tete[0].name} a tenu les balises jusqu’à ${meilleur} points et prend le contrôle d’ILYOS.`), 900);
+            setTimeout(() => showVictory(tete[0], butTrone()
+              ? `${tete[0].name} a régné ${meilleur} fois sur le Trône et prend le contrôle d’ILYOS.`
+              : `${tete[0].name} a tenu les balises jusqu’à ${meilleur} points et prend le contrôle d’ILYOS.`), 900);
           }
         }
         return true;
@@ -40142,7 +40171,9 @@
         if (rotationOuvertureBalises()) renderAll();
         if (premierTour && !ilyosSimulationActive) {
           state.rotation.annonce = true;
-          setTimeout(() => showToast(`Rotation · Balises : tiens une balise allumée jusqu’à ton tour suivant pour marquer. ${rotationCible()} points pour gagner.`), 1400);
+          setTimeout(() => showToast(butTrone()
+            ? `Le Trône : commence ton tour assis sur le Trône doré du centre pour marquer 1 point. Assis sur le Trône doré, tu marques 1 point chaque fois qu’un rival finit son tour sans t’en chasser. Le roi ne se pousse que vers une case libre ; le chasser fait piocher 1 carte. ${rotationCible()} points pour gagner.`
+            : `Rotation · Balises : tiens une balise allumée jusqu’à ton tour suivant pour marquer. ${rotationCible()} points pour gagner.`), 1400);
         }
       };
 
@@ -40404,6 +40435,8 @@
          animation (rien ne tourne en continu). */
       const ROTATION_BALISE_CLAIRE = 0x35c6f2;
       const ROTATION_BALISE_CONTOUR = 0x0d1b26;
+      // Trône libre : ivoire, pour ne pas se confondre avec un camp doré.
+      const TRONE_DORE = 0xf4e6c4;
 
       /* Balise CARRÉE et opaque (Taekun, 2026-11-03) : un cadre qui longe
          les bords de sa case et quatre bornes aux coins. Plus de colonne de
@@ -40473,7 +40506,8 @@
       let rotationStyleBalises = (() => {
         try { return localStorage.getItem(ROTATION_STYLE_CLE) === "balise" ? "balise" : "trone"; } catch (_) { return "trone"; }
       })();
-      const rotationTrones = () => rotationStyleBalises === "trone";
+      // Le mode Trône garde toujours son trône, quel que soit le réglage.
+      const rotationTrones = () => rotationStyleBalises === "trone" || butTrone();
       // Hauteur de l'estrade et de l'assise (mesurée sur les personnages KayKit :
       // le bassin de la pose assise est à 0,105 au-dessus des pieds).
       const ROTATION_TRONE_ECHELLE = .8;
@@ -40564,7 +40598,7 @@
 
       function rotationSyncBalises3D() {
         if (!kaykit3D?.dynamicGroup) return;
-        const voulu = rotationStyleBalises;
+        const voulu = rotationTrones() ? "trone" : "balise";
         if (!butBalises() || (kaykit3D.rotationBalises && kaykit3D.rotationBalises.userData.style !== voulu)) {
           if (kaykit3D.rotationBalises) {
             disposeKayKitObjects([kaykit3D.rotationBalises]);
@@ -40587,8 +40621,10 @@
           const g = allumee ? gardienSurBalise(r, c) : null;
           /* Éteinte (au-dessus du vide) : cadre gris-bleu, sans bornes, posé
              sur la grille. Allumée libre : cyan. Tenue : couleur du camp. */
-          const couleur = g ? new THREE.Color(state.players[g.player]?.color || ROTATION_BALISE_CLAIRE).getHex()
-            : allumee ? ROTATION_BALISE_CLAIRE : 0x5d7a8c;
+          // Le Trône libre est ivoire, sur la croix dorée du sanctuaire.
+          const libre = butTrone() ? TRONE_DORE : ROTATION_BALISE_CLAIRE;
+          const couleur = g ? new THREE.Color(state.players[g.player]?.color || libre).getHex()
+            : allumee ? libre : 0x5d7a8c;
           const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c));
           balise.position.set(p.x, allumee ? p.y + .005 : KAYKIT_LEVELS.islandTop + .01, p.z);
           const { cadreMat, bornes, trone } = balise.userData.rotationParties;
@@ -43995,6 +44031,299 @@
         },
         evaluer: playerId => (butTraversee() ? Math.round(traverseeEvaluer(playerId)) : null)
       };
+      /* =====================================================================
+         MODE LE TRÔNE (maquette 4 joueurs du 24/12, doc « Ilyos : 5 modes à
+         4 joueurs », section « Mode 1 : Le Trône »).
+
+         — Plateau 13×13, un village par coin, pas de couronne.
+         — La case centrale du sanctuaire porte le Trône doré. Un seul
+           gardien y tient.
+         — Règle du doc : commencer son tour avec un de ses gardiens assis
+           sur le Trône rapporte 1 point. Le premier à 4 gagne, aussitôt.
+         — Celui qui fait quitter le Trône au roi d'un rival pioche 1 carte en
+           plus (une fois par tour).
+         — Essai du 24/12 entre CPU avec la règle du doc : le roi était chassé
+           à CHAQUE tour (une carte Pousser suffit depuis un bras du
+           sanctuaire) et personne ne marquait (1 point en 37 tours). Règle
+           de la maquette, « survie », par défaut :
+             · le roi marque 1 point chaque fois qu'un rival FINIT SON TOUR
+               sans l'avoir chassé (s'asseoir ne rapporte rien en soi) ;
+             · le roi ne se pousse que vers une case LIBRE : si la case
+               derrière lui (dans le sens de la poussée) est occupée, il ne
+               bouge pas. Un gardien posté sur le bras opposé le protège.
+           Essais écartés (CPU seuls, 24/12) : force 2 fixe pour déloger le
+           roi (les CPU gardent leurs cartes Pousser en réserve : 0 point en
+           31 tours en 11×11) ; force 1 + 1 par garde collé au Trône (un
+           point tous les 10 tours environ).
+           ?trone&regle=doc rend la règle du doc (state.rotation.regle).
+
+         Le Trône est une VARIANTE des Balises (butTrone, rotation.js) : une
+         seule balise fixe au centre, cible 4. Décompte au début du tour,
+         trône 3D où le gardien s'assoit et évaluation de l'IA viennent des
+         Balises. Ce fragment ajoute la carte du régicide, le HUD, les
+         intentions du planner et le lancement par l'adresse (?trone).
+         ===================================================================== */
+
+      function troneCase() {
+        return butTrone() ? state.rotation.balises[0] : null;
+      }
+
+      /** Le gardien assis sur le Trône, ou null. */
+      function troneRoi() {
+        const cellule = troneCase();
+        return cellule ? gardienSurBalise(cellule[0], cellule[1]) : null;
+      }
+
+      /* ---------- Chasser le roi : +1 carte ----------------------------------
+         Après chaque coup du joueur actif : si le roi d'un rival n'est plus
+         sur le Trône, le joueur pioche une carte. Partie réelle seulement
+         (la pioche est un tirage, l'IA ne la devine pas). */
+      function troneChasse(roiAvant) {
+        if (!roiAvant || ilyosSimulationActive || !butTrone() || state.winner !== null) return;
+        const joueur = currentPlayer();
+        if (!joueur || memeEquipe(proprietaireGardien(roiAvant), joueur.id)) return;
+        const roi = troneRoi();
+        if (roi && roi.id === roiAvant.id) return;
+        if (state.rotation.chasseTour === state.turn) return;
+        state.rotation = { ...state.rotation, chasseTour: state.turn };
+        drawCards(joueur, joueur.hand.length + 1);
+        // Une carte piochée ne se défait pas.
+        state.undoHistory = [];
+        const detrone = state.players[proprietaireGardien(roiAvant)];
+        playSfx("draw");
+        showToast(`${joueur.name} chasse ${detrone ? detrone.name : "le roi"} du Trône : +1 carte.`);
+      }
+
+      [
+        ["applyMoveCore", f => (applyMoveCore = f), () => applyMoveCore],
+        ["applyPushCore", f => (applyPushCore = f), () => applyPushCore],
+        ["applyMagicRotationCore", f => (applyMagicRotationCore = f), () => applyMagicRotationCore]
+      ].forEach(([, ecrire, lire]) => {
+        const base = lire();
+        ecrire(function troneNoyau() {
+          const roiAvant = butTrone() && !ilyosSimulationActive ? troneRoi() : null;
+          const resultat = base.apply(this, arguments);
+          if (resultat && roiAvant) troneChasse(roiAvant);
+          return resultat;
+        });
+      });
+
+      /* ---------- Le roi ne se pousse que vers une case libre ---------------
+         Partie réelle, aperçu et planner lisent tous ce même résolveur. */
+      function troneGardes(roi = troneRoi()) {
+        if (!roi) return 0;
+        const [tr, tc] = state.rotation.balises[0];
+        const camp = proprietaireGardien(roi);
+        return orthogonalNeighbors(tr, tc).filter(([r, c]) => {
+          const g = characterAt(r, c);
+          return g && !g.creature && !estNeutre(g) && memeEquipe(proprietaireGardien(g), camp);
+        }).length;
+      }
+
+      /** Directions [dr, dc] dans lesquelles le roi peut être poussé. */
+      function troneSortiesLibres() {
+        const cellule = troneCase();
+        if (!cellule || !troneRoi()) return [];
+        return [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dr, dc]) => !characterAt(cellule[0] + dr, cellule[1] + dc));
+      }
+
+      const troneResoudreBase = resoudrePousseeBloc;
+      resoudrePousseeBloc = function resoudrePousseeBlocTrone(startR, startC, dr, dc, force, options) {
+        const plan = troneResoudreBase(startR, startC, dr, dc, force, options);
+        if (!plan || !butTrone()) return plan;
+        if (state.rotation.regle === "doc") return plan;
+        const [tr, tc] = state.rotation.balises[0];
+        const delogeRoi = plan.mouvements.some(mv => mv.kind === "char" && mv.from[0] === tr && mv.from[1] === tc);
+        return delogeRoi && characterAt(tr + dr, tc + dc) ? null : plan;
+      };
+
+      /* ---------- HUD : un petit trône doré, plein pour le roi ------------- */
+      const troneScoreHudBase = rotationScoreHud;
+      rotationScoreHud = function rotationScoreHudTrone(joueur) {
+        if (!butTrone() || !joueur) return troneScoreHudBase(joueur);
+        const roi = troneRoi();
+        const regne = !!roi && memeEquipe(proprietaireGardien(roi), joueur.id);
+        return `<span class="hud-v2-balises-score hud-v2-trone-score${regne ? " regne" : ""}" title="${regne ? "Sur le Trône · " : ""}Points de règne">`
+          + `<span class="hud-v2-trone-icone" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4 1.5h8v7H4z"/><path d="M2.5 8h11v2.5h-11z"/><path d="M3.5 10.5h2v4h-2zM10.5 10.5h2v4h-2z"/></svg></span>`
+          + `<b>${joueur.score || 0}</b><small>/${rotationCible()}</small></span>`;
+      };
+
+      /* ---------- IA : aller s'asseoir, ou aller pousser le roi ------------
+         L'évaluation des Balises compte déjà le Trône tenu et la distance au
+         Trône. Ces intentions font générer au planner les déplacements qui y
+         mènent : la case du Trône, et les cases voisines d'où l'on pousse. */
+      const troneIntentionsBase = plannerIntentionsGardien;
+      plannerIntentionsGardien = function plannerIntentionsGardienTrone(playerId, gardien) {
+        const intentions = troneIntentionsBase(playerId, gardien);
+        const cellule = troneCase();
+        if (!cellule) return intentions;
+        const roi = troneRoi();
+        if (!roi) {
+          intentions.push({ but: "trone", cibles: [[cellule[0], cellule[1]]] });
+        } else if (memeEquipe(proprietaireGardien(roi), playerId)) {
+          // Garde royale : se coller au Trône protège le roi.
+          if (gardien.id !== roi.id) {
+            const bras = orthogonalNeighbors(cellule[0], cellule[1]).filter(([r, c]) => isLand(r, c) && !characterAt(r, c));
+            if (bras.length) intentions.push({ but: "garde", cibles: bras });
+          }
+        } else {
+          const assaut = orthogonalNeighbors(cellule[0], cellule[1]).filter(([r, c]) => isLand(r, c));
+          if (assaut.length) intentions.push({ but: "regicide", cibles: assaut });
+        }
+        return intentions;
+      };
+
+      /* Évaluation : en plus des Balises, chaque garde autour d'un roi
+         compte (pour son camp, contre les autres). Réglage provisoire. */
+      const TRONE_POIDS_GARDE = 400;
+      const troneEvaluerBase = evaluerEtatStrategique;
+      evaluerEtatStrategique = function evaluerEtatStrategiqueTrone(playerId) {
+        const base = troneEvaluerBase(playerId);
+        if (!butTrone() || state.winner !== null || state.rotation.regle === "doc") return base;
+        const roi = troneRoi();
+        if (!roi) return base;
+        const gardes = troneGardes(roi);
+        const montant = (memeEquipe(proprietaireGardien(roi), playerId) ? 1 : -1) * gardes * TRONE_POIDS_GARDE;
+        if (montant && plannerTraceEval) plannerTraceEval.push({ terme: "garde", montant, note: `${gardes} garde(s)` });
+        return base + montant;
+      };
+
+      /* ---------- Lancement par l'adresse -----------------------------------
+         ?trone : un humain contre 3 CPU ; ?trone=4 quatre humains ;
+         ?trone=2 deux humains contre 2 CPU. &cpu=expert règle le niveau,
+         &taille=11 un plateau plus petit (13×13 par défaut). */
+      /* ---------- Survie : le roi marque à la fin de chaque tour adverse ----
+         Partie réelle ET simulation : le planner voit, dans sa riposte
+         simulée, le point que son roi gagnera si personne ne le chasse. */
+      const tronePassageBase = applyPassageTourCore;
+      applyPassageTourCore = function applyPassageTourCoreTrone() {
+        const sortant = state.players[state.currentPlayer];
+        const roi = butTrone() && state.rotation.regle !== "doc" && state.winner === null && sortant ? troneRoi() : null;
+        const maitre = roi ? state.players[proprietaireGardien(roi)] : null;
+        if (maitre && !memeEquipe(maitre.id, sortant.id)) {
+          state.players.forEach(p => { if (memeEquipe(p.id, maitre.id)) p.score = (p.score || 0) + 1; });
+          if (maitre.score >= rotationCible()) state.winner = maitre.id;
+          if (!ilyosSimulationActive) troneAnnoncerPoint(maitre, roi);
+        }
+        return tronePassageBase.apply(this, arguments);
+      };
+
+      function troneAnnoncerPoint(maitre, roi) {
+        state.fxCells ||= [];
+        state.fxCells.push({ type: "score", r: roi.r, c: roi.c });
+        animateCellPulse(roi.r, roi.c, "crown-burst");
+        triggerScoreAnimation(maitre.id);
+        playSfx("crownTake");
+        if (state.winner === maitre.id) {
+          stopTurnTimer();
+          playVictoryCelebration(maitre.id);
+          setTimeout(() => showVictory(maitre, `${maitre.name} a tenu le Trône jusqu’à ${maitre.score} points et prend le contrôle d’ILYOS.`), 900);
+          return;
+        }
+        showToast(`${maitre.name} tient le Trône : +1 (${maitre.score}/${rotationCible()})`);
+      }
+
+      function troneLancerDepuisAdresse() {
+        const params = new URLSearchParams(location.search);
+        const humains = params.get("trone");
+        const sieges = humains === "4" ? "none" : humains === "2" ? "ai24" : "ai234";
+        const regler = (id, valeur) => {
+          const el = document.getElementById(id);
+          if (!el) return;
+          el.value = valeur;
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        };
+        els.playerCount.value = "4";
+        renderSetupFields();
+        regler("boardSizeSelect", params.get("taille") === "11" ? "11" : "13");
+        regler("startingBoardSelect", "classic");
+        regler("teamSeatsSelect", sieges);
+        regler("teamVillagesSelect", "solo");
+        regler("aiDifficultySelect", ["easy", "normal", "hard", "expert"].includes(params.get("cpu")) ? params.get("cpu") : "normal");
+        window.ILYOS_ROTATION.demander({ but: "balises", variante: "trone", regle: params.get("regle") === "doc" ? "doc" : "survie", couches: [] });
+        (document.getElementById("altStartBtn") || els.startBtn).click();
+      }
+
+      window.ILYOS_TRONE = {
+        actif: () => butTrone(),
+        roi: () => {
+          const roi = butTrone() ? troneRoi() : null;
+          return roi ? { id: roi.id, joueur: proprietaireGardien(roi) } : null;
+        },
+        lancer: () => troneLancerDepuisAdresse(),
+        /* Banc : tous les sièges au CPU (une partie se joue seule). */
+        toutCPU(niveau = "normal") {
+          if (!butTrone()) return false;
+          state.players.forEach(p => { p.isAI = true; p.aiDifficulty = niveau; });
+          const token = ++aiRunToken;
+          setTimeout(() => runAITurn(token), 50);
+          return true;
+        },
+        /* Captures et bancs : asseoir un gardien du joueur sur le Trône
+           (le Trône doit être libre). Rend l'id du gardien, ou null. */
+        asseoir(playerId) {
+          const cellule = troneCase();
+          if (!cellule || troneRoi()) return null;
+          const g = (state.characters || []).find(x => !x.creature && !estNeutre(x) && proprietaireGardien(x) === playerId);
+          if (!g) return null;
+          g.r = cellule[0];
+          g.c = cellule[1];
+          renderAll();
+          return g.id;
+        },
+        /* Tests : poser le premier gardien du joueur sur une case libre. */
+        placer(playerId, r, c) {
+          if (!butTrone() || !isLand(r, c) || characterAt(r, c)) return null;
+          const roi = troneRoi();
+          const g = (state.characters || []).find(x => !x.creature && !estNeutre(x) && proprietaireGardien(x) === playerId && x !== roi);
+          if (!g) return null;
+          g.r = r;
+          g.c = c;
+          renderAll();
+          return g.id;
+        },
+        trone: () => (troneCase() ? [...troneCase()] : null),
+        /* Banc : la poussée du roi depuis chaque bras, à cette force, est-elle
+           permise ? */
+        sortiesLibres: () => troneSortiesLibres(),
+        poussable(force) {
+          const cellule = troneCase();
+          if (!cellule) return null;
+          return orthogonalNeighbors(cellule[0], cellule[1]).map(([r, c]) =>
+            !!resoudrePousseeBloc(cellule[0], cellule[1], cellule[0] - r, cellule[1] - c, force));
+        },
+        /* Bancs : dernière chasse (tour), journal des points. */
+        chasse: () => (butTrone() ? state.rotation.chasseTour ?? null : null),
+        /* Banc : placer un gardien du joueur à côté du roi, du côté donné,
+           puis le pousser par le vrai noyau de règle. Rend true si le roi a
+           quitté le Trône. */
+        pousserRoi(playerId) {
+          const cellule = troneCase();
+          const roi = troneRoi();
+          const g = (state.characters || []).find(x => !x.creature && !estNeutre(x) && proprietaireGardien(x) === playerId && x !== roi);
+          if (!cellule || !roi || !g) return false;
+          // Le pousseur quitte d'abord sa case : elle ne gêne plus le choix.
+          const depart = [g.r, g.c];
+          g.r = -9; g.c = -9;
+          const voisin = orthogonalNeighbors(cellule[0], cellule[1])
+            .find(([r, c]) => isLand(r, c) && !characterAt(r, c) && !characterAt(2 * cellule[0] - r, 2 * cellule[1] - c));
+          [g.r, g.c] = voisin || depart;
+          if (!voisin) return false;
+          const resultat = applyPushCore(g.id, cellule[0], cellule[1], 1);
+          renderAll();
+          return !!resultat && troneRoi()?.id !== roi.id;
+        }
+      };
+
+      if (/[?&]trone\b/.test(location.search)) {
+        setTimeout(() => {
+          try {
+            troneLancerDepuisAdresse();
+          } catch (erreur) {
+            console.warn("[ILYOS] lancement du Trône", erreur);
+          }
+        }, 900);
+      }
       /* ==================================================================
          2 CONTRE 2 · TOUR D'ÉQUIPE SIMULTANÉ (essai, maquette jouable)
 

@@ -64,6 +64,9 @@ const fragmentNames = [
   // But Traversée : enveloppe les noyaux de coups, le passage de tour, le HUD,
   // l'évaluation et la sync 3D.
   'rotation-traversee.js',
+  // Le Trône (maquette 4 joueurs) : variante des Balises (rotation.js) ;
+  // enveloppe les noyaux de coups, le HUD et les intentions du planner.
+  'trone.js',
   // 2 contre 2, tour d'équipe simultané (essai) : enveloppe beginTurn,
   // endTurn, le passage de tour et renderControls après tous les modes.
   'equipe-simul.js',
