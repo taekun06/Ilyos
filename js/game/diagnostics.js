@@ -1442,9 +1442,13 @@
          poids du dernier candidat testé. */
       /* Clés pointées pour les bornes de recherche, à comparer sans toucher au
          jeu : « PLAN_RIPOSTE.decisionsMax », « PLAN_BUDGET.etatsMax »… */
-      const SELFPLAY_TABLES = { PLAN_BUDGET, PLAN_RIPOSTE, PLAN_RIPOSTE_CRITIQUE, PLAN_SECURITE };
+      // Tables réglables en self-play par « TABLE.champ » (modes de la Rotation compris).
+      const SELFPLAY_TABLES = { PLAN_BUDGET, PLAN_TRANSPORT,
+        PLAN_RACINE: PLAN_CANDIDATS.racine, PLAN_PROFOND: PLAN_CANDIDATS.profond, PLAN_RIPOSTE, PLAN_RIPOSTE_CRITIQUE, PLAN_SECURITE,
+        ROTATION_POIDS, ROTATION_DRAFT, TERRITOIRE_POIDS, TRAVERSEE_POIDS, EFFONDREMENT_POIDS, CREATURES_POIDS };
       function selfplayAppliquerPoids(poids) {
         if (!poids) return null;
+        poids = cpuDeplierStyle(poids);
         const memoire = {};
         Object.keys(poids).forEach(cle => {
           const [table, champ] = cle.includes(".") ? cle.split(".") : [null, cle];

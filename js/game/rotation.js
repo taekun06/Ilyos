@@ -340,7 +340,10 @@
         baliseExposee: 700,
         distanceBalise: 45,
         distanceBaliseEteinte: 12,
-        gardien: 150
+        gardien: 150,
+        // Carte gardée en réserve pour le tour suivant. Self-play : 120 contre 0
+        // 31-4-5, 240 contre 120 24-12-4 (22/12).
+        carte: 240
       };
 
       function rotationDistanceAuCamp(playerId, r, c) {
@@ -379,6 +382,7 @@
         const mesGardiens = (state.characters || []).filter(g => memeEquipe(g.player, playerId)).length;
         const sesGardiens = (state.characters || []).filter(g => !memeEquipe(g.player, playerId)).length;
         valeur += (mesGardiens - sesGardiens) * ROTATION_POIDS.gardien;
+        valeur += plannerTotalConservable(playerId) * ROTATION_POIDS.carte;
         if (plannerTraceEval) plannerTraceEval.push({ terme: "balises", montant: valeur, note: null });
         return valeur;
       }
@@ -408,7 +412,10 @@
          pièces atteindront avant les siennes plutôt que l'inverse. PLAN_POIDS.draftBalises = 0 rend le draft
          historique (banc). */
       PLAN_POIDS.draftBalises = 1;
-      const ROTATION_DRAFT = { course: 260, courseMax: 4, allumerMienne: 320, allumerSienne: 260 };
+      /* vulnerabilite : part de PLAN_POIDS.draftVulnerabilite gardée en Balises.
+         Mesuré (2026-12-14, self-play 80 parties) : à 0,5, le draft gagne 50-26-4
+         contre le réglage plein. Aux Balises, la course vaut plus que l'abri. */
+      const ROTATION_DRAFT = { course: 260, courseMax: 4, allumerMienne: 320, allumerSienne: 260, vulnerabilite: 0.5 };
 
       /* Distance de chaque case aux sources, le vide coûtant draftCoutVide en
          plus (une pose devra le combler). */
@@ -511,7 +518,7 @@
                 for (const [r, c] of ile.cells) {
                   if (characterAt(r, c)) continue;
                   notes.push(PLAN_POIDS.draftAccesGardien * plannerProximite(champB.get(key(r, c)) ?? Infinity)
-                    - PLAN_POIDS.draftVulnerabilite * plannerDraftVulnerabilite(playerId, r, c, champAdverse));
+                    - ROTATION_DRAFT.vulnerabilite * PLAN_POIDS.draftVulnerabilite * plannerDraftVulnerabilite(playerId, r, c, champAdverse));
                 }
               }
               notes.sort((a, b) => b - a);
@@ -536,7 +543,7 @@
             return avecGrilleTerre(() => evaluateStrategicState(playerId)
               + PLAN_POIDS.draftAccesGardien * plannerProximite(champB.get(key(r, c)) ?? Infinity)
               + rotationDraftCourse(playerId)
-              - PLAN_POIDS.draftVulnerabilite * plannerDraftVulnerabilite(playerId, r, c, plannerDraftChampAdverse(playerId)));
+              - ROTATION_DRAFT.vulnerabilite * PLAN_POIDS.draftVulnerabilite * plannerDraftVulnerabilite(playerId, r, c, plannerDraftChampAdverse(playerId)));
           });
           if (note > meilleureNote) { meilleureNote = note; meilleure = [r, c]; }
         }

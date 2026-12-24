@@ -10,6 +10,9 @@
       vide. La fin de tour simulée par le CPU (avant de chercher la riposte)
       doit faire avancer puis bondir le loup : le gardien tombe.           */
 
+/* RÉSERVE à bas prix (7) : ce banc vérifie que le planner CONNAÎT le coup, pas
+   qu'il vaut ses cartes. Au prix normal (PLAN_POIDS.carteConservee), l'Expert
+   préfère ici garder ses cartes, et le self-play lui donne raison. */
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -23,6 +26,7 @@ const assert = require('node:assert/strict');
       const source = fs.readFileSync(path.join(__dirname, '..', 'js', 'game.js'), 'utf8');
       const hook = `window.TEST_CREATURES_CPU = (scene, corrige) => {
         state = state || {};
+        PLAN_POIDS.carteConservee = 7; // voir RÉSERVE en tête du banc
         const ile = [];
         for (let c = 1; c <= 8; c++) ile.push([5, c]);
         const loup = scene === 'abattre' ? { r: 5, c: 1 } : { r: 5, c: 3 };

@@ -417,10 +417,14 @@
         // Les loups agissent à chaque fin de tour : on note l'état d'après eux.
         creaturesEvaluationEnCours = true;
         try {
-          return withSimulatedState(cloneStateForSimulation(), () => {
+          /* L'état noté est une copie : la grille de terre et la mémoire de
+             l'évaluation (planner.js), attachées à l'original, n'y servaient
+             pas. Reposées sur la copie — les loups ne touchent pas au terrain —
+             la même décision coûte deux à trois fois moins. */
+          return withSimulatedState(cloneStateForSimulation(), () => avecGrilleTerre(() => {
             loupsSimuler();
-            return creaturesEvaluerBase(playerId);
-          }) + bonus;
+            return plannerAvecMemoEvaluation(() => creaturesEvaluerBase(playerId));
+          })) + bonus;
         } finally {
           creaturesEvaluationEnCours = false;
         }
@@ -530,8 +534,11 @@
          que l'IA et le planner la voient aussi. */
       const CREATURES_FORCE_FATALE = 3;
       const creaturesResoudrePousseeBase = resoudrePousseeBloc;
-      resoudrePousseeBloc = function resoudrePousseeBlocCreatures(startR, startC, dr, dc, force) {
-        const plan = creaturesResoudrePousseeBase(startR, startC, dr, dc, force);
+      /* Les options (`depuisMur`) passent telles quelles : sans elles, un
+         mur poussé de face ne balayait jamais sa file, car la base croyait
+         qu'on poussait la première pièce à travers ce même mur. */
+      resoudrePousseeBloc = function resoudrePousseeBlocCreatures(startR, startC, dr, dc, force, options) {
+        const plan = creaturesResoudrePousseeBase(startR, startC, dr, dc, force, options);
         if (!plan || Math.floor(force || 1) < CREATURES_FORCE_FATALE || !creaturesActives()) return plan;
         let tues = 0;
         plan.mouvements.forEach(mv => {

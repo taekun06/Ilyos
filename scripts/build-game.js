@@ -27,6 +27,8 @@ const fragmentNames = [
   // Cerveau Expert V2 : s'appuie sur les noyaux de rules-core.js et sur
   // withSimulatedState, donc placé juste après.
   'planner.js',
+  // Styles de l'Expert : réglages de PLAN_POIDS prêtés par joueur.
+  'styles-cpu.js',
   // Moteur de règles, porte d'entrée unique : légalité, application et
   // événements d'une action donnée en DONNÉE, fin de tour réduite à la règle.
   // Après planner.js, dont il réutilise les noyaux des actions gratuites.
@@ -92,6 +94,10 @@ const fragmentNames = [
   // Quick : apprendre toutes les règles en quelques scènes, à la souris.
   // Mêmes fabriques que les énigmes (tutoAddIsland, tutoRender).
   'quick.js',
+  // La Table d'os : duel contre Ossian, le squelette, en cinq manches qui
+  // ajoutent chacune une règle. Enveloppe startLocalGame, beginTurn et
+  // renderAll après la campagne, et les limites (île, vol) du moteur.
+  'table-os.js',
   // Profil du joueur : XP et niveau. N'appelle que des fonctions déjà
   // déclarées ; l'écran de fin, les puzzles et les tutoriels l'appellent.
   'progression.js',
