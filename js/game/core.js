@@ -1042,6 +1042,7 @@
           icon: player.icon || PLAYER_ICONS[index],
           isAI: !!player.isAI,
           aiDifficulty: player.aiDifficulty || null,
+          aiStyle: player.aiStyle || null,
           village: player.village || CORNERS[index] || CORNERS[0],
           villages: Array.isArray(player.villages) && player.villages.length
             ? player.villages
@@ -3482,6 +3483,7 @@
         if (setupOverlayIsCustom()) {
           state.rules = {
             allowDissolve: !!els.symmetricAllowDissolveCheckbox?.checked,
+            premierSansInvocation: !!document.getElementById("symmetricFirstNoSummonCheckbox")?.checked,
             islandLimitPerPlayer: 0,
             shapeLimitPerOwner: Number(els.symmetricIslandLimitSelect?.value ?? SHAPE_LIMIT_PER_OWNER_DEFAULT) || 0,
             gardiensPartages: !!state.rules?.gardiensPartages,
@@ -3524,6 +3526,7 @@
         // valeur par défaut posée à la création de state).
         state.rules = {
           allowDissolve: !!els.symmetricAllowDissolveCheckbox?.checked,
+          premierSansInvocation: !!document.getElementById("symmetricFirstNoSummonCheckbox")?.checked,
           /* Le sélecteur du duel symétrique pilote désormais le stock de
               CHAQUE forme, et non plus un total d'îles. islandLimitPerPlayer
               reste à 0 : la règle du plafond total existe toujours dans le
@@ -3879,7 +3882,7 @@
         const pick = draftCurrentPick();
         if (!pick || !state?.players[pick.player]?.isAI) return;
 
-        const decision = decisionDraft();
+        const decision = cpuAvecStyle(pick.player, () => decisionDraft());
         const cree = appliquerDecisionDraft(decision);
         if (cree && decision.kind === "island") {
           playSfx("island");
@@ -4189,6 +4192,7 @@
             icon: PLAYER_ICONS[i],
             isAI: estIA(i),
             aiDifficulty: estIA(i) ? aiDifficulty : null,
+            aiStyle: estIA(i) ? cpuTirerStyle(aiDifficulty) : null,
             village: { ...villages[0] },
             villages,
             score: 0,
@@ -4299,6 +4303,7 @@
         els.gameScreen.classList.remove("hidden");
         startAmbient();
         showAlternativeIntro();
+        cpuAnnoncerStyle();
         // Plongée dans les nuages (kaykit3d.js) ; pas sous l'écran de mise en place.
         if (startingBoardMode !== "symmetric" && startingBoardMode !== "custom") kaykitPlongeeOuverture();
 

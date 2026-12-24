@@ -888,9 +888,13 @@
           const encoreUtile = () => token === aiRunToken && !!state && state.winner === null;
           // En arrière-plan si possible (planner.js, « RÉFLEXION EN
           // ARRIÈRE-PLAN ») ; `undefined` = à faire ici, comme avant.
-          rapport = await moteurReflechir(joueur, encoreUtile, null, MOTEUR_POIDS_ARRIERE_PLAN, MOTEUR_BUDGET_ARRIERE_PLAN);
+          rapport = await moteurReflechir(joueur, encoreUtile, null,
+            { ...MOTEUR_POIDS_ARRIERE_PLAN, ...cpuReglagesJoueur(joueur) }, MOTEUR_BUDGET_ARRIERE_PLAN);
           if (rapport === undefined) {
-            rapport = await plannerExecuterDecoupe(plannerChercherPlanRobusteEtapes(joueur), encoreUtile);
+            const memoireStyle = selfplayAppliquerPoids(cpuReglagesJoueur(joueur));
+            try {
+              rapport = await plannerExecuterDecoupe(plannerChercherPlanRobusteEtapes(joueur), encoreUtile);
+            } finally { selfplayAppliquerPoids(memoireStyle); }
           }
         } catch (erreur) {
           console.error("[ILYOS] planner en échec, repli sur la logique historique", erreur);

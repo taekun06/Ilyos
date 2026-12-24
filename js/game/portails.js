@@ -15,6 +15,9 @@
          - Une invocation par tour, 6 gardiens au maximum.
          - Le gardien invoqué agit tout de suite (Taekun, 12/12).
          - La pose d'île reste obligatoire et fait toujours naître son gardien.
+         - Règle commune `rules.premierSansInvocation` (Taekun, 20/12, duel et
+           Personnalisé) : au tour 1 de la partie, le premier joueur n'invoque
+           personne, ni par sa pose d'île ni par un portail.
 
          Action de moteur : INVOCATION { r, c, paiement? } — paiement : les
          2 types de cartes payés (["PUSH", "MAGIC"]…), sinon l'ordre par défaut.
@@ -38,7 +41,13 @@
 
       /** La pose de ce joueur fait-elle naître son gardien ? */
       function poseFaitNaitreGardien(ownerId) {
+        if (premierTourSansInvocation()) return false;
         return !armeeTerrain() || guardianCount(ownerId) === 0;
+      }
+
+      /** Premier tour de la partie sous la règle « premier tour sans invocation ». */
+      function premierTourSansInvocation(source = state) {
+        return !!source?.rules?.premierSansInvocation && source.turn === 1;
       }
 
       /** Une pose de ce joueur ajouterait-elle un gardien ? (planner) */
@@ -92,6 +101,7 @@
         if (!portailsActifs()) return "pas de portails dans cette partie";
         if (playerId !== state.currentPlayer) return "seul le joueur qui a la main invoque";
         if (state.invocationFaiteCeTour) return "une invocation a déjà eu lieu ce tour";
+        if (premierTourSansInvocation()) return "pas d’invocation au premier tour";
         if (!canCreateGuardian(playerId)) return `${MAX_GUARDIANS_PER_PLAYER} gardiens au maximum`;
         if (cartesDisponibles(state.players[playerId]) < COUT_PORTAIL) return `il faut ${COUT_PORTAIL} cartes`;
         if (!casesDePortail(playerId).length) return "aucune île où tu es majoritaire";

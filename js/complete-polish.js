@@ -24,8 +24,19 @@
         const plafond = QUALITY_DPR[next] || QUALITY_DPR.balanced;
         if (window.kaykit3D?.appliquerDensite) window.kaykit3D.appliquerDensite(plafond);
         else if (r) r.setPixelRatio(Math.min(dpr, plafond));
-        const shadow = window.kaykit3D?.scene?.getObjectByProperty?.('isDirectionalLight', true)?.shadow?.mapSize;
-        if (shadow) { const size = QUALITY_SHADOW[next] || QUALITY_SHADOW.balanced; shadow.set(size, size) }
+        /* Three.js r128 ne lit mapSize qu'à la création de la carte d'ombre :
+           changer la taille sans libérer la carte dessinait les ombres dans un
+           coin de l'ancienne, et elles disparaissaient du plateau. */
+        const shadow = window.kaykit3D?.scene?.getObjectByProperty?.('isDirectionalLight', true)?.shadow;
+        if (shadow) {
+          const voulue = QUALITY_SHADOW[next] || QUALITY_SHADOW.balanced;
+          const size = window.ILYOS_ECONOMIE?.actif?.() ? Math.min(voulue, 512) : voulue;
+          shadow.mapSize.set(size, size);
+          if (shadow.map && shadow.map.width !== size) {
+            shadow.map.dispose(); shadow.map = null;
+            if (r) r.shadowMap.needsUpdate = true;
+          }
+        }
         document.documentElement.classList.toggle('v69-fps-low', next === 'performance');
         if (window.kaykit3D) window.kaykit3D.qualityMode = next;
         qualityPill.textContent = `Qualité ${next === 'high' ? 'élevée' : next === 'balanced' ? 'équilibrée' : 'performance'} · ${Math.round(ema)} i/s`;

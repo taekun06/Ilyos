@@ -39,7 +39,11 @@
         VII: "Acte VII · Les Six Couleurs",
         VIII: "Acte VIII · Les Trônes dispersés",
         IX: "Acte IX · Les Bâtisseurs",
-        X: "Acte X · Les Murs étoilés"
+        X: "Acte X · Les Murs étoilés",
+        XI: "Acte XI · Le Grand Œuvre",
+        XII: "Acte XII · Les Murs mouvants",
+        XIII: "Acte XIII · Les Grands Remparts",
+        XIV: "Acte XIV · Les Gestes rares"
       };
 
       /* Les trois principes anciens ne sont JAMAIS présentés comme des
@@ -4314,6 +4318,12 @@
           puzzleSolve(index, plafond, secondesMax, noeudsMax),
         /* Banc de conception : cherche sur une définition qui n'est pas
            (encore) dans la campagne, puis la retire. N'écrit rien d'autre. */
+        /* Rejoue la solution d'une définition hors catalogue (conception). */
+        essaiVerif: def => {
+          PUZZLES.push(def);
+          try { return puzzleVerify(PUZZLES.length - 1); }
+          finally { PUZZLES.pop(); }
+        },
         essai: (def, plafond, secondesMax, noeudsMax) => {
           PUZZLES.push(def);
           try { return puzzleSolve(PUZZLES.length - 1, plafond, secondesMax, noeudsMax); }

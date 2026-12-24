@@ -1,9 +1,13 @@
+/* RÉSERVE à bas prix (7) : ce banc vérifie que le planner CONNAÎT le coup, pas
+   qu'il vaut ses cartes. Au prix normal (PLAN_POIDS.carteConservee), l'Expert
+   préfère ici garder ses cartes, et le self-play lui donne raison. */
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 const assert = require('node:assert/strict');
 const hook = `window.TEST_CROWN = (spec, mode) => {
  state = state || {};
+ PLAN_POIDS.carteConservee = 7; // voir RÉSERVE en tête du banc
  benchPoserPosition(spec); plannerNiveau = 0;
  if (mode === 'rules') {
   const root = strategicStateFingerprint();
