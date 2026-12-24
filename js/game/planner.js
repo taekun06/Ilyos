@@ -757,6 +757,8 @@
             const def = PLAN_TYPES_CARTES.includes(c.action) ? null : PAQUET_CARTES[c.action];
             const type = def ? def.type : c.action;
             if (n[type] === undefined) return;
+            // Une carte à pouvoir (Échange, Grappin…) ne vaut aucune action de base.
+            if (def?.pouvoir) { n.cartes++; return; }
             n[type] += def ? def.valeur || 1 : 1;
             n.nb[type]++;
             n.cartes++;
