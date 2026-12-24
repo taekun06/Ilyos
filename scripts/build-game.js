@@ -68,6 +68,12 @@ const fragmentNames = [
   // But Traversée : enveloppe les noyaux de coups, le passage de tour, le HUD,
   // l'évaluation et la sync 3D.
   'rotation-traversee.js',
+  // But Pèlerin (maquette) : enveloppe poussée, chute, passage de tour, HUD,
+  // évaluation et sync 3D ; s'appuie sur la flèche et la teinte des créatures.
+  'rotation-pelerin.js',
+  // But Moisson (maquette) : cristaux nés des îles posées, enveloppe les
+  // noyaux de coups, le HUD, l'évaluation et la sync 3D.
+  'rotation-moisson.js',
   // But Contrats (maquette 4 joueurs) : enveloppe le passage de tour, les
   // noyaux de magie et de poussée, le score des couronnes, le HUD et
   // l'évaluation, après les autres buts de la Rotation.
