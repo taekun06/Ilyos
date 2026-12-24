@@ -61893,7 +61893,7 @@
             },
             {
               theme: "Île",
-              texte: "Chaque île posée fait naître un gardien, jusqu’à 6 sur le plateau",
+              texte: "Chaque île posée fait naître un gardien, jusqu’à 6 par équipe",
               consigne: "Clique la case dorée pour y faire naître ton premier gardien",
               naissance: [7, 7], cible: [[7, 7]],
               but: () => quickNaissanceFaite(7, 7, "g1")
@@ -62108,7 +62108,7 @@
             },
             {
               texte: "Pour marquer, rapporte une couronne sur une des 6 cases de tes villages : 3 cases dans chacun de tes deux coins dorés",
-              suite: "SUIVANT", bloque: true, zone: QK_VILLAGES, cible: QK_VILLAGES, vue: [5, 5], zoom: -.7
+              suite: "SUIVANT", bloque: true, zone: QK_VILLAGES, cible: QK_VILLAGES, vue: [7, 5], zoom: -4
             },
             {
               texte: "Chaque tour, tu pioches 5 cartes. Chacune permet une action, et celles que tu ne joues pas restent en réserve",
@@ -62691,6 +62691,14 @@
           body.quick-mode .ov2-v12-instruction-text { display: none !important; }
           body.quick-mode.quick-sans-fin #endTurnBtn, body.quick-mode.quick-sans-fin #ov2End { visibility: hidden !important; }
           html body.quick-mode #toast { top: calc(var(--plaque-cy, 46px) + 132px) !important; }
+          /* La consigne dit déjà ce que racontent la carte d'information
+             (« Couronne récupérée », « RIVAL commence son tour »…) et la
+             légende de la réserve : une seule voix à la fois. */
+          body.quick-mode #ov2Toast, body.quick-mode .cc-reserve-legende { display: none !important; }
+          /* Les cartes piochées passent dans la bande de la consigne : la
+             consigne s'efface le temps qu'elles se rangent. */
+          #qk-layer .qk-bot { transition: bottom .22s ease, opacity .25s ease; }
+          body.quick-mode:has(.card-cycle-v10-drawing) #qk-layer .qk-bot { opacity: 0; }
           body.quick-mode[data-qk-forme] .island-choice:not(.qk-forme) { opacity: .28; filter: grayscale(.7); }
           #qk-layer { position: fixed; inset: 0; pointer-events: none; z-index: 9000;
             --font-ilyos-display: 'Cinzel Decorative', Georgia, serif;
@@ -62788,7 +62796,6 @@
           #qk-layer .qk-med-ok { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 17px; height: 17px;
             border-radius: 50%; font: 700 10px/1 Inter, sans-serif; color: #1d1405; background: linear-gradient(#ffe7a6, #e2b24c); }
           #qk-layer .qk-med-lien { flex: none; width: 14px; height: 1.5px; margin-top: 22px; background: rgba(255,214,120,.3); }
-          #qk-layer .qk-bot { transition: bottom .22s ease; }
           @media (max-height: 520px) and (orientation: landscape) {
             #qk-layer .qk-top { top: 54px; }
             #qk-layer .qk-bot { bottom: 110px; max-width: min(560px, 62vw); }
@@ -62881,6 +62888,7 @@
           calque.querySelector(".qk-bar").innerHTML = QK_INTRO_CHAPITRES.map((t, i) =>
             `<i class="${i === rang ? "cur" : i < rang ? "ok" : ""}" title="${t}"></i>`).join("");
           calque.querySelector(".qk-reprendre").hidden = !etape || !!etape.suite;
+          calque.querySelector(".qk-reprendre").textContent = "↺ RECOMMENCER";
           return calque;
         }
         const theme = rival ? null : etape?.theme || null;
@@ -62891,6 +62899,7 @@
           `<i class="${t === theme ? "cur" : QUICK.vus.has(t) ? "ok" : ""}" title="${t}"></i>`).join("");
         calque.querySelector(".qk-reprendre").hidden = !!rival || !etape || !!etape.suite || !!etape.final
           || (QUICK.tour === 0 && QUICK.etape === 0);
+        calque.querySelector(".qk-reprendre").textContent = "↺ REPRENDRE LE TOUR";
         return calque;
       }
 
@@ -62996,8 +63005,9 @@
           return r !== etape.naissance[0] || c !== etape.naissance[1];
         }
         // Une couronne voisine se lance (ou se contourne) une fois le gardien
-        // choisi : cliquée d'abord, elle serait ramassée.
-        if (etape.attendre && state.phase === "ACTION_SELECT"
+        // choisi, en visant la case dorée : cliquée, avant comme après le
+        // gardien, elle serait ramassée et le geste raté.
+        if (etape.attendre && ["ACTION_SELECT", "SMART_CHAR"].includes(state.phase)
           && r === etape.attendre[0] && c === etape.attendre[1]) return true;
         const ch = characterAt(r, c);
         if (etape.bloqueGardiens && ch && state.phase === "ACTION_SELECT") return true;
@@ -63098,8 +63108,23 @@
         if (etape.final) {
           QUICK.fini = true;
           try { localStorage.setItem("ilyos.quick.fait", "1"); } catch (_) { }
-          QUICK.enchainement = setTimeout(() => { QUICK.enchainement = null; quickFin(); }, 5000);
+          quickFinApresLePoint();
         }
+      }
+
+      /* Le point marqué se voit avant la carte de fin. L'étape s'ouvre avant
+         que la pioche du tour ne commence : on attend de l'avoir vue passer
+         (ou 2,5 s sans elle), puis 3 s pour la couronne validée (bandeau,
+         hameau, score). Garde-fou : 9 s au plus. */
+      function quickFinApresLePoint(depuis = Date.now(), vue = false) {
+        const pioche = !!document.querySelector(".card-cycle-v10-drawing") || !!state?.turnTransitioning;
+        const ecoule = Date.now() - depuis;
+        const attendre = ecoule < 9000 && (pioche || (!vue && ecoule < 2500));
+        if (attendre) {
+          QUICK.enchainement = setTimeout(() => quickFinApresLePoint(depuis, vue || pioche), 200);
+          return;
+        }
+        QUICK.enchainement = setTimeout(() => { QUICK.enchainement = null; quickFin(); }, 3000);
       }
 
       function quickSuivant() {
@@ -63281,6 +63306,12 @@
       function quickCarrefour() {
         clearTimeout(QUICK.enchainement);
         QUICK.enchainement = null;
+        // La flèche ↶ garde le pivot de la magie : ses fantômes resteraient
+        // dessinés sous la carte.
+        if (state?.selectedActionType) {
+          try { cancelSelectedCard(); } catch (_) { }
+          tutoRender();
+        }
         quickPoserRepere(null);
         quickMettreEnAvant(null);
         quickOuvrirCarte(`${quickMedaillons(QK_CHAPITRES.length)}

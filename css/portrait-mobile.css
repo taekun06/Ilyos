@@ -495,6 +495,11 @@
     row-gap: 0 !important;
     text-align: left !important;
   }
+  /* Un bouton éteint (INVOQUER hors Portails) reste caché : la règle
+     ci-dessus, plus précise, l'emportait sur .ov2-off. */
+  html body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-action.ov2-off {
+    display: none !important;
+  }
   /* Le socle hexagonal de l'ordinateur, réduit, porte l'icône à gauche ; le
      nom et le nombre se lisent à côté, sans fond (comme en portrait). */
   html body[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-action::before {

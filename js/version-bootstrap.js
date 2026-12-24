@@ -268,7 +268,7 @@ document.title = "ILYOS — Les îles célestes";
     // Chargée en dernier : voir l'en-tête du fichier pour la raison.
     './css/sound-lab.css?v=1',
     // Téléphone en portrait uniquement (media query interne) : après tout le HUD.
-    './css/portrait-mobile.css?v=12-ouverture'
+    './css/portrait-mobile.css?v=13-ouverture-dock'
   ];
   styles.forEach(href=>{
     const link=document.createElement('link');
