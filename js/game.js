@@ -44006,9 +44006,9 @@
          — Un pèlerin neutre part du sanctuaire. Personne ne le commande ni ne
            le porte : on ne peut que le POUSSER (cartes Pousser, une case par
            carte, comme un gardien).
-         — À chaque fin de tour, il fait un pas dans le sens de sa dernière
-           poussée, si la case est une terre libre (sinon il attend). Une
-           petite flèche au sol montre ce pas à l'avance.
+         — À chaque fin de tour, il marche de 2 cases dans le sens de sa
+           dernière poussée, tant que la case est une terre libre (sinon il
+           s'arrête). Une flèche au sol montre son prochain pas.
          — Il entre sur une des 3 cases d'un de tes villages : tu gagnes.
          — Poussé dans le vide, il tombe et revient au sanctuaire.
          — Pose classique, pas de couronnes. Fin de secours : plus de place
@@ -44023,6 +44023,9 @@
          place : un clone de simulation partage state.rotation.
          ===================================================================== */
       const PELERIN_MANCHES = 14;
+      /* Cases parcourues à chaque fin de tour (24/12 : 1 case rendait les
+         parties trop lentes à démarrer, 9 cases du sanctuaire aux villages). */
+      const PELERIN_PAS = 2;
 
       function butPelerin(source = state) {
         return source?.rotation?.but === "pelerin";
@@ -44112,6 +44115,22 @@
         return [r, c];
       }
 
+      /** Case où le pèlerin finira son pas de fin de tour (lui-même s'il ne
+       *  bouge pas), sans rien modifier. */
+      function pelerinArrivee(source = state) {
+        const p = pelerinPerso(source);
+        if (!p) return null;
+        const r0 = p.r, c0 = p.c;
+        try {
+          for (let i = 0; i < PELERIN_PAS; i++) {
+            const vers = pelerinProchainPas(source);
+            if (!vers) break;
+            p.r = vers[0]; p.c = vers[1];
+          }
+          return [p.r, p.c];
+        } finally { p.r = r0; p.c = c0; }
+      }
+
       /* Poussée : on retient le sens. Les autres noyaux : vérifier l'arrivée
          (une rotation d'île peut porter le pèlerin jusqu'à un village). */
       const pelerinPushBase = applyPushCore;
@@ -44180,15 +44199,25 @@
       applyPassageTourCore = function applyPassageTourCorePelerin(...args) {
         if (butPelerin() && (state.winner === null || state.winner === undefined)) {
           const p = pelerinPerso();
-          const vers = pelerinProchainPas();
-          if (p && vers) {
-            const de = [p.r, p.c];
+          const releve = !ilyosSimulationActive && typeof tourAdverseFinDeTour === "function";
+          const avant = releve ? snapshotState() : null;
+          const de = p ? [p.r, p.c] : null;
+          const chemin = [];
+          for (let i = 0; p && i < PELERIN_PAS && (state.winner === null || state.winner === undefined); i++) {
+            const vers = pelerinProchainPas();
+            if (!vers) break;
             p.r = vers[0];
             p.c = vers[1];
-            if (!ilyosSimulationActive && isKayKitBoardActive() && !kaykitReducedMotion()) {
-              queueKayKitActionAnimation(p.id, "move", 700, { r: vers[0], c: vers[1] }, [vers], null, de);
-            }
+            chemin.push(vers);
             pelerinVerifier();
+          }
+          if (chemin.length && !ilyosSimulationActive) {
+            const vers = chemin[chemin.length - 1];
+            if (isKayKitBoardActive() && !kaykitReducedMotion()) {
+              queueKayKitActionAnimation(p.id, "move", 500 + 300 * chemin.length, { r: vers[0], c: vers[1] }, chemin, null, de);
+            }
+            // Rejeu du tour adverse : le pas fait partie de la fin du tour.
+            if (releve) tourAdverseFinDeTour({ type: "loups-pas", pas: [{ id: p.id, de, vers }] }, avant);
           }
         }
         return pelerinPassageBase.apply(this, args);
@@ -44262,7 +44291,7 @@
         if (state.turn === 1 && !state.rotation.annonce) {
           state.rotation.annonce = true;
           syncKayKitScene?.();
-          setTimeout(() => showToast(`Rotation · Pèlerin : pousse le pèlerin jusqu’à un de tes villages. À chaque fin de tour, il fait un pas dans le sens de sa dernière poussée. ${manches} manches.`), 1400);
+          setTimeout(() => showToast(`Rotation · Pèlerin : pousse le pèlerin jusqu’à un de tes villages. À chaque fin de tour, il marche de 2 cases dans le sens de sa dernière poussée. ${manches} manches.`), 1400);
         } else if (state.round === manches && state.currentPlayer === 0 && !state.rotation.derniereManche) {
           state.rotation.derniereManche = true;
           setTimeout(() => showToast("Dernière manche : le village le plus proche du pèlerin l’emporte."), 1200);
@@ -44287,7 +44316,7 @@
         const adverse = state.players.find(j => !memeEquipe(j.id, playerId));
         let valeur = 0;
         if (p && adverse) {
-          const pas = pelerinProchainPas() || [p.r, p.c];
+          const pas = pelerinArrivee() || [p.r, p.c];
           const dm = pelerinDistance(moi, pas[0], pas[1]);
           const da = pelerinDistance(adverse, pas[0], pas[1]);
           valeur += (da - dm) * PELERIN_POIDS.distance;
