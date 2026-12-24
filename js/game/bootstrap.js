@@ -181,6 +181,50 @@
         crossHollow: { name: "Croix creuse", cells: [[0, 1], [1, 0], [1, 2], [2, 1]] },
         v3: { name: "V", cells: [[0, 0], [1, 1], [0, 2]] }
       };
+      /* FORMES À L'ESSAI (planche du 2026-12-20) : absentes par défaut. Une
+         partie les active par rules.formesEnPlus (liste de clés), choisie dans
+         le Personnalisé, ou pour toute partie par l'adresse ?formes=toutes /
+         ?formes=ilot,gue. Elles sont alors AJOUTÉES à SHAPES, que la pose,
+         la limite de stock, l'IA et le planner parcourent déjà de façon
+         générique ; sans option, SHAPES reste exactement les 9 formes.
+         `exemplaires` : stock propre à la forme (plus petit que la limite
+         générale), l'Atoll n'existe qu'en un exemplaire par équipe. */
+      const FORMES_EN_PLUS = {
+        ilot: { name: "Îlot", cells: [[0, 0]] },
+        gue: { name: "Gué", cells: [[0, 0], [0, 2]] },
+        echelle: { name: "Échelle", cells: [[0, 0], [1, 1], [2, 2]] },
+        grandePasserelle: { name: "Grande passerelle", cells: [[0, 0], [0, 1], [0, 2], [0, 3]] },
+        crochet: { name: "Crochet", cells: [[0, 0], [1, 0], [2, 0], [2, 1]], flippable: true },
+        sautoir: { name: "Sautoir", cells: [[0, 0], [0, 2], [1, 1], [2, 0], [2, 2]] },
+        port: { name: "Port", cells: [[0, 0], [0, 2], [1, 0], [1, 1], [1, 2]] },
+        atoll: { name: "Atoll", cells: [[0, 0], [0, 1], [0, 2], [1, 0], [1, 2], [2, 0], [2, 1], [2, 2]], exemplaires: 1 }
+      };
+      let formesEnPlusAppliquees = "";
+      /** Liste valide de formes à l'essai, depuis une liste ou un texte. */
+      function formesEnPlusValides(liste) {
+        if (typeof liste === "string") {
+          liste = liste.trim() === "toutes" ? Object.keys(FORMES_EN_PLUS) : liste.split(",");
+        }
+        if (!Array.isArray(liste)) return [];
+        return [...new Set(liste.map(cle => String(cle).trim()))].filter(cle => FORMES_EN_PLUS[cle]);
+      }
+      /** Formes à l'essai demandées par l'adresse de la page (?formes=…). */
+      function formesEnPlusDeLAdresse() {
+        try {
+          const valeur = new URLSearchParams(globalThis.location?.search || "").get("formes");
+          return valeur ? formesEnPlusValides(valeur) : [];
+        } catch (_) { return []; }
+      }
+      /** Met SHAPES en accord avec les règles d'une partie : les 9 formes,
+       *  plus celles de rules.formesEnPlus. Sans effet si rien ne change. */
+      function appliquerFormesEnPlus(regles = state?.rules) {
+        const liste = formesEnPlusValides(regles?.formesEnPlus);
+        const signature = liste.join(",");
+        if (signature === formesEnPlusAppliquees) return;
+        Object.keys(FORMES_EN_PLUS).forEach(cle => { delete SHAPES[cle]; });
+        liste.forEach(cle => { SHAPES[cle] = FORMES_EN_PLUS[cle]; });
+        formesEnPlusAppliquees = signature;
+      }
       /* Nombre d'exemplaires de CHAQUE forme dont dispose une équipe sur toute
          la partie. Ce n'est pas un plafond du nombre d'îles possédées : c'est un
          stock de pièces, forme par forme. 0 = illimité.
@@ -192,6 +236,14 @@
       function shapeLimitPerOwner() {
         const limite = state?.rules?.shapeLimitPerOwner;
         return Number.isFinite(limite) ? limite : SHAPE_LIMIT_PER_OWNER_DEFAULT;
+      }
+      /** Stock d'UNE forme pour une équipe (0 = illimité) : la limite générale,
+       *  réduite au stock propre de la forme quand elle en a un (Atoll). */
+      function limiteDeForme(shapeKey) {
+        const generale = shapeLimitPerOwner();
+        const propre = SHAPES[shapeKey]?.exemplaires;
+        if (!propre) return generale;
+        return generale ? Math.min(generale, propre) : propre;
       }
       const ACTIONS = {
         MOVE: { name: "Déplacement", icon: "🥾", desc: "1 action = 1 case. 2 actions permettent une diagonale.", bg: "#0d84c9" },
