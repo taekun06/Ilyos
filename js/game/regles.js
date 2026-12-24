@@ -119,6 +119,7 @@
             if (!reglesCase(action.r, action.c)) return "case hors du plateau";
             if (Math.abs(gardien.r - action.r) + Math.abs(gardien.c - action.c) !== 1) return "la cible doit être adjacente";
             if (!occupantPoussable(action.r, action.c)) return "rien à pousser sur cette case";
+            if (gardienLanceCeTour(gardien)) return "ce gardien vient d'être lancé par une Catapulte";
             const dispo = availableActionCount("PUSH");
             if (!reglesEntier(action.force, 1, Math.max(1, dispo)) || action.force > dispo) return "pas assez de cartes Pousser";
             return null;
@@ -394,6 +395,7 @@
         }
         state.islandPlacedThisTurn = islandLimitReachedForPlayer(entrant.id) || poseImpossiblePour(entrant.id);
         state.centerCrownTakenThisTurn = false;
+        state.catapulteCeTour = null;
         faireEntrerCouronnesEnAttente();
         state.phase = "ACTION_SELECT";
         state.selectedActionType = null;

@@ -13321,13 +13321,16 @@
             // désormais glisser : c'est court, mais c'est ce qui rend la poussée
             // lisible. Seuil sur la distance pour ne pas déclencher un glissement
             // sur un simple recalage de surface.
+            const vol = movedLogically ? kaykitPrendreVolCatapulte(id) : 0;
             if (movedLogically && delta > .05 && !kaykitReducedMotion()) {
               visual.shove = {
                 // Glisse au contact (après l'arrêt bref s'il y en a un).
                 startedAt: performance.now() + kaykitAvantDepart(),
-                duration: 240,
+                duration: vol ? 300 + vol * 90 : 240,
                 from: visual.wrapper.position.clone(),
-                to: new THREE.Vector3(p.x, p.y, p.z)
+                to: new THREE.Vector3(p.x, p.y, p.z),
+                // Catapulte : un arc au-dessus du vide, plus haut quand il va loin.
+                arc: vol ? .7 + vol * .22 : 0
               };
             } else if (!visual.shove) {
               visual.wrapper.position.set(p.x, p.y, p.z);
@@ -13582,6 +13585,21 @@
         emitVisualEvent("magicCast", { id: visual.id, target });
       }
 
+      /* Catapulte (rules-core.js) : le noyau annonce le vol AVANT de déplacer
+         le gardien ; la synchronisation suivante (glissade ou chute) le lit
+         une fois et dessine un arc au lieu d'une glissade. */
+      function kaykitMarquerVolCatapulte(id, cases) {
+        if (ilyosSimulationActive || !kaykit3D) return;
+        (kaykit3D.volsCatapulte ||= new Map()).set(String(id), { cases, at: performance.now() });
+      }
+      function kaykitPrendreVolCatapulte(id) {
+        const vols = kaykit3D?.volsCatapulte;
+        const vol = vols?.get(String(id));
+        if (!vol) return 0;
+        vols.delete(String(id));
+        return performance.now() - vol.at < 3000 ? vol.cases : 0;
+      }
+
       /** Chute dans le vide : trajectoire courte vers la couche nuageuse. */
       function playCharacterFall(visual, direction = null) {
         if (ilyosSimulationActive) return;
@@ -13610,6 +13628,8 @@
         }
 
         const reduced = kaykitReducedMotion();
+        // Catapulte qui finit dans le vide : le vol garde son arc.
+        const vol = kaykitPrendreVolCatapulte(visual.id);
         // Poussée : la chute commence quand le coup a touché.
         const contact = kaykitAvantContact();
         const depart = kaykitAvantDepart();
@@ -13617,8 +13637,9 @@
           startedAt: performance.now() + depart,
           // `ejectRatio` : part du temps total consacrée au trajet horizontal
           // au-dessus du plateau, avant que la gravité ne prenne le dessus.
-          ejectRatio: to ? .26 : 0,
-          duration: reduced ? 260 : 820,
+          ejectRatio: to ? (vol ? .45 : .26) : 0,
+          arc: vol && to ? .7 + vol * .22 : .12,
+          duration: reduced ? 260 : vol ? 1100 : 820,
           from,
           to,
           fromY: from.y,
@@ -14454,8 +14475,10 @@
             const t = THREE.MathUtils.clamp((now - shove.startedAt) / Math.max(1, shove.duration), 0, 1);
             // Départ vif puis freinage : un corps poussé part d'un coup et
             // ralentit, il n'accélère pas progressivement.
-            const eased = 1 - Math.pow(1 - t, 3);
+            // Un vol de Catapulte avance régulièrement et décrit une cloche.
+            const eased = shove.arc ? t * t * (3 - 2 * t) : 1 - Math.pow(1 - t, 3);
             visual.wrapper.position.lerpVectors(shove.from, shove.to, eased);
+            if (shove.arc) visual.wrapper.position.y += Math.sin(eased * Math.PI) * shove.arc;
             if (t >= 1) {
               visual.wrapper.position.copy(shove.to);
               visual.shove = null;
@@ -14476,7 +14499,7 @@
               const k = t / eject;
               visual.wrapper.position.lerpVectors(fall.from, fall.to, k * (2 - k));
               // Petit soulèvement : le corps est projeté, il ne glisse pas.
-              visual.wrapper.position.y = fall.fromY + Math.sin(k * Math.PI) * .12;
+              visual.wrapper.position.y = fall.fromY + Math.sin(k * Math.PI) * (fall.arc ?? .12);
             } else {
               if (fall.to) visual.wrapper.position.x = fall.to.x, visual.wrapper.position.z = fall.to.z;
               const g = eject >= 1 ? 0 : (t - eject) / (1 - eject);
@@ -19030,6 +19053,7 @@
         if (els.customScorerLeavesCheckbox?.checked) regles.gardienRetireAuPoint = true;
         if (document.getElementById("customImmediateScoreCheckbox")?.checked) regles.validationImmediate = true;
         if (document.getElementById("customWallsCheckbox")?.checked) regles.murs = true;
+        if (document.getElementById("customCatapultCheckbox")?.checked) regles.catapulte = true;
         if (els.customGuardianPlacementSelect?.value === "libre") regles.placementGardiensLibre = true;
         return regles;
       }
@@ -21918,6 +21942,7 @@
           phase: state.phase,
           islandPlacedThisTurn: state.islandPlacedThisTurn,
           centerCrownTakenThisTurn: !!state.centerCrownTakenThisTurn,
+          catapulteCeTour: state.catapulteCeTour || null,
           treasureDropFromId: state.treasureDropFromId,
           crownPickupCell: state.crownPickupCell,
           selectedIslandShape: state.selectedIslandShape,
@@ -22019,6 +22044,7 @@
         state.phase = snap.phase;
         state.islandPlacedThisTurn = !!snap.islandPlacedThisTurn;
         state.centerCrownTakenThisTurn = !!snap.centerCrownTakenThisTurn;
+        state.catapulteCeTour = snap.catapulteCeTour || null;
         state.treasureDropFromId = snap.treasureDropFromId || null;
         state.crownPickupCell = snap.crownPickupCell || null;
         state.selectedIslandShape = snap.selectedIslandShape;
@@ -26158,6 +26184,7 @@
             char
             && char.player === state.currentPlayer
             && (targetsCrown || char.id !== target.id)
+            && !gardienLanceCeTour(char)
           );
         const maxForce = availableActionCount("PUSH");
         const options = [];
@@ -26394,7 +26421,7 @@
         if (!occupantPoussable(r, c)) return [];
         return orthogonalNeighbors(r, c)
           .map(([nr, nc]) => characterAt(nr, nc))
-          .filter(char => char && char.player === state.currentPlayer)
+          .filter(char => char && char.player === state.currentPlayer && !gardienLanceCeTour(char))
           .sort((a, b) => String(a.id).localeCompare(String(b.id)));
       }
 
@@ -26554,6 +26581,12 @@
       }
 
       function movementRange(char, maxCost) {
+        // Catapulte : le gardien lancé ne bouge plus ce tour-ci.
+        if (gardienLanceCeTour(char)) {
+          const aucune = new Set();
+          aucune.costs = new Map([[key(char.r, char.c), 0]]);
+          return aucune;
+        }
         const startKey = key(char.r, char.c);
         const distances = new Map([[startKey, 0]]);
         const result = new Set();
@@ -26673,7 +26706,7 @@
 
         // L'aperçu lit exactement le même résolveur que l'exécution : la règle
         // de poussée n'est jamais dupliquée ici.
-        const plan = resoudrePousseeBloc(targetR, targetC, dr, dc, force);
+        const plan = resoudrePousseeDe(pusher, targetR, targetC, dr, dc, force);
         const impacts = [];
         // resoudrePousseeBloc() ordonne de la tête vers la queue ; l'aperçu
         // attend la pièce visée — la queue du bloc — en premier.
@@ -26811,10 +26844,12 @@
         /* Instant du contact, AVANT de lancer les gestes : la réaction du
            poussé, son glissement, sa chute, le son et la secousse l'attendent.
            Une chute ou une poussée de force 3 marquent un arrêt bref. */
-        const chutePrevue = (resoudrePousseeBloc(r, c, dr, dc, force)?.chutes || 0) > 0;
+        const planPrevu = resoudrePousseeDe(pusher, r, c, dr, dc, force);
+        const chutePrevue = (planPrevu?.chutes || 0) > 0;
         const avantContact = kaykitPreparerImpact(pusher.id, force, { gros: chutePrevue || force >= 3 });
         queueKayKitActionAnimation(pusher.id, "attack", 900, { r, c, force });
-        if (targetChar) queueKayKitActionAnimation(targetChar.id, "hurt", 850, { r: pusher.r, c: pusher.c, force });
+        // Catapulte : le gardien lancé s'envole, il n'encaisse pas un coup.
+        if (targetChar && !planPrevu?.catapulte) queueKayKitActionAnimation(targetChar.id, "hurt", 850, { r: pusher.r, c: pusher.c, force });
         /* Toute la conséquence de règle — ligne poussée, chutes, couronnes
            déplacées ET carte consommée — est appliquée ici, avant que quoi que
            ce soit ne soit raconté. La consommation traînait auparavant dans le
@@ -26921,8 +26956,9 @@
       /* Exécute la poussée unifiée (V67) et renvoie la charge utile d'animation
          attendue par les appelants : la pièce de tête, sa destination, et si
          elle est tombée. Toute la règle vit dans resoudrePousseeBloc(). */
-      function appliquerPousseeDepuis(startR, startC, dr, dc, force) {
-        const plan = resoudrePousseeBloc(startR, startC, dr, dc, force);
+      function appliquerPousseeDepuis(startR, startC, dr, dc, force, planImpose = null) {
+        // planImpose : le vol d'une Catapulte (resoudreCatapulte, rules-core.js).
+        const plan = planImpose || resoudrePousseeBloc(startR, startC, dr, dc, force);
         if (!plan) {
           showToast("La poussée est bloquée.");
           return false;
@@ -26941,11 +26977,19 @@
           return false;
         });
 
+        // Le visuel du gardien lancé suivra un arc (kaykit3d.js), pas une glissade.
+        if (plan.catapulte && typeof kaykitMarquerVolCatapulte === "function") kaykitMarquerVolCatapulte(plan.lanceId, plan.distance);
         appliquerPousseeBloc(plan, dr, dc);
 
         const chutes = plan.chutes;
         const deplaces = plan.deplaces;
-        if (chutes && deplaces) {
+        if (plan.catapulte) {
+          showToast(menee?.chute
+            ? "Catapulte : le gardien s’envole et tombe dans le vide."
+            : plan.chasse
+              ? `Catapulte : le gardien vole de ${plan.distance} cases et chasse ${chutes ? "dans le vide " : ""}la pièce où il atterrit.`
+              : `Catapulte : le gardien vole de ${plan.distance} cases.`);
+        } else if (chutes && deplaces) {
           showToast(`${deplaces + chutes} pièces déplacées, dont ${chutes} gardien${chutes > 1 ? "s" : ""} retiré${chutes > 1 ? "s" : ""} du jeu.`);
         } else if (chutes) {
           showToast(`${chutes} gardien${chutes > 1 ? "s" : ""} retiré${chutes > 1 ? "s" : ""} du jeu.`);
@@ -28707,20 +28751,30 @@
         const dc = c - pousseur.c;
         if (Math.abs(dr) + Math.abs(dc) !== 1) return null;
 
+        // Catapulte : le gardien lancé reprend son équilibre jusqu'à la fin du tour.
+        if (gardienLanceCeTour(pousseur)) return null;
+
         const cible = characterAt(r, c);
         const couronne = cible ? null : looseArtifactAt(r, c);
         const piece = cible || couronne ? null : poussableDuModeAt(r, c);
         if (!cible && !couronne && !piece) return null;
 
-        const resultat = cible
-          ? pushCharacter(cible, dr, dc, force, r, c)
-          : couronne
-            ? pushLooseArtifact(couronne, dr, dc, force, r, c)
-            : appliquerPousseeDepuis(r, c, dr, dc, force);
+        // Catapulte (option) : pousser son propre gardien le fait voler.
+        const vol = cible ? resoudreCatapulte(pousseur, r, c, dr, dc, force) : undefined;
+        if (vol === null) return null;
+
+        const resultat = vol
+          ? appliquerPousseeDepuis(r, c, dr, dc, force, vol)
+          : cible
+            ? pushCharacter(cible, dr, dc, force, r, c)
+            : couronne
+              ? pushLooseArtifact(couronne, dr, dc, force, r, c)
+              : appliquerPousseeDepuis(r, c, dr, dc, force);
         if (!resultat) return null;
+        if (vol) state.catapulteCeTour = { lanceurId: pousseur.id, lanceId: vol.lanceId };
 
         const depense = consumeSelectedActionCore("PUSH", force);
-        return { type: "PUSH", pusherId, vers: [r, c], force: depense, resultat };
+        return { type: "PUSH", pusherId, vers: [r, c], force: depense, resultat, catapulte: !!vol };
       }
 
       function applyFreeDropCore(charId, r, c) {
@@ -28886,6 +28940,7 @@
           vainqueur: source.winner ?? null,
           ilePoseeCeTour: !!source.islandPlacedThisTurn,
           couronneCentreePriseCeTour: !!source.centerCrownTakenThisTurn,
+          catapulteCeTour: source.catapulteCeTour ? { ...source.catapulteCeTour } : null,
           couronnesEnAttente: [...(source.couronnesEnAttente || [])].sort(),
           regles: {
             allowDissolve: !!source.rules?.allowDissolve,
@@ -29021,6 +29076,7 @@
           phase: source.phase,
           islandPlacedThisTurn: !!source.islandPlacedThisTurn,
           centerCrownTakenThisTurn: !!source.centerCrownTakenThisTurn,
+          catapulteCeTour: source.catapulteCeTour || null,
           rules: source.rules || {},
           nextIslandId: source.nextIslandId,
           nextCharId: source.nextCharId,
@@ -29267,6 +29323,82 @@
           chutes: mouvements.filter(mv => mv.chute).length,
           deplaces: mouvements.filter(mv => !mv.chute).length
         };
+      }
+
+      /* ---------------------------------------------------------------------
+         CATAPULTE — option du mode Personnalisé (rules.catapulte), maquette
+         du 24/12 à juger en jouant (doc « La Catapulte et les idées des
+         deckbuildings à plateau »).
+
+         Une phrase de règle : pousser son propre gardien le fait VOLER, en
+         ligne droite, de force + 1 cases, par-dessus tout (vide, gardiens,
+         couronnes, murs). À l'arrivée :
+           — case d'île libre : il atterrit debout ;
+           — vide ou hors du plateau : il tombe (sa couronne reste sur sa
+             case de départ, la dernière terre qu'il a touchée) ;
+           — gardien ou pièce : il atterrit et la CHASSE d'une case dans le
+             sens du vol, comme une poussée de force 1 (sinon, interdit) ;
+           — couronne au sol : il la ramasse (un porteur ne peut pas s'y
+             poser, règle du 23/10).
+         Une seule Catapulte par tour ; le gardien lancé ne bouge plus et ne
+         pousse plus ce tour-ci. Les autres poussées d'un allié, une fois la
+         Catapulte jouée, redeviennent des poussées ordinaires.
+
+         Le plan rendu a la forme de celui de resoudrePousseeBloc() : aperçu,
+         exécution et planner le lisent sans rien savoir de plus.
+         ------------------------------------------------------------------- */
+      function catapulteActive(source = state) {
+        return !!source?.rules?.catapulte;
+      }
+
+      function gardienLanceCeTour(gardien) {
+        const lance = state?.catapulteCeTour?.lanceId;
+        return lance != null && !!gardien && String(gardien.id) === String(lance);
+      }
+
+      /** undefined : ce n'est pas une Catapulte (poussée ordinaire).
+       *  null : Catapulte impossible. Sinon le plan du vol. */
+      function resoudreCatapulte(pousseur, startR, startC, dr, dc, force) {
+        if (!pousseur || !catapulteActive() || state.catapulteCeTour) return undefined;
+        const lance = characterAt(startR, startC);
+        if (!lance || lance.neutre || lance.creature || lance.id === pousseur.id
+          || lance.player == null || lance.player < 0 || !memeEquipe(lance.player, pousseur.player)) return undefined;
+
+        const portee = Math.max(1, Math.floor(force || 1)) + 1;
+        const ar = startR + dr * portee;
+        const ac = startC + dc * portee;
+        const depart = [startR, startC];
+        const base = { distance: portee, catapulte: true, lanceId: lance.id, depart, arrivee: [ar, ac] };
+
+        if (!inside(ar, ac) || !isLand(ar, ac)) {
+          return { ...base, chutes: 1, deplaces: 0,
+            mouvements: [{ kind: "char", id: lance.id, from: depart, to: depart, chute: true, vide: [ar, ac], vol: true }] };
+        }
+        if (porteurBloqueParCouronne(lance, ar, ac)) return null;
+
+        let chasse = null;
+        const occupant = occupantPoussable(ar, ac);
+        if (occupant && occupant.kind !== "crown") {
+          // Le vol passe par-dessus les murs : seul compte ce qui est devant l'arrivée.
+          chasse = resoudrePousseeBloc(ar, ac, dr, dc, 1, { depuisMur: "catapulte" });
+          const libere = chasse && chasse.mouvements.some(mv => mv.from[0] === ar && mv.from[1] === ac
+            && (mv.chute || mv.to[0] !== ar || mv.to[1] !== ac));
+          if (!libere) return null;
+        }
+
+        const mouvements = [...(chasse ? chasse.mouvements : []),
+          { kind: "char", id: lance.id, from: depart, to: [ar, ac], chute: false, vol: true }];
+        return { ...base, mouvements,
+          chutes: mouvements.filter(mv => mv.chute).length,
+          deplaces: mouvements.filter(mv => !mv.chute).length,
+          chasse: !!chasse };
+      }
+
+      /** Poussée vue depuis le pousseur : Catapulte si elle s'applique,
+       *  sinon la poussée ordinaire. Pour l'aperçu et le planner. */
+      function resoudrePousseeDe(pousseur, startR, startC, dr, dc, force) {
+        const vol = resoudreCatapulte(pousseur, startR, startC, dr, dc, force);
+        return vol === undefined ? resoudrePousseeBloc(startR, startC, dr, dc, force) : vol;
       }
 
       /** Nombre de pas possibles avant le premier mur (plafonné). */
@@ -32785,17 +32917,49 @@
         return [[CENTER.r, CENTER.c]];
       }
 
+      /* Catapulte (option, rules-core.js) : lancer un allié collé. Une option
+         par force qui fait atterrir debout ; jamais un vol dans le vide. Le
+         pré-classement ne fait que trier : le résultat est jugé par la
+         recherche, qui applique le même noyau (applyPushCore). */
+      function plannerCandidatsCatapulte(playerId, pousseur, cible, budget, options) {
+        if (!catapulteActive() || state.catapulteCeTour) return;
+        const dr = cible.r - pousseur.r;
+        const dc = cible.c - pousseur.c;
+        const porteur = characterCarriesCrown(cible.id);
+        const villages = crownValidationCellsForPlayer(state.players[playerId]);
+        const versVillage = (vr, vc) => Math.min(...villages.map(([a, b]) => Math.abs(a - vr) + Math.abs(b - vc)));
+        for (let force = 1; force <= budget; force++) {
+          const plan = resoudreCatapulte(pousseur, cible.r, cible.c, dr, dc, force);
+          if (!plan || plan.mouvements.some(mv => mv.chute && String(mv.id) === String(cible.id))) continue;
+          let indice = 6 - force;
+          const [ar, ac] = plan.arrivee;
+          const gain = versVillage(cible.r, cible.c) - versVillage(ar, ac);
+          if (porteur) indice += 20 * gain;
+          if (!porteur && looseArtifactAt(ar, ac)) indice += 50;
+          plan.mouvements.forEach(mv => {
+            const g = mv.kind === "char" && mv.chute ? characterById(mv.id) : null;
+            if (g) indice += memeEquipe(g.player, playerId) ? -120 : 90;
+          });
+          options.push({ type: "PUSH", pusherId: pousseur.id, r: cible.r, c: cible.c, force, indice,
+            catapulte: true, ejection: plan.chutes > 0 });
+        }
+      }
+
       function plannerCandidatsPush(playerId) {
         const budget = availableActionCount("PUSH", state.players[playerId]);
         if (budget < 1) return [];
         const options = [];
 
         for (const pousseur of plannerGardiensDe(playerId)) {
+          if (gardienLanceCeTour(pousseur)) continue;
           for (const [r, c] of orthogonalNeighbors(pousseur.r, pousseur.c)) {
             const cible = characterAt(r, c);
             const couronne = cible ? null : looseArtifactAt(r, c);
             if (!cible && !couronne) continue;
-            if (cible && cible.player === playerId) continue;
+            if (cible && cible.player === playerId) {
+              plannerCandidatsCatapulte(playerId, pousseur, cible, budget, options);
+              continue;
+            }
 
             /* Règle V67 : aucune force n'est refusée, elle règle seulement la
                distance parcourue par le bloc. Toutes les forces ne produisent
@@ -35742,6 +35906,7 @@
             if (!reglesCase(action.r, action.c)) return "case hors du plateau";
             if (Math.abs(gardien.r - action.r) + Math.abs(gardien.c - action.c) !== 1) return "la cible doit être adjacente";
             if (!occupantPoussable(action.r, action.c)) return "rien à pousser sur cette case";
+            if (gardienLanceCeTour(gardien)) return "ce gardien vient d'être lancé par une Catapulte";
             const dispo = availableActionCount("PUSH");
             if (!reglesEntier(action.force, 1, Math.max(1, dispo)) || action.force > dispo) return "pas assez de cartes Pousser";
             return null;
@@ -36017,6 +36182,7 @@
         }
         state.islandPlacedThisTurn = islandLimitReachedForPlayer(entrant.id) || poseImpossiblePour(entrant.id);
         state.centerCrownTakenThisTurn = false;
+        state.catapulteCeTour = null;
         faireEntrerCouronnesEnAttente();
         state.phase = "ACTION_SELECT";
         state.selectedActionType = null;
@@ -69546,7 +69712,7 @@
         const carte = menuDuelCarte();
         carte?.querySelectorAll("select[data-pas], select[data-seg], select[data-compteur]").forEach(lierListeMenu);
         [els.customPaidIslandsCheckbox, els.customScorerLeavesCheckbox, document.getElementById("customImmediateScoreCheckbox"),
-          document.getElementById("customWallsCheckbox"), document.getElementById("customPortalsCheckbox"), document.getElementById("customArmyCheckbox"),
+          document.getElementById("customWallsCheckbox"), document.getElementById("customCatapultCheckbox"), document.getElementById("customPortalsCheckbox"), document.getElementById("customArmyCheckbox"),
           document.getElementById("symmetricFirstNoSummonCheckbox"),
           els.symmetricAllowDissolveCheckbox]
           .forEach(caseACocher => caseACocher?.addEventListener("change", majMenuPerso));
