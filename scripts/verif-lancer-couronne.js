@@ -12,6 +12,9 @@
    Depuis le vol de couronne (29/09), la riposte jaune peut voler : le plan
    retenu peut être plus prudent, mais le lancer doit rester examiné.       */
 
+/* RÉSERVE à bas prix (7) : ce banc vérifie que le planner CONNAÎT le coup, pas
+   qu'il vaut ses cartes. Au prix normal (PLAN_POIDS.carteConservee), l'Expert
+   préfère ici garder ses cartes, et le self-play lui donne raison. */
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -30,6 +33,7 @@ const MAIN = ['MOVE', 'MOVE', 'MOVE', 'MOVE', 'MOVE', 'MOVE', 'PUSH', 'PUSH', 'P
       const source = fs.readFileSync(path.join(__dirname, '../js/game.js'), 'utf8');
       const hook = `window.TEST_LANCER = (terre, main, lancer) => {
         state = state || {};
+        PLAN_POIDS.carteConservee = 7; // voir RÉSERVE en tête du banc
         benchPoserPosition({ seed: 3, islandPlacedThisTurn: false, aiPlayer: 1,
           islands: terre.map(cell => ({ owner: 0, cells: [cell] })),
           characters: [{ id: 'jaune', player: 0, r: 4, c: 3 }, { id: 'v1', player: 1, r: 5, c: 5 },

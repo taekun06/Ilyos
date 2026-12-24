@@ -417,10 +417,14 @@
         // Les loups agissent à chaque fin de tour : on note l'état d'après eux.
         creaturesEvaluationEnCours = true;
         try {
-          return withSimulatedState(cloneStateForSimulation(), () => {
+          /* L'état noté est une copie : la grille de terre et la mémoire de
+             l'évaluation (planner.js), attachées à l'original, n'y servaient
+             pas. Reposées sur la copie — les loups ne touchent pas au terrain —
+             la même décision coûte deux à trois fois moins. */
+          return withSimulatedState(cloneStateForSimulation(), () => avecGrilleTerre(() => {
             loupsSimuler();
-            return creaturesEvaluerBase(playerId);
-          }) + bonus;
+            return plannerAvecMemoEvaluation(() => creaturesEvaluerBase(playerId));
+          })) + bonus;
         } finally {
           creaturesEvaluationEnCours = false;
         }

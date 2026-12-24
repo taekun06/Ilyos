@@ -494,7 +494,7 @@
             }
           }
           if (nameEl) {
-            nameEl.textContent = p ? (p.isAI && !tablee && !p.nomPropre ? "CPU" : p.name) : "";
+            nameEl.textContent = p ? (p.isAI && !tablee && !p.nomPropre ? CPU_STYLES[p.aiStyle]?.nom || "CPU" : p.name) : "";
             nameEl.classList.toggle("hud-v2-player-name-active", !!isActiveTurn);
             nameEl.dataset.titre = p && p.titre ? p.titre : "";
           }
