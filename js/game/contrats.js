@@ -12,7 +12,7 @@
            contrat rempli est révélé, rapporte ses points, puis tu en tires
            un autre. Pendant le tour, un contrat déjà rempli s'allume.
          — Changer de contrat : une fois par tour, au lieu de poser ton île.
-         — Une couronne ramenée au village vaut 2 points (et ne fait plus
+         — Une couronne ramenée au village vaut 3 points (et ne fait plus
            gagner à 3).
          — Dès qu'un joueur a 7 points, on finit le tour de table ; le plus
            de points gagne, puis le plus de contrats remplis, sinon nul.
@@ -26,8 +26,8 @@
          sont ajoutés à son score (pointsMarques du planner) ; pendant son
          propre tour, un contrat déjà rempli vaut presque un point.
          ===================================================================== */
-      const CONTRATS_CIBLE = 7;
-      const CONTRATS_POINTS_COURONNE = 2;
+      const CONTRATS_CIBLE = 9;
+      const CONTRATS_POINTS_COURONNE = 3;
 
       /* Familles : une par geste du jeu (icône et teinte de la carte). */
       const CONTRATS_FAMILLES = {
@@ -40,24 +40,24 @@
 
       const CONTRATS_LISTE = [
         { id: "carrefour", fam: "ile", nom: "Carrefour", pts: 1, ligne: "Pose une île qui touche 3 autres îles" },
-        { id: "avantposte", fam: "ile", nom: "Avant-poste", pts: 1, ligne: "Pose une île contre un village adverse" },
+        { id: "avantposte", fam: "ile", nom: "Avant-poste", pts: 2, ligne: "Pose une île contre un village adverse et finis avec 2 gardiens dessus" },
         { id: "route", fam: "ile", nom: "La Route", pts: 2, ligne: "Relie un de tes villages au sanctuaire par des îles" },
-        { id: "manege", fam: "magie", nom: "Le Manège", pts: 1, ligne: "Tourne une île qui porte 2 gardiens adverses" },
-        { id: "rapt", fam: "magie", nom: "Le Rapt", pts: 1, ligne: "Tourne une île qui porte une couronne" },
-        { id: "doublesort", fam: "magie", nom: "Double sort", pts: 2, ligne: "Tourne 2 îles différentes dans ton tour" },
+        { id: "manege", fam: "magie", nom: "Le Manège", pts: 1, ligne: "Tourne une île qui porte un de tes gardiens et un rival" },
+        { id: "rapt", fam: "magie", nom: "Le Rapt", pts: 1, ligne: "Tourne une île qui porte une couronne et un gardien rival" },
+        { id: "doublesort", fam: "magie", nom: "Sort et coup", pts: 1, ligne: "Tourne une île et pousse une file de 2 pièces" },
         { id: "belier", fam: "poussee", nom: "Le Bélier", pts: 1, ligne: "Pousse une file de 3 pièces d’un coup" },
         { id: "lancer", fam: "poussee", nom: "Le Lancer", pts: 1, ligne: "Envoie une couronne à 3 cases ou plus" },
-        { id: "hecatombe", fam: "poussee", nom: "Hécatombe", pts: 2, ligne: "Fais tomber 2 gardiens adverses" },
+        { id: "hecatombe", fam: "poussee", nom: "Hécatombe", pts: 1, ligne: "Fais tomber 2 gardiens adverses" },
         { id: "rivaux", fam: "poussee", nom: "Deux rivaux", pts: 2, ligne: "Fais tomber des gardiens de 2 rivaux différents" },
         { id: "regicide", fam: "poussee", nom: "Régicide", pts: 2, ligne: "Fais tomber un gardien qui porte une couronne" },
-        { id: "phalange", fam: "position", nom: "Phalange", pts: 1, ligne: "Finis avec 3 de tes gardiens sur une même île" },
-        { id: "ligne", fam: "position", nom: "La Ligne", pts: 1, ligne: "Finis avec 3 de tes gardiens alignés côte à côte" },
-        { id: "intrus", fam: "position", nom: "L’Intrus", pts: 1, ligne: "Finis avec un gardien sur un village adverse" },
+        { id: "phalange", fam: "position", nom: "Phalange", pts: 1, ligne: "Finis avec 2 gardiens côte à côte sur une île rivale" },
+        { id: "ligne", fam: "position", nom: "La Ligne", pts: 1, ligne: "Finis avec 2 gardiens sur une même rangée, à 4 cases ou plus" },
+        { id: "intrus", fam: "position", nom: "L’Intrus", pts: 1, ligne: "Finis sur un village adverse, sans gardien de ce rival collé à toi" },
         { id: "etau", fam: "position", nom: "L’Étau", pts: 1, ligne: "Finis avec un rival pris entre 2 de tes gardiens" },
-        { id: "armee", fam: "position", nom: "L’Armée", pts: 1, ligne: "Finis avec 5 gardiens en jeu" },
-        { id: "sanctuaire", fam: "position", nom: "Gardiens du sanctuaire", pts: 2, ligne: "Finis avec 2 gardiens au sanctuaire, aucun rival" },
-        { id: "voleur", fam: "couronne", nom: "Le Voleur", pts: 1, ligne: "Prends une couronne à un gardien rival" },
-        { id: "escorte", fam: "couronne", nom: "L’Escorte", pts: 1, ligne: "Finis en portant une couronne à 2 cases de ton village" }
+        { id: "armee", fam: "position", nom: "L’Armée", pts: 2, ligne: "Finis avec 4 gardiens en jeu" },
+        { id: "sanctuaire", fam: "position", nom: "Le Sanctuaire", pts: 1, ligne: "Finis au centre du sanctuaire, aucun rival à 2 cases ou moins" },
+        { id: "voleur", fam: "couronne", nom: "Le Voleur", pts: 1, ligne: "Prends une couronne et finis collé à un gardien rival" },
+        { id: "escorte", fam: "couronne", nom: "L’Escorte", pts: 2, ligne: "Finis en portant une couronne à 2 cases de ton village" }
       ];
       const CONTRATS_PAR_ID = Object.fromEntries(CONTRATS_LISTE.map(k => [k.id, k]));
 
@@ -105,6 +105,10 @@
           remplis: Object.fromEntries(state.players.map(p => [p.id, 0])),
           change: false,
           annonce: false,
+          /* Relevé de la partie (bilan, bancs) : tours où chaque contrat a
+             été tenu à la fin d'un tour, fois où il a été rempli, points
+             venus des couronnes. */
+          stats: { tenus: {}, remplis: {}, couronnes: {} },
           derniereManche: false,
           journal: contratsJournalVide(),
           debut: contratsInstantane()
@@ -196,16 +200,17 @@
           case "avantposte": {
             const villages = contratsCasesVillagesAdverses(playerId);
             return nouvellesIles().some(ile => ile.cells.some(([r, c2]) =>
-              [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([dr, dc]) => villages.has(key(r + dr, c2 + dc)))));
+              [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].some(([dr, dc]) => villages.has(key(r + dr, c2 + dc))))
+              && miens.filter(g => ile.cells.some(([r, c2]) => r === g.r && c2 === g.c)).length >= 2);
           }
           case "route":
             return contratsRouteVersSanctuaire(joueur);
           case "manege":
-            return j.rotations.some(rt => rt.adverses >= 2);
+            return j.rotations.some(rt => rt.adverses >= 1 && rt.miens >= 1);
           case "rapt":
-            return j.rotations.some(rt => rt.couronne);
+            return j.rotations.some(rt => rt.couronne && rt.adverses >= 1);
           case "doublesort":
-            return new Set(j.rotations.map(rt => rt.ile)).size >= 2;
+            return j.rotations.length >= 1 && j.poussees.some(p => p.pieces >= 2);
           case "belier":
             return j.poussees.some(p => p.pieces >= 3);
           case "lancer":
@@ -216,36 +221,45 @@
             return new Set(j.chutes.filter(ch => !memeEquipe(ch.joueur, playerId)).map(ch => ch.joueur)).size >= 2;
           case "regicide":
             return j.chutes.some(ch => ch.porteur && !memeEquipe(ch.joueur, playerId));
-          case "phalange": {
-            const parIle = new Map();
-            miens.forEach(g => {
+          case "phalange":
+            // Deux de tes gardiens côte à côte sur une île posée par un rival.
+            return miens.some(g => {
               const ile = islandAt(g.r, g.c);
-              if (ile) parIle.set(ile.id, (parIle.get(ile.id) || 0) + 1);
+              return !!ile && ile.owner !== undefined && ile.owner !== null && !memeEquipe(ile.owner, playerId)
+                && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dr, dc]) => {
+                  const v = occupant(g.r + dr, g.c + dc);
+                  return estMien(v) && islandAt(v.r, v.c) === ile;
+                });
             });
-            return [...parIle.values()].some(n => n >= 3);
-          }
           case "ligne":
-            return miens.some(g => (estMien(occupant(g.r, g.c + 1)) && estMien(occupant(g.r, g.c + 2)))
-              || (estMien(occupant(g.r + 1, g.c)) && estMien(occupant(g.r + 2, g.c))));
+            return miens.some(g => miens.some(h => h !== g
+              && ((h.r === g.r && Math.abs(h.c - g.c) >= 4) || (h.c === g.c && Math.abs(h.r - g.r) >= 4))));
           case "intrus": {
             const villages = contratsCasesVillagesAdverses(playerId);
-            return miens.some(g => villages.has(key(g.r, g.c)));
+            return state.players.some(p => !memeEquipe(p.id, playerId)
+              && miens.some(g => crownValidationCellsForPlayer(p).some(([r, c2]) => r === g.r && c2 === g.c)
+                && ![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dr, dc]) => {
+                  const v = occupant(g.r + dr, g.c + dc);
+                  return !!v && memeEquipe(proprietaireGardien(v), p.id);
+                })));
           }
           case "etau":
             return gardiens.some(g => estRival(g) && (
               (estMien(occupant(g.r, g.c - 1)) && estMien(occupant(g.r, g.c + 1)))
               || (estMien(occupant(g.r - 1, g.c)) && estMien(occupant(g.r + 1, g.c)))));
           case "armee":
-            return miens.length >= 5;
+            return miens.length >= 4;
           case "sanctuaire": {
             const dessus = gardiens.filter(g => isSanctuary(g.r, g.c));
-            return dessus.filter(estMien).length >= 2 && !dessus.some(estRival);
+            return dessus.some(g => estMien(g) && isSanctuaryCenter(g.r, g.c))
+              && !gardiens.some(g => estRival(g) && Math.abs(g.r - CENTER.r) + Math.abs(g.c - CENTER.c) <= 2);
           }
           case "voleur":
             return activeArtifacts().some(a => {
               const g = a.carrierId ? characterById(a.carrierId) : null;
               const avant = c.debut?.porteurs?.[a.id];
-              return estMien(g) && avant !== null && avant !== undefined && !memeEquipe(avant, playerId);
+              return estMien(g) && (avant === null || avant === undefined || !memeEquipe(avant, playerId))
+                && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dr, dc]) => estRival(occupant(g.r + dr, g.c + dc)));
             });
           case "escorte": {
             const villages = crownValidationCellsForPlayer(joueur);
@@ -278,7 +292,8 @@
           const cases = new Set(ile.cells.map(([r, c2]) => key(r, c2)));
           const joueur = state.currentPlayer;
           const adverses = contratsGardiens().filter(g => cases.has(key(g.r, g.c)) && !memeEquipe(proprietaireGardien(g), joueur)).length;
-          releve = { ile: islandId, adverses, couronne: contratsCouronneSurIle(ile) };
+          const miens = contratsGardiens().filter(g => cases.has(key(g.r, g.c)) && memeEquipe(proprietaireGardien(g), joueur)).length;
+          releve = { ile: islandId, adverses, miens, couronne: contratsCouronneSurIle(ile) };
         }
         const resultat = contratsMagieBase.apply(this, arguments);
         if (resultat && releve) {
@@ -319,6 +334,7 @@
         if (!c || (state.winner !== null && state.winner !== undefined)) return contratsPassageBase.apply(this, arguments);
         const sortant = state.players[state.currentPlayer];
         const remplis = sortant ? contratsRemplisPar(sortant.id) : [];
+        if (sortant && !ilyosSimulationActive) contratsCompter(c, sortant.id, remplis);
         if (sortant && remplis.length) {
           const gain = remplis.reduce((s, k) => s + k.pts, 0);
           sortant.score = (sortant.score || 0) + gain;
@@ -358,11 +374,24 @@
         return resultat;
       };
 
-      /* Une couronne ramenée vaut 2 points et ne fait plus gagner à 3. */
+      function contratsCompter(c, playerId, remplis) {
+        const stats = c.stats || { tenus: {}, remplis: {}, couronnes: {} };
+        const tenus = { ...stats.tenus };
+        const faits = { ...stats.remplis };
+        [...(c.mains[playerId] || []), c.edit].filter(Boolean).forEach(id => { tenus[id] = (tenus[id] || 0) + 1; });
+        remplis.forEach(k => { faits[k.id] = (faits[k.id] || 0) + 1; });
+        contratsEcrire({ stats: { ...stats, tenus, remplis: faits } });
+      }
+
+      /* Une couronne ramenée vaut 3 points et ne fait plus gagner à 3. */
       const contratsMarquerBase = scoreCrownForPlayer;
       scoreCrownForPlayer = function scoreCrownForPlayerContrats(player, char, throughExit = false, artifact = artifactCarriedBy(char?.id), options = {}) {
         if (!butContrats()) return contratsMarquerBase.apply(this, arguments);
         player.score = (player.score || 0) + CONTRATS_POINTS_COURONNE;
+        if (!ilyosSimulationActive) {
+          const stats = state.rotation.contrats.stats || { tenus: {}, remplis: {}, couronnes: {} };
+          contratsEcrire({ stats: { ...stats, couronnes: { ...stats.couronnes, [player.id]: (stats.couronnes[player.id] || 0) + 1 } } });
+        }
         reglesAnnoncer({ type: "point", joueur: player.id, coequipier: null, gardienId: char ? char.id : null,
           score: player.score, sortie: !!(throughExit && char), immediat: !!options.immediat, auVillage: !!options.auVillage });
         if (artifact) artifact.carrierId = null;
@@ -481,6 +510,15 @@
         const montant = pret * PLAN_POIDS.pointValide * CONTRATS_POIDS_PRET;
         if (montant && plannerTraceEval) plannerTraceEval.push({ terme: "contrats", montant, note: `${pret} pt` });
         return base + montant;
+      };
+
+      /* Tous les niveaux passent par le planner, seul à lire l'évaluation :
+         sans lui, le CPU ne voyait aucun contrat (banc du 24/12 : 7 contrats
+         sur 19 jamais remplis en Normal). */
+      const contratsAiConfigBase = aiConfig;
+      aiConfig = function aiConfigContrats() {
+        const cfg = contratsAiConfigBase();
+        return butContrats() && !cfg.globalPlanning ? { ...cfg, globalPlanning: true } : cfg;
       };
 
       /* ---------- Interface -------------------------------------------------- */
@@ -648,6 +686,9 @@
 
       window.ILYOS_CONTRATS = {
         etat: () => (contrats() ? JSON.parse(JSON.stringify(contrats())) : null),
+        /* Banc : issue et durée de la partie. */
+        bilan: () => (contrats() ? { vainqueur: state.winner, tour: state.turn, manche: state.round,
+          scores: state.players.map(p => p.score || 0), remplis: { ...contrats().remplis }, stats: contrats().stats } : null),
         remplis: playerId => (butContrats() ? contratsRemplisPar(playerId ?? state.currentPlayer) : null),
         liste: () => CONTRATS_LISTE.map(k => ({ ...k })),
         lancer: () => contratsLancerDepuisAdresse(),
