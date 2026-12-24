@@ -27,7 +27,8 @@ const POIDS = { validationPrete: 2000, validationPreteAdverse: 2350, pointValide
   gardienExpose: 425, utiliteInterception: 345, utiliteMenace: 260, utiliteDefense: 800,
   blocageValidation: 530, blocageSubi: 1, doubleDeuxCases: 1200, doubleTroisCases: 650,
   relaisParAction: 180, terrainFonctionnel: 270, accesCouronne: 750, placeIntervention: 580,
-  courseParCase: 66, perilCouronneSol: 0.8, departageFin: 2500, formeConsommee: 90 };
+  courseParCase: 66, perilCouronneSol: 0.8, departageFin: 2500, formeConsommee: 90,
+  carteConservee: 700, gardienAdverse: 1, couronnePortee: 75, gardien: 125 };
 const TABLES = { couronneParDistance: [2600, 2100, 1700, 1150, 700, 400, 200],
   gardienMarginal: [570, 380, 250, 190, 160] };
 
