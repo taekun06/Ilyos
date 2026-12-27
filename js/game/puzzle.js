@@ -1355,6 +1355,16 @@
         5: 0x3ddc84,   // vert
         6: 0xff8a2b    // orange
       };
+      /* Mode daltonien « teintes adaptées » : six teintes qui restent
+         distinctes en protanopie, deutéranopie et tritanopie (écart minimal
+         ~37 contre 5 pour la palette d'origine, bleu/violet en deutéranopie). */
+      const PUZZLE_SCEAU_COLORS_BASE = { ...PUZZLE_SCEAU_COLORS };
+      const PUZZLE_SCEAU_COLORS_DALTONIEN = { 1: 0x44eeee, 2: 0xcc0066, 3: 0xeecc00, 4: 0x8800ee, 5: 0x8888ee, 6: 0x886600 };
+      function puzzleCouleursDaltonien() {
+        Object.assign(PUZZLE_SCEAU_COLORS, ilyosDaltonienTeintes() ? PUZZLE_SCEAU_COLORS_DALTONIEN : PUZZLE_SCEAU_COLORS_BASE);
+      }
+      puzzleCouleursDaltonien();
+      ILYOS_DALTONIEN_ECOUTEURS.push(puzzleCouleursDaltonien);
 
       /* La couronne de rang k : les deux emplacements historiques d'abord,
          puis les couronnes supplémentaires (state.extraArtifacts, lues par
@@ -1897,6 +1907,18 @@
           etat.color.set(teinte).convertSRGBToLinear();
           etat.emissive.set(teinte).convertSRGBToLinear();
           etat.emissiveIntensity = .5;
+        }
+        /* Mode daltonien « symboles » : le blason du dossier, et une plaque
+           dorée sur la tenture, prennent la forme de la couleur attendue. */
+        const parties = trone.userData.rotationParties;
+        if (ilyosDaltonienSymboles() && parties?.siege && parties.blason) {
+          const dos = kaykitSymboleRang(rang, etat, .2);
+          dos.position.copy(parties.blason.position);
+          parties.siege.remove(parties.blason);
+          parties.siege.add(dos);
+          const face = kaykitSymboleRang(rang, parties.orMat, .17);
+          face.position.set(0, .82, -.165);
+          parties.siege.add(face);
         }
         const p = kaykitCellPosition(r, c, 0);
         trone.position.set(p.x, kaykitCellSurfaceY(r, c), p.z);
