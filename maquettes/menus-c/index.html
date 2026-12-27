@@ -1018,7 +1018,45 @@ body[data-vue=accueil] #paillettes{opacity:1}
 .img.kk .he.g{left:36%}.img.kk .he.d{left:64%}
 .porte.verrou .img.kk .il,.porte.verrou .img.kk .he{filter:grayscale(1) brightness(.4)}
 .porte.verrou .img.scn{filter:grayscale(1) brightness(.45)!important}
-body[data-vue=accueil] @media (max-width:700px){body[data-vue=accueil] @media (max-width:700px){.porte .img.st{background-size:cover!important;background-position:50% 30%!important}
+.porte .img.st{background-size:cover!important;background-position:50% 30%!important}
+
+/* ===== téléphone : menu mobile actuel au style C ===== */
+.acc.tel{display:none}
+@media (max-width:700px),(max-height:500px) and (pointer:coarse){
+ body[data-acc] .acc.c,#accueil .nav,#accueil .apercu,#accueil .fl,#accueil .arc{display:none!important}
+ .acc.tel{display:flex;flex-direction:column;align-items:center;position:absolute;left:0;right:0;bottom:max(18px,env(safe-area-inset-bottom));padding:0 14px;gap:14px}
+ .tmodes{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:100%;max-width:440px}
+ .tm{position:relative;height:clamp(112px,15.5vh,150px);border-radius:12px;overflow:hidden;isolation:isolate;text-align:left;padding:0 12px 11px;display:flex;flex-direction:column;justify-content:flex-end;box-shadow:0 14px 30px rgba(0,0,0,.45),inset 0 0 0 1px rgba(243,234,214,.16)}
+ .tm .img{position:absolute;inset:-4%;background:var(--src,url(duel-bg.webp)) no-repeat;background-size:var(--bs);background-position:var(--bp);filter:saturate(.85) brightness(.8);z-index:-2}
+ .tm .img.moit{right:50%;background-size:auto 112%;background-position:6% 18%}.tm .img.moit2{left:50%;background-size:auto 112%;background-position:94% 18%}
+ .tm .fil{position:absolute;left:50%;top:0;bottom:0;width:1px;background:linear-gradient(180deg,transparent,rgba(255,226,166,.7),transparent 80%);z-index:-1}
+ .tm::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 30%,rgba(5,7,14,.88));z-index:-1}
+ .tm::before{content:"";position:absolute;inset:4px;border-radius:9px;border:1px solid rgba(255,226,166,.22);pointer-events:none}
+ .tm .r{position:absolute;right:10px;top:4px;font-family:'Cinzel',serif;font-size:30px;color:transparent;-webkit-text-stroke:1px rgba(255,226,166,.55)}
+ .tm b{font-family:'Cinzel',serif;font-weight:600;font-size:17px;letter-spacing:.04em;color:#f3ead6;line-height:1.05}
+ .tm small{font-size:11.5px;color:rgba(243,234,214,.72);margin-top:2px}
+ .tm .pts{display:flex;gap:3px;margin-top:6px}.tm .pts i{width:12px;height:2px;border-radius:2px;background:rgba(243,234,214,.25)}.tm .pts i.p{background:#e7bd6a}
+ .tm:active{transform:scale(.98)}
+ .tpl{display:flex;flex-wrap:wrap;justify-content:center;gap:8px 8px;width:100%;max-width:440px}
+ .tp{display:flex;align-items:center;gap:7px;padding:0 15px;height:38px;border-radius:19px;background:rgba(7,11,20,.62);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:inset 0 0 0 1px rgba(255,226,166,.32);font-family:'Cinzel',serif;font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;color:#f3ead6;flex:0 0 calc(33.3% - 6px);justify-content:center}
+ .tp:nth-child(n+4){flex-basis:calc(40% - 6px)}
+ .tp .dia{width:6px;height:6px;transform:rotate(45deg);background:linear-gradient(135deg,#fff1c4,#c8913f)}
+ .tder{font-size:11.5px;color:rgba(243,234,214,.6)}.tder b{color:#f3ead6;font-weight:600}
+ #accueil .logo-c{top:max(64px,calc(env(safe-area-inset-top) + 56px))!important}
+ body[data-vue=accueil] .bas{position:static;padding:0!important;justify-content:center;order:9}
+ .tder{display:none}
+ .acc.tel{padding-bottom:0}
+ body[data-vue=accueil] .bas.dans{display:flex}
+ body:not([data-vue=accueil]) .bas{display:none}
+ .bas .offrande{height:36px;padding:0 13px;border-radius:18px;background:rgba(7,11,20,.62);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:inset 0 0 0 1px rgba(255,226,166,.32);font-size:12px;gap:8px}
+}
+@media (max-height:500px) and (pointer:coarse){
+ .acc.tel{bottom:10px;gap:8px}
+ .tmodes{grid-template-columns:repeat(4,1fr);max-width:760px;gap:8px}.tm{height:96px;padding:0 10px 8px}.tm b{font-size:14px}.tm small{display:none}.tm .r{font-size:22px}
+ .tpl{flex-wrap:nowrap;max-width:760px}.tp,.tp:nth-child(n+4){flex:1 1 0;height:32px;font-size:11px;padding:0 8px}
+ .tder{display:none}#accueil .logo-c{top:12px!important;width:min(30vw,260px)!important}
+ body[data-vue=accueil] .bas{position:fixed;top:14px;left:14px;right:auto;bottom:auto}
+}
 </style>
 </head>
 <body data-vue="accueil" data-acc="c">
@@ -1070,6 +1108,8 @@ body[data-vue=accueil] @media (max-width:700px){body[data-vue=accueil] @media (m
     <div class="sousbande entre" style="--dx:0px;--i:5">Dernière partie : <b>Solo contre le CPU</b>, victoire 3 à 1</div>
   </div>
 
+  <!-- Téléphone : disposition du menu mobile actuel (4 modes en 2×2 + entrées sur deux rangées) -->
+  <div class="acc tel"><div class="tmodes" id="telModes"></div><div class="tpl" id="telPl"></div><div class="tder">Dernière partie : <b>Solo contre le CPU</b>, victoire 3 à 1</div></div>
 </section>
 
 <!-- MODES -->
@@ -1247,6 +1287,13 @@ $('#rangB').innerHTML=items.map((m,k)=>{const j=m.id==='jouer',im=IMG[m.id];
  return `<button class="pb entre${j?' jouer':''}" style="--dx:0px;--dy:30px;--i:${k+2}" data-acc-id="${m.id}">${fond}<span class="big">${ROM[k]}</span><span class="cnt"><h3>${m.t}</h3><p>${j?'Dernière partie : Solo, victoire 3 à 1':m.s}</p>${j?'<span class="go2">Entrer</span>':''}</span></button>`}).join('');
 const gch=autres.slice(0,2),dch=autres.slice(2);
 $('#bandeC').insertAdjacentHTML('beforeend',gch.map(m=>`<button class="lc" data-acc-id="${m.id}">${m.t}</button><span class="dia${m===gch[0]?' x':''}"></span>`).join('').replace(/<span class="dia"><\/span>$/,'')+`<span class="dia x"></span><button class="bj" data-acc-id="jouer">JOUER</button><span class="dia x"></span>`+dch.map((m,k)=>`<button class="lc" data-acc-id="${m.id}">${m.t}</button>${k<dch.length-1?'<span class="dia"></span>':''}`).join(''));
+
+/* téléphone : 4 modes en 2×2 et entrées sur deux rangées, comme le menu mobile actuel */
+$('#telModes').innerHTML=MODES.map((m,i)=>`<button class="tm entre" style="--dx:0px;--dy:16px;--i:${i+2}" data-i="${i}">${m.bp2?`<span class="img moit" style="--bs:${m.bs};--bp:${m.bp}"></span><span class="img moit2" style="--bs:${m.bs};--bp:${m.bp2}"></span><i class="fil"></i>`:`<span class="img" style="${m.src?`--src:${m.src};`:''}--bs:${m.bs};--bp:${m.bp}"></span>`}<span class="r">${ROM[i]}</span><b>${m.t}</b><small>${m.p}</small><span class="pts">${'<i class="p"></i>'.repeat(m.n)}${'<i></i>'.repeat(4-m.n)}</span></button>`).join('');
+(()=>{const mq=matchMedia('(max-width:700px),(max-height:500px) and (pointer:coarse)'),bas=$('.bas'),tel=$('.acc.tel'),apres=bas.nextSibling,par=bas.parentNode;const f=()=>{if(mq.matches&&!mq2.matches){tel.appendChild(bas)}else if(bas.parentNode!==par){par.insertBefore(bas,apres)}};const mq2=matchMedia('(max-height:500px) and (pointer:coarse)');mq.addEventListener('change',f);mq2.addEventListener('change',f);f()})();
+$('#telModes').addEventListener('click',e=>{const b=e.target.closest('.tm');if(!b)return;iMode=+b.dataset.i;ouvrirMode()});
+$('#telPl').innerHTML=autres.map((m,k)=>`<button class="tp entre" style="--dx:0px;--dy:12px;--i:${k+6}" data-tel="${m.id}"><span class="dia"></span>${m.t}</button>`).join('');
+$('#telPl').addEventListener('click',e=>{const b=e.target.closest('.tp');if(!b)return;iMenu=items.findIndex(m=>m.id===b.dataset.tel);ouvrirMenu()});
 const accBtns=[...document.querySelectorAll('[data-acc-id]')];
 function marquer(){const id=items[iMenu].id;accBtns.forEach(b=>b.classList.toggle('act',b.dataset.accId===id))}
 accBtns.forEach(b=>{const k=items.findIndex(m=>m.id===b.dataset.accId);
