@@ -105,7 +105,7 @@
   ];
   /* Pèlerin : plateau préparé (allées et carrefours, 28/12) ou vide. */
   const VARIANTES_PELERIN = [
-    { id: 'chemin', nom: 'Chemin', ligne: 'Plateau préparé' },
+    { id: 'chemin', nom: 'Chemin', ligne: 'Îles à 2 cartes' },
     { id: 'libre', nom: 'Libre', ligne: 'Plateau vide' }
   ];
   const VARIANTES = { effondrement: VARIANTES_EFFONDREMENT, pelerin: VARIANTES_PELERIN };

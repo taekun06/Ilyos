@@ -45598,7 +45598,8 @@
            part du sanctuaire vers chaque bord ; au bout, un côté mène chez
            l'un, l'autre côté chez l'autre. Il manque une île à chaque
            branche : dès le premier tour, on choisit entre pousser, se
-           poster au carrefour ou bâtir sa branche. Départ « Libre » :
+           poster au carrefour ou bâtir sa branche (la pose est facultative et
+           coûte 2 cartes). Départ « Libre » :
            plateau vide, comme avant.
 
          Le pèlerin est un personnage de `state.characters` (player -1,
@@ -45679,6 +45680,10 @@
         state.characters = characters;
         state.nextIslandId = Math.max(...islands.map(ile => ile.id)) + 1;
         state.nextCharId = 200;
+        /* Pose facultative, à 2 cartes : avec la pose obligatoire, ce plateau
+           déjà garni était plein vers le tour 18, avant que le pèlerin
+           n'arrive (6 parties d'Expert sur 9, bancs du 28/12). */
+        state.rules = { ...(state.rules || {}), ilesPayantes: true };
       }
 
       /* Appelé par rotationInstaller (rotation.js). */
@@ -45923,7 +45928,7 @@
         if (state.turn === 1 && !state.rotation.annonce) {
           state.rotation.annonce = true;
           syncKayKitScene?.();
-          setTimeout(() => showToast(`Rotation · Pèlerin : pousse le pèlerin jusqu’à un de tes villages. À chaque fin de tour, il marche de 2 cases dans le sens de sa dernière poussée. ${manches} manches.`), 1400);
+          setTimeout(() => showToast(`Rotation · Pèlerin : pousse le pèlerin jusqu’à un de tes villages. À chaque fin de tour, il marche de 2 cases dans le sens de sa dernière poussée. ${manches} manches.${ilesPayantes() ? " Poser une île est facultatif et coûte 2 cartes." : ""}`), 1400);
         } else if (state.round === manches && debutDeManche() && !state.rotation.derniereManche) {
           state.rotation.derniereManche = true;
           setTimeout(() => showToast("Dernière manche : le village le plus proche du pèlerin l’emporte."), 1200);
