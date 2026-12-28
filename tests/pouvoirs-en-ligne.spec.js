@@ -1,6 +1,10 @@
-/* Lot #253 (essai, non livré) : cartes à pouvoir (#264) jouées en ligne
-   (#272). Deux onglets reliés par le faux PeerJS ; à chaque carte, l'autre
-   côté doit voir le même plateau, les mêmes mains et défausses. */
+/* Cartes à pouvoir du marché (rotation-pouvoirs.js) jouées en ligne. Deux
+   onglets reliés par le faux PeerJS ; à chaque carte, l'autre côté doit voir
+   le même plateau, les mêmes mains et défausses. Deux tours se jouent avec un
+   appareil coupé (le joueur au trait, puis l'autre) : après la reprise, les
+   deux écrans doivent de nouveau être identiques. Les cartes sont données
+   par ILYOS_ROTATION_PAQUET.donner, donc l'arbitre de l'hôte n'est pas jugé
+   ici (il ne les a pas vues entrer en main) : voir scripts/banc-en-ligne. */
 const { test, expect } = require('@playwright/test');
 const { fauxPeer } = require('./faux-peer');
 
@@ -82,12 +86,10 @@ test('en ligne : les 9 cartes à pouvoir restent synchronisées', async ({ brows
     deck.dispatchEvent(new Event('change', { bubbles: true }));
   });
   await host.waitForTimeout(800);
-  console.log('DECK', await host.evaluate(() => document.getElementById('customDeckbuildingCheckbox').checked));
   await host.evaluate(() => document.getElementById('confirmSymmetricSetupBtn').click());
   await host.waitForTimeout(800);
   await host.evaluate(() => document.getElementById('confirmSymmetricSetupBtn').click());
   await host.waitForTimeout(1500);
-  console.log('ERREURS', JSON.stringify(erreurs)); console.log('OVERLAY', await host.evaluate(() => document.getElementById('symmetricSetupOverlay').classList.contains('hidden')));
 
   // Mise en place : chacun pose ses gardiens sur son village, à son rang.
   for (let essai = 0; essai < 40; essai++) {
@@ -127,7 +129,6 @@ test('en ligne : les 9 cartes à pouvoir restent synchronisées', async ({ brows
     });
     await host.waitForTimeout(800);
   }
-  for (const page of pages) console.log('APRES CHOIX', JSON.stringify(await page.evaluate(() => ({ p: window.ILYOS_TEST.plateau().phase, mep: window.ILYOS_TEST.plateau().miseEnPlace, trait: window.ILYOS_TEST.plateau().trait, n: window.ILYOS_TEST.plateau().gardiens.length, choix: window.ILYOS_ROTATION_PAQUET.choix() }))));
   for (const page of pages) {
     await page.waitForFunction(() => window.ILYOS_TEST.plateau().phase === 'ACTION_SELECT' && (!window.ILYOS_ROTATION_PAQUET.choix() || window.ILYOS_ROTATION_PAQUET.choix().fini), null, { timeout: 20000 });
   }
