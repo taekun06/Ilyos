@@ -47726,7 +47726,7 @@
           },
           {
             id: "exode-2", titre: "Le pont tournant",
-            texte: "Le chemin est coupé. Une seule île peut le refaire : faites-la tourner avec la Magie, puis passez tous les trois.",
+            texte: "Le chemin est coupé. Une seule île peut le refaire : faites-la tourner avec la Magie (chacun en reçoit une au premier tour), puis passez tous les trois.",
             carte: [
               "....RRR....",
               "....RRR....",
@@ -47741,7 +47741,9 @@
               "....SS....."
             ],
             gardiens: [[9, 3], [9, 4], [9, 5]],
-            repit: 3
+            repit: 3,
+            // Le chapitre se résout par la Magie : chacun en reçoit une au premier tour.
+            depart: ["MAGIC"]
           },
           /* Chapitres de réserve : seulement tirés sur la carte de
              l'Expédition (mode hybride), jamais dans le Récit. */
@@ -47800,7 +47802,7 @@
               "...SS......"
             ],
             gardiens: [[9, 2], [9, 3], [9, 4]],
-            repit: 3
+            repit: 4
           }
         ]
       }, {
@@ -47999,7 +48001,7 @@
           },
           {
             id: "nuit-3", titre: "Minuit", fin: true,
-            texte: "Chapitre de fin. Des sentiers tordus, un pont à tourner pour la couronne du sud, et la nuit qui se referme. Le dernier feu de l'archipel vous attend.",
+            texte: "Chapitre de fin. Des sentiers tordus, un pont à tourner pour la couronne du sud (chacun reçoit une Magie au premier tour), et la nuit qui se referme. Le dernier feu de l'archipel vous attend.",
             carte: [
               "...........",
               "..a........",
@@ -48015,7 +48017,9 @@
             ],
             couronnes: [[1, 2], [2, 9], [9, 6]],
             gardiens: [[4, 4], [4, 6], [6, 5]],
-            repit: 3
+            repit: 3,
+            // Le pont du sud se tourne à la Magie : chacun en reçoit une au premier tour.
+            depart: ["MAGIC"]
           }
         ]
       }];
@@ -48679,6 +48683,7 @@
             elite: !!demande.elite, variante: demande.variante || null,
             bottes: !!rel.bottes, cristal: !!rel.cristal, pierre: rel.pierre || 0,
             mainLegere: ombres.main || 0, vorace: !!ombres.vorace, plume: rel.plume || 0, talisman: !!rel.talisman,
+            depart: (chapitre.depart || []).slice(),
             but: chapitre.but || acte.but || "refuge",
             sens: (s => chapitre.sensVariante?.[s] || s)(chapitre.sens || acte.sens || "bas"),
             balises: (chapitre.balises || []).map(b => [b[0], b[1]]),
@@ -48750,6 +48755,8 @@
             // Talisman du vent : une Magie ; Cristal : un Pousser — au premier tour de chacun.
             if (cpT.talisman) { donner("MAGIC"); donne = true; }
             if (cpT.cristal) { donner("PUSH"); donne = true; }
+            // Cartes que le chapitre donne d'office (ex. la Magie du « Pont tournant »).
+            (cpT.depart || []).forEach(action => { donner(action); donne = true; });
           }
           // Bottes de sept lieues : un Déplacer de plus à chaque tour des trois premières manches.
           const cleBottes = `${joueur?.id}@${state.round}`;
