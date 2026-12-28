@@ -4610,6 +4610,7 @@
            riposte. Une fois connu celui qui y résiste le mieux, on examine ses
            voisins déjà explorés : le même plan arrêté plus tôt, prolongé d'un
            geste, ou au dernier geste différent. */
+        let voisinsExamines = 0;
         if (PLAN_POIDS.voisinsRiposte > 0 && principal.terminaux) {
           const connus = new Set(examines.map(e => e.noeud));
           const tete = [...examines].sort((a, b) =>
@@ -4632,7 +4633,7 @@
               noeud, robustesse: yield* plannerEvaluerRobustesseEtapes(noeud, playerId, tempsRiposte())
             });
           }
-          principal.voisinsExamines = voisins.length;
+          voisinsExamines = examines.length - connus.size;
         }
         principal.terminaux = null;
         // Un supplément borné pour les seuls finalistes en situation critique.
@@ -4689,6 +4690,7 @@
         principal.empreinteAttendue = strategicStateFingerprint(retenu.noeud.etat);
         principal.anticipation = {
           examines: examines.length,
+          voisinsExamines,
           dureeMs: Math.round(dureeRiposte),
           noteFinTour: Math.round(retenu.noeud.note),
           noteRobuste: Math.round(retenu.robustesse.note),
