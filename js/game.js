@@ -36789,11 +36789,9 @@
         });
       }
 
-      /* Pendant un rejeu, les cartes du marché se comptent comme pour le CPU
-         (rotation-paquet.js, paquetAuClic) : la carte « armée » d'un clic
-         n'est pas dans l'état, et sans elle un Déplacer ×2, un Élan ou un
-         Bond joués par un humain étaient refusés à tort par l'arbitre. */
-      let reglesRejeuEnCours = false;
+      /* Avant chaque coup rejoué : la couche Deckbuilding (rotation-paquet.js)
+         y remet la carte du marché qui l'a payé. Rend de quoi tout rétablir. */
+      let reglesPreparerRejeu = () => () => {};
 
       /** Rejoue `actions` depuis `depart` ; rend l'état obtenu ou le refus. */
       function reglesRejouer(depart, actions) {
@@ -36803,19 +36801,15 @@
         } catch (erreur) {
           return { ok: false, raison: String(erreur.message || erreur) };
         }
-        const avant = reglesRejeuEnCours;
-        reglesRejeuEnCours = true;
-        try {
-          return withSimulatedState(copie, () => {
-            for (let i = 0; i < actions.length; i++) {
-              const r = reglesAppliquer(actions[i]);
-              if (!r.ok) return { ok: false, raison: `coup ${i + 1} (${actions[i].type}) : ${r.raison}` };
-            }
-            return { ok: true, raison: null, etat: copie };
-          });
-        } finally {
-          reglesRejeuEnCours = avant;
-        }
+        return withSimulatedState(copie, () => {
+          for (let i = 0; i < actions.length; i++) {
+            const retablir = reglesPreparerRejeu(actions[i]);
+            let r;
+            try { r = reglesAppliquer(actions[i]); } finally { retablir(); }
+            if (!r.ok) return { ok: false, raison: `coup ${i + 1} (${actions[i].type}) : ${r.raison}` };
+          }
+          return { ok: true, raison: null, etat: copie };
+        });
       }
 
       const reglesArbitre = { reference: null, verifications: 0, accords: 0, desaccords: 0, ignores: 0, dernier: null };
@@ -41572,10 +41566,48 @@
          L'IA garde l'ancienne règle (cartes fortes puisées d'office) : elle
          ne lit les cartes que par ces deux fonctions. */
       let paquetArmeeId = null;
+      /* Arbitre en ligne (regles.js) : la carte armée vit hors de l'état. Le
+         journal du tour note donc la carte forte qui a payé chaque coup
+         (`carte`), ou `auto` quand c'est le CPU qui a joué, et le rejeu la
+         réarme. Sans cela l'arbitre refusait des coups permis. */
+      let paquetRejeuAuto = false;
+      let paquetCartePayee = null;
+      const paquetNoterBase = reglesNoter;
+      reglesNoter = function reglesNoterPaquet(action) {
+        if (ilyosSimulationActive) return;
+        const avant = state?.journalCoups?.length || 0;
+        paquetNoterBase(action);
+        const note = state?.journalCoups?.[avant];
+        if (note && paquetActif()) {
+          if (currentPlayer()?.isAI) note.auto = true;
+          else if (paquetCartePayee) note.carte = paquetCartePayee;
+        }
+        paquetCartePayee = null;
+      };
+      reglesPreparerRejeu = function reglesPreparerRejeuPaquet(coup) {
+        const armee = paquetArmeeId, auto = paquetRejeuAuto;
+        const carte = coup.carte && (currentPlayer()?.hand || []).find(c => c.action === coup.carte && carteForte(c));
+        paquetArmeeId = carte ? carte.id : null;
+        paquetRejeuAuto = !!coup.auto;
+        return () => { paquetArmeeId = armee; paquetRejeuAuto = auto; };
+      };
+      // Élan / Bélier joués au clic : un coup à part entière du journal.
+      REGLES_CHAMPS.RESERVE = ["action"];
+      const paquetCarteReserve = action => paquetActif() && PAQUET_CARTES[action]?.reserve
+        ? (currentPlayer()?.hand || []).find(c => c.action === action && carteForte(c)) : null;
+      const paquetControleBase = reglesControleAvant;
+      reglesControleAvant = function reglesControleAvantPaquet(action) {
+        if (action.type !== "RESERVE") return paquetControleBase(action);
+        return paquetCarteReserve(action.action) ? null : "cette carte n'est pas en main";
+      };
+      const paquetNoyauBase = reglesExecuterNoyau;
+      reglesExecuterNoyau = function reglesExecuterNoyauPaquet(action) {
+        if (action.type !== "RESERVE") return paquetNoyauBase(action);
+        return paquetJouerReserve(currentPlayer(), paquetCarteReserve(action.action)) ? { type: "RESERVE" } : null;
+      };
       let paquetArmement = false;
       function paquetAuClic(player) {
-        // Rejeu de l'arbitre en ligne (regles.js) : compte automatique.
-        return paquetActif() && !!player && !player.isAI && !reglesRejeuEnCours;
+        return paquetActif() && !!player && !player.isAI && !paquetRejeuAuto;
       }
       function paquetCarteArmee(player = state && currentPlayer()) {
         if (!paquetArmeeId || !player || player !== currentPlayer()) return null;
@@ -41623,6 +41655,7 @@
         }
         if (paquetAuClic(player)) {
           const armee = paquetCarteArmee(player);
+          if (!ilyosSimulationActive) paquetCartePayee = armee && PAQUET_CARTES[armee.action].type === type ? armee.action : null;
           if (!armee || PAQUET_CARTES[armee.action].type !== type) return paquetConsumeBase(type, count, player);
           const pris = Math.min(Math.floor(count), paquetChargeDe(armee));
           if (PAQUET_CARTES[armee.action].saut) paquetBondJoue = true;
@@ -41685,6 +41718,7 @@
           if (state.phase !== "ACTION_SELECT") cancelSelectedCard();
           saveUndoSnapshot();
           paquetJouerReserve(joueur, carte);
+          reglesNoter({ type: "RESERVE", action });
           carteJoueeEnvol(def.type, joueur);
           playSfx("crownTake");
           showToast(`${def.nom} : ${def.effet}.`);

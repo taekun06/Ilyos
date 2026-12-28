@@ -515,11 +515,9 @@
         });
       }
 
-      /* Pendant un rejeu, les cartes du marché se comptent comme pour le CPU
-         (rotation-paquet.js, paquetAuClic) : la carte « armée » d'un clic
-         n'est pas dans l'état, et sans elle un Déplacer ×2, un Élan ou un
-         Bond joués par un humain étaient refusés à tort par l'arbitre. */
-      let reglesRejeuEnCours = false;
+      /* Avant chaque coup rejoué : la couche Deckbuilding (rotation-paquet.js)
+         y remet la carte du marché qui l'a payé. Rend de quoi tout rétablir. */
+      let reglesPreparerRejeu = () => () => {};
 
       /** Rejoue `actions` depuis `depart` ; rend l'état obtenu ou le refus. */
       function reglesRejouer(depart, actions) {
@@ -529,19 +527,15 @@
         } catch (erreur) {
           return { ok: false, raison: String(erreur.message || erreur) };
         }
-        const avant = reglesRejeuEnCours;
-        reglesRejeuEnCours = true;
-        try {
-          return withSimulatedState(copie, () => {
-            for (let i = 0; i < actions.length; i++) {
-              const r = reglesAppliquer(actions[i]);
-              if (!r.ok) return { ok: false, raison: `coup ${i + 1} (${actions[i].type}) : ${r.raison}` };
-            }
-            return { ok: true, raison: null, etat: copie };
-          });
-        } finally {
-          reglesRejeuEnCours = avant;
-        }
+        return withSimulatedState(copie, () => {
+          for (let i = 0; i < actions.length; i++) {
+            const retablir = reglesPreparerRejeu(actions[i]);
+            let r;
+            try { r = reglesAppliquer(actions[i]); } finally { retablir(); }
+            if (!r.ok) return { ok: false, raison: `coup ${i + 1} (${actions[i].type}) : ${r.raison}` };
+          }
+          return { ok: true, raison: null, etat: copie };
+        });
       }
 
       const reglesArbitre = { reference: null, verifications: 0, accords: 0, desaccords: 0, ignores: 0, dernier: null };

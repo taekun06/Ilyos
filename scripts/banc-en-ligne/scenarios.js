@@ -60,11 +60,3 @@ Object.assign(module.exports, {
   recentsCoupure: { code: 'REC1', opts: { board: 'custom' }, maxTours: 16, diff: 'expert', setup: { customCatapultCheckbox: true, customPortalsCheckbox: true, formesEnPlus: true, customDeckbuildingCheckbox: true }, incidents: [coupure('invite', 3, 20000), recharge('hote', 7, 0), coupure('hote', 11, 8000)] },
   marcheRecharge: { code: 'MAR1', opts: { board: 'custom' }, maxTours: 14, diff: 'expert', setup: { customDeckbuildingCheckbox: true, customRotationButSelect: 'balises' }, incidents: [recharge('invite', 3), coupure('hote', 8, 20000)] },
 });
-// Buts de Rotation demandés par l'hôte (l'écran Rotation n'a pas d'option
-// en ligne aujourd'hui : ces scénarios disent si l'état voyage bien).
-Object.assign(module.exports, {
-  pelerin: { code: 'PEL1', opts: { board: 'classic', rotation: { but: 'pelerin', couches: [] } }, maxTours: 14, diff: 'expert', incidents: [coupure('invite', 4, 18000)] },
-  moisson: { code: 'MOI1', opts: { board: 'classic', rotation: { but: 'moisson', couches: [] } }, maxTours: 14, diff: 'expert', incidents: [recharge('invite', 4)] },
-  territoire: { code: 'TER1', opts: { board: 'classic', rotation: { but: 'territoire', couches: [] } }, maxTours: 14, diff: 'expert', incidents: [coupure('hote', 4, 18000)] },
-  traversee: { code: 'TRA1', opts: { board: 'classic', rotation: { but: 'traversee', couches: [] } }, maxTours: 14, diff: 'expert', incidents: [recharge('hote', 4)] },
-});

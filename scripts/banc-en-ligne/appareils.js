@@ -55,8 +55,6 @@ async function lancer(page, role, code, opts = {}) {
       if (opts.board) set('startingBoardSelect', opts.board);
       if (opts.size) set('boardSizeSelect', opts.size);
       if (opts.timer) set('turnTimerSelect', String(opts.timer));
-      // But du mode Rotation (Pèlerin, Moisson…) demandé par l'hôte.
-      if (opts.rotation) window.ILYOS_ROTATION.demander(opts.rotation);
     }
     document.getElementById('startBtn').click();
   }, { role, code, opts });

@@ -4,13 +4,22 @@
    appareil coupé (le joueur au trait, puis l'autre) : après la reprise, les
    deux écrans doivent de nouveau être identiques. Les cartes sont données
    par ILYOS_ROTATION_PAQUET.donner, donc l'arbitre de l'hôte n'est pas jugé
-   ici (il ne les a pas vues entrer en main) : voir scripts/banc-en-ligne. */
+   dans ce premier essai (il ne les a pas vues entrer en main). Le second
+   prépare la même position des deux côtés et juge l'arbitre. */
 const { test, expect } = require('@playwright/test');
 const { fauxPeer } = require('./faux-peer');
 
 async function ouvrirSalon(browser, testInfo, code) {
   const contexte = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
   await contexte.addInitScript(fauxPeer);
+  // Accès aux fonctions internes, pour préparer une position (essai de l'arbitre).
+  await contexte.route(/js\/game\.js/, async route => {
+    const reponse = await route.fetch();
+    const marque = '      window.ILYOS_TEST = {';
+    const texte = await reponse.text();
+    if (!texte.includes(marque)) throw new Error('marque absente de game.js');
+    await route.fulfill({ response: reponse, body: texte.replace(marque, '      window.__interne = code => eval(code);\n' + marque) });
+  });
   const pages = {};
   const erreurs = [];
   for (const role of ['host', 'guest']) {
@@ -69,9 +78,9 @@ const empreinte = page => page.evaluate(() => {
   };
 });
 
-test('en ligne : les 9 cartes à pouvoir restent synchronisées', async ({ browser }, testInfo) => {
-  test.setTimeout(420000);
-  const { contexte, host, guest, erreurs } = await ouvrirSalon(browser, testInfo, 'POU7');
+/* Partie en Deckbuilding menée jusqu'au premier tour. */
+async function demarrer(browser, testInfo, code) {
+  const { contexte, host, guest, erreurs } = await ouvrirSalon(browser, testInfo, code);
   const pages = [host, guest];
 
   await host.waitForFunction(() => !document.getElementById('symmetricSetupOverlay').classList.contains('hidden'), null, { timeout: 10000 });
@@ -133,6 +142,12 @@ test('en ligne : les 9 cartes à pouvoir restent synchronisées', async ({ brows
     await page.waitForFunction(() => window.ILYOS_TEST.plateau().phase === 'ACTION_SELECT' && (!window.ILYOS_ROTATION_PAQUET.choix() || window.ILYOS_ROTATION_PAQUET.choix().fini), null, { timeout: 20000 });
   }
 
+  return { contexte, host, guest, pages, erreurs };
+}
+
+test('en ligne : les cartes à pouvoir restent synchronisées, même après une coupure', async ({ browser }, testInfo) => {
+  test.setTimeout(420000);
+  const { contexte, host, guest, pages, erreurs } = await demarrer(browser, testInfo, 'POU7');
   const joues = { 0: [], 1: [] };
   const CARTES = ['INSPIRATION', 'ANCRE', 'SOUFFLE', 'FILEE', 'ECHANGE', 'CHARGE', 'GRAPPIN', 'RAPPEL', 'OFFRANDE'];
   /* Tours 0-1 : en direct. Tour 2 : le joueur au trait perd le lien et joue
@@ -205,6 +220,65 @@ test('en ligne : les 9 cartes à pouvoir restent synchronisées', async ({ brows
     console.log('ATTENTE fin de tour', tour, await memeEtat(host, guest, `fin du tour ${tour}${coupe ? ' (après coupure)' : ''}`, 120));
   }
   console.log('cartes jouées', JSON.stringify(joues));
+  expect(erreurs).toEqual([]);
+  await contexte.close();
+});
+
+test("en ligne : l'arbitre accepte les cartes du marché jouées au clic", async ({ browser }, testInfo) => {
+  test.setTimeout(180000);
+  const { contexte, host, guest, erreurs } = await demarrer(browser, testInfo, 'ARB7');
+  await host.evaluate(() => window.ILYOS_TEST.terminerTourHumain());
+  await guest.waitForFunction(() => window.ILYOS_TEST.joueurCourant().id === 1 && window.ILYOS_TEST.plateau().phase === 'ACTION_SELECT', null, { timeout: 20000 });
+  await memeEtat(host, guest, "début du tour de l'invité");
+
+  // Une bande d'île vide au milieu : gardien de l'invité en 2, de l'hôte en 7.
+  const POSITION = `(() => {
+    const cells = [2, 3, 4, 5, 6, 7, 8, 9].map(c => [5, c]);
+    state.islands.push({ ...JSON.parse(JSON.stringify(state.islands[0])), id: 'essai-bande', cells });
+    const g = state.characters.find(x => x.player === 1), e = state.characters.find(x => x.player === 0);
+    g.r = 5; g.c = 2; e.r = 5; e.c = 7;
+    state.characters = [g, e];
+    [state.artifact, state.secondArtifact].filter(Boolean).forEach(a => { a.active = false; a.carrierId = null; });
+    const j = state.players[1];
+    j.reserveCards = [];
+    j.hand = ['MOVE', 'BOND', 'CHARGE', 'GRAPPIN', 'ECHANGE', 'BELIER'].map((action, i) => ({ id: 'essai-' + i, action, used: false, ...(PAQUET_CARTES[action]?.valeur ? { restant: PAQUET_CARTES[action].valeur } : {}) }));
+    state.islandPlacedThisTurn = true;
+    state.journalCoups = [];
+    renderAll();
+    if (onlineRole === 'host') reglesArbitreReference(serializeOnlineState(), localPlayerIndex);
+    return g.id;
+  })()`;
+  const id = await host.evaluate(code => window.__interne(code), POSITION);
+  await guest.evaluate(code => window.__interne(code), POSITION);
+  const avant = await host.evaluate(() => window.ILYOS_REGLES.arbitre());
+
+  const ou = () => guest.evaluate(id => window.__interne(`(() => { const g = characterById(${JSON.stringify(id)}); return g.c; })()`), id);
+  const jouerAuClic = async (carte, type, ...cases) => {
+    await guest.evaluate(([carte, type]) => window.__interne(`paquetJouerCarte('${carte}', '${type}')`), [carte, type]);
+    for (const c of cases) { await cliquerCase(guest, [5, c]); await guest.waitForTimeout(300); }
+    await guest.waitForTimeout(1500);
+    await memeEtat(guest, host, `${carte} jouée au clic`);
+  };
+  // Le pas simple garde le Bond en main ; le Bond saute ensuite une case.
+  await jouerAuClic('MOVE', 'MOVE', 2, 3);
+  expect(await ou()).toBe(3);
+  await jouerAuClic('BOND', 'MOVE', 3, 5);
+  expect(await ou()).toBe(5);
+  for (const [action, c, arrivee] of [['CHARGE', 7, 6], ['GRAPPIN', 8, 6], ['ECHANGE', 7, 7]]) {
+    expect(await guest.evaluate(a => window.ILYOS_ROTATION_POUVOIRS.jouer(a), { action, charId: id, r: 5, c }), action).toBe(true);
+    expect(await ou(), action).toBe(arrivee);
+    await memeEtat(guest, host, action);
+  }
+  await jouerAuClic('BELIER', 'PUSH');
+  await jouerAuClic('PUSH', 'PUSH', 6);
+  const journal = await guest.evaluate(() => window.ILYOS_REGLES.journal().map(c => c.type));
+  expect(journal).toEqual(['MOVE', 'MOVE', 'POUVOIR', 'POUVOIR', 'POUVOIR', 'RESERVE', 'PUSH']);
+
+  await guest.evaluate(() => window.ILYOS_TEST.terminerTourHumain());
+  await host.waitForFunction(() => window.ILYOS_TEST.joueurCourant().id === 0, null, { timeout: 20000 });
+  const apres = await host.evaluate(() => window.ILYOS_REGLES.arbitre());
+  expect(apres.verifications).toBeGreaterThan(avant.verifications);
+  expect(apres.desaccords - avant.desaccords, JSON.stringify(apres.dernier)).toBe(0);
   expect(erreurs).toEqual([]);
   await contexte.close();
 });
