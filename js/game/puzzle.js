@@ -3325,10 +3325,13 @@
       /* `muet` coupe l'approche : l'oracle et le chercheur relancent des énigmes
          en boucle, et une phrase d'entrée qui capte les clics pendant trois
          secondes n'a aucun sens là. */
-      function puzzleStart(index, { replay = false, force = false, muet = false } = {}) {
-        const def = PUZZLES[index];
+      /* `def` : une définition qui ne vit pas dans PUZZLES (le mode Boucles,
+         boucles.js, monte ses sanctuaires sur ce moteur). L'index vaut alors -1
+         et rien de la campagne des Voies ne la voit. */
+      function puzzleStart(index, { replay = false, force = false, muet = false, def: defDonnee = null } = {}) {
+        const def = defDonnee || PUZZLES[index];
         if (!def) return;
-        if (!force && !puzzleUnlocked(index)) return;
+        if (!defDonnee && !force && !puzzleUnlocked(index)) return;
 
         puzzleCloseMenu();
         puzzleInjectStyle();
