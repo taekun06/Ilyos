@@ -965,7 +965,12 @@
         /* Téléphone à l'horizontale : les actions sont en colonne à droite ;
            la main se pose à part, en rangée en bas de l'écran. */
         const horizontal = typeof matchMedia === "function" && matchMedia("(orientation: landscape) and (max-height: 500px)").matches;
-        const dock = horizontal ? els.gameScreen : document.querySelector("#ilyosHudOrganicV2 .ov2-dock");
+        /* Interface « une main » en portrait (css/portrait-mobile.css) : la
+           rangée du pouce n'a de place que pour l'île et FIN ; la main se
+           pose en rangée à part, au-dessus des piles (css/rotation.css). */
+        const unemain = typeof matchMedia === "function" && document.documentElement.dataset.interfaceTel === "on"
+          && matchMedia("(orientation: portrait) and (max-width: 820px)").matches;
+        const dock = horizontal || unemain ? els.gameScreen : document.querySelector("#ilyosHudOrganicV2 .ov2-dock");
         if (!dock) return;
         if (!main || main.parentElement !== dock) {
           main?.remove();
