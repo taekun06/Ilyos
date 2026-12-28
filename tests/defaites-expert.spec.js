@@ -254,7 +254,7 @@ test("« Rejouer » relance contre l'Expert et la nouvelle partie entre au journ
   await menu.locator('[data-mode="solo"]').first().dispatchEvent('click');
   for (let i = 0; i < 4; i++) {
     if (/EXPERT/.test(await menu.locator('.difficulty-selector b').first().textContent())) break;
-    await menu.locator('.difficulty-selector button[data-step="1"]').first().click();
+    await menu.locator('.difficulty-selector button[data-step="1"]').first().dispatchEvent('click');
   }
   await menu.locator('text=AFFRONTER LE CPU').first().click();
   await page.waitForSelector('#gameScreen:not(.hidden)', { timeout: 40000 });

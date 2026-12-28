@@ -9,7 +9,7 @@ async function regler(menu, cle, valeur) {
   const champ = menu.locator(`.selector-field[data-key="${cle}"]`);
   for (let i = 0; i < 6; i++) {
     if ((await champ.locator('.value-text').textContent()).trim() === valeur) return;
-    await champ.locator('[data-step="1"]').click();
+    await champ.locator('[data-step="1"]').dispatchEvent('click');
   }
   throw new Error(`${cle} : valeur ${valeur} introuvable`);
 }

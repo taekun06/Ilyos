@@ -20,3 +20,9 @@ Le cœur du jeu ne doit pas être modifié pour changer l’apparence du menu.
 - Téléphone : la disposition du menu mobile (4 modes en 2×2, entrées sur deux
   rangées) au style C.
 - Maquette de référence : `maquettes/menus-c/` (PR brouillon #232).
+
+Étape 2 (même PR) : la fiche de partie Solo / Duel local / 2 contre 2 est
+construite par `frame.js` (`duelHeader`, `selectorField`, `playerNames`) en
+boutons côte à côte ; les flèches `[data-step]` restent dans le DOM, masquées,
+pour la manette et les tests. La progression, Rotation et En ligne gardent
+leur contenu et passent au style C par `menu-c.css` seulement.

@@ -140,7 +140,8 @@
       p.hidden=badge.hidden;
       p.querySelector('.c-anneau b').textContent=badge.querySelector('.profil-num')?.textContent||'1';
       p.querySelector('.c-anneau').style.setProperty('--p',badge.querySelector('.profil-anneau')?.style.getPropertyValue('--p')||'0%');
-      p.querySelector('.c-n').textContent=badge.querySelector('.profil-mot')?.textContent||'Niveau';
+      const mot=(badge.querySelector('.profil-mot')?.textContent||'').trim();
+      p.querySelector('.c-n').textContent=(!mot||mot==='NIVEAU')?'Niveau '+(badge.querySelector('.profil-num')?.textContent||'1'):mot;
       p.querySelector('.c-x').textContent=badge.querySelector('.profil-xp')?.textContent||'';
       p.title=badge.title||'';
       const al=badge.querySelector('.profil-alerte');p.querySelector('.c-alerte').hidden=!al||al.hidden;

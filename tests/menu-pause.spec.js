@@ -9,10 +9,10 @@ async function partieSolo(page) {
   await menu.locator('[data-mode="solo"]').first().dispatchEvent('click');
   const minuteur = menu.locator('.selector-field[data-key="timer"]');
   for (let i = 0; i < 6 && (await minuteur.locator('.value-text').textContent()).trim() !== '1 MINUTE'; i++) {
-    await minuteur.locator('[data-step="1"]').click();
+    await minuteur.locator('[data-step="1"]').dispatchEvent('click');
   }
   const difficulte = menu.locator('[data-key="difficulty"] [data-step="-1"]').first();
-  for (let i = 0; i < 4; i++) await difficulte.click();
+  for (let i = 0; i < 4; i++) await difficulte.dispatchEvent('click');
   await menu.locator('text=AFFRONTER LE CPU').first().click();
   await page.waitForSelector('#gameScreen:not(.hidden)', { timeout: 40000 });
   await page.waitForFunction(() => window.ILYOS_TEST?.joueurCourant?.(), null, { timeout: 30000 });
