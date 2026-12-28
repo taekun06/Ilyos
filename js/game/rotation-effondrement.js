@@ -65,7 +65,7 @@
         if (!state || state.players.length !== 2) return;
         const ids = Object.keys(SYMMETRIC_DUEL_SETUPS).filter(id => {
           const def = SYMMETRIC_DUEL_SETUPS[id];
-          return def.camp !== "defense" && symmetricSetupDisponible(def)
+          return def.camp !== "defense" && !def.but && symmetricSetupDisponible(def)
             && symmetricSetup(id).islands.length >= EFFONDREMENT_SURVIE_ILES_MIN;
         });
         if (!ids.length) return;

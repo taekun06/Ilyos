@@ -18964,7 +18964,7 @@
       }
       function symmetricSetupIds() {
         return Object.keys(SYMMETRIC_DUEL_SETUPS)
-          .filter(id => symmetricSetupDisponible(SYMMETRIC_DUEL_SETUPS[id]));
+          .filter(id => symmetricSetupDisponible(SYMMETRIC_DUEL_SETUPS[id]) && !SYMMETRIC_DUEL_SETUPS[id].but);
       }
 
       function makeSymmetricPresetIsland(id, owner, cells) {
@@ -19016,6 +19016,47 @@
 
       const SYMMETRIC_DUEL_SETUPS = (() => {
         const definitions = {
+          /* Départ dessiné pour la Traversée (rotation-traversee.js) : les
+             coureurs des deux camps se croisent autour du centre, chacun
+             à deux îles de son arrivée. */
+          relais: {
+            name: "Le Relais",
+            but: "traversee",
+            posture: "Offensif",
+            description: "Quatre coureurs par équipe, déjà partis de leurs villages, se croisent au centre. Il manque deux îles à chaque route.",
+            style: "12 îles • Traversée",
+            baseIslands: [
+              [[1, 1], [1, 2], [2, 1]],
+              [[9, 9], [9, 8], [8, 9]],
+              [[2, 3], [3, 3], [3, 4]],
+              [[8, 7], [7, 7], [7, 6]],
+              [[4, 4], [4, 3]],
+              [[6, 6], [6, 7]]
+            ],
+            characters: [[4, 4], [6, 6], [3, 3], [7, 7]]
+          },
+          /* Le même départ pour la longue course, vers son autre village : sur
+             chaque bord, deux coureurs adverses se croisent, déjà passés de
+             l'autre côté ; deux autres partent du centre. */
+          relaisCroise: {
+            name: "Le Relais croisé",
+            but: "traversee",
+            posture: "Offensif",
+            description: "Quatre coureurs par équipe, déjà partis. Sur chaque bord, deux adversaires se croisent à quelques cases de leur arrivée.",
+            style: "12 îles • Traversée",
+            baseIslands: [
+              [[1, 1], [1, 2], [2, 1]],
+              [[9, 9], [9, 8], [8, 9]],
+              [[4, 8], [4, 7], [3, 7]],
+              [[6, 2], [6, 3], [7, 3]],
+              [[4, 4], [3, 4]],
+              [[6, 6], [7, 6]]
+            ],
+            characters: [[4, 8], [6, 2], [4, 4], [6, 6]],
+            // Rangs des coureurs partis du village le plus LOIN d'eux.
+            passes: [0, 1]
+          },
+
           scouts: {
             name: "Duel des éclaireurs",
             posture: "Ouvert",
@@ -19334,6 +19375,9 @@
             // Famille affichée et filtrée dans le menu du duel (menu-duels.js).
             posture: definition.posture || "Équilibré",
             grille: definition.grille || null,
+            // Dessiné pour un but de Rotation : jamais proposé dans les menus du duel.
+            but: definition.but || null,
+            passes: definition.passes || [],
             baseIslands: definition.baseIslands,
             characters: definition.characters
           };
@@ -19534,7 +19578,7 @@
           appliquerPaquetDesRegles();
           // Éléments de Rotation : posés avant la mise en place, comme une
           // partie lancée depuis l'écran Rotation.
-          const rotationPerso = lireRotationPersonnalisee();
+          const rotationPerso = rotationEnPreparation || lireRotationPersonnalisee();
           if (rotationPerso && !state.rotation) rotationInstaller(rotationPerso);
           /* Terrain de départ : un setup du duel symétrique déjà posé, que la
              mise en place complète (voir customTerrainChoisi). */
@@ -40657,6 +40701,9 @@
         const demandeNette = couches.includes("creatures") ? { but, couches, creatures: choixCreatures } : { but, couches };
         // Effondrement · Survie (rotation-effondrement.js).
         if (but === "effondrement" && demande?.variante === "survie") demandeNette.variante = "survie";
+        // Traversée : où l'on arrive, et d'où l'on part (rotation-traversee.js).
+        if (but === "traversee" && demande?.arrivee === "adverse") demandeNette.arrivee = "adverse";
+        if (but === "traversee" && demande?.depart === "relais") demandeNette.depart = "relais";
         if (but === "balises" && demande?.variante === "trone") {
           demandeNette.variante = "trone";
           // Règle « doc » : point au début du tour, poussée de force 1.
@@ -40683,7 +40730,7 @@
         };
         if (voulue.but === "effondrement") effondrementInstaller(voulue.variante);
         if (voulue.but === "territoire") territoireInstaller();
-        if (voulue.but === "traversee") traverseeInstaller();
+        if (voulue.but === "traversee") traverseeInstaller(voulue.arrivee, voulue.depart);
         // Contrats secrets à 4 joueurs (contrats.js) : les couronnes restent.
         if (voulue.but === "contrats") contratsInstaller();
         if (voulue.but === "pelerin") pelerinInstaller();
@@ -40821,9 +40868,10 @@
 
       /* Draft et setup : le premier joueur ne pose pas d'île à son premier
          tour (Taekun, 2026-11-09 ; en classique, trop pénalisant : plateau
-         vide). Rend true si le verrou vient d'être posé. */
-      function rotationOuvertureBalises() {
-        if (!butBalises() || state.turn !== 1 || state.winner !== null) return false;
+         vide). Vaut aussi pour la Traversée, où l'ouvreur gagnait 6 courses sur
+         8 vers un village adverse (banc du 28/12). Rend true si le verrou vient d'être posé. */
+      function rotationOuvertureSansIle() {
+        if (!(butBalises() || butTraversee()) || state.turn !== 1 || state.winner !== null) return false;
         if (!state.startingBoardMode || state.startingBoardMode === "classic") return false;
         state.islandPlacedThisTurn = true;
         return true;
@@ -40843,7 +40891,7 @@
         /* Compensation du premier joueur (Taekun, 2026-11-08) : pas d'île à
            son premier tour. L'IA est lancée plus tard (setTimeout), elle
            voit donc déjà le verrou. */
-        if (rotationOuvertureBalises()) renderAll();
+        if (rotationOuvertureSansIle()) renderAll();
         if (premierTour && !ilyosSimulationActive) {
           state.rotation.annonce = true;
           setTimeout(() => showToast(butTrone()
@@ -41394,7 +41442,7 @@
             if (setup) applyStartingBoardMode("symmetric", setup);
             state.rotation = null;
             rotationInstaller({ but: "balises", couches: [] });
-            rotationOuvertureBalises();
+            rotationOuvertureSansIle();
             return snapshotState();
           });
         }
@@ -44391,7 +44439,7 @@
         if (!state || state.players.length !== 2) return;
         const ids = Object.keys(SYMMETRIC_DUEL_SETUPS).filter(id => {
           const def = SYMMETRIC_DUEL_SETUPS[id];
-          return def.camp !== "defense" && symmetricSetupDisponible(def)
+          return def.camp !== "defense" && !def.but && symmetricSetupDisponible(def)
             && symmetricSetup(id).islands.length >= EFFONDREMENT_SURVIE_ILES_MIN;
         });
         if (!ids.length) return;
@@ -45171,7 +45219,9 @@
 
          — Un de tes gardiens est « en route » dès qu'il se tient sur une des
            3 cases d'un de tes villages : ce village devient son départ.
-         — Il entre sur une des 3 cases de TON AUTRE village : tu gagnes.
+         — Il entre sur une des 3 cases de son ARRIVÉE : tu gagnes. L'arrivée
+           se choisit avant la partie (Taekun, 28/12) : TON AUTRE village, ou
+           un village ADVERSE (`state.rotation.arrivee === "adverse"`).
          — Pose classique (une île par tour), pas de couronnes. Le chemin se
            construit île par île ; l'adversaire le casse (magie, poussée,
            barrage).
@@ -45193,10 +45243,55 @@
       }
 
       /* Appelé par rotationInstaller (rotation.js). */
-      function traverseeInstaller() {
-        Object.assign(state.rotation, { manches: TRAVERSEE_MANCHES, enRoute: {} });
+      function traverseeInstaller(arrivee = null, depart = null) {
+        Object.assign(state.rotation, {
+          manches: TRAVERSEE_MANCHES,
+          enRoute: {},
+          ...(arrivee === "adverse" ? { arrivee: "adverse" } : {})
+        });
         state.rules = { ...(state.rules || {}), disableSecondCrown: true };
         rotationRangerCouronnes();
+        if (depart === "relais") traverseeMiseEnPlaceRelais();
+      }
+
+      /* Départ « Relais » : un setup dessiné pour chaque arrivée. Tous les
+         gardiens sont déjà en route, partis du village le plus proche d'eux
+         (du plus lointain pour ceux qui ont « passé » le centre) : la première
+         décision est de courir, de couper ou de protéger. */
+      function traverseeMiseEnPlaceRelais() {
+        if (state.players.length !== 2) return;
+        const setup = traverseeArriveeAdverse() ? "relais" : "relaisCroise";
+        const { characters, passes } = symmetricSetup(setup);
+        const parCamp = characters.length / 2;
+        applyStartingBoardMode("symmetric", setup);
+        state.rotation.setup = setup;
+        state.rotation.enRoute = Object.fromEntries(traverseeGardiens().map(g => {
+          const passe = passes.includes(characters.findIndex(x => x.id === g.id) % parCamp);
+          const distances = villagesForPlayer(traverseeJoueurDe(g)).map(v => Math.abs(v.r - g.r) + Math.abs(v.c - g.c));
+          return [g.id, distances.indexOf(passe ? Math.max(...distances) : Math.min(...distances))];
+        }));
+      }
+
+      function traverseeArriveeAdverse() {
+        return state?.rotation?.arrivee === "adverse";
+      }
+
+      /** Le joueur qui possède ce gardien (ou ses villages, en équipe). */
+      function traverseeJoueurDe(g) {
+        return state.players[proprietaireGardien(g)] || state.players[g.player];
+      }
+
+      /** Villages où ce joueur peut arriver en étant parti de `depart`
+       *  (index d'un de ses villages). */
+      function traverseeVillagesArrivee(joueur, depart) {
+        if (traverseeArriveeAdverse()) {
+          return state.players.filter(p => !memeEquipe(p.id, joueur.id)).flatMap(p => villagesForPlayer(p));
+        }
+        return villagesForPlayer(joueur).filter((_, i) => i !== depart);
+      }
+
+      function traverseeCasesArrivee(joueur, depart) {
+        return traverseeVillagesArrivee(joueur, depart).flatMap(v => cornerCrownCellsForVillage(v));
       }
 
       function traverseeGardiens(source = state) {
@@ -45217,11 +45312,14 @@
         const apres = {};
         let arrive = null;
         traverseeGardiens().forEach(g => {
-          const joueur = state.players[proprietaireGardien(g)] || state.players[g.player];
+          const joueur = traverseeJoueurDe(g);
           const ici = traverseeVillageDe(joueur, g.r, g.c);
           const depart = avant[g.id];
-          if (ici >= 0 && depart !== undefined && depart !== ici && !arrive) arrive = g;
-          apres[g.id] = ici >= 0 ? (depart !== undefined && depart !== ici ? depart : ici) : depart;
+          const arrivee = depart !== undefined
+            && traverseeCasesArrivee(joueur, depart).some(([r, c]) => r === g.r && c === g.c);
+          if (arrivee && !arrive) arrive = g;
+          // Un départ n'est remplacé que par un autre départ, jamais par l'arrivée.
+          apres[g.id] = ici >= 0 && !arrivee ? ici : depart;
           if (apres[g.id] === undefined) delete apres[g.id];
         });
         const change = Object.keys(apres).length !== Object.keys(avant).length
@@ -45241,7 +45339,9 @@
         triggerScoreAnimation(gagnant.id);
         playVictoryCelebration(gagnant.id);
         setTimeout(() => showVictory(gagnant,
-          `${gagnant.name} a traversé l’archipel d’un village à l’autre.`), 1500);
+          traverseeArriveeAdverse()
+            ? `${gagnant.name} a traversé l’archipel jusqu’à un village adverse.`
+            : `${gagnant.name} a traversé l’archipel d’un village à l’autre.`), 1500);
       }
 
       /* Les noyaux de règles : partie réelle, self-play et planner. */
@@ -45293,15 +45393,14 @@
       /** Distance qui reste au gardien : jusqu'à son arrivée s'il est en
        *  route, sinon jusqu'à un de ses villages plus la traversée entière. */
       function traverseeReste(g) {
-        const joueur = state.players[proprietaireGardien(g)] || state.players[g.player];
+        const joueur = traverseeJoueurDe(g);
         const villages = villagesForPlayer(joueur);
-        if (villages.length < 2) return Infinity;
+        if (!villages.length || !traverseeVillagesArrivee(joueur, 0).length) return Infinity;
         const depart = state.rotation.enRoute?.[g.id];
-        if (depart !== undefined) {
-          const cibles = villages.filter((_, i) => i !== depart).flatMap(v => cornerCrownCellsForVillage(v));
-          return traverseeDistance(g.r, g.c, cibles);
-        }
-        const traversee = Math.abs(villages[0].r - villages[1].r) + Math.abs(villages[0].c - villages[1].c) - 2;
+        if (depart !== undefined) return traverseeDistance(g.r, g.c, traverseeCasesArrivee(joueur, depart));
+        // De village à village, sans les deux cases d'angle déjà franchies.
+        const traversee = Math.min(...traverseeVillagesArrivee(joueur, 0)
+          .map(v => Math.abs(villages[0].r - v.r) + Math.abs(villages[0].c - v.c))) - 2;
         return traverseeDistance(g.r, g.c, villages.flatMap(v => cornerCrownCellsForVillage(v))) + traversee;
       }
 
@@ -45386,7 +45485,9 @@
         const manches = state.rotation.manches || TRAVERSEE_MANCHES;
         if (state.turn === 1 && !state.rotation.annonce) {
           state.rotation.annonce = true;
-          setTimeout(() => showToast(`Rotation · Traversée : fais entrer un gardien dans un de tes villages, puis amène-le dans ton autre village. ${manches} manches.`), 1400);
+          setTimeout(() => showToast(`Rotation · Traversée : ${state.rotation.setup
+            ? "tes coureurs portent déjà la flamme"
+            : "fais entrer un gardien dans un de tes villages"}, ${traverseeArriveeAdverse() ? "amène-le dans un village adverse" : "puis amène-le dans ton autre village"}. ${manches} manches.`), 1400);
         } else if (state.round === manches && debutDeManche() && !state.rotation.derniereManche) {
           state.rotation.derniereManche = true;
           setTimeout(() => showToast("Dernière manche : le gardien le plus près de son arrivée l’emporte."), 1200);
@@ -45433,17 +45534,14 @@
         const intentions = traverseeIntentionsBase(playerId, gardien);
         if (!butTraversee()) return intentions;
         const joueur = state.players[proprietaireGardien(gardien)] || state.players[playerId];
-        const villages = villagesForPlayer(joueur);
         const depart = state.rotation.enRoute?.[gardien.id];
-        const cibles = villages.filter((_, i) => depart === undefined || i !== depart)
-          .flatMap(v => cornerCrownCellsForVillage(v)).filter(([r, c]) => isLand(r, c));
+        const cibles = (depart === undefined
+          ? villagesForPlayer(joueur).flatMap(v => cornerCrownCellsForVillage(v))
+          : traverseeCasesArrivee(joueur, depart)).filter(([r, c]) => isLand(r, c));
         if (cibles.length) intentions.push({ but: depart === undefined ? "depart" : "arrivee", cibles });
         const barrage = [];
         traverseeGardiens().filter(g => !memeEquipe(g.player, playerId) && state.rotation.enRoute?.[g.id] !== undefined).forEach(g => {
-          const sien = state.players[proprietaireGardien(g)] || state.players[g.player];
-          villagesForPlayer(sien).forEach((v, i) => {
-            if (i !== state.rotation.enRoute[g.id]) cornerCrownCellsForVillage(v).filter(([r, c]) => isLand(r, c)).forEach(x => barrage.push(x));
-          });
+          barrage.push(...traverseeCasesArrivee(traverseeJoueurDe(g), state.rotation.enRoute[g.id]).filter(([r, c]) => isLand(r, c)));
         });
         if (barrage.length) intentions.push({ but: "barrage", cibles: barrage });
         return intentions;
@@ -45525,15 +45623,15 @@
             visual.traverseeFlamme = null;
           }
         });
-        // Villages d'arrivée allumés.
+        // Villages d'arrivée allumés ; un coureur choisi n'allume que la sienne.
         const cibles = [];
         if (actif) {
-          traverseeGardiens().forEach(g => {
+          const choisi = enRoute[state.selectedCharId] !== undefined ? state.selectedCharId : null;
+          traverseeGardiens().filter(g => choisi === null || g.id === choisi).forEach(g => {
             const depart = enRoute[g.id];
             if (depart === undefined) return;
-            const joueur = state.players[proprietaireGardien(g)] || state.players[g.player];
-            villagesForPlayer(joueur).forEach((v, i) => {
-              if (i === depart) return;
+            const joueur = traverseeJoueurDe(g);
+            traverseeVillagesArrivee(joueur, depart).forEach(v => {
               const cle = `${v.r},${v.c}`;
               if (cibles.some(x => x.cle === cle)) return;
               cibles.push({ cle, cases: cornerCrownCellsForVillage(v).filter(([r, c]) => isLand(r, c)), couleur: new THREE.Color(joueur.color || PLAYER_COLORS[joueur.id] || "#ffffff") });
@@ -45573,6 +45671,25 @@
           if (!butTraversee()) return null;
           state.rotation.manches = Math.max(1, Number(n) || TRAVERSEE_MANCHES);
           return state.rotation.manches;
+        },
+        /* Banc (scripts/verif-traversee.js) : un départ de self-play converti
+           en partie de Traversée. */
+        depart(json, { arrivee = null, depart = null, setup = null } = {}) {
+          return withSimulatedState(JSON.parse(json), () => {
+            if (setup) applyStartingBoardMode("symmetric", setup);
+            state.rotation = null;
+            rotationInstaller({ but: "traversee", couches: [], arrivee, depart });
+            rotationOuvertureSansIle();
+            return snapshotState();
+          });
+        },
+        /* Banc : pose un gardien et rend l'état, départs et arrivée jugés. */
+        poser(json, id, r, c) {
+          return withSimulatedState(JSON.parse(json), () => {
+            Object.assign(state.characters.find(g => g.id === id), { r, c });
+            traverseeApres();
+            return JSON.parse(snapshotState());
+          });
         },
         evaluer: playerId => (butTraversee() ? Math.round(traverseeEvaluer(playerId)) : null)
       };
@@ -76666,7 +76783,7 @@
             state.islandPlacedThisTurn = islandLimitReachedForPlayer(0) || poseImpossiblePour(0);
             state.centerCrownTakenThisTurn = false;
             faireEntrerCouronnesEnAttente();
-            if (rotation) rotationOuvertureBalises();
+            if (rotation) rotationOuvertureSansIle();
             state.phase = "ACTION_SELECT";
             return snapshotState();
           });
