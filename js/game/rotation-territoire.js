@@ -9,15 +9,21 @@
            de tes îles (côte à côte). Couper la chaîne adverse lui fait perdre tout ce qui est
            au-delà. Le décompte A (toutes les cases de tes îles) reste
            disponible pour comparer : state.rotation.comptage = "cases".
+         — Décompte à chaque tour (choix de Taekun, 2026-12-28) : au début
+           de ton tour, tu marques autant de points que de cases reliées à
+           tes villages. Compté une seule fois à la fin, le dernier à jouer
+           coupait la chaîne adverse sans riposte et gagnait 23 parties sur
+           30 entre CPU ; cumulé, 13 contre 10.
          — Fin : plus de place pour poser une île, ou au bout de 12 manches.
-           Le plus de cases gagne ; égalité : le plus de gardiens debout,
+           Le plus de points gagne ; égalité : le plus de gardiens debout,
            sinon match nul.
          — Pose classique : une île par tour, qui fait apparaître un gardien.
          — Pas de couronnes (butSansCouronnes, rotation.js).
 
-         Le HUD montre le décompte en direct ; `player.score` n'est écrit
-         qu'à l'ouverture du tour et à la fin (même moment en partie et dans
-         l'anticipation du planner, sinon il croit l'état réel différent).
+         Le HUD montre le total et, en petit, les cases tenues en direct ;
+         `player.score` (le total) n'est écrit qu'à l'ouverture du tour (même
+         moment en partie et dans l'anticipation du planner, sinon il croit
+         l'état réel différent).
          ===================================================================== */
       const TERRITOIRE_MANCHES = 12;
 
@@ -104,16 +110,21 @@
         return (source.players || []).map(p => carte.get(territoireCamp(p.id))?.comptees.size || 0);
       }
 
-      function territoireMettreAJour(source = state) {
-        if (!butTerritoire(source)) return;
-        const scores = territoireScores(source);
-        source.players.forEach((p, i) => { p.score = scores[i]; });
+      /* Ouverture du tour de `player` : son camp marque ses cases reliées.
+         Une seule fois par tour, et rien après la dernière manche. */
+      function territoireDecompter(player) {
+        if (!butTerritoire() || !player || state.winner !== null) return;
+        if ((state.round || 1) > (state.rotation.manches || TERRITOIRE_MANCHES)) return;
+        if (state.rotation.dernierDecompte === state.turn) return;
+        state.rotation = { ...state.rotation, dernierDecompte: state.turn };
+        const cases = territoireScores()[state.players.indexOf(player)] || 0;
+        if (!cases) return;
+        state.players.forEach(p => { if (memeEquipe(p.id, player.id)) p.score = (p.score || 0) + cases; });
       }
 
-      /** Index du vainqueur, ou null (match nul). Égalité de cases : le
+      /** Index du vainqueur, ou null (match nul). Égalité de points : le
        *  plus de gardiens debout. */
       function territoireVainqueur() {
-        territoireMettreAJour();
         const joueurs = gardiensPartages() ? state.players.slice(0, 2) : state.players;
         const debout = id => territoireGardiens().filter(g => memeEquipe(g.player, id)).length;
         const cles = joueurs.map(p => [p.score || 0, debout(p.id)]);
@@ -135,16 +146,16 @@
         if (!gagnant) return;
         const egalite = state.players.some(p => !memeEquipe(p.id, gagnant.id) && (p.score || 0) === (gagnant.score || 0));
         playVictoryCelebration(gagnant.id);
-        setTimeout(() => showVictory(gagnant, `${cause} : ${gagnant.name} tient ${gagnant.score || 0} cases d’archipel reliées à ses villages`
-          + (egalite ? ", à égalité de cases mais avec plus de gardiens debout." : ".")), 1500);
+        setTimeout(() => showVictory(gagnant, `${cause} : ${gagnant.name} a marqué ${gagnant.score || 0} points de territoire`
+          + (egalite ? ", à égalité de points mais avec plus de gardiens debout." : ".")), 1500);
       }
 
       /* Ouverture de tour : décompte, puis fin au bout des manches. */
       const territoireScoreDebutBase = scoreCrownsAtTurnStart;
       scoreCrownsAtTurnStart = function scoreCrownsAtTurnStartTerritoire(player, options = {}) {
         if (!butTerritoire()) return territoireScoreDebutBase(player, options);
-        territoireMettreAJour();
         if (options.immediat || state.winner !== null) return 0;
+        territoireDecompter(player);
         if ((state.round || 1) > (state.rotation.manches || TERRITOIRE_MANCHES)) {
           const v = territoireVainqueur();
           state.winner = v === null ? MATCH_NUL : v;
@@ -164,15 +175,17 @@
         territoireFin(plateauSansPlace() ? "Plus aucune île ne peut être posée" : `${currentPlayer()?.name || "Un joueur"} ne peut plus poser d’île`);
       };
 
-      /* HUD : une petite île à la couleur du camp, puis le nombre de cases. */
+      /* HUD : une petite île à la couleur du camp, le total des points,
+         puis en petit les cases tenues, qui seront marquées au début du
+         prochain tour du joueur. */
       const territoireScoreHudBase = rotationScoreHud;
       rotationScoreHud = function rotationScoreHudTerritoire(joueur) {
         if (!butTerritoire() || !joueur) return territoireScoreHudBase(joueur);
         const couleur = joueur.color || PLAYER_COLORS[joueur.id] || "#e8c98a";
-        const enDirect = territoireScores()[state.players.indexOf(joueur)] ?? (joueur.score || 0);
-        return `<span class="hud-v2-balises-score hud-v2-territoire-score" title="Cases d’archipel reliées à tes villages">`
+        const enDirect = territoireScores()[state.players.indexOf(joueur)] ?? 0;
+        return `<span class="hud-v2-balises-score hud-v2-territoire-score" title="Points marqués · cases reliées à tes villages, marquées au début de ton tour">`
           + `<span class="hud-v2-territoire-icone" aria-hidden="true" style="--camp:${couleur}"></span>`
-          + `<b>${enDirect}</b></span>`;
+          + `<b>${joueur.score || 0}</b><small class="hud-v2-territoire-direct">+${enDirect}</small></span>`;
       };
 
       /* Annonces : premier tour, puis dernière manche. */
@@ -183,10 +196,10 @@
         const manches = state.rotation.manches || TERRITOIRE_MANCHES;
         if (state.turn === 1 && !state.rotation.annonce) {
           state.rotation.annonce = true;
-          setTimeout(() => showToast(`Rotation · Territoire : une île est à qui a le plus de gardiens dessus. Seules comptent tes îles reliées à tes villages. ${manches} manches.`), 1400);
+          setTimeout(() => showToast(`Rotation · Territoire : une île est à qui a le plus de gardiens dessus. Au début de ton tour, chaque case de tes îles reliée à tes villages te rapporte 1 point. ${manches} manches.`), 1400);
         } else if (state.round === manches && debutDeManche() && !state.rotation.derniereManche) {
           state.rotation.derniereManche = true;
-          setTimeout(() => showToast("Dernière manche : chaque case compte."), 1200);
+          setTimeout(() => showToast("Dernière manche : le dernier décompte de chacun approche."), 1200);
         }
         return resultat;
       };
