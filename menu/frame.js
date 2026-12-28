@@ -619,7 +619,9 @@
   function iaDe(values){ return ({ai24:[2,4],ai234:[2,3,4]})[values.seats]||[]; }
 
   function duelHeader(mode,values){
-    const [chiffre,titre,sous]=C_FICHE[mode]||['',cfg[mode]?.label||'',''];
+    let [chiffre,titre,sous]=C_FICHE[mode]||['',cfg[mode]?.label||'',''];
+    // Un village par joueur : pas d'équipes (gardiensPartages, rules-core.js).
+    if(mode==='team'&&values.villages==='solo') sous='Quatre joueurs, chacun pour soi. Pour jouer en équipes : villages en diagonale.';
     const camps=mode==='solo'?`<div class="c-camps">
         <div class="c-camp c-or"><img src="../assets/collection/heros-knight.webp" alt=""><div><small>Chevalier d’or</small><b>Toi</b></div></div>
         <div class="c-camp c-vi"><img src="../assets/collection/heros-skeleton-mage.webp" alt=""><div><small>Mage violet</small><b>CPU · ${safeText(cCourt(controlByKey(mode,'difficulty'),values.difficulty))}</b></div></div>
@@ -1021,7 +1023,7 @@
   function openRules(){
     resetModalView();
     modalTitle.textContent='RÈGLES D’ILYOS';
-    modalBody.innerHTML=`<div class="rules-grid"><section><b>OBJECTIF</b><p>Validez 3 couronnes avant votre adversaire.</p></section><section><b>VOTRE TOUR</b><p>Posez une île, puis utilisez vos actions de déplacement, poussée et magie.</p></section><section><b>COURONNES</b><p>Récupérez, transmettez et ramenez les couronnes jusqu’à votre zone de validation.</p></section><section><b>2 CONTRE 2</b><p>Les deux partenaires partagent le même score. La première équipe à 3 couronnes gagne.</p></section></div>`;
+    modalBody.innerHTML=`<div class="rules-grid"><section><b>OBJECTIF</b><p>Validez 3 couronnes avant votre adversaire.</p></section><section><b>VOTRE TOUR</b><p>Posez une île, puis utilisez vos actions de déplacement, poussée et magie.</p></section><section><b>COURONNES</b><p>Récupérez, transmettez et ramenez les couronnes jusqu’à votre zone de validation.</p></section><section><b>2 CONTRE 2</b><p>Villages en diagonale : les partenaires partagent gardiens, couronnes et score. Un village par joueur : chacun joue pour soi.</p></section></div>`;
     modal.classList.add('open');
   }
   /* Les crédits. Les packs KayKit sont libres d'usage mais leur auteur mérite
