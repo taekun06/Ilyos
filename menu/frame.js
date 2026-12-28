@@ -603,45 +603,39 @@
     return '';
   }
 
-  function difficultyLevel(value){ return ({easy:1,normal:2,hard:3,expert:4})[value]||1; }
-  function difficultyLights(value){
-    const level=difficultyLevel(value);
-    return `<div class="difficulty-lights" aria-label="Niveau ${level} sur 4">${[1,2,3,4].map(i=>`<i class="${i<=level?'on':''}"></i>`).join('')}</div>`;
-  }
-
-  function duelContext(mode,values){
-    if(mode==='solo') return {kicker:'DUEL CONTRE LE CPU',leftTop:'CHEVALIER OR',leftBottom:'VOUS',rightTop:'MAGE VIOLET',rightBottom:labelFor(mode,'difficulty',values.difficulty)};
-    if(mode==='duel') return {kicker:'FACE À FACE LOCAL',leftTop:'CHEVALIER OR',leftBottom:values.name1||'JOUEUR 1',rightTop:'MAGE VIOLET',rightBottom:values.name2||'JOUEUR 2'};
-    if(mode==='team'){
-      const ia=({ai24:[2,4],ai234:[2,3,4]})[values.seats]||[];
-      const nom=i=>ia.includes(i)?'IA':(values['name'+i]||'J'+i);
-      return {kicker:'BATAILLE D’ÉQUIPES',leftTop:'ÉQUIPE OR',leftBottom:`${nom(1)} + ${nom(3)}`,rightTop:'ÉQUIPE VIOLETTE',rightBottom:`${nom(2)} + ${nom(4)}`};
-    }
-    return {kicker:values.role==='guest'?'REJOINDRE UN DUEL':'OUVRIR UN DUEL',leftTop:'CHEVALIER OR',leftBottom:values.name1||'VOUS',rightTop:'MAGE VIOLET',rightBottom:values.role==='guest'?'HÔTE':'INVITÉ'};
-  }
+  /* Menu C : la fiche de partie (titre, camps, réglages en boutons côte à
+     côte). Les flèches ‹ › restent dans le DOM, masquées : la manette et
+     stepControl() passent toujours par elles. */
+  const C_FICHE={
+    solo:['I','Solo','Un duel contre le CPU, à ton rythme.'],
+    duel:['II','Duel local','Deux joueurs face à face, sur le même appareil.'],
+    team:['III','2 contre 2','Deux équipes, des places tenues par le CPU si besoin.']
+  };
+  const C_LIBELLE={board:'Plateau',size:'Taille',timer:'Temps par tour',difficulty:'CPU',seats:'Ordinateurs',villages:'Villages',role:'Session'};
+  const C_COURT={
+    board:{classic:'Classique',symmetric:'Symétrique',custom:'Perso'},
+    size:{'11':'11 × 11','13':'13 × 13'},
+    timer:{'0':'Libre','60':'1 min','120':'2 min','180':'3 min','300':'5 min'},
+    difficulty:{easy:'Facile',normal:'Normal',hard:'Difficile',expert:'Expert'},
+    seats:{none:'Aucun',ai24:'J2 et J4',ai234:'Trois'},
+    villages:{solo:'Un par joueur',team:'Diagonale',teamSimul:'À deux'},
+    role:{host:'Créer',guest:'Rejoindre'}
+  };
+  const C_NOTE={
+    villages:{team:'Les coéquipiers partagent villages, gardiens et couronnes.',teamSimul:'Diagonale, et les deux coéquipiers jouent leur tour en même temps (essai).'},
+    board:{symmetric:'Le même départ en miroir pour les deux camps.',custom:'Compose toi-même le plateau de départ.'}
+  };
+  const cSegAvant={};
+  function cCourt(control,value){ return C_COURT[control.key]?.[String(value)] || optionLabel(control,value); }
+  function iaDe(values){ return ({ai24:[2,4],ai234:[2,3,4]})[values.seats]||[]; }
 
   function duelHeader(mode,values){
-    const c=cfg[mode];
-    const ctx=duelContext(mode,values);
-    return `<div class="duel-panel-head">
-      <div class="duelist duelist-gold"><span class="duelist-gem"></span><small>${safeText(ctx.leftTop)}</small><b>${safeText(ctx.leftBottom)}</b></div>
-      <div class="duel-medallion"><span class="duel-spark">✦</span><b>${safeText(c.label)}</b><small>${safeText(ctx.kicker)}</small></div>
-      <div class="duelist duelist-violet"><span class="duelist-gem"></span><small>${safeText(ctx.rightTop)}</small><b>${safeText(ctx.rightBottom)}</b></div>
-    </div>`;
-  }
-
-  function recap(mode,values){
-    const items=[];
-    if(values.board!=null && mode!=='team') items.push(['PLATEAU',labelFor(mode,'board',values.board)]);
-    if(values.size!=null) items.push(['TAILLE',labelFor(mode,'size',values.size)]);
-    if(values.timer!=null) items.push(['TOUR',labelFor(mode,'timer',values.timer)]);
-    if(mode==='solo') items.push(['CPU',labelFor(mode,'difficulty',values.difficulty)]);
-    if(mode==='team'&&values.seats&&values.seats!=='none') items.push(['CPU',labelFor(mode,'difficulty',values.difficulty)]);
-    if(mode==='team'&&(values.villages==='team'||values.villages==='teamSimul')) items.push(['GARDIENS','EN COMMUN']);
-    if(mode==='team'&&values.villages==='teamSimul') items.push(['TOUR','À DEUX EN MÊME TEMPS']);
-    if(mode==='team') items.push(['OBJECTIF','3 COURONNES']);
-    if(mode==='online') items.push(['SESSION',values.role==='guest'?'REJOINDRE':'CRÉER']);
-    return `<div class="match-recap">${items.map(([k,v])=>`<span><small>${safeText(k)}</small><b>${safeText(v)}</b></span>`).join('')}</div>`;
+    const [chiffre,titre,sous]=C_FICHE[mode]||['',cfg[mode]?.label||'',''];
+    const camps=mode==='solo'?`<div class="c-camps">
+        <div class="c-camp c-or"><img src="../assets/collection/heros-knight.webp" alt=""><div><small>Chevalier d’or</small><b>Toi</b></div></div>
+        <div class="c-camp c-vi"><img src="../assets/collection/heros-skeleton-mage.webp" alt=""><div><small>Mage violet</small><b>CPU · ${safeText(cCourt(controlByKey(mode,'difficulty'),values.difficulty))}</b></div></div>
+      </div>`:'';
+    return `<div class="c-fiche-tete"><span class="c-chiffre" aria-hidden="true">${chiffre}</span><h2>${safeText(titre)}</h2><p class="c-st">${safeText(sous)}</p>${camps}</div>`;
   }
 
   function editableField(control,values,extra=''){
@@ -652,38 +646,39 @@
     return `<div class="field editable-field ${extra}" data-key="${control.key}"><div class="label">${control.label}</div><div class="control editable-control"><input class="value editable-value" data-edit="${control.key}" data-kind="${control.kind||'text'}" maxlength="${isCode?8:18}" value="${value}" placeholder="${placeholder}" autocomplete="off" spellcheck="false"></div></div>`;
   }
 
-  function selectorField(control,values,extra=''){
+  function selectorField(control,values,extra='',classes='field selector-field',cadre='control'){
     const fixed=!!control.fixed || (control.options||[]).length<2;
-    return `<div class="field selector-field ${extra}" data-key="${control.key}"><div class="label">${control.label}</div><div class="control"><button type="button" data-step="-1" data-key="${control.key}" ${fixed?'disabled':''} aria-label="Précédent">‹</button><div class="value"><span class="value-text">${safeText(optionLabel(control,values[control.key]))}</span></div><button type="button" data-step="1" data-key="${control.key}" ${fixed?'disabled':''} aria-label="Suivant">›</button></div></div>`;
+    const cur=String(values[control.key]);
+    const opts=(control.options||[]).map(([v])=>String(v));
+    const i=Math.max(0,opts.indexOf(cur));
+    const boutons=opts.map(v=>`<button type="button" class="c-opt${v===cur?' on':''}" data-set="${safeText(v)}" ${fixed?'disabled':''} aria-pressed="${v===cur}">${safeText(cCourt(control,v))}</button>`).join('');
+    const note=C_NOTE[control.key]?.[cur];
+    return `<div class="${classes} c-champ ${extra}" data-key="${control.key}"><div class="label c-l"><span>${safeText(C_LIBELLE[control.key]||control.label)}</span><b>${safeText(cCourt(control,cur))}</b><span class="value-text" hidden>${safeText(optionLabel(control,cur))}</span></div><div class="${cadre} c-seg" style="--n:${opts.length};--i:${i}"><button type="button" class="c-pas" data-step="-1" data-key="${control.key}" ${fixed?'disabled':''} aria-label="Précédent" tabindex="-1">‹</button><i class="c-bul" aria-hidden="true"></i>${boutons}<button type="button" class="c-pas" data-step="1" data-key="${control.key}" ${fixed?'disabled':''} aria-label="Suivant" tabindex="-1">›</button></div>${note?`<p class="c-note">${safeText(note)}</p>`:''}</div>`;
   }
 
   function difficultyZone(mode,values){
     if(mode!=='solo') return '';
     const control=controlByKey(mode,'difficulty');
-    return `<div class="difficulty-zone" data-key="difficulty">
-      <div class="difficulty-zone-label">DIFFICULTÉ CPU</div>
-      <div class="difficulty-selector">
-        <button type="button" data-step="-1" data-key="difficulty" aria-label="Difficulté précédente">‹</button>
-        <b>${safeText(optionLabel(control,values.difficulty))}</b>
-        <button type="button" data-step="1" data-key="difficulty" aria-label="Difficulté suivante">›</button>
-      </div>
-      ${difficultyLights(values.difficulty)}
-    </div>`;
+    return selectorField(control,values,'','difficulty-zone','difficulty-selector').replace('<span class="value-text" hidden>','<b class="value-text" hidden>').replace(/<\/span><\/div><div class="difficulty-selector/,'</b></div><div class="difficulty-selector');
+  }
+
+  function nomCarte(control,values,couleur,ia){
+    const shown=String(values[control.key]??control.default??'');
+    const n=control.key.replace('name','');
+    const champ=ia
+      ? `<input class="value editable-value" value="CPU" readonly tabindex="-1" aria-label="${safeText(control.label)} : CPU">`
+      : `<input class="value editable-value" data-edit="${control.key}" data-kind="name" maxlength="18" value="${safeText(shown)}" placeholder="NOM" autocomplete="off" spellcheck="false" aria-label="${safeText(control.label)}">`;
+    return `<div class="field editable-field c-nom c-${couleur==='Or'?'or':'vi'}${ia?' c-ia':''}" data-key="${control.key}" data-joueur="${n}"><i></i><div class="control editable-control">${champ}</div><small>${couleur}</small></div>`;
   }
 
   function playerNames(mode,controls,values){
     const names=controls.filter(control=>control.editable&&control.kind==='name');
     if(mode==='duel'&&names.length>=2){
-      return `<div class="duel-name-grid">
-        <div class="duel-name-card gold-name"><div class="guardian-mark">♜</div>${editableField(names[0],values,'compact-name')}</div>
-        <div class="duel-name-card violet-name"><div class="guardian-mark">♝</div>${editableField(names[1],values,'compact-name')}</div>
-      </div>`;
+      return `<div class="c-champ c-joueurs"><div class="c-l"><span>Joueurs</span></div><div class="c-noms">${nomCarte(names[0],values,'Or')}${nomCarte(names[1],values,'Violet')}</div></div>`;
     }
     if(mode==='team'&&names.length>=4){
-      return `<div class="team-name-grid">
-        <div class="team-name-card team-name-gold"><div class="team-name-title">ÉQUIPE OR</div>${editableField(names[0],values,'compact-name')}${editableField(names[2],values,'compact-name')}</div>
-        <div class="team-name-card team-name-violet"><div class="team-name-title">ÉQUIPE VIOLETTE</div>${editableField(names[1],values,'compact-name')}${editableField(names[3],values,'compact-name')}</div>
-      </div>`;
+      const ia=iaDe(values);
+      return `<div class="c-champ c-joueurs"><div class="c-l"><span>Équipes</span></div><div class="c-noms">${nomCarte(names[0],values,'Or')}${nomCarte(names[1],values,'Violet',ia.includes(2))}${nomCarte(names[2],values,'Or',ia.includes(3))}${nomCarte(names[3],values,'Violet',ia.includes(4))}</div></div>`;
     }
     return names.map(control=>editableField(control,values)).join('');
   }
@@ -705,6 +700,7 @@
     const values=ensureSelections(mode);
     const controls=c.controls||[];
     duel.dataset.mode=mode;
+    duel.classList.toggle('c-fiche',mode!=='online');
     document.body.dataset.duelMode=mode;
     if(mode==='online'){
       renderEnLigne();
@@ -724,11 +720,26 @@
     const names=playerNames(mode,controls,values);
 
     panel.innerHTML=`${duelHeader(mode,values)}
-      <div class="duel-panel-body">${renderedControls}${names}</div>
-      ${difficultyZone(mode,values)}
-      ${recap(mode,values)}
-      <div class="dots">${[0,1,2,3].map(i=>`<span class="dot ${i===c.dot?'on':''}"></span>`).join('')}</div>`;
+      <div class="duel-panel-body">${renderedControls}${difficultyZone(mode,values)}${names}</div>`;
     panel.dataset.mode=mode;
+
+    /* Le curseur doré glisse de l'ancienne valeur à la nouvelle. */
+    panel.querySelectorAll('.c-seg').forEach(seg=>{
+      const cle=mode+':'+seg.closest('[data-key]').dataset.key, i=seg.style.getPropertyValue('--i');
+      const avant=cSegAvant[cle];
+      cSegAvant[cle]=i;
+      if(avant==null||avant===i) return;
+      seg.style.setProperty('--i',avant);
+      void seg.offsetWidth;
+      seg.style.setProperty('--i',i);
+    });
+    panel.querySelectorAll('[data-set]').forEach(btn=>btn.addEventListener('click',()=>{
+      const key=btn.closest('[data-key]').dataset.key;
+      if(String(ensureSelections(selectedMode)[key])===btn.dataset.set) return;
+      selections[selectedMode][key]=btn.dataset.set;
+      render(selectedMode,false);
+      notifySettings();
+    }));
 
     panel.querySelectorAll('[data-step]').forEach(btn=>btn.addEventListener('click',()=>{
       const control=controls.find(item=>item.key===btn.dataset.key);

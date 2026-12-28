@@ -110,7 +110,7 @@ test('une partie solo gagnée rapporte de l’XP, affichée et enregistrée', as
   const menu = page.frameLocator('iframe[src*="menu/frame.html"]');
   await expect(menu.locator('#profilBadge')).toHaveText(/NIVEAU/, { timeout: 45000 });
 
-  await menu.locator('[data-mode="solo"]').first().click();
+  await menu.locator('[data-mode="solo"]').first().dispatchEvent('click');
   await menu.locator('text=AFFRONTER LE CPU').first().click();
   await page.waitForSelector('#gameScreen:not(.hidden)', { timeout: 40000 });
   await page.waitForFunction(() => !!window.ILYOS_TEST?.joueurCourant?.(), null, { timeout: 60000 });
@@ -183,7 +183,7 @@ test('collection : déblocage par niveau, équipement porté en partie', async (
   expect(r.equipe).toBe(true);
 
   const menu = page.frameLocator('iframe[src*="menu/frame.html"]');
-  await menu.locator('[data-mode="solo"]').first().click();
+  await menu.locator('[data-mode="solo"]').first().dispatchEvent('click');
   await menu.locator('text=AFFRONTER LE CPU').first().click();
   await page.waitForSelector('#gameScreen:not(.hidden)', { timeout: 40000 });
   await page.waitForFunction(() => !!window.ILYOS_TEST?.joueurCourant?.(), null, { timeout: 60000 });

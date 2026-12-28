@@ -8,7 +8,7 @@ async function regler(menu, cle, valeur) {
   const champ = menu.locator(`.selector-field[data-key="${cle}"]`);
   for (let i = 0; i < 6; i++) {
     if ((await champ.locator('.value-text').textContent()).trim() === valeur) return;
-    await champ.locator('[data-step="1"]').click();
+    await champ.locator('[data-step="1"]').dispatchEvent('click');
   }
   throw new Error(`${cle} : valeur ${valeur} introuvable`);
 }
@@ -18,11 +18,14 @@ test("2 contre 2 : deux humains contre deux IA, villages d'équipe", async ({ pa
   page.on('pageerror', erreur => incidents.push(erreur.message));
   await page.goto('/');
   const menu = page.frameLocator('iframe[src*="menu/frame.html"]');
-  await menu.locator('[data-mode="team"]').first().click();
+  await menu.locator('[data-mode="team"]').first().dispatchEvent('click');
   await regler(menu, 'seats', 'J2 + J4 (2 CONTRE IA)');
   await regler(menu, 'difficulty', 'EXPERT');
   await regler(menu, 'villages', 'DIAGONALE D’ÉQUIPE');
-  await expect(menu.locator('.duelist-violet b')).toHaveText('IA + IA');
+  // Les places du CPU (J2 et J4) sont marquées « CPU » dans la fiche.
+  await expect(menu.locator('.c-nom[data-joueur="2"] input')).toHaveValue('CPU');
+  await expect(menu.locator('.c-nom[data-joueur="4"] input')).toHaveValue('CPU');
+  await expect(menu.locator('.c-nom[data-joueur="3"] input')).not.toHaveValue('CPU');
   if (process.env.ILYOS_CAPTURE) await page.screenshot({ path: process.env.ILYOS_CAPTURE });
   await menu.locator('text=LANCER LE 2 CONTRE 2').first().click();
   await page.waitForSelector('#gameScreen:not(.hidden)', { timeout: 40000 });
