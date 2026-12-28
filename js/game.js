@@ -50549,7 +50549,7 @@
          — DUEL SUR PLACE : en entrant dans l'arène d'un rival, ses gardiens
            se lèvent et la partie reprend ses vraies règles (cartes, CPU), sur
            le terrain tel qu'on l'a laissé. Pas de pose d'île. Gagné : un
-           porteur de ta troupe passe la Porte (point validé au début de ton
+           porteur de ta troupe passe la Porte ou atteint le sanctuaire (point validé au début de ton
            tour, comme au village). Perdu : le
            rival ramène la couronne chez lui. On reprend
            alors juste avant l'arène.
@@ -51064,6 +51064,14 @@
           return av.porte.map(([r, c]) => [r, c]);
         }
         return aventureCasesVillageBase(village);
+      };
+      // Un rival à la Porte n'interdit pas le sanctuaire, et l'inverse.
+      const aventureCasesDeBase = villageCellsContaining;
+      villageCellsContaining = function villageCellsContainingAventure(player, r, c) {
+        const cases = aventureCasesDeBase(player, r, c);
+        if (!cases || !aventureDuel() || player?.id !== 0) return cases;
+        const estPorte = p => avRegion().rival.porte.some(q => q[0] === p[0] && q[1] === p[1]);
+        return cases.filter(p => estPorte(p) === estPorte([r, c]));
       };
       // Un seul point décide du duel (aussi dans les calculs du CPU).
       const aventureScoreBase = scoreCrownForPlayer;
@@ -52058,6 +52066,13 @@
         setTimeout(() => avCommencerDuel(), 2100);
       }
 
+      // Là où la couronne décide du duel : la Porte, et le sanctuaire derrière
+      // elle (aux Brisants, on peut l'atteindre sans passer la Porte).
+      function avBut() {
+        const sanctuaire = avIleDeCle(avRegion().sanctuaire)?.cells || [];
+        return [...avRegion().rival.porte, ...sanctuaire].map(([r, c]) => [r, c]);
+      }
+
       function avCommencerDuel() {
         avOccupe = false;
         document.getElementById("avBandeau")?.remove();
@@ -52066,7 +52081,7 @@
         state.characters = state.characters.filter(g => !g.avEtranger);
         const heros = avHeros();
         state.players[1].aiDifficulty = AV.defaites >= 2 ? "easy" : avRegion().rival.niveau;
-        avMajRegle({ fissures: state.islands.filter(avFissuree).map(is => is.id), foulees: [], moulins: avMoulins().map(([ile, [r, c]]) => ({ id: ile.id, r, c })), vents: avVents().filter(v => v.arene), duel: true, releve: [], tombes: [], rattrape: false, entree: [heros.r, heros.c] });
+        avMajRegle({ fissures: state.islands.filter(avFissuree).map(is => is.id), foulees: [], moulins: avMoulins().map(([ile, [r, c]]) => ({ id: ile.id, r, c })), vents: avVents().filter(v => v.arene), duel: true, porte: avBut(), releve: [], tombes: [], rattrape: false, entree: [heros.r, heros.c] });
         state.players.forEach(p => { p.score = 0; p.hand = []; p.discard = []; p.deck = createDeck(p.id); p.stash = { MOVE: 0, PUSH: 0, MAGIC: 0 }; });
         state.winner = null;
         state.currentPlayer = 0;
