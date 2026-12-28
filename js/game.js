@@ -67675,7 +67675,8 @@
             border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: #eef3ff; }
           #bouclesCalque .bc-btn.principal { background: linear-gradient(180deg,#ffdc8a,#e9b04a); color: #1d2233; border-color: #ffdc8a; }
           #bouclesCalque button:focus-visible { outline: 3px solid #9ec6ff; outline-offset: 2px; }
-          body.boucles-mode #ov2End.bc-a-finir { box-shadow: 0 0 0 2px rgba(255,210,122,.85), 0 0 22px rgba(255,210,122,.45) !important; }
+          body.boucles-mode #ov2End#ov2End#ov2End.bc-a-finir { border-color: #ffdc8a !important;
+            box-shadow: 0 0 0 2px rgba(255,210,122,.9), 0 0 24px rgba(255,210,122,.6) !important; }
           #bouclesCalque .bc-pouls { animation: bcPouls .9s ease-out 1; }
           @keyframes bcPouls { 0% { box-shadow: 0 0 0 0 rgba(255,210,122,.55); } 100% { box-shadow: 0 0 0 14px rgba(255,210,122,0); } }
           @media (max-width: 700px) {
