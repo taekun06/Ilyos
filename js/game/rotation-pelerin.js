@@ -14,6 +14,14 @@
            pour poser, ou 14 manches. Gagne le camp dont un village est le
            plus près du pèlerin ; égalité : match nul.
 
+         — Départ « Chemin » (28/12) : un plateau préparé, en miroir. Une allée
+           part du sanctuaire vers chaque bord ; au bout, un côté mène chez
+           l'un, l'autre côté chez l'autre. Il manque une île à chaque
+           branche : dès le premier tour, on choisit entre pousser, se
+           poster au carrefour ou bâtir sa branche (la pose est facultative et
+           coûte 2 cartes). Départ « Libre » :
+           plateau vide, comme avant.
+
          Le pèlerin est un personnage de `state.characters` (player -1,
          creature "pelerin") : déplacements bloqués, poussées, chutes et
          rotations d'île le traitent comme une pièce du plateau, et le
@@ -25,6 +33,37 @@
       /* Cases parcourues à chaque fin de tour (24/12 : 1 case rendait les
          parties trop lentes à démarrer, 9 cases du sanctuaire aux villages). */
       const PELERIN_PAS = 2;
+
+      /* Départ « Chemin » : la moitié du joueur 1, l'autre est son miroir
+         (buildSymmetricPreset, comme les duels symétriques). Une disposition
+         par taille : étirée du 11×11 au 13×13, l'allée ne touchait plus le
+         sanctuaire. */
+      const PELERIN_CHEMIN = {
+        11: {
+          iles: [
+            [[0, 1], [1, 1], [1, 2]],
+            [[10, 9], [9, 9], [9, 8]],
+            [[3, 1], [3, 2], [4, 1], [4, 2]],
+            [[7, 9], [7, 8], [6, 9], [6, 8]],
+            [[5, 1], [5, 2], [5, 3]],
+            [[3, 4], [4, 4], [4, 3]],
+            [[7, 6], [6, 6], [6, 7]]
+          ],
+          gardiens: [[1, 1], [9, 9], [4, 3]]
+        },
+        13: {
+          iles: [
+            [[0, 1], [1, 1], [1, 2]],
+            [[12, 11], [11, 11], [11, 10]],
+            [[3, 1], [4, 1], [5, 1], [5, 2]],
+            [[9, 11], [8, 11], [7, 11], [7, 10]],
+            [[6, 1], [6, 2], [6, 3], [6, 4]],
+            [[5, 5], [5, 4], [5, 3]],
+            [[7, 7], [7, 8], [7, 9]]
+          ],
+          gardiens: [[1, 1], [11, 11], [5, 3]]
+        }
+      };
 
       function butPelerin(source = state) {
         return source?.rotation?.but === "pelerin";
@@ -52,9 +91,28 @@
         state.characters.push({ id: n === 1 ? "pelerin" : `pelerin-${n}`, player: -1, creature: "pelerin", r, c });
       }
 
+      function pelerinMettreEnPlaceChemin() {
+        const depart = PELERIN_CHEMIN[GRID];
+        if (!state || state.players.length !== 2 || !depart) return;
+        const { islands, characters } = buildSymmetricPreset(depart.iles, depart.gardiens, GRID);
+        // fromSetup : ces îles ne comptent pas dans les îles posées du joueur.
+        state.islands = islands.map((ile, i) => ({ ...ile, fromSetup: true, visualVariant: i % ISLAND_VISUAL_VARIANTS.length }));
+        state.characters = characters;
+        state.nextIslandId = Math.max(...islands.map(ile => ile.id)) + 1;
+        state.nextCharId = 200;
+        /* Pose facultative, à 2 cartes : avec la pose obligatoire, ce plateau
+           déjà garni était plein vers le tour 18, avant que le pèlerin
+           n'arrive (6 parties d'Expert sur 9, bancs du 28/12). */
+        state.rules = { ...(state.rules || {}), ilesPayantes: true };
+      }
+
       /* Appelé par rotationInstaller (rotation.js). */
-      function pelerinInstaller() {
-        Object.assign(state.rotation, { manches: PELERIN_MANCHES, pelerinDir: null, pelerinNumero: 0 });
+      function pelerinInstaller(variante = null) {
+        Object.assign(state.rotation, {
+          manches: PELERIN_MANCHES, pelerinDir: null, pelerinNumero: 0,
+          ...(variante === "chemin" ? { variante: "chemin" } : {})
+        });
+        if (variante === "chemin") pelerinMettreEnPlaceChemin();
         state.rules = { ...(state.rules || {}), disableSecondCrown: true };
         rotationRangerCouronnes();
         if (!pelerinPerso()) pelerinPoser();
@@ -290,7 +348,7 @@
         if (state.turn === 1 && !state.rotation.annonce) {
           state.rotation.annonce = true;
           syncKayKitScene?.();
-          setTimeout(() => showToast(`Rotation · Pèlerin : pousse le pèlerin jusqu’à un de tes villages. À chaque fin de tour, il marche de 2 cases dans le sens de sa dernière poussée. ${manches} manches.`), 1400);
+          setTimeout(() => showToast(`Rotation · Pèlerin : pousse le pèlerin jusqu’à un de tes villages. À chaque fin de tour, il marche de 2 cases dans le sens de sa dernière poussée. ${manches} manches.${ilesPayantes() ? " Poser une île est facultatif et coûte 2 cartes." : ""}`), 1400);
         } else if (state.round === manches && debutDeManche() && !state.rotation.derniereManche) {
           state.rotation.derniereManche = true;
           setTimeout(() => showToast("Dernière manche : le village le plus proche du pèlerin l’emporte."), 1200);
