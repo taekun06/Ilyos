@@ -49,13 +49,14 @@ test('aventure solo · Les Brisants, îles fissurées et halte', async ({ page }
   const fissures = await page.evaluate(() => JSON.parse(ILYOS_BENCH.etatComplet()).rules.aventure.fissures.length);
   expect(fissures).toBe(4);
 
-  // Gagné : le chemin jusqu'au sanctuaire existe, et la région se termine.
+  // Gagné : le chemin jusqu'au sanctuaire existe, et la troupe passe à la région suivante.
   await page.evaluate(() => ILYOS_AVENTURE.terminerDuel(true));
   expect((await etat(page)).troupe).toHaveLength(4);
   await clic(page, 12, 4);
   expect((await etat(page)).heros).toEqual([12, 4]);
-  await clic(page, 15, 3);
-  await page.waitForSelector('#avVoile [data-av="rester"]', { timeout: 10000 });
+  await page.evaluate(() => ILYOS_AVENTURE.clic(15, 3));
+  await page.waitForFunction(() => ILYOS_AVENTURE.etat().region === 'moulins' && !ILYOS_AVENTURE.etat().occupe, null, { timeout: 15000 });
+  expect((await etat(page)).troupe).toHaveLength(4);
   expect(erreurs).toEqual([]);
 });
 

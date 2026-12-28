@@ -39,6 +39,12 @@
            l'ouverture du tour qui suit. Trois routes mènent à la berge ; aux
            haltes, on peut toujours revenir (↺) si le chemin s'est effondré.
            L'arène gagnée se ressoude : le sanctuaire reste toujours atteignable.
+         — LES MOULINS (région III) : une île à moulin tourne d'un quart (sens
+           horaire) à chaque pas du voyage — une marche, ou un clic sur soi
+           pour attendre — et emporte ceux qui s'y tiennent. En duel, au début
+           de chacun de tes tours. Bloquée (gardien, île posée), elle ne bouge
+           pas ; tournée par magie autour d'une autre case, elle s'arrête.
+           Des liserés cuivrés montrent où elle sera ensuite.
          — Au sanctuaire, la troupe passe d'elle-même à la région suivante.
 
          Tout le monde de la région vit dans `AV` (module) et se sauvegarde à
@@ -68,7 +74,8 @@
         hero2: { nom: "Rôdeuse", portrait: "assets/collection/portrait-rogue.webp", carte: "MOVE", texte: "Saute par-dessus une case de vide" },
         hero2Hooded: { nom: "Éclaireur du Gué", portrait: "assets/collection/portrait-rogue-hooded.webp", carte: "MOVE", texte: "Saute par-dessus une case de vide" },
         hero3: { nom: "Barbare", portrait: "assets/collection/portrait-barbarian.webp", carte: "PUSH", texte: "Brise les rochers" },
-        heroSkeletonWarrior: { nom: "Naufragé", portrait: "assets/collection/portrait-skeleton-warrior.webp", carte: "PUSH", texte: "Fidèle depuis sa défaite" }
+        heroSkeletonWarrior: { nom: "Naufragé", portrait: "assets/collection/portrait-skeleton-warrior.webp", carte: "PUSH", texte: "Fidèle depuis sa défaite" },
+        heroSkeletonMage: { nom: "Meunier", portrait: "assets/collection/portrait-skeleton-mage.webp", carte: "MAGIC", texte: "Connaît les moulins" }
       };
       const AV_CARTES = { MOVE: "assets/cartes/kaykit/deplacer-face.webp", PUSH: "assets/cartes/kaykit/pousser-gazon.webp", MAGIC: "assets/cartes/kaykit/magie-gazon.webp" };
 
@@ -265,6 +272,97 @@
           ["F:Tree_1_B", 2, 19, 1.0, .3], ["F:Tree_Bare_2_A", 18, 19, 1.3, .8], ["F:Tree_3_B", 19, 8, .95, 1.1],
           ["F:Tree_4_B", 2, 12, 1.0, 2], ["F:Tree_Bare_1_A", 14, 7, 1.2, 1]
         ]
+      }, {
+        /* Région III. Départ au sud-ouest. Deux routes de moulins, par le nord
+           (N1, N2) ou par l'est (E1, E2), se rejoignent à la berge (B1-B3).
+           N0 et V sont hors du chemin : une île en plus chacune. Les moulins
+           droits font pont un pas sur deux ; ceux en équerre (m2, m4) se
+           prennent en marche. */
+        id: "moulins",
+        nom: "Les Moulins du Ciel",
+        phrase: "Les moulins tournent à chacun de tes pas",
+        depart: [18, 2],
+        village: { r: 20, c: 0 },
+        iles: {
+          A1: [[18, 2], [18, 1], [17, 2], [19, 2]],
+          m1: [[14, 2], [15, 2], [16, 2]],
+          // Route du nord
+          N1: [[13, 2], [12, 2], [12, 3]],
+          m2: [[12, 6], [12, 5], [13, 5]],
+          N0: [[10, 5], [9, 5], [9, 6]],
+          N2: [[12, 7], [12, 8], [13, 8]],
+          // Route de l'est
+          E1: [[15, 4], [15, 5], [16, 5]],
+          m3: [[16, 6], [16, 7], [16, 8]],
+          V: [[18, 7], [18, 8], [19, 7]],
+          E2: [[16, 9], [15, 9], [15, 10]],
+          m4: [[14, 10], [13, 10], [13, 9]],
+          // La berge
+          B1: [[13, 12], [12, 12], [12, 13]],
+          B2: [[12, 14], [11, 14], [11, 13]],
+          B3: [[12, 15], [12, 16], [11, 16]],
+          // L'arène des Meuniers. À l'arrêt, ses moulins relient l'entrée à la Porte.
+          X1: [[9, 13], [9, 14], [8, 14]],
+          a1: [[5, 14], [6, 14], [7, 14]],
+          X2: [[6, 12], [6, 11], [7, 11]],
+          a2: [[4, 10], [5, 10], [6, 10]],
+          G: [[3, 10], [2, 10], [2, 9]],
+          X4: [[4, 14], [3, 14], [3, 13]],
+          a3: [[2, 11], [2, 12], [2, 13]],
+          a4: [[3, 15], [3, 16], [3, 17]],
+          X3: [[5, 16], [6, 16], [6, 17]],
+          U2: [[4, 18], [5, 18], [6, 18]],
+          U1: [[2, 19], [2, 18], [3, 18]],
+          RV: [[0, 19], [1, 19], [1, 20]],
+          // Le sanctuaire
+          W1: [[2, 8], [2, 7], [3, 7]],
+          S: [[3, 5], [3, 6], [2, 5], [4, 5], [3, 4]],
+          // Îles lointaines
+          F1: [[17, 14], [17, 15], [18, 15]],
+          F2: [[8, 1], [8, 2], [7, 1]],
+          F3: [[15, 18], [14, 18], [14, 19]],
+          F4: [[19, 11], [20, 11]],
+          F5: [[9, 19], [10, 19]]
+        },
+        moulins: { m1: [15, 2], m2: [12, 5], m3: [16, 7], m4: [13, 10], a1: [6, 14], a2: [5, 10], a3: [2, 12], a4: [3, 16] },
+        // Depuis la berge, un quart de tour décale un moulin de l'arène.
+        ponts: { a1: [6, 14], a2: [5, 10], a3: [2, 12], a4: [3, 16] },
+        preparation: { berge: ["B1", "B2", "B3"], zone: [1, 9, 10, 20], cadre: [7, 14.5, 15], tours: 2 },
+        arene: ["X1", "a1", "X2", "a2", "G", "X4", "a3", "a4", "X3", "U2", "U1", "RV"],
+        sanctuaire: "S",
+        objets: [
+          { id: "ile-nord", r: 12, c: 8, forme: [[0, 0], [0, 1]] },
+          { id: "ile-est", r: 15, c: 9, forme: [[0, 0], [0, 1], [1, 1]] },
+          { id: "ile-pic", r: 9, c: 6, forme: [[0, 0], [1, 0], [2, 0], [2, 1]] },
+          { id: "ile-carree", r: 18, c: 8, forme: [[0, 0], [0, 1], [1, 0], [1, 1]] }
+        ],
+        rival: {
+          id: "meuniers", nom: "LES MEUNIERS", modele: "heroSkeletonMage",
+          portrait: "assets/collection/portrait-skeleton-mage.webp",
+          gardiens: [[3, 14], [6, 12], [5, 16], [2, 10]], niveau: "hard",
+          porte: [[3, 10], [2, 10], [2, 9]], village: { r: 0, c: 20 }
+        },
+        // Rien sur les moulins : le décor ne tourne pas avec eux.
+        decor: [
+          ["F:Tree_1_A", 18, 1, 1.1, .3, -.25, -.2], ["F:Bush_1_A", 19, 2, .32, 0, .34, .34], ["F:Grass_1_A", 17, 2, .25, 0, -.34, -.34],
+          ["F:Tree_3_A", 12, 2, 1, 2.1, -.25, -.25], ["F:Rock_1_C", 12, 3, .32, .4, .34, -.34],
+          ["F:Tree_4_A", 9, 5, 1.15, .5, -.25, -.2], ["F:Rock_2_A", 10, 5, .32, 0, -.36, .34],
+          ["F:Tree_2_B", 13, 8, 1, 1.2, .24, .22], ["MP:sack", 12, 7, .26, .4, -.3, -.32],
+          ["F:Tree_2_A", 15, 5, 1, 2.5, .24, -.24], ["F:Bush_2_B", 16, 5, .32, 2, -.34, .34],
+          ["F:Tree_1_B", 19, 7, 1, .3, -.2, .2], ["MP:wheelbarrow", 18, 7, .3, .9, -.24, .1],
+          ["MP:crate_open", 16, 9, .34, .4, .22, .22], ["F:Grass_2_A", 15, 10, .25, 1, .34, .34],
+          ["F:Tree_3_B", 13, 12, .95, 1.1, .24, .22], ["MP:target", 12, 16, .55, 2.6, .2, .2], ["F:Bush_3_A", 12, 14, .3, 1, .36, .36],
+          ["MP:resource_lumber", 9, 13, .26, .5, -.24, .2], ["F:Tree_Bare_1_B", 7, 11, 1.15, 2, -.2, .2],
+          ["MP:sack", 3, 13, .26, 0, -.3, -.3], ["F:Rock_3_D", 6, 17, .34, .3, .32, .32], ["MP:crate_A_big", 5, 18, .36, .5, .25, 0],
+          ["MB:red/building_mine_red", 1, 19, .8, -.6], ["MP:tent", 2, 19, .8, .9], ["MP:flag_red", 0, 19, 1, 0, -.2, -.2], ["MP:barrel", 4, 18, .32, 0, .25, -.25],
+          ["MB:neutral/wall_straight_gate", 2, 9, .95, Math.PI / 2],
+          ["F:Tree_4_B", 3, 7, 1, 2, .2, .2], ["MB:yellow/building_tower_A_yellow", 2, 5, 1.35, 0],
+          ["F:Bush_3_B", 3, 4, .32, 0, -.36, .36], ["F:Rock_1_A", 4, 5, .32, 0, .36, .36],
+          ["MB:yellow/building_windmill_yellow", 17, 14, 1.5, .5], ["F:Tree_1_C", 18, 15, 1, .8],
+          ["MB:red/building_windmill_red", 8, 1, 1.5, .9], ["F:Tree_2_C", 7, 1, .9, .3],
+          ["MB:yellow/building_windmill_yellow", 14, 18, 1.5, -.4], ["F:Bush_2_C", 14, 19, .32, 0],
+          ["F:Tree_Bare_2_A", 19, 11, 1.2, .8], ["F:Tree_4_C", 9, 19, 1, 1.4]
+        ]
       }];
 
       let aventurePreparation = false;
@@ -456,10 +554,10 @@
       // Les deux voyageurs croisés : jamais le même personnage que le héros.
       function avModelesRencontre() {
         const deja = [AV.heros, ...(state?.characters || []).filter(g => g.avRecrue).map(g => g.modele)];
-        return AV.rencontre ? [] : avRegion().rencontre.modeles.filter(m => !deja.includes(m)).slice(0, 2);
+        return AV.rencontre || !avRegion().rencontre ? [] : avRegion().rencontre.modeles.filter(m => !deja.includes(m)).slice(0, 2);
       }
       function avPlacerEtrangers() {
-        const places = avRegion().rencontre.places;
+        const places = avRegion().rencontre?.places || [];
         avModelesRencontre().forEach((modele, i) => {
           const [r, c] = places[i];
           if (characterAt(r, c)) return;
@@ -504,6 +602,54 @@
         });
         avMajRegle({ foulees: [...foulees] });
       }
+      /* ---------- Moulins ---------------------------------------------------- */
+      // En duel, la règle porte la liste (le CPU la voit) ; en voyage, la région.
+      function avMoulins() {
+        const av = aventure();
+        const liste = av?.duel ? (av.moulins || []).map(m => [state.islands.find(is => is.id === m.id), [m.r, m.c]])
+          : Object.entries(avRegion().moulins || {}).map(([cle, p]) => [state.islands.find(is => is.avCle === cle), p]);
+        const gagnee = AV?.vaincus.includes(avRegion().rival.id);
+        return liste.filter(([ile, p]) => ile && ile.cells.some(([r, c]) => r === p[0] && c === p[1])
+          && !(gagnee && avRegion().arene.includes(ile.avCle)));
+      }
+      // Un quart de tour chacun ; rend true si quelque chose a bougé.
+      function avTournerMoulins() {
+        const tournes = [];
+        avMoulins().forEach(([ile, [pr, pc]]) => {
+          const rotation = calculateIslandRotationAroundPivot(ile, pr, pc, 1, 1);
+          if (!rotation.valid) return;
+          avAppliquerRotation(ile, rotation);
+          tournes.push([ile, pr, pc]);
+        });
+        if (!tournes.length || ilyosSimulationActive) return tournes.length > 0;
+        tournes.forEach(([ile, pr, pc]) => playIslandMagicRotation(ile.id, 90, pr, pc, 500));
+        playSfx("island");
+        kaykitGelerCalqueIles(true);
+        setTimeout(() => kaykitGelerCalqueIles(false), 500);
+        return true;
+      }
+      function avAppliquerRotation(ile, rotation) {
+        ile.cells = rotation.absCells;
+        ile.relCells = rotation.relCells;
+        ile.anchor = rotation.anchor;
+        (rotation.characterMoves || []).forEach(d => { d.char.r = d.r; d.char.c = d.c; });
+        (rotation.artifactMoves || []).forEach(d => { d.artifact.r = d.r; d.artifact.c = d.c; });
+      }
+      // Un pas du voyage : les moulins tournent, puis `suite`.
+      function avPasDesMoulins(suite) {
+        if (!avTournerMoulins()) return suite();
+        avOccupe = true;
+        AV.piste = [];
+        renderAll();
+        setTimeout(() => {
+          avOccupe = false;
+          renderAll();
+          const heros = avHeros();
+          if (heros) avCadrer(heros.r, heros.c, 500);
+          suite();
+        }, 520);
+      }
+
       // Après la victoire, la Porte doit rester atteignable : l'arène reprend sa
       // forme d'avant le duel, à défaut sa forme d'origine.
       function avRouvrirArene(photo) {
@@ -600,7 +746,12 @@
           joueur.deck = joueur.deck.filter(propre);
           joueur.discard = joueur.discard.filter(propre);
         }
-        if (aventureDuel() && joueur) { avEffondrerDuel(); avRelever(joueur.id); }
+        if (aventureDuel() && joueur) {
+          avEffondrerDuel();
+          // Pas au tout premier tour : on entre dans l'arène qu'on a sous les yeux.
+          if (joueur.id === 0 && state.turn > 1) avTournerMoulins();
+          avRelever(joueur.id);
+        }
         const ouverture = aventureOuvertureBase(options);
         if (concerne && ouverture?.continuer) {
           state.characters.filter(g => g.player === 0 && AVENTURE_DONS[g.modele]?.carte).forEach(g => {
@@ -787,6 +938,8 @@
           if (!avPortee(r, c)) return refuserAction("Approche-toi d'eux.");
           return avChoisirCompagnon();
         }
+        // Un clic sur soi : on attend un pas, les moulins tournent.
+        if (heros.r === r && heros.c === c && avMoulins().length) return avPasDesMoulins(() => { avEcrire(); avSync3D(); });
         const chemin = avChemin([heros.r, heros.c], [r, c]);
         if (!chemin || !chemin.length) {
           if (!(heros.r === r && heros.c === c)) playSfx("error");
@@ -827,7 +980,15 @@
         const compagnons = state.characters.filter(g => g.avRecrue);
         const piste = [...(AV.piste || []), ...trace].filter((p, i, t) => i === 0 || p[0] !== t[i - 1][0] || p[1] !== t[i - 1][1]);
         compagnons.forEach((g, i) => {
-          const cible = piste[piste.length - 2 - i];
+          let cible = piste[piste.length - 2 - i];
+          // Le moulin a pu emporter la case, ou séparer la troupe : au plus près du héros.
+          if (avRegion().moulins && (!cible || !isLand(...cible) || state.characters.some(o => o !== g && o !== heros && o.r === cible[0] && o.c === cible[1]))) {
+            const [ar, ac] = chemin[chemin.length - 1];
+            const memoire = [heros.r, heros.c];
+            [heros.r, heros.c] = [ar, ac];
+            cible = avCaseLibreProche(ar, ac, g);
+            [heros.r, heros.c] = memoire;
+          }
           if (!cible || (cible[0] === g.r && cible[1] === g.c)) return;
           const sonChemin = avChemin([g.r, g.c], cible) || [cible];
           const de = [g.r, g.c];
@@ -872,6 +1033,8 @@
           kaykitApresRamassage?.(heros.id, () => {});
         });
         avEffondrer(chemin);
+        const enChemin = !avDansArene(heros.r, heros.c) && !avIleDeCle(region.sanctuaire)?.cells.some(([r, c]) => r === heros.r && c === heros.c);
+        if (enChemin && avMoulins().length) return avPasDesMoulins(() => { avEcrire(); avSync3D(); });
         renderAll();
         if (avEstHalte(heros)) AV.halte = avPhoto();
         avEcrire();
@@ -936,11 +1099,7 @@
         queueKayKitActionAnimation(AV.herosId, "magic", 1000, { r: pr, c: pc });
         playIslandMagicRotation(ile.id, degres, pr, pc, 500);
         playSfx("magic");
-        ile.cells = rotation.absCells;
-        ile.relCells = rotation.relCells;
-        ile.anchor = rotation.anchor;
-        (rotation.characterMoves || []).forEach(d => { d.char.r = d.r; d.char.c = d.c; });
-        (rotation.artifactMoves || []).forEach(d => { d.artifact.r = d.r; d.artifact.c = d.c; });
+        avAppliquerRotation(ile, rotation);
         AV.piste = [];
         kaykitGelerCalqueIles(true);
         animateIslandLiftRotation(ile.id, quarts * 90, () => {
@@ -1094,7 +1253,7 @@
         state.characters = state.characters.filter(g => !g.avEtranger);
         const heros = avHeros();
         state.players[1].aiDifficulty = AV.defaites >= 2 ? "easy" : avRegion().rival.niveau;
-        avMajRegle({ fissures: state.islands.filter(avFissuree).map(is => is.id), foulees: [], duel: true, releve: [], tombes: [], rattrape: false, entree: [heros.r, heros.c] });
+        avMajRegle({ fissures: state.islands.filter(avFissuree).map(is => is.id), foulees: [], moulins: avMoulins().map(([ile, [r, c]]) => ({ id: ile.id, r, c })), duel: true, releve: [], tombes: [], rattrape: false, entree: [heros.r, heros.c] });
         state.players.forEach(p => { p.score = 0; p.hand = []; p.discard = []; p.deck = createDeck(p.id); p.stash = { MOVE: 0, PUSH: 0, MAGIC: 0 }; });
         state.winner = null;
         state.currentPlayer = 0;
@@ -1280,6 +1439,39 @@
         return g;
       }
 
+      /* Moulin : une roue dentée de cuivre au pivot, et le liseré des cases où
+         l'île se posera au prochain pas (rien si elle est bloquée). */
+      const AV_CUIVRE = 0xff9a52;
+      function avRoueMoulin(ile, [pr, pc]) {
+        const g = new THREE.Group();
+        const s = KAYKIT_CELL_SPACING;
+        const mat = opacite => new THREE.MeshBasicMaterial({ color: AV_CUIVRE, transparent: true, opacity: opacite, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+        const plat = (geo, m, r, c, y, rot = 0) => {
+          const o = new THREE.Mesh(geo, m);
+          const p = kaykitCellPosition(r, c, y);
+          o.rotation.set(-Math.PI / 2, 0, rot);
+          o.position.set(p.x, p.y, p.z);
+          g.add(o);
+          return o;
+        };
+        const y = kaykitCellSurfaceY(pr, pc) + .05;
+        const roue = mat(.95);
+        plat(new THREE.RingGeometry(s * .2, s * .29, 32), roue, pr, pc, y);
+        plat(new THREE.CircleGeometry(s * .07, 20), roue, pr, pc, y);
+        for (let i = 0; i < 8; i++) {
+          const a = i * Math.PI / 4;
+          const dent = plat(new THREE.PlaneGeometry(s * .09, s * .09), roue, pr, pc, y, a);
+          dent.position.x += Math.cos(a) * s * .325;
+          dent.position.z -= Math.sin(a) * s * .325;
+        }
+        const rotation = calculateIslandRotationAroundPivot(ile, pr, pc, 1, 1);
+        if (rotation.valid) rotation.absCells.filter(([r, c]) => !ile.cells.some(p => p[0] === r && p[1] === c)).forEach(([r, c]) => {
+          plat(new THREE.RingGeometry(s * .56, s * .62, 4, 1), mat(.6), r, c, y, Math.PI / 4);
+          plat(new THREE.PlaneGeometry(s * .8, s * .8), mat(.1), r, c, y);
+        });
+        return g;
+      }
+
       /* Fentes peintes sur une case fissurée : une seule texture pour toutes,
          tournée d'un quart selon la case. Rougeoyante = quelqu'un y est passé. */
       let avFentesTexture = null;
@@ -1346,7 +1538,7 @@
         if (kaykit3D.crownCrossGroup) kaykit3D.crownCrossGroup.visible = !av;
         const actuel = kaykit3D.aventureCalque;
         const heros = av ? avHeros() : null;
-        const cle = av && AV ? `${av.duel}|${AV.region}|${(av.foulees || []).join()}|${AV.foulees.join()}|${AV.vaincus.length}|${heros?.r},${heros?.c}|${AV.tours}|${AV.ramasses.join(";")}|${(AV.survol || []).join(",")}|${state.islands.map(is => `${is.id}:${is.cells.join(";")}`).join("/")}` : null;
+        const cle = av && AV ? `${av.duel}|${AV.region}|${avRegion().moulins ? state.characters.map(g => `${g.r},${g.c}`).join(";") : ""}|${(av.foulees || []).join()}|${AV.foulees.join()}|${AV.vaincus.length}|${heros?.r},${heros?.c}|${AV.tours}|${AV.ramasses.join(";")}|${(AV.survol || []).join(",")}|${state.islands.map(is => `${is.id}:${is.cells.join(";")}`).join("/")}` : null;
         if (actuel && actuel.parent && actuel.userData.cle === cle) return;
         if (actuel) { disposeKayKitObjects([actuel]); kaykit3D.aventureCalque = null; }
         if (!av || !AV) { avDecorRetirer(); return; }
@@ -1357,6 +1549,7 @@
           const brulante = av.duel ? av.foulees?.includes(is.id) : AV.foulees.includes(is.avCle);
           is.cells.forEach(([r, c], i) => calque.add(avFentes(r, c, (is.id + i) % 4, brulante)));
         });
+        avMoulins().forEach(([ile, p]) => calque.add(avRoueMoulin(ile, p)));
         if (!av.duel) {
           Object.keys(avRegion().ponts).forEach(k => {
             const ile = avIleDeCle(k);
@@ -1683,8 +1876,13 @@
       function avTroupeDirecte(heros) {
         const region = AVENTURE_REGIONS.find(r => r.id === AVENTURE_DIRECTE);
         if (!region || region === AVENTURE_REGIONS[0]) return {};
-        const troupe = [AVENTURE_REGIONS[0].rencontre.modeles.find(m => m !== heros), AVENTURE_REGIONS[0].rival.modele];
-        return { region: region.id, vaincus: [AVENTURE_REGIONS[0].rival.id],
+        const avant = AVENTURE_REGIONS.slice(0, AVENTURE_REGIONS.indexOf(region));
+        const troupe = [];
+        avant.forEach(a => {
+          const recrue = a.rencontre?.modeles.find(m => m !== heros && !troupe.includes(m));
+          troupe.push(...[recrue, a.rival.modele].filter(Boolean));
+        });
+        return { region: region.id, vaincus: avant.map(a => a.rival.id),
           compagnons: troupe.map(modele => ({ modele, portrait: AVENTURE_DONS[modele].portrait, r: null, c: null })) };
       }
 
