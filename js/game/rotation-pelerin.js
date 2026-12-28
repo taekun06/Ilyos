@@ -33,17 +33,35 @@
          parties trop lentes à démarrer, 9 cases du sanctuaire aux villages). */
       const PELERIN_PAS = 2;
 
-      /* Départ « Chemin » : la moitié du joueur 1 en 11×11, l'autre est son
-         miroir (buildSymmetricPreset, comme les duels symétriques). */
+      /* Départ « Chemin » : la moitié du joueur 1, l'autre est son miroir
+         (buildSymmetricPreset, comme les duels symétriques). Une disposition
+         par taille : étirée du 11×11 au 13×13, l'allée ne touchait plus le
+         sanctuaire. */
       const PELERIN_CHEMIN = {
-        iles: [
-          [[0, 1], [1, 1], [1, 2]],
-          [[10, 9], [9, 9], [9, 8]],
-          [[3, 1], [4, 1], [4, 2]],
-          [[7, 9], [6, 9], [6, 8]],
-          [[5, 1], [5, 2], [5, 3]]
-        ],
-        gardiens: [[1, 1], [9, 9], [5, 2]]
+        11: {
+          iles: [
+            [[0, 1], [1, 1], [1, 2]],
+            [[10, 9], [9, 9], [9, 8]],
+            [[3, 1], [3, 2], [4, 1], [4, 2]],
+            [[7, 9], [7, 8], [6, 9], [6, 8]],
+            [[5, 1], [5, 2], [5, 3]],
+            [[3, 4], [4, 4], [4, 3]],
+            [[7, 6], [6, 6], [6, 7]]
+          ],
+          gardiens: [[1, 1], [9, 9], [4, 3]]
+        },
+        13: {
+          iles: [
+            [[0, 1], [1, 1], [1, 2]],
+            [[12, 11], [11, 11], [11, 10]],
+            [[3, 1], [4, 1], [5, 1], [5, 2]],
+            [[9, 11], [8, 11], [7, 11], [7, 10]],
+            [[6, 1], [6, 2], [6, 3], [6, 4]],
+            [[5, 5], [5, 4], [5, 3]],
+            [[7, 7], [7, 8], [7, 9]]
+          ],
+          gardiens: [[1, 1], [11, 11], [5, 3]]
+        }
       };
 
       function butPelerin(source = state) {
@@ -73,8 +91,9 @@
       }
 
       function pelerinMettreEnPlaceChemin() {
-        if (!state || state.players.length !== 2) return;
-        const { islands, characters } = buildSymmetricPreset(PELERIN_CHEMIN.iles, PELERIN_CHEMIN.gardiens);
+        const depart = PELERIN_CHEMIN[GRID];
+        if (!state || state.players.length !== 2 || !depart) return;
+        const { islands, characters } = buildSymmetricPreset(depart.iles, depart.gardiens, GRID);
         // fromSetup : ces îles ne comptent pas dans les îles posées du joueur.
         state.islands = islands.map((ile, i) => ({ ...ile, fromSetup: true, visualVariant: i % ISLAND_VISUAL_VARIANTS.length }));
         state.characters = characters;
