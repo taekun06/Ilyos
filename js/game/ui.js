@@ -4625,7 +4625,26 @@
         }, 450);
       }
 
-      function showEgalite(scores) {
+      /* Pastille du bilan. Un but compté en manches se juge à l'OUVERTURE du
+         tour qui suit la dernière : ce tour-là n'a pas été joué. */
+      function bilanDuree() {
+        const max = state.rotation?.manches;
+        const depasse = max && state.round > max;
+        return { tours: depasse ? max * state.players.length : state.turn, manches: depasse ? max : state.round };
+      }
+      const bilanDureeTexte = () => `${bilanDuree().tours} tours • ${bilanDuree().manches} manches`;
+
+      /* Le score dans l'unité du but : les buts sans couronnes n'ont pas
+         tous une cible, et « 87/3 » ne voulait rien dire. */
+      function bilanScoreTexte(player) {
+        const score = player.score || 0;
+        if (butMoisson()) return ` • Cristaux ${score}/${state.rotation.cible || MOISSON_CIBLE}`;
+        if (butTerritoire() || contrats()) return ` • ${score} point${score > 1 ? "s" : ""}`;
+        if (butTraversee() || butPelerin()) return "";
+        return ` • Score ${score}/${rotationCible()}`;
+      }
+
+      function showEgalite(scores, texte = "Plus aucune île ne peut être posée, et rien ne départage les couronnes.") {
         stopTurnTimer();
         aiRunToken++;
         els.gameScreen.classList.remove("ai-turn");
@@ -4644,14 +4663,14 @@
         });
         kaykitBandesCinema(true, 4000);
 
-        els.victoryStats.textContent = `${state.turn} tours • ${state.round} manches • ${scores}`;
+        els.victoryStats.textContent = `${bilanDureeTexte()} • ${scores}`;
         renderVictoryRecap(null);
         // Titre plein écran puis bandeau à onglets (fin-partie.js).
         finPartieOuvrir({
           ton: "egalite",
           titre: "MATCH NUL",
           kicker: "PERSONNE NE PREND ILYOS",
-          texte: "Plus aucune île ne peut être posée, et rien ne départage les couronnes."
+          texte
         });
         defaitesFinPartie(null);
         progressionFinPartie(null);
@@ -4690,7 +4709,7 @@
         const nomCamp = gardiensPartages()
           ? (player.id % 2 === 0 ? "ÉQUIPE OR" : "ÉQUIPE VIOLETTE")
           : String(player.name || "").toLocaleUpperCase("fr-FR");
-        els.victoryStats.textContent = `${state.turn} tours • ${state.round} manches • Score ${player.score}/${rotationCible()}`;
+        els.victoryStats.textContent = bilanDureeTexte() + bilanScoreTexte(player);
         renderVictoryRecap(player);
         // Titre plein écran (2 s) puis bandeau à onglets (fin-partie.js).
         finPartieOuvrir({

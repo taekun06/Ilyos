@@ -129,14 +129,14 @@
       const ILYOS_COULEURS_EQUIPES_BASE = PLAYER_COLORS.slice();
       const ILYOS_COULEURS_EQUIPES_DALTONIEN = ["#ddb653", "#8052bc", "#2fd0ee", "#a8322a"];
       const ILYOS_DALTONIEN_CLE = "ilyosDaltonien";
-      const ILYOS_DALTONIEN_ECOUTEURS = [];
       let ilyosDaltonien = (() => { try { return localStorage.getItem(ILYOS_DALTONIEN_CLE) === "1"; } catch (_) { return false; } })();
       const ilyosDaltonienTeintes = () => ilyosDaltonien;
-      const ilyosDaltonienSymboles = () => ilyosDaltonien;
+      // Énigmes : réglage lu au montage, pour qu'une énigme en cours garde ses couleurs.
+      let ilyosDaltonienEnigme = ilyosDaltonien;
+      const ilyosDaltonienSymboles = () => ilyosDaltonienEnigme;
       function ilyosDaltonienAppliquer() {
         const source = ilyosDaltonien ? ILYOS_COULEURS_EQUIPES_DALTONIEN : ILYOS_COULEURS_EQUIPES_BASE;
         source.forEach((couleur, i) => { PLAYER_COLORS[i] = couleur; });
-        ILYOS_DALTONIEN_ECOUTEURS.forEach(f => { try { f(); } catch (_) { } });
       }
       ilyosDaltonienAppliquer();
       window.ILYOS_DALTONIEN = {
@@ -28657,7 +28657,26 @@
         }, 450);
       }
 
-      function showEgalite(scores) {
+      /* Pastille du bilan. Un but compté en manches se juge à l'OUVERTURE du
+         tour qui suit la dernière : ce tour-là n'a pas été joué. */
+      function bilanDuree() {
+        const max = state.rotation?.manches;
+        const depasse = max && state.round > max;
+        return { tours: depasse ? max * state.players.length : state.turn, manches: depasse ? max : state.round };
+      }
+      const bilanDureeTexte = () => `${bilanDuree().tours} tours • ${bilanDuree().manches} manches`;
+
+      /* Le score dans l'unité du but : les buts sans couronnes n'ont pas
+         tous une cible, et « 87/3 » ne voulait rien dire. */
+      function bilanScoreTexte(player) {
+        const score = player.score || 0;
+        if (butMoisson()) return ` • Cristaux ${score}/${state.rotation.cible || MOISSON_CIBLE}`;
+        if (butTerritoire() || contrats()) return ` • ${score} point${score > 1 ? "s" : ""}`;
+        if (butTraversee() || butPelerin()) return "";
+        return ` • Score ${score}/${rotationCible()}`;
+      }
+
+      function showEgalite(scores, texte = "Plus aucune île ne peut être posée, et rien ne départage les couronnes.") {
         stopTurnTimer();
         aiRunToken++;
         els.gameScreen.classList.remove("ai-turn");
@@ -28676,14 +28695,14 @@
         });
         kaykitBandesCinema(true, 4000);
 
-        els.victoryStats.textContent = `${state.turn} tours • ${state.round} manches • ${scores}`;
+        els.victoryStats.textContent = `${bilanDureeTexte()} • ${scores}`;
         renderVictoryRecap(null);
         // Titre plein écran puis bandeau à onglets (fin-partie.js).
         finPartieOuvrir({
           ton: "egalite",
           titre: "MATCH NUL",
           kicker: "PERSONNE NE PREND ILYOS",
-          texte: "Plus aucune île ne peut être posée, et rien ne départage les couronnes."
+          texte
         });
         defaitesFinPartie(null);
         progressionFinPartie(null);
@@ -28722,7 +28741,7 @@
         const nomCamp = gardiensPartages()
           ? (player.id % 2 === 0 ? "ÉQUIPE OR" : "ÉQUIPE VIOLETTE")
           : String(player.name || "").toLocaleUpperCase("fr-FR");
-        els.victoryStats.textContent = `${state.turn} tours • ${state.round} manches • Score ${player.score}/${rotationCible()}`;
+        els.victoryStats.textContent = bilanDureeTexte() + bilanScoreTexte(player);
         renderVictoryRecap(player);
         // Titre plein écran (2 s) puis bandeau à onglets (fin-partie.js).
         finPartieOuvrir({
@@ -40742,8 +40761,8 @@
 
       /* Le bilan de fin compte des points, plus des couronnes. */
       function rotationIntituleBilan() {
-        const colonne = BILAN_COLONNES.find(col => ["Couronnes", "Points", "Éjectés", "Cases", "Traversées", "Pèlerin", "Cristaux"].includes(col.titre));
-        if (colonne) colonne.titre = butBalises() ? "Points" : butEffondrement() ? "Éjectés" : butTerritoire() ? "Cases" : butTraversee() ? "Traversées"
+        const colonne = BILAN_COLONNES.find(col => ["Couronnes", "Points", "Éjectés", "Traversées", "Pèlerin", "Cristaux"].includes(col.titre));
+        if (colonne) colonne.titre = butBalises() ? "Points" : butEffondrement() ? "Éjectés" : butTerritoire() ? "Points" : butTraversee() ? "Traversées"
           : butPelerin() ? "Pèlerin" : butMoisson() ? "Cristaux" : "Couronnes";
       }
 
@@ -40802,7 +40821,7 @@
           const scores = state.players.map(p => `${p.name} ${p.score || 0}`).join(" · ");
           stopTurnTimer();
           if (nul) {
-            setTimeout(() => showEgalite(scores), 900);
+            setTimeout(() => showEgalite(scores, `Dernière manche jouée : égalité à ${meilleur} points.`), 900);
           } else {
             playVictoryCelebration(tete[0].id);
             setTimeout(() => showVictory(tete[0], butTrone()
@@ -44526,7 +44545,7 @@
         state.winner = gagnant ? gagnant.id : MATCH_NUL;
         if (ilyosSimulationActive) return;
         stopTurnTimer();
-        if (!gagnant) { setTimeout(() => showEgalite(`${a.name} ${na} · ${b.name} ${nb} gardiens debout`), 900); return; }
+        if (!gagnant) { setTimeout(() => showEgalite(`${a.name} ${na} · ${b.name} ${nb} gardiens debout`, "La dernière île a coulé : autant de gardiens debout des deux côtés."), 900); return; }
         playVictoryCelebration(gagnant.id);
         setTimeout(() => showVictory(gagnant,
           `La dernière île a coulé : ${gagnant.name} garde ${Math.max(na, nb)} gardiens debout contre ${Math.min(na, nb)}.`), 1500);
@@ -44961,7 +44980,7 @@
         if (ilyosSimulationActive) return;
         stopTurnTimer();
         const scores = state.players.map(p => `${p.name} ${p.score || 0}`).join(" · ");
-        if (state.winner === MATCH_NUL) { setTimeout(() => showEgalite(scores), 900); return; }
+        if (state.winner === MATCH_NUL) { setTimeout(() => showEgalite(scores, `${cause} : autant de points et de gardiens debout des deux côtés.`), 900); return; }
         const gagnant = state.players[state.winner];
         if (!gagnant) return;
         const egalite = state.players.some(p => !memeEquipe(p.id, gagnant.id) && (p.score || 0) === (gagnant.score || 0));
@@ -45334,7 +45353,7 @@
         if (ilyosSimulationActive) return;
         stopTurnTimer();
         if (state.winner === MATCH_NUL) {
-          setTimeout(() => showEgalite("Aucun gardien plus près de son arrivée que l’autre"), 900);
+          setTimeout(() => showEgalite("Aucun gardien en tête", `${cause} : aucun camp n’est plus près de son arrivée que l’autre.`), 900);
           return;
         }
         const gagnant = state.players[state.winner];
@@ -45815,7 +45834,7 @@
         if (ilyosSimulationActive) return;
         stopTurnTimer();
         if (state.winner === MATCH_NUL) {
-          setTimeout(() => showEgalite("Le pèlerin est à égale distance des deux camps"), 900);
+          setTimeout(() => showEgalite("Pèlerin à égale distance", `${cause} : le pèlerin est à égale distance des deux camps.`), 900);
           return;
         }
         const gagnant = state.players[state.winner];
@@ -46349,7 +46368,7 @@
         if (ilyosSimulationActive) return;
         stopTurnTimer();
         const scores = state.players.map(p => `${p.name} ${p.score || 0}`).join(" · ");
-        if (state.winner === MATCH_NUL) { setTimeout(() => showEgalite(scores), 900); return; }
+        if (state.winner === MATCH_NUL) { setTimeout(() => showEgalite(scores, `${cause} : autant de cristaux rapportés des deux côtés.`), 900); return; }
         const gagnant = state.players[state.winner];
         if (!gagnant) return;
         playVictoryCelebration(gagnant.id);
@@ -47102,7 +47121,7 @@
         if (ilyosSimulationActive) return;
         stopTurnTimer();
         const scores = state.players.map(p => `${p.name} ${p.score || 0}`).join(" · ");
-        if (state.winner === MATCH_NUL) { setTimeout(() => showEgalite(scores), 2200); return; }
+        if (state.winner === MATCH_NUL) { setTimeout(() => showEgalite(scores, `${cause} : égalité de points et de contrats remplis.`), 2200); return; }
         const gagnant = state.players[state.winner];
         if (!gagnant) return;
         const n = contrats()?.remplis?.[gagnant.id] || 0;
@@ -51766,6 +51785,16 @@
           [h.r, h.c] = AV.avantArene;
           photo.artifact.r = h.r; photo.artifact.c = h.c;
           photo.AV.pos = [...AV.avantArene];
+          // Le compagnon qui suivait est déjà sur cette case : il s'écarte, hors
+          // de l'arène, sinon la reprise posait deux gardiens au même endroit.
+          const gene = photo.characters.find(g => g.id !== h.id && g.r === h.r && g.c === h.c);
+          if (gene) {
+            const prises = new Set(photo.characters.filter(g => g !== gene).map(g => avCle(g.r, g.c)));
+            const place = photo.iles.filter(is => !region.arene.includes(is.avCle)).flatMap(is => is.cells)
+              .filter(([r, c]) => !prises.has(avCle(r, c)) && !avRocherEn(r, c))
+              .sort((a, b) => Math.abs(a[0] - h.r) + Math.abs(a[1] - h.c) - Math.abs(b[0] - h.r) - Math.abs(b[1] - h.c))[0];
+            if (place) [gene.r, gene.c] = place;
+          }
         }
         AV.photoDuel = photo;
         avOccupe = true;
@@ -58814,6 +58843,7 @@
 
       /* ---------- Fabrique de plateau ----------------------------------- */
       function puzzleBuildState(def) {
+        puzzleCouleursDaltonien();
         setBoardSize(def.board || 11);
 
         const noms = ["TOI", "LES RIVAUX"];
@@ -59875,10 +59905,10 @@
       const PUZZLE_SCEAU_COLORS_BASE = { ...PUZZLE_SCEAU_COLORS };
       const PUZZLE_SCEAU_COLORS_DALTONIEN = { 1: 0x44eeee, 2: 0xcc0066, 3: 0xeecc00, 4: 0x8800ee, 5: 0x8888ee, 6: 0x886600 };
       function puzzleCouleursDaltonien() {
+        ilyosDaltonienEnigme = ilyosDaltonien;
         Object.assign(PUZZLE_SCEAU_COLORS, ilyosDaltonienTeintes() ? PUZZLE_SCEAU_COLORS_DALTONIEN : PUZZLE_SCEAU_COLORS_BASE);
       }
       puzzleCouleursDaltonien();
-      ILYOS_DALTONIEN_ECOUTEURS.push(puzzleCouleursDaltonien);
 
       /* La couronne de rang k : les deux emplacements historiques d'abord,
          puis les couronnes supplémentaires (state.extraArtifacts, lues par
@@ -60571,7 +60601,8 @@
       function puzzleRefreshMarkers() {
         if (!PUZZLE.active || !PUZZLE.def) return;
         const cells = puzzleMarkedCells(PUZZLE.def);
-        const cle = JSON.stringify(cells);
+        // Les couleurs en font partie : recommencer après le réglage daltonien les refait.
+        const cle = `${ilyosDaltonienSymboles()}|${JSON.stringify(cells)}`;
         const groupe = puzzleMarkerGroup();
         if (!groupe) return;
         if (cle === PUZZLE.markerKey && groupe.children.length) return;
@@ -72164,7 +72195,7 @@
           const [a, b] = joueurs;
           face = `<div class="fin2-face">
             <div class="fin2-camp">${portrait(a)}<b style="color:${finEchapper(a.color)}">${finEchapper(a.name)}</b></div>
-            <div class="fin2-score">${a.score || 0}<span>–</span>${b.score || 0}</div>
+            <div class="fin2-score${Math.max(a.score || 0, b.score || 0) > 9 ? " long" : ""}">${a.score || 0}<span>–</span>${b.score || 0}</div>
             <div class="fin2-camp">${portrait(b)}<b style="color:${finEchapper(b.color)}">${finEchapper(b.name)}</b></div>
           </div>`;
         } else {
@@ -72179,7 +72210,7 @@
         const iles = sujet && typeof ilesPoseesPar === "function" ? ilesPoseesPar(sujet.id) : 0;
         zone.innerHTML = `<div class="fin2-entete">${joueurs.length === 2 ? "Le duel" : "La partie"}</div>${face}
           <div class="fin2-chiffres">
-            <span><b>${state.turn}</b> tours</span>
+            <span><b>${bilanDuree().tours}</b> tours</span>
             <span><b>${stats.poussees || 0}</b> poussées</span>
             <span><b>${stats.chutes || 0}</b> chutes</span>
             <span><b>${iles}</b> îles</span>

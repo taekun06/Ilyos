@@ -62,6 +62,14 @@ test('aventure solo · Les Moulins du Ciel, îles qui tournent', async ({ page }
   expect(suite[1]).toBe(suite[0]);
   expect(suite[2]).not.toBe(suite[0]);
 
+  // Perdu : on reprend devant l'arène, chacun sur sa case, et le duel se rejoue.
+  await page.evaluate(() => ILYOS_AVENTURE.terminerDuel(false));
+  await page.click('#avVoile [data-av="reprendre"]');
+  const places = await page.evaluate(() => JSON.parse(ILYOS_BENCH.etatComplet()).characters.map(g => `${g.r},${g.c}`));
+  expect(new Set(places).size).toBe(places.length);
+  await page.evaluate(() => ILYOS_AVENTURE.clic(9, 14));
+  await page.waitForFunction(() => ILYOS_AVENTURE.etat().duel, null, { timeout: 20000 });
+
   await page.evaluate(() => ILYOS_AVENTURE.terminerDuel(true));
   await clic(2, 9);
   expect((await etat()).heros).toEqual([2, 9]);

@@ -237,7 +237,7 @@
         if (ilyosSimulationActive) return;
         stopTurnTimer();
         if (state.winner === MATCH_NUL) {
-          setTimeout(() => showEgalite("Le pèlerin est à égale distance des deux camps"), 900);
+          setTimeout(() => showEgalite("Pèlerin à égale distance", `${cause} : le pèlerin est à égale distance des deux camps.`), 900);
           return;
         }
         const gagnant = state.players[state.winner];
