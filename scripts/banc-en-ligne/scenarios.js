@@ -51,3 +51,12 @@ Object.assign(module.exports, {
   victoireCoupure: { code: 'VIC1', opts: { board: 'classic' }, maxTours: 30, diff: 'expert', incidents: [finPendantCoupure(3)] },
   coupuresDouble: { code: 'DBL1', opts: { board: 'custom' }, maxTours: 10, diff: 'expert', setup: { customWallsCheckbox: true }, incidents: [coupure('hote', 3, 18000), coupure('invite', 3, 22000), recharge('invite', 6, 0)] },
 });
+// Modes récents (décembre 2026) : Catapulte, formes d'îles à l'essai,
+// Portails, avec et sans coupure.
+Object.assign(module.exports, {
+  catapulte: { code: 'CAT1', opts: { board: 'custom' }, maxTours: 14, diff: 'expert', setup: { customCatapultCheckbox: true } },
+  formes: { code: 'FOR1', opts: { board: 'custom' }, maxTours: 14, diff: 'expert', setup: { formesEnPlus: true } },
+  portails: { code: 'POR1', opts: { board: 'custom' }, maxTours: 14, diff: 'expert', setup: { customPortalsCheckbox: true } },
+  recentsCoupure: { code: 'REC1', opts: { board: 'custom' }, maxTours: 16, diff: 'expert', setup: { customCatapultCheckbox: true, customPortalsCheckbox: true, formesEnPlus: true, customDeckbuildingCheckbox: true }, incidents: [coupure('invite', 3, 20000), recharge('hote', 7, 0), coupure('hote', 11, 8000)] },
+  marcheRecharge: { code: 'MAR1', opts: { board: 'custom' }, maxTours: 14, diff: 'expert', setup: { customDeckbuildingCheckbox: true, customRotationButSelect: 'balises' }, incidents: [recharge('invite', 3), coupure('hote', 8, 20000)] },
+});

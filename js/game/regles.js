@@ -515,6 +515,10 @@
         });
       }
 
+      /* Avant chaque coup rejoué : la couche Deckbuilding (rotation-paquet.js)
+         y remet la carte du marché qui l'a payé. Rend de quoi tout rétablir. */
+      let reglesPreparerRejeu = () => () => {};
+
       /** Rejoue `actions` depuis `depart` ; rend l'état obtenu ou le refus. */
       function reglesRejouer(depart, actions) {
         let copie;
@@ -525,7 +529,9 @@
         }
         return withSimulatedState(copie, () => {
           for (let i = 0; i < actions.length; i++) {
-            const r = reglesAppliquer(actions[i]);
+            const retablir = reglesPreparerRejeu(actions[i]);
+            let r;
+            try { r = reglesAppliquer(actions[i]); } finally { retablir(); }
             if (!r.ok) return { ok: false, raison: `coup ${i + 1} (${actions[i].type}) : ${r.raison}` };
           }
           return { ok: true, raison: null, etat: copie };

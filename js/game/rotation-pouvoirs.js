@@ -292,6 +292,19 @@
         return { etapes };
       }
 
+      /* Arbitre en ligne (regles.js) : une carte à pouvoir est un coup du
+         journal, contrôlé et rejoué par le même pouvoirAppliquer. */
+      REGLES_CHAMPS.POUVOIR = ["action", "charId", "r", "c", "choix"];
+      const pouvoirControleBase = reglesControleAvant;
+      reglesControleAvant = function reglesControleAvantPouvoirs(action) {
+        if (action.type !== "POUVOIR") return pouvoirControleBase(action);
+        return pouvoirRefus(action.action);
+      };
+      const pouvoirNoyauBase = reglesExecuterNoyau;
+      reglesExecuterNoyau = function reglesExecuterNoyauPouvoirs(action) {
+        return action.type === "POUVOIR" ? pouvoirAppliquer(action) : pouvoirNoyauBase(action);
+      };
+
       /* ---------- Ancre : la poussée de force 1 ne la déplace pas -------- */
       const pouvoirResoudreBase = resoudrePousseeBloc;
       resoudrePousseeBloc = function resoudrePousseeBlocAncre(startR, startC, dr, dc, force, options) {
@@ -440,6 +453,8 @@
           renderAll();
           return false;
         }
+        // Journal du tour : l'arbitre en ligne rejoue aussi les pouvoirs.
+        reglesNoter({ type: "POUVOIR", action: action.action, charId: action.charId, r: action.r, c: action.c, choix: action.choix });
         carteJoueeEnvol(def.type, joueur);
         try { pouvoirPresenter(resultat.etapes, acteur, action); } catch (erreur) { console.warn("[ILYOS] pouvoir", erreur); }
         if (releve) {

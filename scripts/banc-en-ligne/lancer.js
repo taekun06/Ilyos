@@ -53,7 +53,7 @@ async function salons(browser) {
       for (const r of res) {
         const ok = /ok$/.test(r.resultat);
         bilan.push({ nom: r.nom, ok });
-        const arb = r.fin?.arbitre ? `, arbitre ${r.fin.arbitre.accords}/${r.fin.arbitre.verifications} accords` : '';
+        const arb = (r.fin?.arbitre ? `, arbitre ${r.fin.arbitre.accords}/${r.fin.arbitre.verifications} accords` : '') + (r.fin?.regles?.rot ? `, but ${r.fin.regles.rot}` : '');
         console.log(`${ok ? '✓' : '✗'} ${r.nom} : ${r.resultat} (${r.tours ?? '-'} tours, ${r.secondes} s${arb})`);
         if (!ok) console.log(r.journal.filter(l => !/fermé/.test(l)).slice(-12).map(l => '    ' + l.slice(0, 400)).join('\n'));
       }
