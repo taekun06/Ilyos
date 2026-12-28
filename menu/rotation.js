@@ -245,6 +245,7 @@
     if (action === 'alea') aleatoire();
     if (action === 'lancer') lancer();
   });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && ecran.classList.contains('active')) fermer(); });
   addEventListener('resize', () => { if (ecran.classList.contains('active')) ajuster(); });
 
   function ouvrir() {

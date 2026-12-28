@@ -4627,12 +4627,12 @@
 
       /* Pastille du bilan. Un but compté en manches se juge à l'OUVERTURE du
          tour qui suit la dernière : ce tour-là n'a pas été joué. */
-      function bilanDureeTexte() {
+      function bilanDuree() {
         const max = state.rotation?.manches;
         const depasse = max && state.round > max;
-        const tours = depasse ? max * state.players.length : state.turn;
-        return `${tours} tours • ${depasse ? max : state.round} manches`;
+        return { tours: depasse ? max * state.players.length : state.turn, manches: depasse ? max : state.round };
       }
+      const bilanDureeTexte = () => `${bilanDuree().tours} tours • ${bilanDuree().manches} manches`;
 
       /* Le score dans l'unité du but : les buts sans couronnes n'ont pas
          tous une cible, et « 87/3 » ne voulait rien dire. */

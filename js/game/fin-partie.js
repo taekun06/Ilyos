@@ -123,7 +123,7 @@
           const [a, b] = joueurs;
           face = `<div class="fin2-face">
             <div class="fin2-camp">${portrait(a)}<b style="color:${finEchapper(a.color)}">${finEchapper(a.name)}</b></div>
-            <div class="fin2-score">${a.score || 0}<span>–</span>${b.score || 0}</div>
+            <div class="fin2-score${Math.max(a.score || 0, b.score || 0) > 9 ? " long" : ""}">${a.score || 0}<span>–</span>${b.score || 0}</div>
             <div class="fin2-camp">${portrait(b)}<b style="color:${finEchapper(b.color)}">${finEchapper(b.name)}</b></div>
           </div>`;
         } else {
@@ -138,7 +138,7 @@
         const iles = sujet && typeof ilesPoseesPar === "function" ? ilesPoseesPar(sujet.id) : 0;
         zone.innerHTML = `<div class="fin2-entete">${joueurs.length === 2 ? "Le duel" : "La partie"}</div>${face}
           <div class="fin2-chiffres">
-            <span><b>${state.turn}</b> tours</span>
+            <span><b>${bilanDuree().tours}</b> tours</span>
             <span><b>${stats.poussees || 0}</b> poussées</span>
             <span><b>${stats.chutes || 0}</b> chutes</span>
             <span><b>${iles}</b> îles</span>

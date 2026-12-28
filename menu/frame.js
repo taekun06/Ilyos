@@ -1061,7 +1061,12 @@
     panneau.hidden=!ouvrir;b.setAttribute('aria-expanded',String(ouvrir));b.classList.toggle('is-active',ouvrir);
   }));
   document.addEventListener('click',e=>{if(!e.target.closest?.('.nav-groupe')) fermerGroupes()});
-  document.addEventListener('keydown',e=>{if(e.key==='Escape') fermerGroupes()});
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='Escape') return;
+    // Échap ferme d'abord la fenêtre ouverte, sans quitter l'écran dessous.
+    if(modal.classList.contains('open')){ modal.classList.remove('open'); e.stopImmediatePropagation(); return; }
+    fermerGroupes();
+  });
   document.querySelectorAll('[data-action]').forEach(btn=>btn.addEventListener('click',()=>{
     const action=btn.dataset.action;
     if(btn.closest('.groupe-panneau')) fermerGroupes();

@@ -28659,12 +28659,12 @@
 
       /* Pastille du bilan. Un but compté en manches se juge à l'OUVERTURE du
          tour qui suit la dernière : ce tour-là n'a pas été joué. */
-      function bilanDureeTexte() {
+      function bilanDuree() {
         const max = state.rotation?.manches;
         const depasse = max && state.round > max;
-        const tours = depasse ? max * state.players.length : state.turn;
-        return `${tours} tours • ${depasse ? max : state.round} manches`;
+        return { tours: depasse ? max * state.players.length : state.turn, manches: depasse ? max : state.round };
       }
+      const bilanDureeTexte = () => `${bilanDuree().tours} tours • ${bilanDuree().manches} manches`;
 
       /* Le score dans l'unité du but : les buts sans couronnes n'ont pas
          tous une cible, et « 87/3 » ne voulait rien dire. */
@@ -72185,7 +72185,7 @@
           const [a, b] = joueurs;
           face = `<div class="fin2-face">
             <div class="fin2-camp">${portrait(a)}<b style="color:${finEchapper(a.color)}">${finEchapper(a.name)}</b></div>
-            <div class="fin2-score">${a.score || 0}<span>–</span>${b.score || 0}</div>
+            <div class="fin2-score${Math.max(a.score || 0, b.score || 0) > 9 ? " long" : ""}">${a.score || 0}<span>–</span>${b.score || 0}</div>
             <div class="fin2-camp">${portrait(b)}<b style="color:${finEchapper(b.color)}">${finEchapper(b.name)}</b></div>
           </div>`;
         } else {
@@ -72200,7 +72200,7 @@
         const iles = sujet && typeof ilesPoseesPar === "function" ? ilesPoseesPar(sujet.id) : 0;
         zone.innerHTML = `<div class="fin2-entete">${joueurs.length === 2 ? "Le duel" : "La partie"}</div>${face}
           <div class="fin2-chiffres">
-            <span><b>${state.turn}</b> tours</span>
+            <span><b>${bilanDuree().tours}</b> tours</span>
             <span><b>${stats.poussees || 0}</b> poussées</span>
             <span><b>${stats.chutes || 0}</b> chutes</span>
             <span><b>${iles}</b> îles</span>

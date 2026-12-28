@@ -56,11 +56,42 @@
   /* Menu C : l'accueil a ses propres vues (accueil, Jouer, écrans de portes),
      chacune avec sa mémoire de focus. */
   function vueC() { return document.getElementById('cUi')?.dataset.vue || ''; }
-  function cle() { return ecranConfig() ? 'config' : 'accueil:' + vueC(); }
+  /* Ce qui passe devant l'accueil : écran d'ouverture, fenêtre (progression,
+     règles, crédits…), écran Rotation. Le focus y reste tant qu'il est là. */
+  function couche() {
+    return document.querySelector('.ouverture:not(.fin)')
+      || document.querySelector('.menu-modal.open')
+      || document.querySelector('#rotation.active');
+  }
+  function cle() {
+    const devant = couche();
+    if (devant) return 'couche:' + (devant.id || devant.classList[0]);
+    return ecranConfig() ? 'config' : 'accueil:' + vueC();
+  }
+
+  /* Les boutons du menu C, des fenêtres et de Rotation n'ont ni id ni
+     data-action : leur signature est faite de leurs attributs data-*, sinon
+     de leur libellé. Sans identité, le focus revenait sur JOUER à l'image
+     suivante et Campagne, Défis, Rotation… étaient hors d'atteinte. */
+  function identite(element) {
+    if (!element) return null;
+    const connue = NAV.identite(element);
+    if (connue) return connue;
+    const donnees = Object.entries(element.dataset).map(([k, v]) => k + '=' + v).join('|');
+    const groupe = element.closest('[data-cle]')?.dataset.cle || '';
+    return 'sig:' + groupe + '/' + (donnees || element.getAttribute('name') || element.getAttribute('aria-label') || element.textContent.trim());
+  }
+  function retrouver(liste, cherchee) {
+    return cherchee ? liste.find(element => identite(element) === cherchee) || null : null;
+  }
 
   /* Les cibles de l'ecran courant. En configuration, un reglage entier compte
      pour une seule cible — ses fleches n'existent pas pour la manette. */
   function cibles() {
+    const devant = couche();
+    if (devant) {
+      return [...devant.querySelectorAll('button, input, select, textarea, a[href]')].filter(NAV.estUtilisable);
+    }
     const config = ecranConfig();
     if (config) {
       const lignes = [...config.querySelectorAll('.field[data-key], .difficulty-zone[data-key]')];
@@ -77,7 +108,7 @@
       .filter(NAV.estUtilisable);
   }
 
-  function vise() { return NAV.retrouver(cibles(), marque); }
+  function vise() { return retrouver(cibles(), marque); }
 
   function designer(element) {
     document.querySelectorAll('.ilyos-pad-vise').forEach(autre => {
@@ -86,7 +117,7 @@
     if (!element) { marque = null; return; }
     element.classList.add('ilyos-pad-vise');
     element.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-    marque = NAV.identite(element);
+    marque = identite(element);
     memoire[cle()] = marque;
   }
 
@@ -95,8 +126,12 @@
   function focusInitial() {
     const liste = cibles();
     if (!liste.length) { designer(null); return; }
-    const retenu = NAV.retrouver(liste, memoire[cle()]);
+    const retenu = retrouver(liste, memoire[cle()]);
     if (retenu) { designer(retenu); return; }
+    if (couche()) {
+      designer(liste.find(element => element.matches('[data-rt="lancer"], .ouv-jouer')) || liste[0]);
+      return;
+    }
     if (ecranConfig()) { designer(liste[0]); return; }
     const defaut = liste.find(element => element.getAttribute('data-mode') === 'solo')
       || liste.find(element => element.id === 'cJouer')
@@ -107,6 +142,7 @@
   /* Champ de texte : A y entre, B en sort. Sans ce mode, gauche/droite
      changerait un reglage pendant qu'on tape un nom. */
   function champDe(element) {
+    if (element?.matches('input, textarea')) return element;
     return element ? element.querySelector('input, textarea') : null;
   }
 
@@ -152,6 +188,8 @@
 
   function revenir() {
     if (saisie) { quitterLaSaisie(); return; }
+    const devant = couche();
+    if (devant) { devant.querySelector('.menu-modal-close, [data-rt="retour"]')?.click(); return; }
     const retour = ecranConfig()?.querySelector('#back');
     if (retour && NAV.estUtilisable(retour)) { retour.click(); return; }
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));

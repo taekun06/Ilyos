@@ -319,6 +319,9 @@ body.fin2-ouverte .kaykit-camera-hint { opacity: 0 !important; transition: opaci
   white-space: nowrap;
 }
 
+/* Territoire : deux ou trois chiffres par camp, qui recouvraient les portraits. */
+#victoryModal .fin2-score.long { font-size: 22px; }
+
 #victoryModal .fin2-score span { opacity: .45; margin: 0 6px; }
 
 #victoryModal .fin2-chiffres {
