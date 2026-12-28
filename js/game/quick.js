@@ -964,6 +964,8 @@
             font: 700 10px/1 var(--font-ilyos-info); letter-spacing: .18em; }
           #qk-layer .qk-btn:hover { background: rgba(40,32,12,.75); color: #fff3c4; }
           #qk-layer .qk-btn[hidden] { display: none; }
+          /* Rond, aussi au toucher où la hauteur minimale est de 42px. */
+          #qk-layer .qk-quitter { aspect-ratio: 1; min-width: 26px; padding: 4px; }
           #qk-layer .qk-bar { display: flex; gap: 4px; }
           #qk-layer .qk-bar i { width: 22px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.22); transition: background .3s; }
           #qk-layer .qk-bar i.ok { background: linear-gradient(90deg, #e8b84a, #ffe39a); }
