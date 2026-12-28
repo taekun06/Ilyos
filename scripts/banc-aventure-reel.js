@@ -6,7 +6,8 @@
 
    Départs : levant | levant-raccourci (région I, seul), levant-troupe |
    levant-troupe-raccourci (avec le premier voyageur) ; nord | centre | sud
-   (région II, troupe de trois ou quatre). Les dessins 3D sont coupés. Un duel
+   (région II, troupe de trois ou quatre) ; moulins |
+   moulins-est (région III, troupe de cinq). Les dessins 3D sont coupés. Un duel
    interrompu par la limite de temps n'est pas compté ; « nul » = 40 tours.
    Sert à comparer héros et routes, pas à prédire un humain. */
 const { chromium } = require('playwright');
@@ -25,12 +26,12 @@ const rival = niveau || (levant ? 'normal' : 'hard');
       for (const f of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) if (C.prototype[f]) C.prototype[f] = () => {};
     }
   });
-  await p.goto('http://127.0.0.1:8123/?aventure' + (levant ? '' : '=brisants'));
+  await p.goto('http://127.0.0.1:8123/?aventure' + (levant ? '' : depart.startsWith('moulins') ? '=moulins' : '=brisants'));
   await p.click(`#avVoile .av-heros button >> nth=${heros}`, { timeout: 60000 });
   await p.waitForFunction(() => window.ILYOS_AVENTURE?.etat()?.heros, null, { timeout: 60000 });
   const A = (f, ...a) => p.evaluate(([f, a]) => ILYOS_AVENTURE[f](...a), [f, a]);
   const etat = () => p.evaluate(() => ILYOS_AVENTURE.etat());
-  const libre = async () => { await p.waitForTimeout(150); await p.waitForFunction(() => !ILYOS_AVENTURE.etat().occupe, null, { timeout: 40000 }); };
+  const libre = async () => { await p.waitForTimeout(150); await p.waitForFunction(() => !ILYOS_AVENTURE.etat().occupe, null, { timeout: 40000 }); await p.waitForTimeout(40); await p.waitForFunction(() => !ILYOS_AVENTURE.etat().occupe, null, { timeout: 40000 }); };
   const clic = async (r, c) => { await A('clic', r, c); await libre(); };
   const poser = async (i, cases) => {
     const cle = x => x.map(String).sort().join('|');
@@ -67,6 +68,14 @@ const rival = niveau || (levant ? 'normal' : 'hard');
       await clic(8, 17); await poser(0, [[7, 17], [6, 17], [6, 18]]);
       entree = [5, 17];
     }
+  } else if (depart.startsWith('moulins')) {
+    // Chaque clic est un pas : les moulins tournent entre deux.
+    if (depart === 'moulins-est') { await clic(16, 2); await clic(15, 4); await clic(15, 9); }
+    else { await clic(18, 2); await clic(18, 2); await clic(12, 4); await clic(12, 8); }
+    for (let i = 0; i < 8 && (await etat()).heros[1] < 12; i++) { await clic(13, 9); await clic(12, 13); }
+    await clic(11, 14);
+    await poser(0, depart === 'moulins-est' ? [[10, 14], [10, 15], [9, 15]] : [[10, 13], [10, 14]]);
+    entree = [9, 14];
   } else {
     if (depart === 'nord') {
       await clic(7, 16); await clic(5, 13); await poser(0, [[5, 12], [6, 12]]); await clic(6, 10);
