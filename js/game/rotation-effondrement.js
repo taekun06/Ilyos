@@ -200,7 +200,7 @@
         state.winner = gagnant ? gagnant.id : MATCH_NUL;
         if (ilyosSimulationActive) return;
         stopTurnTimer();
-        if (!gagnant) { setTimeout(() => showEgalite(`${a.name} ${na} · ${b.name} ${nb} gardiens debout`), 900); return; }
+        if (!gagnant) { setTimeout(() => showEgalite(`${a.name} ${na} · ${b.name} ${nb} gardiens debout`, "La dernière île a coulé : autant de gardiens debout des deux côtés."), 900); return; }
         playVictoryCelebration(gagnant.id);
         setTimeout(() => showVictory(gagnant,
           `La dernière île a coulé : ${gagnant.name} garde ${Math.max(na, nb)} gardiens debout contre ${Math.min(na, nb)}.`), 1500);

@@ -485,7 +485,7 @@
         if (ilyosSimulationActive) return;
         stopTurnTimer();
         const scores = state.players.map(p => `${p.name} ${p.score || 0}`).join(" · ");
-        if (state.winner === MATCH_NUL) { setTimeout(() => showEgalite(scores), 2200); return; }
+        if (state.winner === MATCH_NUL) { setTimeout(() => showEgalite(scores, `${cause} : égalité de points et de contrats remplis.`), 2200); return; }
         const gagnant = state.players[state.winner];
         if (!gagnant) return;
         const n = contrats()?.remplis?.[gagnant.id] || 0;

@@ -167,7 +167,7 @@
         if (ilyosSimulationActive) return;
         stopTurnTimer();
         if (state.winner === MATCH_NUL) {
-          setTimeout(() => showEgalite("Aucun gardien plus près de son arrivée que l’autre"), 900);
+          setTimeout(() => showEgalite("Aucun gardien en tête", `${cause} : aucun camp n’est plus près de son arrivée que l’autre.`), 900);
           return;
         }
         const gagnant = state.players[state.winner];

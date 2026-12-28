@@ -141,7 +141,7 @@
         if (ilyosSimulationActive) return;
         stopTurnTimer();
         const scores = state.players.map(p => `${p.name} ${p.score || 0}`).join(" · ");
-        if (state.winner === MATCH_NUL) { setTimeout(() => showEgalite(scores), 900); return; }
+        if (state.winner === MATCH_NUL) { setTimeout(() => showEgalite(scores, `${cause} : autant de points et de gardiens debout des deux côtés.`), 900); return; }
         const gagnant = state.players[state.winner];
         if (!gagnant) return;
         const egalite = state.players.some(p => !memeEquipe(p.id, gagnant.id) && (p.score || 0) === (gagnant.score || 0));

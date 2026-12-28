@@ -129,14 +129,14 @@
       const ILYOS_COULEURS_EQUIPES_BASE = PLAYER_COLORS.slice();
       const ILYOS_COULEURS_EQUIPES_DALTONIEN = ["#ddb653", "#8052bc", "#2fd0ee", "#a8322a"];
       const ILYOS_DALTONIEN_CLE = "ilyosDaltonien";
-      const ILYOS_DALTONIEN_ECOUTEURS = [];
       let ilyosDaltonien = (() => { try { return localStorage.getItem(ILYOS_DALTONIEN_CLE) === "1"; } catch (_) { return false; } })();
       const ilyosDaltonienTeintes = () => ilyosDaltonien;
-      const ilyosDaltonienSymboles = () => ilyosDaltonien;
+      // Énigmes : réglage lu au montage, pour qu'une énigme en cours garde ses couleurs.
+      let ilyosDaltonienEnigme = ilyosDaltonien;
+      const ilyosDaltonienSymboles = () => ilyosDaltonienEnigme;
       function ilyosDaltonienAppliquer() {
         const source = ilyosDaltonien ? ILYOS_COULEURS_EQUIPES_DALTONIEN : ILYOS_COULEURS_EQUIPES_BASE;
         source.forEach((couleur, i) => { PLAYER_COLORS[i] = couleur; });
-        ILYOS_DALTONIEN_ECOUTEURS.forEach(f => { try { f(); } catch (_) { } });
       }
       ilyosDaltonienAppliquer();
       window.ILYOS_DALTONIEN = {

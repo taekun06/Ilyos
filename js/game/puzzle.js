@@ -301,6 +301,7 @@
 
       /* ---------- Fabrique de plateau ----------------------------------- */
       function puzzleBuildState(def) {
+        puzzleCouleursDaltonien();
         setBoardSize(def.board || 11);
 
         const noms = ["TOI", "LES RIVAUX"];
@@ -1362,10 +1363,10 @@
       const PUZZLE_SCEAU_COLORS_BASE = { ...PUZZLE_SCEAU_COLORS };
       const PUZZLE_SCEAU_COLORS_DALTONIEN = { 1: 0x44eeee, 2: 0xcc0066, 3: 0xeecc00, 4: 0x8800ee, 5: 0x8888ee, 6: 0x886600 };
       function puzzleCouleursDaltonien() {
+        ilyosDaltonienEnigme = ilyosDaltonien;
         Object.assign(PUZZLE_SCEAU_COLORS, ilyosDaltonienTeintes() ? PUZZLE_SCEAU_COLORS_DALTONIEN : PUZZLE_SCEAU_COLORS_BASE);
       }
       puzzleCouleursDaltonien();
-      ILYOS_DALTONIEN_ECOUTEURS.push(puzzleCouleursDaltonien);
 
       /* La couronne de rang k : les deux emplacements historiques d'abord,
          puis les couronnes supplémentaires (state.extraArtifacts, lues par
@@ -2058,7 +2059,8 @@
       function puzzleRefreshMarkers() {
         if (!PUZZLE.active || !PUZZLE.def) return;
         const cells = puzzleMarkedCells(PUZZLE.def);
-        const cle = JSON.stringify(cells);
+        // Les couleurs en font partie : recommencer après le réglage daltonien les refait.
+        const cle = `${ilyosDaltonienSymboles()}|${JSON.stringify(cells)}`;
         const groupe = puzzleMarkerGroup();
         if (!groupe) return;
         if (cle === PUZZLE.markerKey && groupe.children.length) return;

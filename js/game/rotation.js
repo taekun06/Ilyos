@@ -236,8 +236,8 @@
 
       /* Le bilan de fin compte des points, plus des couronnes. */
       function rotationIntituleBilan() {
-        const colonne = BILAN_COLONNES.find(col => ["Couronnes", "Points", "Éjectés", "Cases", "Traversées", "Pèlerin", "Cristaux"].includes(col.titre));
-        if (colonne) colonne.titre = butBalises() ? "Points" : butEffondrement() ? "Éjectés" : butTerritoire() ? "Cases" : butTraversee() ? "Traversées"
+        const colonne = BILAN_COLONNES.find(col => ["Couronnes", "Points", "Éjectés", "Traversées", "Pèlerin", "Cristaux"].includes(col.titre));
+        if (colonne) colonne.titre = butBalises() ? "Points" : butEffondrement() ? "Éjectés" : butTerritoire() ? "Points" : butTraversee() ? "Traversées"
           : butPelerin() ? "Pèlerin" : butMoisson() ? "Cristaux" : "Couronnes";
       }
 
@@ -296,7 +296,7 @@
           const scores = state.players.map(p => `${p.name} ${p.score || 0}`).join(" · ");
           stopTurnTimer();
           if (nul) {
-            setTimeout(() => showEgalite(scores), 900);
+            setTimeout(() => showEgalite(scores, `Dernière manche jouée : égalité à ${meilleur} points.`), 900);
           } else {
             playVictoryCelebration(tete[0].id);
             setTimeout(() => showVictory(tete[0], butTrone()
