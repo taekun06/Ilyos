@@ -27,7 +27,7 @@
     defis:{t:'Défis',s:'Des énigmes et des épreuves pour affûter ton jeu.',p:[
       {a:'puzzle',num:'Puzzles',t:'Énigmes',p:'Une position, un coup gagnant.',img:'enigmes'},
       {a:'boucles',num:'Boucles',t:'Sanctuaires',p:'Ton écho rejoue tes ordres.',img:'sanctuaires'},
-      {a:'ascension',num:'Ascension',t:'La tour',p:'Des étages de plus en plus durs.',img:'tour'},
+      {a:'ascension',num:'Ascension',t:'Première ascension',p:'L’ancien parcours raconté, jusqu’à la couronne.',img:'tour'},
       {a:'table-os',num:'Duel',t:'La Table d’os',p:'Ossian le squelette, règles découvertes en jouant.',img:'os'}]},
     apprendre:{t:'Apprendre',s:'Du premier coup aux combos.',p:[
       {a:'quick',num:'Pour débuter',t:'Tutoriel',p:'Une partie guidée, pas à pas.',img:'quick',badge:'POUR DÉBUTER'},

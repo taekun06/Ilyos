@@ -619,7 +619,9 @@
   function iaDe(values){ return ({ai24:[2,4],ai234:[2,3,4]})[values.seats]||[]; }
 
   function duelHeader(mode,values){
-    const [chiffre,titre,sous]=C_FICHE[mode]||['',cfg[mode]?.label||'',''];
+    let [chiffre,titre,sous]=C_FICHE[mode]||['',cfg[mode]?.label||'',''];
+    // Un village par joueur : pas d'équipes (gardiensPartages, rules-core.js).
+    if(mode==='team'&&values.villages==='solo') sous='Quatre joueurs, chacun pour soi. Pour jouer en équipes : villages en diagonale.';
     const camps=mode==='solo'?`<div class="c-camps">
         <div class="c-camp c-or"><img src="../assets/collection/heros-knight.webp" alt=""><div><small>Chevalier d’or</small><b>Toi</b></div></div>
         <div class="c-camp c-vi"><img src="../assets/collection/heros-skeleton-mage.webp" alt=""><div><small>Mage violet</small><b>CPU · ${safeText(cCourt(controlByKey(mode,'difficulty'),values.difficulty))}</b></div></div>
@@ -657,9 +659,17 @@
     const champ=ia
       ? `<input class="value editable-value" value="CPU" readonly tabindex="-1" aria-label="${safeText(control.label)} : CPU">`
       : `<input class="value editable-value" data-edit="${control.key}" data-kind="name" maxlength="18" value="${safeText(shown)}" placeholder="NOM" autocomplete="off" spellcheck="false" aria-label="${safeText(control.label)}">`;
-    return `<div class="field editable-field c-nom c-${couleur==='Or'?'or':'vi'}${ia?' c-ia':''}" data-key="${control.key}" data-joueur="${n}"><i></i><div class="control editable-control">${champ}</div><small>${couleur}</small></div>`;
+    const teinte=couleurJoueur(n);
+    return `<div class="field editable-field c-nom c-${couleur==='Or'?'or':'vi'}${ia?' c-ia':''}" data-key="${control.key}" data-joueur="${n}"><i${teinte?` style="background:${teinte}"`:''}></i><div class="control editable-control">${champ}</div><small>${couleur}</small></div>`;
   }
 
+  /* Teintes réelles des joueurs en partie (PLAYER_COLORS de bootstrap.js,
+     et leur variante pour daltoniens) : à 4, J3 est vert et J4 rouge, pas
+     « Or » et « Violet ». */
+  function couleurJoueur(n){
+    let dalto=false; try{ dalto=localStorage.getItem('ilyosDaltonien')==='1'; }catch(_){}
+    return (dalto?['#ddb653','#8052bc','#2fd0ee','#a8322a']:['#ddb653','#8052bc','#62e36b','#e5484d'])[Number(n)-1]||'';
+  }
   function playerNames(mode,controls,values){
     const names=controls.filter(control=>control.editable&&control.kind==='name');
     if(mode==='duel'&&names.length>=2){
@@ -667,7 +677,10 @@
     }
     if(mode==='team'&&names.length>=4){
       const ia=iaDe(values);
-      return `<div class="c-champ c-joueurs"><div class="c-l"><span>Équipes</span></div><div class="c-noms">${nomCarte(names[0],values,'Or')}${nomCarte(names[1],values,'Violet',ia.includes(2))}${nomCarte(names[2],values,'Or',ia.includes(3))}${nomCarte(names[3],values,'Violet',ia.includes(4))}</div></div>`;
+      // Sans villages en diagonale, chacun joue pour soi (memeEquipe, rules-core.js).
+      const eq=values.villages==='team'||values.villages==='teamSimul';
+      const dalto=()=>couleurJoueur(3)==='#2fd0ee';
+      return `<div class="c-champ c-joueurs"><div class="c-l"><span>${eq?'Équipes':'Joueurs'}</span></div><div class="c-noms">${nomCarte(names[0],values,eq?'Équipe or':'Or')}${nomCarte(names[1],values,eq?'Équipe violette':'Violet',ia.includes(2))}${nomCarte(names[2],values,eq?'Équipe or':dalto()?'Cyan':'Vert',ia.includes(3))}${nomCarte(names[3],values,eq?'Équipe violette':dalto()?'Brique':'Rouge',ia.includes(4))}</div></div>`;
     }
     return names.map(control=>editableField(control,values)).join('');
   }
@@ -1010,7 +1023,7 @@
   function openRules(){
     resetModalView();
     modalTitle.textContent='RÈGLES D’ILYOS';
-    modalBody.innerHTML=`<div class="rules-grid"><section><b>OBJECTIF</b><p>Validez 3 couronnes avant votre adversaire.</p></section><section><b>VOTRE TOUR</b><p>Posez une île, puis utilisez vos actions de déplacement, poussée et magie.</p></section><section><b>COURONNES</b><p>Récupérez, transmettez et ramenez les couronnes jusqu’à votre zone de validation.</p></section><section><b>2 CONTRE 2</b><p>Les deux partenaires partagent le même score. La première équipe à 3 couronnes gagne.</p></section></div>`;
+    modalBody.innerHTML=`<div class="rules-grid"><section><b>OBJECTIF</b><p>Validez 3 couronnes avant votre adversaire.</p></section><section><b>VOTRE TOUR</b><p>Posez une île, puis utilisez vos actions de déplacement, poussée et magie.</p></section><section><b>COURONNES</b><p>Récupérez, transmettez et ramenez les couronnes jusqu’à votre zone de validation.</p></section><section><b>2 CONTRE 2</b><p>Villages en diagonale : les partenaires partagent gardiens, couronnes et score. Un village par joueur : chacun joue pour soi.</p></section></div>`;
     modal.classList.add('open');
   }
   /* Les crédits. Les packs KayKit sont libres d'usage mais leur auteur mérite

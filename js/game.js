@@ -52626,6 +52626,21 @@
           #tutorialLayer .tuto-voice.off{color:#8894b4;}
           #tutorialLayer.boxed .tuto-voice{bottom:calc(14vh + 14px);}
 
+          /* Téléphone : hors des actions et de la pioche. Le coin de FIN DU TOUR,
+             masqué pendant le parcours, accueille la voix et « Recommencer ». */
+          @media (orientation:portrait) and (max-width:820px){
+            html[data-interface-tel] #tutorialLayer:not(.boxed) .tuto-voice{bottom:28px;}
+            html[data-interface-tel] #tutorialLayer.eveil .tuto-quit{left:16px;transform:none;}
+          }
+          @media (orientation:landscape) and (max-height:500px){
+            /* À l'horizontale, la réplique cachait l'île à poser : elle passe en
+               bas, entre ÎLE et la pioche, et « Quitter » sous le portrait rival. */
+            html[data-interface-tel] #tutorialLayer:not(.boxed) .tuto-speech{left:150px;right:180px;width:auto;bottom:14px;transform:none;}
+            html[data-interface-tel] #tutorialLayer .tuto-quit{left:auto;right:14px;top:76px;bottom:auto;transform:none;}
+            html[data-interface-tel] #tutorialLayer:not(.boxed) .tuto-voice{bottom:18px;}
+            html[data-interface-tel] #tutorialLayer .eveil-refaire{bottom:14px;}
+          }
+
           #tutorialLayer .tuto-end{position:absolute;inset:0;z-index:12;display:flex;
             flex-direction:column;align-items:center;justify-content:center;gap:22px;
             background:radial-gradient(circle at 50% 40%,rgba(12,22,48,.9),rgba(6,10,22,.96));
@@ -68966,6 +68981,8 @@
             font: 700 10px/1 var(--font-ilyos-info); letter-spacing: .18em; }
           #qk-layer .qk-btn:hover { background: rgba(40,32,12,.75); color: #fff3c4; }
           #qk-layer .qk-btn[hidden] { display: none; }
+          /* Rond, aussi au toucher où la hauteur minimale est de 42px. */
+          #qk-layer .qk-quitter { aspect-ratio: 1; min-width: 26px; padding: 4px; }
           #qk-layer .qk-bar { display: flex; gap: 4px; }
           #qk-layer .qk-bar i { width: 22px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.22); transition: background .3s; }
           #qk-layer .qk-bar i.ok { background: linear-gradient(90deg, #e8b84a, #ffe39a); }
