@@ -184,7 +184,7 @@
         if (state.turn === 1 && !state.rotation.annonce) {
           state.rotation.annonce = true;
           setTimeout(() => showToast(`Rotation · Territoire : une île est à qui a le plus de gardiens dessus. Seules comptent tes îles reliées à tes villages. ${manches} manches.`), 1400);
-        } else if (state.round === manches && state.currentPlayer === 0 && !state.rotation.derniereManche) {
+        } else if (state.round === manches && debutDeManche() && !state.rotation.derniereManche) {
           state.rotation.derniereManche = true;
           setTimeout(() => showToast("Dernière manche : chaque case compte."), 1200);
         }

@@ -36386,16 +36386,30 @@
         return { continuer: true, vainqueur: null };
       }
 
-      /** La main passe au joueur suivant ; une manche s'achève après le
-       *  dernier joueur. Même passage que la vraie fin de tour (ui.js). */
+      /** La main passe au joueur suivant ; une manche s'achève quand chacun
+       *  a joué une fois, à partir de celui qui a ouvert la partie. Même
+       *  passage que la vraie fin de tour (ui.js). */
       function applyPassageTourCore() {
         // Le tour qui s'achève, coup par coup, pour l'arbitre en ligne.
         state.journalTourPrecedent = [...(state.journalCoups || []), { type: "FIN_TOUR" }];
         state.journalCoups = [];
-        const dernier = state.currentPlayer === state.players.length - 1;
         state.currentPlayer = (state.currentPlayer + 1) % state.players.length;
         state.turn++;
-        if (dernier) state.round = (state.round || 1) + 1;
+        /* La manche se lit sur le tour, pas sur le joueur 0 : quand le
+           joueur 2 ouvrait (tirage au sort), la manche 1 ne durait qu'un
+           tour, et dans les buts à N manches (Territoire, Traversée,
+           Pèlerin, Moisson) il jouait un tour de plus que son rival. */
+        state.round = mancheDuTour(state.turn);
+      }
+
+      /** Manche du tour `tour` (compté à partir de 1, tous joueurs). */
+      function mancheDuTour(tour, joueurs = state.players.length) {
+        return Math.floor((Math.max(1, tour) - 1) / Math.max(1, joueurs)) + 1;
+      }
+
+      /** Vrai au premier tour d'une manche (celui de l'ouvreur). */
+      function debutDeManche(source = state) {
+        return ((source.turn || 1) - 1) % Math.max(1, source.players.length) === 0;
       }
 
       /** Fin de tour complète. La pose d'île encore due est faite d'office,
@@ -44692,7 +44706,7 @@
         if (state.turn === 1 && !state.rotation.annonce) {
           state.rotation.annonce = true;
           setTimeout(() => showToast(`Rotation · Territoire : une île est à qui a le plus de gardiens dessus. Seules comptent tes îles reliées à tes villages. ${manches} manches.`), 1400);
-        } else if (state.round === manches && state.currentPlayer === 0 && !state.rotation.derniereManche) {
+        } else if (state.round === manches && debutDeManche() && !state.rotation.derniereManche) {
           state.rotation.derniereManche = true;
           setTimeout(() => showToast("Dernière manche : chaque case compte."), 1200);
         }
@@ -45062,7 +45076,7 @@
         if (state.turn === 1 && !state.rotation.annonce) {
           state.rotation.annonce = true;
           setTimeout(() => showToast(`Rotation · Traversée : fais entrer un gardien dans un de tes villages, puis amène-le dans ton autre village. ${manches} manches.`), 1400);
-        } else if (state.round === manches && state.currentPlayer === 0 && !state.rotation.derniereManche) {
+        } else if (state.round === manches && debutDeManche() && !state.rotation.derniereManche) {
           state.rotation.derniereManche = true;
           setTimeout(() => showToast("Dernière manche : le gardien le plus près de son arrivée l’emporte."), 1200);
         }
@@ -45544,7 +45558,7 @@
           state.rotation.annonce = true;
           syncKayKitScene?.();
           setTimeout(() => showToast(`Rotation · Pèlerin : pousse le pèlerin jusqu’à un de tes villages. À chaque fin de tour, il marche de 2 cases dans le sens de sa dernière poussée. ${manches} manches.`), 1400);
-        } else if (state.round === manches && state.currentPlayer === 0 && !state.rotation.derniereManche) {
+        } else if (state.round === manches && debutDeManche() && !state.rotation.derniereManche) {
           state.rotation.derniereManche = true;
           setTimeout(() => showToast("Dernière manche : le village le plus proche du pèlerin l’emporte."), 1200);
         }
@@ -46073,7 +46087,7 @@
           state.rotation.annonce = true;
           syncKayKitScene?.();
           setTimeout(() => showToast(`Rotation · Moisson : chaque île posée fait naître un cristal, le plus loin possible de tes villages. Rapporte ${state.rotation.cible || MOISSON_CIBLE} cristaux chez toi.`), 1400);
-        } else if (state.round === manches && state.currentPlayer === 0 && !state.rotation.derniereManche) {
+        } else if (state.round === manches && debutDeManche() && !state.rotation.derniereManche) {
           state.rotation.derniereManche = true;
           setTimeout(() => showToast("Dernière manche : le plus de cristaux l’emporte."), 1200);
         }
@@ -76388,8 +76402,8 @@
          qui vit hors de cette fermeture : le numéro du tour du joueur actif et
          le son d'une carte. `state.turn` compte les tours de tous, dans
          l'ordre : les n premiers sont le premier tour de chacun, quel que soit
-         celui qui commence (`state.round`, lui, compte déjà 2 au premier tour
-         du second joueur). */
+         celui qui commence (`state.round` se lit de la même façon, voir
+         mancheDuTour dans regles.js). */
       window.ILYOS_PIOCHE = {
         tourJoueur: () => (state && Number.isFinite(state.turn)
           ? Math.floor((state.turn - 1) / Math.max(1, state.players?.length || 1)) + 1
