@@ -14,6 +14,13 @@
            pour poser, ou 14 manches. Gagne le camp dont un village est le
            plus près du pèlerin ; égalité : match nul.
 
+         — Départ « Chemin » (28/12) : un plateau préparé, en miroir. Une allée
+           part du sanctuaire vers chaque bord ; au bout, un côté mène chez
+           l'un, l'autre côté chez l'autre. Il manque une île à chaque
+           branche : dès le premier tour, on choisit entre pousser, se
+           poster au carrefour ou bâtir sa branche. Départ « Libre » :
+           plateau vide, comme avant.
+
          Le pèlerin est un personnage de `state.characters` (player -1,
          creature "pelerin") : déplacements bloqués, poussées, chutes et
          rotations d'île le traitent comme une pièce du plateau, et le
@@ -25,6 +32,19 @@
       /* Cases parcourues à chaque fin de tour (24/12 : 1 case rendait les
          parties trop lentes à démarrer, 9 cases du sanctuaire aux villages). */
       const PELERIN_PAS = 2;
+
+      /* Départ « Chemin » : la moitié du joueur 1 en 11×11, l'autre est son
+         miroir (buildSymmetricPreset, comme les duels symétriques). */
+      const PELERIN_CHEMIN = {
+        iles: [
+          [[0, 1], [1, 1], [1, 2]],
+          [[10, 9], [9, 9], [9, 8]],
+          [[3, 1], [4, 1], [4, 2]],
+          [[7, 9], [6, 9], [6, 8]],
+          [[5, 1], [5, 2], [5, 3]]
+        ],
+        gardiens: [[1, 1], [9, 9], [5, 2]]
+      };
 
       function butPelerin(source = state) {
         return source?.rotation?.but === "pelerin";
@@ -52,9 +72,23 @@
         state.characters.push({ id: n === 1 ? "pelerin" : `pelerin-${n}`, player: -1, creature: "pelerin", r, c });
       }
 
+      function pelerinMettreEnPlaceChemin() {
+        if (!state || state.players.length !== 2) return;
+        const { islands, characters } = buildSymmetricPreset(PELERIN_CHEMIN.iles, PELERIN_CHEMIN.gardiens);
+        // fromSetup : ces îles ne comptent pas dans les îles posées du joueur.
+        state.islands = islands.map((ile, i) => ({ ...ile, fromSetup: true, visualVariant: i % ISLAND_VISUAL_VARIANTS.length }));
+        state.characters = characters;
+        state.nextIslandId = Math.max(...islands.map(ile => ile.id)) + 1;
+        state.nextCharId = 200;
+      }
+
       /* Appelé par rotationInstaller (rotation.js). */
-      function pelerinInstaller() {
-        Object.assign(state.rotation, { manches: PELERIN_MANCHES, pelerinDir: null, pelerinNumero: 0 });
+      function pelerinInstaller(variante = null) {
+        Object.assign(state.rotation, {
+          manches: PELERIN_MANCHES, pelerinDir: null, pelerinNumero: 0,
+          ...(variante === "chemin" ? { variante: "chemin" } : {})
+        });
+        if (variante === "chemin") pelerinMettreEnPlaceChemin();
         state.rules = { ...(state.rules || {}), disableSecondCrown: true };
         rotationRangerCouronnes();
         if (!pelerinPerso()) pelerinPoser();

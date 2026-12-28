@@ -103,7 +103,15 @@
     { id: 'chutes', nom: '5 chutes', ligne: 'Îles à 2 cartes' },
     { id: 'survie', nom: 'Survie', ligne: 'Setup · 6 gardiens' }
   ];
-  let varianteEffondrement = 'chutes';
+  /* Pèlerin : plateau préparé (allées et carrefours, 28/12) ou vide. */
+  const VARIANTES_PELERIN = [
+    { id: 'chemin', nom: 'Chemin', ligne: 'Plateau préparé' },
+    { id: 'libre', nom: 'Libre', ligne: 'Plateau vide' }
+  ];
+  const VARIANTES = { effondrement: VARIANTES_EFFONDREMENT, pelerin: VARIANTES_PELERIN };
+  const variantes = { effondrement: 'chutes', pelerin: 'chemin' };
+  /* Variante envoyée au jeu et affichée au lancement ; null = règle de base. */
+  const varianteSpeciale = () => ({ effondrement: 'survie', pelerin: 'chemin' })[choix.but] === variantes[choix.but] ? variantes[choix.but] || null : null;
   let tirage = false;
 
   const filet = sens => `<svg class="rt-filet ${sens}" viewBox="0 0 160 20" aria-hidden="true"><path d="M0 10 H120"/><path class="fin" d="M120 10 c8 -9 18 -9 22 -2 c3 6 -4 10 -8 6 c-3 -3 0 -7 3 -5"/><path class="fin" d="M120 10 c8 9 18 9 22 2"/><path class="plein" d="M148 10 l6 -5 l6 5 l-6 5 Z"/></svg>`;
@@ -149,9 +157,9 @@
     $('.rt-buts').innerHTML = BUTS.map(b => `<button type="button" class="rt-but${b.dispo ? '' : ' bientot'}${b.id === choix.but ? ' choisi' : ''}" data-but="${b.id}"${b.dispo ? '' : ' disabled'} aria-pressed="${b.id === choix.but}">
       <span class="rt-img">${medaillon(b.id)}</span>
       <span class="rt-plaque"><b>${b.nom}</b>${b.dispo ? `<i>${b.ligne}</i>` : '<em>BIENTÔT</em>'}</span></button>`).join('');
-    $('.rt-variantes').innerHTML = choix.but === 'effondrement'
-      ? `<div class="rt-lbl">VARIANTE</div><div class="rt-creatures rt-variante">${VARIANTES_EFFONDREMENT.map(v => {
-        const on = v.id === varianteEffondrement;
+    $('.rt-variantes').innerHTML = VARIANTES[choix.but]
+      ? `<div class="rt-lbl">${choix.but === 'pelerin' ? 'DÉPART' : 'VARIANTE'}</div><div class="rt-creatures rt-variante">${VARIANTES[choix.but].map(v => {
+        const on = v.id === variantes[choix.but];
         return `<button type="button" class="rt-creature${on ? ' on' : ''}" data-variante="${v.id}" aria-pressed="${on}"><i>${v.ligne}</i><b>${v.nom}</b></button>`;
       }).join('')}</div>` : '';
     $('.rt-couches').innerHTML = COUCHES.map(c => c.dispo
@@ -169,7 +177,7 @@
       const brique = (cle, texte) => `<button type="button" class="rt-brique${verrous.has(cle) ? ' verrou' : ''}" data-verrou="${cle}" aria-pressed="${verrous.has(cle)}" title="Garder au prochain tirage"><span class="rt-cadenas" aria-hidden="true">${verrous.has(cle) ? '🔒' : '🔓'}</span>${texte}</button>`;
       t.innerHTML = `<span class="rt-tirage-titre">PARTIE TIRÉE</span>${brique('but', butCourant().nom)}${brique('taille', libelle(TAILLES, choix.taille))}${brique('couches', couches.size ? COUCHES.filter(c => couches.has(c.id)).map(c => c.nom).join(' + ') : 'Sans couche')}<button type="button" class="rt-relancer" data-rt="alea">↻ RELANCER</button>`;
     }
-    $('.rt-lancer small').textContent = [butCourant().nom + (choix.but === 'effondrement' && varianteEffondrement === 'survie' ? ' Survie' : ''), ...COUCHES.filter(c => couches.has(c.id)).map(c => c.nom), libelle(TAILLES, choix.taille), choix.adversaire === 'solo' ? libelle(NIVEAUX, choix.niveau) : 'DUEL LOCAL'].join(' · ').toUpperCase();
+    $('.rt-lancer small').textContent = [butCourant().nom + (varianteSpeciale() ? ` ${VARIANTES[choix.but].find(v => v.id === variantes[choix.but]).nom}` : ''), ...COUCHES.filter(c => couches.has(c.id)).map(c => c.nom), libelle(TAILLES, choix.taille), choix.adversaire === 'solo' ? libelle(NIVEAUX, choix.niveau) : 'DUEL LOCAL'].join(' · ').toUpperCase();
     ajuster();
   }
 
@@ -193,7 +201,7 @@
     const mode = choix.adversaire === 'solo' ? 'solo' : 'duel';
     const values = { board: 'classic', size: choix.taille, timer: '0', difficulty: choix.niveau };
     if (choix.but !== 'couronnes' || couches.size) values.rotation = { but: choix.but, couches: [...couches] };
-    if (values.rotation && choix.but === 'effondrement' && varianteEffondrement === 'survie') values.rotation.variante = 'survie';
+    if (values.rotation && varianteSpeciale()) values.rotation.variante = varianteSpeciale();
     if (values.rotation && couches.has('creatures')) values.rotation.creatures = { especes: [...creaturesChoix.especes], neutres: [...creaturesChoix.neutres] };
     parent.postMessage({ source: 'ilyos-menu', type: 'play', detail: { mode, values } }, location.origin);
   }
@@ -217,7 +225,7 @@
     const cible = e.target.closest('button');
     if (!cible || !ecran.contains(cible)) return;
     if (cible.dataset.but) { choix.but = cible.dataset.but; rendre(); return; }
-    if (cible.dataset.variante) { varianteEffondrement = cible.dataset.variante; rendre(); return; }
+    if (cible.dataset.variante) { variantes[choix.but] = cible.dataset.variante; rendre(); return; }
     if (cible.dataset.creature) {
       const [genre, id] = cible.dataset.creature.split(':');
       const liste = creaturesChoix[genre];

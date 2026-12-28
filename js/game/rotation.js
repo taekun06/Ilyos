@@ -151,6 +151,8 @@
         const demandeNette = couches.includes("creatures") ? { but, couches, creatures: choixCreatures } : { but, couches };
         // Effondrement · Survie (rotation-effondrement.js).
         if (but === "effondrement" && demande?.variante === "survie") demandeNette.variante = "survie";
+        // Pèlerin · plateau préparé (rotation-pelerin.js).
+        if (but === "pelerin" && demande?.variante === "chemin") demandeNette.variante = "chemin";
         if (but === "balises" && demande?.variante === "trone") {
           demandeNette.variante = "trone";
           // Règle « doc » : point au début du tour, poussée de force 1.
@@ -180,7 +182,7 @@
         if (voulue.but === "traversee") traverseeInstaller();
         // Contrats secrets à 4 joueurs (contrats.js) : les couronnes restent.
         if (voulue.but === "contrats") contratsInstaller();
-        if (voulue.but === "pelerin") pelerinInstaller();
+        if (voulue.but === "pelerin") pelerinInstaller(voulue.variante);
         if (voulue.but === "moisson") moissonInstaller();
         if (voulue.but !== "balises") { rotationIntituleBilan(); return; }
         Object.assign(state.rotation, voulue.variante === "trone" ? {
