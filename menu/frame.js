@@ -206,6 +206,7 @@
     saison:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h14v18l-7-4-7 4z" fill="currentColor"/></svg>',
     collection:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 6 6 1-4.5 4.3 1 6.2L12 16.6 6.5 19.5l1-6.2L3 9l6-1z" fill="currentColor"/></svg>',
     journal:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>',
+    succes:'<svg class="sc-icone" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8l-1.6 6.2h-4.8z" fill="currentColor" opacity=".6"/><circle cx="12" cy="15" r="6.6" fill="currentColor"/><path d="M12 11.4l1.1 2.2 2.4.3-1.8 1.7.5 2.4-2.2-1.2-2.2 1.2.5-2.4-1.8-1.7 2.4-.3z" fill="#140d04" opacity=".75"/></svg>',
     vent:'<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8h11a3 3 0 1 0-3-3"/><path d="M3 12h16a3 3 0 1 1-3 3"/><path d="M3 16h7"/></svg>',
     ile:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5 12 6l9 3.5-9 3.5z" fill="currentColor"/><path d="M5 11.2l7 2.8 7-2.8-7 9z" fill="currentColor" opacity=".55"/></svg>',
     epee:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 3H21v6.5L10 20.5 3.5 14z" fill="currentColor"/><path d="m3 21 4-4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
@@ -364,16 +365,26 @@
   }
   function renderProgressionPanel(etat,annonce){
     if(!etat.pseudo) return renderCompte(etat);
-    const onglet=['collection','saison','journal'].includes(modal.dataset.onglet)?modal.dataset.onglet:'progression';
+    const onglet=['collection','saison','journal','succes'].includes(modal.dataset.onglet)?modal.dataset.onglet:'progression';
     modalTitle.textContent='';
     const tete=teteHtml(etat);
-    const ongletsListe=[['progression','QUÊTES',etat.offrande.dispo],etat.saison?['saison','SAISON',false]:null,['collection','COLLECTION',etat.nouveautes>0],['journal','JOURNAL',false]].filter(Boolean);
+    const ongletsListe=[['progression','QUÊTES',etat.offrande.dispo],etat.saison?['saison','SAISON',false]:null,['collection','COLLECTION',etat.nouveautes>0],window.ILYOS_SUCCES_MAQUETTE?['succes','SUCCÈS',window.ILYOS_SUCCES_MAQUETTE.nouveaux>0]:null,['journal','JOURNAL',false]].filter(Boolean);
     const onglets=`<div class="pp-onglets" role="tablist">${ongletsListe.map(([cle,lib,pastille])=>`<button type="button" role="tab" data-onglet="${cle}" aria-selected="${onglet===cle}">${PP_ICONES[cle]}<span>${lib}</span>${pastille?'<i class="pp-pastille"></i>':''}</button>`).join('')}</div>`;
     const entete=`<div class="ar-entete">${tete}${onglets}</div>`;
     const bindPseudo=()=>{
       modalBody.querySelector('.ar-compte-ouvrir')?.addEventListener('click',()=>renderCompte(progressionApi()?.etat?.()||etat));
       modalBody.querySelector('.ar-securiser-ouvrir')?.addEventListener('click',()=>renderSecuriser(progressionApi()?.etat?.()||etat));
     };
+    /* MAQUETTE (menu/succes-maquette.js) : données inventées, rien n'est compté. */
+    if(onglet==='succes'){
+      const dessiner=filtre=>{
+        modalBody.innerHTML=`<div class="progression-panel">${entete}${window.ILYOS_SUCCES_MAQUETTE.html(filtre)}</div>`;
+        bindProgressionTabs(); bindPseudo();
+        modalBody.querySelectorAll('[data-sc-filtre]').forEach(btn=>btn.addEventListener('click',()=>dessiner(btn.dataset.scFiltre)));
+      };
+      dessiner('tous');
+      return;
+    }
     if(onglet==='journal'){
       modalBody.innerHTML=`<div class="progression-panel">${entete}${journalHtml(progressionApi()?.journal?.())}</div>`;
       bindProgressionTabs(); bindPseudo();
