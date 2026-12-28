@@ -46,7 +46,7 @@
         XIV: "Acte XIV · Les Gestes rares",
         XV: "Acte XV · Les Couronnes lancées",
         XVI: "Acte XVI · Les Geôliers",
-        XVII: "Acte XVII · Les Boucliers"
+        XVII: "Acte XVII · Les Derniers Recours"
       };
 
       /* Les trois principes anciens ne sont JAMAIS présentés comme des
