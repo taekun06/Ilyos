@@ -279,18 +279,21 @@ const assert = require('node:assert/strict');
             !!pouvoirAppliquer(inspiration) && state.players[0].hand.length === 4
             && state.players[0].discard.some(c => c.action === 'INSPIRATION')
             && !!pouvoirRefus('INSPIRATION', state.players[0])) };
-        // Rappel : le CPU reprend son Bélier plutôt qu'un Déplacer.
-        pouvoir([[[5,1]]], [{ id: 'A', player: 0, r: 5, c: 1 }], ['RAPPEL']);
+        // Rappel : le CPU reprend son Bélier plutôt qu'un Déplacer, et pioche ; un seul par tour.
+        pouvoir([[[5,1]]], [{ id: 'A', player: 0, r: 5, c: 1 }], ['RAPPEL', 'RAPPEL']);
         state.players[0].discard = [{ id: 'x1', action: 'MOVE' }, { id: 'x2', action: 'BELIER', restant: 2 }, { id: 'x3', action: 'RAPPEL' }];
         const rappel = choisi('debut', a => a.action === 'RAPPEL' && a.choix === 'BELIER');
-        resultat['RAPPEL (carte défaussée, pas un Rappel)'] = { genere: !!rappel
+        resultat['RAPPEL (carte défaussée + 1 piochée, un par tour)'] = { genere: !!rappel
           && !pouvoirsCandidats(0).some(a => a.action === 'RAPPEL' && a.choix === 'RAPPEL'),
-          applique: applique(rappel, () => state.players[0].hand.some(c => c.action === 'BELIER')) };
-        // Offrande : le CPU exile sa Boue et pioche une carte.
+          applique: !!rappel && withSimulatedState(cloneStateForSimulation(), () =>
+            !!pouvoirAppliquer(rappel) && state.players[0].hand.some(c => c.action === 'BELIER')
+            && state.players[0].hand.length === 3 && state.players[0].discard.some(c => c.action === 'RAPPEL')
+            && !!pouvoirRefus('RAPPEL', state.players[0])) };
+        // Offrande : le CPU exile sa Boue et pioche deux cartes.
         pouvoir([[[5,1]]], [{ id: 'A', player: 0, r: 5, c: 1 }], ['OFFRANDE', 'BOUE', 'PUSH']);
         const offrande = choisi('debut', a => a.action === 'OFFRANDE' && a.choix === 'BOUE');
-        resultat['OFFRANDE (exile, pioche)'] = { genere: !!offrande,
-          applique: applique(offrande, () => !state.players[0].hand.some(c => c.action === 'BOUE') && state.players[0].hand.length === 2) };
+        resultat['OFFRANDE (exile, pioche 2)'] = { genere: !!offrande,
+          applique: applique(offrande, () => !state.players[0].hand.some(c => c.action === 'BOUE') && state.players[0].hand.length === 3) };
         state.rotation = null;
         /* MURS ÉTOILÉS (murs.js, 14/11) : un mur bloque le passage et sert de
            garde-fou ; l'IA le pousse et le fait tourner (le mur seul, ou
