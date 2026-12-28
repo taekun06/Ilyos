@@ -51526,6 +51526,13 @@
         return ouverture;
       };
 
+      // En duel d'aventure, rien n'est tiré au sort : le voyageur attaque.
+      const aventureToastBase = showToast;
+      showToast = function showToastAventure(message, ...args) {
+        if (aventureDuel() && String(message).startsWith("Tirage au sort")) return undefined;
+        return aventureToastBase(message, ...args);
+      };
+
       const aventureStartBase = startLocalGame;
       startLocalGame = function startLocalGameAventure(...args) {
         try {
@@ -51962,6 +51969,22 @@
         kaykitAllerSousAngle(new THREE.Vector3(p.x, p.y, p.z), recul ?? (tel ? 7.2 : 6.2), polaire ?? .92, duree);
       }
 
+      // Le titre et la vue d'ensemble attendent que la scène soit à l'écran : sur
+      // une machine lente, ils passaient pendant le chargement.
+      function avQuandFluide(suite) {
+        const debut = performance.now();
+        let avant = debut, fluides = 0;
+        const image = () => {
+          const t = performance.now();
+          const la = kaykit3D?.characterVisuals?.has(String(AV?.herosId));
+          fluides = la && t - avant < 400 ? fluides + 1 : 0;
+          avant = t;
+          if (fluides >= 4 || t - debut > 4000) return suite();
+          requestAnimationFrame(image);
+        };
+        requestAnimationFrame(image);
+      }
+
       /* ---------- Entrer en exploration ------------------------------------- */
       function avEntrerExploration({ arrivee = false } = {}) {
         document.body.classList.add("av-exploration");
@@ -51970,19 +51993,36 @@
         avMajHud(true);
         state.phase = "ACTION_SELECT";
         state.inputLocked = false;
+        state.players[0].isAI = false; // le banc peut l'avoir confié au CPU
         state.selectedCharId = null;
         state.reachable = new Set();
         els.gameScreen.classList.remove("ai-turn");
         stopTurnTimer?.();
         renderAll();
         const heros = avHeros();
-        if (arrivee) avTitreRegion();
         if (!AV.halte && avEstHalte(heros)) AV.halte = avPhoto();
         if (arrivee) avEcrire();
         const cadrer = () => { if (heros) avCadrer(heros.r, heros.c, arrivee ? 1400 : 800); avSync3D(); };
-        cadrer();
-        // Les couches d'ouverture de partie reprennent la caméra : on recadre après elles.
-        if (arrivee) [400, 1200, 2400].forEach(t => setTimeout(() => { if (!avOccupe && aventure() && !aventureDuel()) cadrer(); }, t));
+        if (!arrivee) return cadrer();
+        // Une région neuve se montre d'abord en entier, sous son titre : le rival,
+        // la Porte et le sanctuaire. Une reprise revient droit au héros.
+        const neuve = !AV.vue;
+        AV.vue = true;
+        const ensemble = () => { avCamera(11, 10, { duree: 900, recul: typeof kaykitReculPourCarre === "function" ? kaykitReculPourCarre(17) : 18, polaire: .6 }); avSync3D(); };
+        const depart = heros && [heros.r, heros.c].join();
+        const montrer = t => neuve && t < 2600 ? ensemble() : cadrer();
+        montrer(0);
+        // Les couches d'ouverture de partie reprennent la caméra : on recadre
+        // après elles, sauf si le voyageur est déjà parti.
+        const region = AV.region;
+        avQuandFluide(() => {
+          if (!aventure() || AV?.region !== region) return;
+          avTitreRegion();
+          [0, 400, 1200, 2600].forEach(t => setTimeout(() => {
+            const ici = avHeros();
+            if (!avOccupe && aventure() && !aventureDuel() && ici && [ici.r, ici.c].join() === depart) montrer(t);
+          }, t));
+        });
       }
 
       /* ---------- Duel sur place --------------------------------------------- */
@@ -52109,7 +52149,17 @@
         avBandeau(`<span class="av-pt" style="background-image:url(${region.rival.portrait})"></span><i>✦</i><span class="av-pt is-heros" style="background-image:url(${avPortraitHeros()})"></span>`);
         setTimeout(() => document.getElementById("avBandeau")?.remove(), 2600);
         avEntrerExploration();
+        avVersSanctuaire();
         avEcrire();
+      }
+
+      // Duel gagné : la vue s'ouvre du héros jusqu'au sanctuaire, le but qui reste.
+      function avVersSanctuaire() {
+        const heros = avHeros();
+        const but = avIleDeCle(avRegion().sanctuaire)?.cells[0];
+        if (!heros || !but) return;
+        const cote = Math.max(Math.abs(heros.r - but[0]) * 1.5, Math.abs(heros.c - but[1])) + 5;
+        avCamera((heros.r + but[0]) / 2, (heros.c + but[1]) / 2, { duree: 1400, recul: typeof kaykitReculPourCarre === "function" ? kaykitReculPourCarre(cote) : 14, polaire: .7 });
       }
 
       function avRestaurer(photo) {
@@ -52395,6 +52445,15 @@
           if (v.girouette) calque.add(avMancheAAir(v, !av.duel && avGirouetteActive(v), !av.duel));
         });
         if (!av.duel) {
+          // Le rival se repère de loin : un anneau à sa couleur sous chacun.
+          state.characters.filter(g => g.avRival).forEach(g => {
+            const p = kaykitCellPosition(g.r, g.c, kaykitCellSurfaceY(g.r, g.c) + .04);
+            const anneau = new THREE.Mesh(new THREE.RingGeometry(KAYKIT_CELL_SPACING * .3, KAYKIT_CELL_SPACING * .4, 36),
+              new THREE.MeshBasicMaterial({ color: 0xc07bff, transparent: true, opacity: .95, depthWrite: false, toneMapped: false }));
+            anneau.rotation.x = -Math.PI / 2;
+            anneau.position.set(p.x, p.y, p.z);
+            calque.add(anneau);
+          });
           Object.keys(avRegion().ponts).forEach(k => {
             const ile = avIleDeCle(k);
             const p = ile && avPivotIle(ile);
@@ -52489,7 +52548,7 @@
           body.av-exploration #hudV2Top, body.av-exploration #hudV2Dock, body.av-exploration #turnRibbon,
           body.av-exploration .hud-v2-vignette, body.av-exploration #kaykitEnsembleBtn, body.av-exploration #plateauTactiqueBtn,
           body.av-exploration #ilyosHudOrganicV2, body.av-exploration .card-cycle-v7-card, body.av-exploration #altModeIntro,
-          body.av-exploration #toast, body.av-exploration .kaykit-status, body.av-exploration .v67-event-layer,
+          body.av-exploration #toast, html body.av-exploration[data-visual-mode] .kaykit-cursor-label.visible[data-kind], body.av-exploration .kaykit-status, body.av-exploration .v67-event-layer,
           body.av-exploration .turn-context, body.av-exploration #hudV2IslandDrawer { display:none !important; }
           html body.av-on[data-visual-mode] #gameScreen #ilyosHudOrganicV2 :is(#ov2Island,#ov2Invoke), body.av-on #hudV2IslandStatus { display:none !important; }
           .av-score{display:inline-flex;align-items:center}
@@ -52748,7 +52807,7 @@
           vaincus: depart.vaincus || [], compagnons: depart.compagnons || [], rivaux: depart.rivaux || null,
           rencontre: depart.rencontre || null, brises: depart.brises || [], tombees: depart.tombees || [], vents: depart.vents || {}, foulees: depart.foulees || [],
           tours: depart.tours ?? region.preparation.tours + ([depart.heros, ...(depart.compagnons || []).map(g => g.modele)].includes("hero1") ? 1 : 0),
-          defaites: depart.defaites || 0, halte: depart.halte || null, fini: !!depart.fini, piste: []
+          defaites: depart.defaites || 0, vue: !!depart.vue, halte: depart.halte || null, fini: !!depart.fini, piste: []
         };
       }
 
@@ -52794,6 +52853,13 @@
         survol: (r, c) => avSurvol(r, c),
         halte: () => avRetourHalte(),
         camera: (r, c, o) => avCamera(r, c, o || {}),
+        /* Banc : centre d'une case à l'écran, pour un vrai clic ou un vrai toucher. */
+        ecran: (r, c) => {
+          const p = kaykitCellPosition(r, c, isLand(r, c) ? kaykitCellSurfaceY(r, c) : 0);
+          const v = new THREE.Vector3(p.x, p.y, p.z).project(kaykit3D.camera);
+          const b = kaykit3D.renderer.domElement.getBoundingClientRect();
+          return [b.left + (v.x + 1) / 2 * b.width, b.top + (1 - v.y) / 2 * b.height];
+        },
         /* Banc : le duel en cours joué par le CPU des deux côtés. */
         toutCPU: (voyageur = "normal", rival = null) => {
           if (!aventureDuel()) return false;
