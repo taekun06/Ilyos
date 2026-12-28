@@ -57,6 +57,8 @@ remise aux points de départ que le jeu, et contrôle la victoire à la boucle
 - Les points de départ vivent **sur les îles** (`ile.bcDeparts`, indices dans
   `ile.cells`) : ils tournent avec elles, et l'annulation (JSON de
   `snapshotState`) les ramène sans code de plus.
+- `bouclesFinirBoucle` montre chaque Gardien regagner son anneau (même identité
+  d'une boucle à l'autre).
 - `bouclesRemonter(k)` : remise aux points de départ et main de la boucle k.
   Sert au jeu et au vérificateur.
 - Crochets : `endTurn` (finir la boucle), `puzzleFailed` (jamais d'échec faute

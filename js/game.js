@@ -67286,7 +67286,11 @@
          chercheur (« n » + rang parmi les départs). */
       function bouclesNoterNaissance(r, c) {
         const ile = bouclesIleDe(r, c);
-        if (ile) bouclesAjouterDepart(ile, r, c, { quoi: "g", p: 0, cle: `n${bouclesNombreGardiensDeparts()}`, couronne: 0 });
+        if (!ile) return;
+        const cle = `n${bouclesNombreGardiensDeparts()}`;
+        bouclesAjouterDepart(ile, r, c, { quoi: "g", p: 0, cle, couronne: 0 });
+        const ne = characterAt(r, c);
+        if (ne) PUZZLE.charsByKey[cle] = ne.id;
       }
       const bouclesPoseAvant = applyIslandPlacementCore;
       applyIslandPlacementCore = function applyIslandPlacementBoucles(...args) {
@@ -67318,11 +67322,14 @@
       function bouclesRemonter(k) {
         BOUCLES.serie++;
         const departs = bouclesDeparts();
+        /* Un Gardien garde son identité d'une boucle à l'autre : on le VOIT
+           regagner son anneau, au lieu de disparaître et de renaître. */
+        const avant = PUZZLE.charsByKey, vivants = new Set(state.characters.map(ch => ch.id));
         PUZZLE.charsByKey = {};
         state.characters = [];
         activeArtifacts().forEach(a => { a.carrierId = null; });
         departs.filter(d => d.quoi === "g").forEach((d, i) => {
-          const ch = { id: `bc${BOUCLES.serie}-${i}`, player: d.p, r: d.r, c: d.c };
+          const ch = { id: vivants.has(avant[d.cle]) ? avant[d.cle] : `bc${BOUCLES.serie}-${i}`, player: d.p, r: d.r, c: d.c };
           state.characters.push(ch);
           if (d.cle) PUZZLE.charsByKey[d.cle] = ch.id;
           if (d.couronne) {
@@ -67443,17 +67450,18 @@
         voile?.classList.add("on");
         try { playSfx("magic"); } catch (_) { }
         await bouclesAttendre(420);
-        // Les êtres s'effacent ; les îles restent.
-        state.characters = [];
-        activeArtifacts().forEach(a => { a.carrierId = null; });
-        tutoRender();
-        await bouclesAttendre(380);
+        const quittees = new Map(state.characters.map(ch => [ch.id, [ch.r, ch.c]]));
         bouclesRemonter(suivante);
+        // Le trajet se fait en ligne droite, par-dessus le vide : c'est le temps qui les ramène.
+        state.characters.forEach(ch => {
+          const de = quittees.get(ch.id);
+          if (de && (de[0] !== ch.r || de[1] !== ch.c)) queueKayKitActionAnimation(ch.id, "move", 800, { r: ch.r, c: ch.c }, [[ch.r, ch.c]], null, de);
+        });
         bouclesMemoriser();
         state.inputLocked = true;
         tutoRender();
         bouclesMarques(true);
-        await bouclesAttendre(520);
+        await bouclesAttendre(900);
         voile?.classList.remove("on");
         BOUCLES.occupe = false; state.inputLocked = false;
         bouclesSync(); tutoRender();
