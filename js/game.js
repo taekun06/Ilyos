@@ -11929,6 +11929,62 @@
         return materiau;
       }
 
+      // Îles d'un seul tenant (choix de Taekun, 2026-12-28) : la fente entre deux
+      // cases d'une même île est comblée par la même herbe, si bien que l'île se
+      // lit d'un seul morceau ; deux îles différentes gardent leur fente.
+      // Un seul dessin par île, sans animation ni clic.
+      function addKayKitIslandJoints(group, island, cells) {
+        const dans = new Set(cells.map(([r, c]) => `${r},${c}`));
+        let herbe = null;
+        group.traverse(child => {
+          if (herbe || !child.isMesh) return;
+          const mats = Array.isArray(child.material) ? child.material : [child.material];
+          herbe = mats.find(m => /green|herbe-couleur-ile/i.test(m?.name || "")) || null;
+        });
+        if (!herbe) return;
+        const S = KAYKIT_CELL_SPACING, epaisseur = .11, longueur = S * .9, fente = .07;
+        const haut = KAYKIT_LEVELS.board + .46 - .0015;
+        const joints = [];
+        cells.forEach(([r, c]) => {
+          const p = kaykitCellPosition(r, c, 0);
+          const droite = dans.has(`${r},${c + 1}`), bas = dans.has(`${r + 1},${c}`);
+          if (droite) joints.push([p.x + S / 2, p.z, fente, longueur]);
+          if (bas) joints.push([p.x, p.z + S / 2, longueur, fente]);
+          if (droite && bas && dans.has(`${r + 1},${c + 1}`)) joints.push([p.x + S / 2, p.z + S / 2, fente + .02, fente + .02]);
+        });
+        if (!joints.length) return;
+        // Une seule géométrie fusionnée par île, libérée avec le groupe (ilyosTransient).
+        const boite = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
+        const bp = boite.attributes.position.array, bu = boite.attributes.uv.array;
+        const n = bp.length / 3;
+        const pos = new Float32Array(joints.length * n * 3), nor = new Float32Array(joints.length * n * 3), uv = new Float32Array(joints.length * n * 2);
+        joints.forEach(([x, z, lx, lz], i) => {
+          for (let k = 0; k < n; k++) {
+            const o = (i * n + k) * 3;
+            pos[o] = x + bp[k * 3] * lx;
+            pos[o + 1] = haut - epaisseur / 2 + bp[k * 3 + 1] * epaisseur;
+            pos[o + 2] = z + bp[k * 3 + 2] * lz;
+            // Tout éclairé comme le dessus : le flanc qui affleure sur l'arrondi des
+            // plaques ressortait en fine ligne sombre pointillée (vu après une magie).
+            nor[o + 1] = 1;
+            uv[(i * n + k) * 2] = bu[k * 2]; uv[(i * n + k) * 2 + 1] = bu[k * 2 + 1];
+          }
+        });
+        boite.dispose();
+        const geometrie = new THREE.BufferGeometry();
+        geometrie.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+        geometrie.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+        geometrie.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+        geometrie.userData.ilyosTransient = true;
+        const maillage = new THREE.Mesh(geometrie, herbe);
+        maillage.castShadow = false;
+        maillage.receiveShadow = true;
+        maillage.renderOrder = 4;
+        maillage.raycast = () => {};
+        maillage.userData.ilyosJointsIle = true;
+        group.add(maillage);
+      }
+
       function addKayKitIslandLierre(group, island, cells) {
         const dans = new Set(cells.map(([r, c]) => `${r},${c}`));
         const largeur = KAYKIT_CELL_SPACING, hauteur = .3;
@@ -12123,6 +12179,7 @@
         // Fantôme de rotation : le bloc KayKit suffit. La coque en dessous
         // doublait la hauteur du verre et brouillait la lecture (Taekun).
         if (!preview && !fantome) addKayKitIslandHull(group, island, cells);
+        if (!preview && !fantome && ILYOS_RENDU_ANCIEN && ILYOS_ILES_ESSAI === "gazon") addKayKitIslandJoints(group, island, cells);
         if (!preview && !ILYOS_RENDU_ANCIEN) addKayKitIslandLierre(group, island, cells);
 
         if (preview) {
