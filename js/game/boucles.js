@@ -178,7 +178,8 @@
              par bouclesOuvrirPoses. */
           placement: { formes: {}, plusieursParTour: true },
           goal: { type: "crownDelivered", player: 0 },
-          zoom: def.zoom || 0
+          // En portrait (téléphone), la caméra recule : tout le sanctuaire doit tenir à l'écran.
+          zoom: (def.zoom || 0) + ((typeof innerWidth !== "undefined" && innerWidth < innerHeight) ? -3.5 : 0)
         };
       }
 
