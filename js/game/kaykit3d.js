@@ -4069,6 +4069,51 @@
 
       /* fusion : false pour les couronnes translucides (fantômes) — réunir
          leurs pièces changerait l'ordre de mélange de la transparence. */
+      /* SYMBOLES DES COULEURS (mode daltonien) : une forme par
+         rang de couleur des énigmes, pour lire couronne, trône et Gardien sans
+         la teinte. Formes pleines, lisibles de loin : ● ▲ ■ ◆ ★ ✚. */
+      function ilyosRangDeTeinte(teinte) {
+        if (!Number.isFinite(teinte) || typeof PUZZLE_SCEAU_COLORS === "undefined") return null;
+        const entree = Object.entries(PUZZLE_SCEAU_COLORS).find(([, v]) => v === teinte);
+        return entree ? Number(entree[0]) : null;
+      }
+      function kaykitSymboleGeometrie(rang) {
+        return kaykitGeometry(`symbole-rang-${rang}`, () => {
+          switch (rang) {
+            case 1: return new THREE.SphereGeometry(.5, 16, 12);
+            case 2: { const g = new THREE.ConeGeometry(.58, .95, 3); g.rotateY(Math.PI / 6); return g; }
+            case 3: return new THREE.BoxGeometry(.82, .82, .82);
+            case 4: { const g = new THREE.OctahedronGeometry(.62); g.scale(1, 1.25, .8); return g; }
+            case 5: {
+              const forme = new THREE.Shape();
+              for (let i = 0; i < 10; i++) {
+                const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? .27 : .62;
+                i ? forme.lineTo(Math.cos(a) * r, Math.sin(a) * r) : forme.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+              }
+              const g = new THREE.ExtrudeGeometry(forme, { depth: .32, bevelEnabled: false });
+              g.translate(0, 0, -.16);
+              return g;
+            }
+            default: {
+              const forme = new THREE.Shape();
+              const b = .2, l = .58;
+              [[-b, l], [b, l], [b, b], [l, b], [l, -b], [b, -b], [b, -l], [-b, -l], [-b, -b], [-l, -b], [-l, b], [-b, b]]
+                .forEach(([x, y], i) => i ? forme.lineTo(x, y) : forme.moveTo(x, y));
+              const g = new THREE.ExtrudeGeometry(forme, { depth: .32, bevelEnabled: false });
+              g.translate(0, 0, -.16);
+              return g;
+            }
+          }
+        });
+      }
+      function kaykitSymboleRang(rang, materiau, taille) {
+        const m = new THREE.Mesh(kaykitSymboleGeometrie(rang), materiau);
+        m.scale.setScalar(taille);
+        m.castShadow = false;
+        m.userData.symboleRang = rang;
+        return m;
+      }
+
       function makeCrown(teinte = null, { fusion = true } = {}) {
         const group = new THREE.Group();
         /* Couronne DE COULEUR (énigmes des six couleurs) : l'or reste, le
@@ -4134,8 +4179,11 @@
           }
         }
 
-        const jewel = new THREE.Mesh(kaykitGeometry("crown-jewel-v3", () => new THREE.IcosahedronGeometry(.095, 0)), ruby);
-        jewel.position.y = .47; jewel.scale.y = 1.25; jewel.castShadow = true; group.add(jewel);
+        const rangSymbole = aTeinte && ilyosDaltonienSymboles() ? ilyosRangDeTeinte(teinte) : null;
+        const jewel = rangSymbole
+          ? kaykitSymboleRang(rangSymbole, ruby, .3)
+          : new THREE.Mesh(kaykitGeometry("crown-jewel-v3", () => new THREE.IcosahedronGeometry(.095, 0)), ruby);
+        jewel.position.y = rangSymbole ? .6 : .47; if (!rangSymbole) jewel.scale.y = 1.25; jewel.castShadow = true; group.add(jewel);
         const jewelLight = new THREE.PointLight(aTeinte ? teinte : 0xff4d6a, .55, 1.1, 2);
         jewelLight.position.y = .47; group.add(jewelLight);
 
@@ -4805,7 +4853,7 @@
 
         if (state?.phase === "PLACE_ISLAND") {
           const valid = isValidPlacement(r, c);
-          return { kind: valid ? "place" : "invalid", actionable: valid, color: valid ? 0x16f29a : 0xff2948, label: valid ? "POSER L’ÎLE ICI" : "POSE IMPOSSIBLE" };
+          return { kind: valid ? "place" : "invalid", actionable: valid, color: ilyosCouleurVerdict(valid, 0x16f29a, 0xff2948), label: valid ? "POSER L’ÎLE ICI" : "POSE IMPOSSIBLE" };
         }
         if (state?.phase === "PLACE_SPAWN") {
           const allowed = classes?.contains("spawn-choice");
@@ -8568,8 +8616,8 @@
         // fx-push/fx-move pilotaient un anneau de "validation" affiché après coup, une
         // fois le déplacement/la poussée terminés — retiré : plus aucune trace visuelle
         // au sol une fois l'action jouée (voir le bloc resultRing, supprimé plus bas).
-        if (!placementGhostActive && classList.contains("preview-invalid")) { color = 0xff2948; fillOpacity = .64; kind = "invalid"; size = .90 }
-        else if (!placementGhostActive && classList.contains("preview-valid")) { color = 0x18ef91; fillOpacity = .62; kind = "place"; size = .90 }
+        if (!placementGhostActive && classList.contains("preview-invalid")) { color = ilyosCouleurVerdict(false, 0x18ef91, 0xff2948); fillOpacity = .64; kind = "invalid"; size = .90 }
+        else if (!placementGhostActive && classList.contains("preview-valid")) { color = ilyosCouleurVerdict(true, 0x18ef91, 0xff2948); fillOpacity = .62; kind = "place"; size = .90 }
         else if (!magicGhostActive && (classList.contains("magic-valid") || classList.contains("magic-selected-island"))) { color = 0xb930ff; fillOpacity = .58; lineOpacity = 1; kind = "magic"; size = .90 }
         else if (!magicGhostActive && classList.contains("magic-invalid")) { color = 0xff4058; fillOpacity = .52; kind = "invalid"; size = .90 }
         // Le gardien sélectionné (selected-character) n'a plus de marqueur au sol : il
@@ -11500,7 +11548,7 @@
         const cells = (island?.cells || []).slice();
         if (!cells.length) return group;
 
-        const previewColor = previewMode === "magic" ? (valid ? 0xb768ff : 0xff3158) : (valid ? 0x20f39a : 0xff2c4c);
+        const previewColor = previewMode === "magic" ? (valid ? 0xb768ff : ilyosCouleurVerdict(false, 0xb768ff, 0xff3158)) : ilyosCouleurVerdict(valid, 0x20f39a, 0xff2c4c);
         const previewAccent = new THREE.Color(previewColor);
         // Le ghost de pose d'île doit rester "léger" (lisible sans écraser le
         // plateau) ; la rotation magique garde son opacité d'origine, inchangée.
@@ -12564,6 +12612,29 @@
         aRetirer.forEach(o => o.parent?.remove(o));
       }
 
+      let kaykitSymboleOrMat = null;
+      function kaykitSymboleBouclier(modele, rang) {
+        let bouclier = null;
+        modele.traverse(o => { if (!bouclier && o.isMesh && !o.isSkinnedMesh && /shield/i.test(o.name || "")) bouclier = o; });
+        if (!bouclier?.geometry) return;
+        if (!kaykitSymboleOrMat) kaykitSymboleOrMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xf2c75a).convertSRGBToLinear(), metalness: .55, roughness: .35, emissive: new THREE.Color(0x6a4a10), emissiveIntensity: .35 });
+        bouclier.geometry.computeBoundingBox();
+        const boite = bouclier.geometry.boundingBox, centre = boite.getCenter(new THREE.Vector3()), taille = boite.getSize(new THREE.Vector3());
+        const axes = ["x", "y", "z"];
+        const fin = axes.reduce((a, b) => taille[a] <= taille[b] ? a : b);
+        const autres = axes.filter(a => a !== fin);
+        const echelle = .42 * Math.min(taille[autres[0]], taille[autres[1]]);
+        [1, -1].forEach(sens => {
+          const s = kaykitSymboleRang(rang, kaykitSymboleOrMat, echelle);
+          s.position.copy(centre);
+          s.position[fin] += sens * (taille[fin] / 2 + echelle * .12);
+          if (fin === "x") s.rotation.y = Math.PI / 2;
+          if (fin === "y") s.rotation.x = Math.PI / 2;
+          s.scale[fin === "x" ? "z" : fin === "y" ? "z" : "z"] *= .35;
+          bouclier.add(s);
+        });
+      }
+
       function createCharacterVisual(character, index) {
         const playerId = proprietaireGardien(character) ?? 0;
         const assetKey = resolveHeroAssetKey(character, index);
@@ -12607,6 +12678,11 @@
           });
           child.material = Array.isArray(child.material) ? cloned : cloned[0];
         });
+
+        // Mode daltonien : la forme de sa couleur, dorée, sur les
+        // deux faces du bouclier (Gardiens teints des énigmes).
+        const rangBouclier = ilyosDaltonienSymboles() && !usesFallback ? ilyosRangDeTeinte(character.teinte) : null;
+        if (rangBouclier) kaykitSymboleBouclier(wrapper, rangBouclier);
 
         const seed = kaykitHash("hero-anim", character.id, assetKey, playerId);
         const animator = (clips.length && ANIM())
