@@ -2992,7 +2992,7 @@
       }
       function symmetricSetupIds() {
         return Object.keys(SYMMETRIC_DUEL_SETUPS)
-          .filter(id => symmetricSetupDisponible(SYMMETRIC_DUEL_SETUPS[id]));
+          .filter(id => symmetricSetupDisponible(SYMMETRIC_DUEL_SETUPS[id]) && !SYMMETRIC_DUEL_SETUPS[id].but);
       }
 
       function makeSymmetricPresetIsland(id, owner, cells) {
@@ -3044,6 +3044,26 @@
 
       const SYMMETRIC_DUEL_SETUPS = (() => {
         const definitions = {
+          /* Départ dessiné pour la Traversée (rotation-traversee.js) : les
+             coureurs des deux camps se croisent autour du centre, chacun
+             à deux îles de son arrivée. */
+          relais: {
+            name: "Le Relais",
+            but: "traversee",
+            posture: "Offensif",
+            description: "Quatre coureurs par équipe, déjà partis de leurs villages, se croisent au centre. Il manque deux îles à chaque route.",
+            style: "12 îles • Traversée",
+            baseIslands: [
+              [[1, 1], [1, 2], [2, 1]],
+              [[9, 9], [9, 8], [8, 9]],
+              [[2, 3], [3, 3], [3, 4]],
+              [[8, 7], [7, 7], [7, 6]],
+              [[4, 4], [4, 3]],
+              [[6, 6], [6, 7]]
+            ],
+            characters: [[4, 4], [6, 6], [3, 3], [7, 7]]
+          },
+
           scouts: {
             name: "Duel des éclaireurs",
             posture: "Ouvert",
@@ -3362,6 +3382,8 @@
             // Famille affichée et filtrée dans le menu du duel (menu-duels.js).
             posture: definition.posture || "Équilibré",
             grille: definition.grille || null,
+            // Dessiné pour un but de Rotation : jamais proposé dans les menus du duel.
+            but: definition.but || null,
             baseIslands: definition.baseIslands,
             characters: definition.characters
           };
@@ -3562,7 +3584,7 @@
           appliquerPaquetDesRegles();
           // Éléments de Rotation : posés avant la mise en place, comme une
           // partie lancée depuis l'écran Rotation.
-          const rotationPerso = lireRotationPersonnalisee();
+          const rotationPerso = rotationEnPreparation || lireRotationPersonnalisee();
           if (rotationPerso && !state.rotation) rotationInstaller(rotationPerso);
           /* Terrain de départ : un setup du duel symétrique déjà posé, que la
              mise en place complète (voir customTerrainChoisi). */

@@ -1946,7 +1946,7 @@
             state.islandPlacedThisTurn = islandLimitReachedForPlayer(0) || poseImpossiblePour(0);
             state.centerCrownTakenThisTurn = false;
             faireEntrerCouronnesEnAttente();
-            if (rotation) rotationOuvertureBalises();
+            if (rotation) rotationOuvertureSansIle();
             state.phase = "ACTION_SELECT";
             return snapshotState();
           });

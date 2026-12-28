@@ -151,6 +151,9 @@
         const demandeNette = couches.includes("creatures") ? { but, couches, creatures: choixCreatures } : { but, couches };
         // Effondrement · Survie (rotation-effondrement.js).
         if (but === "effondrement" && demande?.variante === "survie") demandeNette.variante = "survie";
+        // Traversée : où l'on arrive, et d'où l'on part (rotation-traversee.js).
+        if (but === "traversee" && demande?.arrivee === "adverse") demandeNette.arrivee = "adverse";
+        if (but === "traversee" && demande?.depart === "relais") demandeNette.depart = "relais";
         if (but === "balises" && demande?.variante === "trone") {
           demandeNette.variante = "trone";
           // Règle « doc » : point au début du tour, poussée de force 1.
@@ -177,7 +180,7 @@
         };
         if (voulue.but === "effondrement") effondrementInstaller(voulue.variante);
         if (voulue.but === "territoire") territoireInstaller();
-        if (voulue.but === "traversee") traverseeInstaller();
+        if (voulue.but === "traversee") traverseeInstaller(voulue.arrivee, voulue.depart);
         // Contrats secrets à 4 joueurs (contrats.js) : les couronnes restent.
         if (voulue.but === "contrats") contratsInstaller();
         if (voulue.but === "pelerin") pelerinInstaller();
@@ -315,9 +318,10 @@
 
       /* Draft et setup : le premier joueur ne pose pas d'île à son premier
          tour (Taekun, 2026-11-09 ; en classique, trop pénalisant : plateau
-         vide). Rend true si le verrou vient d'être posé. */
-      function rotationOuvertureBalises() {
-        if (!butBalises() || state.turn !== 1 || state.winner !== null) return false;
+         vide). Vaut aussi pour la Traversée, où l'ouvreur gagnait 6 courses sur
+         8 vers un village adverse (banc du 28/12). Rend true si le verrou vient d'être posé. */
+      function rotationOuvertureSansIle() {
+        if (!(butBalises() || butTraversee()) || state.turn !== 1 || state.winner !== null) return false;
         if (!state.startingBoardMode || state.startingBoardMode === "classic") return false;
         state.islandPlacedThisTurn = true;
         return true;
@@ -337,7 +341,7 @@
         /* Compensation du premier joueur (Taekun, 2026-11-08) : pas d'île à
            son premier tour. L'IA est lancée plus tard (setTimeout), elle
            voit donc déjà le verrou. */
-        if (rotationOuvertureBalises()) renderAll();
+        if (rotationOuvertureSansIle()) renderAll();
         if (premierTour && !ilyosSimulationActive) {
           state.rotation.annonce = true;
           setTimeout(() => showToast(butTrone()
@@ -888,7 +892,7 @@
             if (setup) applyStartingBoardMode("symmetric", setup);
             state.rotation = null;
             rotationInstaller({ but: "balises", couches: [] });
-            rotationOuvertureBalises();
+            rotationOuvertureSansIle();
             return snapshotState();
           });
         }
