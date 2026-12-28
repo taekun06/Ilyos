@@ -208,6 +208,8 @@
         riposteRemplaceExpose: 0,
         // Part de la suite jugée après une seconde réplique adverse (0 = jamais jouée).
         suiteRiposte: 0,
+        // Part de la réplique préférée par l'adversaire, face à la pire pour moi.
+        riposteRationnelle: 0,
         /* Caches du planner, en masque (voir plannerCacheActif). 0 les
            contourne tous : calcul lent mais sans mémoire, qui sert de
            référence pour vérifier qu'un cache ne change aucun résultat. */
@@ -4507,14 +4509,20 @@
           const candidates = reponse.finalistes || [];
           let pire = null;
           let etatPire = null;
+          let premiere = null;
           if (!candidates.length) {
             for (const action of reponse.plan) plannerAppliquerAction(action);
             pire = mesurer(reponse.plan);
           } else {
             for (const candidate of candidates) {
               const resultat = withSimulatedState(candidate.etat, () => mesurer(candidate.plan));
+              if (!premiere) premiere = resultat;
               if (!pire || resultat.note < pire.note) { pire = resultat; etatPire = candidate.etat; }
             }
+            /* La réplique que l'adversaire préfère POUR LUI compte aussi : la
+               pire pour moi n'est pas toujours celle qu'il jouera. */
+            const part = PLAN_POIDS.riposteRationnelle;
+            if (part > 0) pire = { ...pire, note: (1 - part) * pire.note + part * premiere.note };
           }
           const rendu = { ...pire, ripostesComparees: candidates.length || 1, coupee, magieCertaine };
           // La suite ne se cherche qu'une fois, sur la main adverse plausible.
