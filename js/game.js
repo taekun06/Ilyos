@@ -41444,8 +41444,8 @@
         SOUFFLE: { type: "PUSH", valeur: 1, pouvoir: "gardien", marque: "✱", nom: "Souffle", effet: "Repousse tous les voisins", texte: "Pousse d’une case tous les gardiens collés au tien." },
         ANCRE: { type: "PUSH", valeur: 1, pouvoir: "gardien", marque: "⚓\uFE0E", nom: "Ancre", effet: "Résiste à la force 1", texte: "Jusqu’à ton prochain tour, ce gardien résiste aux poussées de force 1." },
         INSPIRATION: { type: "MAGIC", valeur: 1, pouvoir: "instant", marque: "✦", nom: "Inspiration", effet: "Pioche 2 cartes", texte: "Pioche 2 cartes." },
-        RAPPEL: { type: "MAGIC", valeur: 1, pouvoir: "choix", marque: "↺", nom: "Rappel", effet: "Reprend une carte défaussée", texte: "Reprends en main une carte de ta défausse." },
-        OFFRANDE: { type: "MAGIC", valeur: 1, pouvoir: "choix", marque: "⇅", nom: "Offrande", effet: "Exile une carte, pioche-en une", texte: "Exile une carte de ta main, puis pioche-en une." },
+        RAPPEL: { type: "MAGIC", valeur: 1, pouvoir: "choix", marque: "↺", nom: "Rappel", effet: "Reprend une carte, pioche-en une", texte: "Reprends une carte défaussée, pioche-en une." },
+        OFFRANDE: { type: "MAGIC", valeur: 1, pouvoir: "choix", marque: "⇅", nom: "Offrande", effet: "Exile une carte, pioche-en deux", texte: "Exile une carte, pioche-en deux." },
         MOVE: { type: "MOVE", valeur: 1, nom: "Déplacer", effet: "1 case" },
         PUSH: { type: "PUSH", valeur: 1, nom: "Pousser", effet: "Force 1" },
         MAGIC: { type: "MAGIC", valeur: 1, nom: "Magie", effet: "Tourne une île" }
@@ -42520,8 +42520,9 @@
          — Ancre : jusqu'à ton prochain tour, ce gardien résiste aux poussées
            de force 1 (il cède à une force 2 ou plus).
          — Inspiration : pioche 2 cartes.
-         — Rappel : reprends en main une carte de ta défausse.
-         — Offrande : exile une carte de ta main, puis pioche-en une.
+         — Rappel : reprends en main une carte de ta défausse, puis pioche-en
+           une (un Rappel par tour).
+         — Offrande : exile une carte de ta main, puis pioche-en deux.
 
          Comme toute carte du marché, elles ne vont jamais en réserve : jouées,
          elles partent à la défausse ; non jouées, elles restent en main. Elles
@@ -42743,6 +42744,8 @@
         /* Une Inspiration par tour : sur un petit paquet, elle se repiochait et
            se rejouait jusqu'à 4 fois par tour (+3 cartes, 5 victoires sur 6). */
         if (action === "INSPIRATION" && player.inspirationTour === state.turn) return "Une seule Inspiration par tour.";
+        // Même garde-fou : deux Rappels se repiocheraient l'un l'autre.
+        if (action === "RAPPEL" && player.rappelTour === state.turn) return "Un seul Rappel par tour.";
         if (def.pouvoir === "choix" && !pouvoirChoixPossibles(action, player).length) {
           return action === "RAPPEL" ? "Rappel : rien à reprendre dans ta défausse." : "Offrande : rien à exiler (paquet minimum atteint).";
         }
@@ -42776,18 +42779,21 @@
           const [reprise] = player.discard.splice(i, 1);
           const enMain = { ...reprise, used: false, fromStash: false };
           if (carteForte(enMain)) enMain.restant = PAQUET_CARTES[enMain.action].valeur;
-          paquetDefausserForte(player, carte);
           player.hand.push(enMain);
+          // Pioche avant de défausser le Rappel : il ne peut pas se repiocher.
+          drawCards(player, player.hand.length + 1);
+          player.rappelTour = state.turn;
+          paquetDefausserForte(player, carte);
           etapes.push({ kind: "rappel", carte: action.choix });
         } else if (action.action === "OFFRANDE") {
           if (!pouvoirChoixPossibles("OFFRANDE", player).includes(action.choix)) return null;
-          paquetDefausserForte(player, carte);
-          const i = player.hand.findIndex(c => c && !c.used && c.action === action.choix);
+          const i = player.hand.findIndex(c => c && !c.used && c !== carte && c.action === action.choix);
           if (i < 0) return null;
           player.hand.splice(i, 1);
           const marche = state.rotation?.marche;
           if (marche) marche.exils[player.id] = (marche.exils[player.id] || 0) + 1;
-          drawCards(player, player.hand.length + 1);
+          drawCards(player, player.hand.length + 2);
+          paquetDefausserForte(player, carte);
           etapes.push({ kind: "offrande", carte: action.choix });
         } else {
           return null;
@@ -43216,8 +43222,10 @@
 
       /** Le pouvoir que le CPU joue maintenant, ou null.
        *  — Inspiration : toujours, en début de tour (plus de cartes à planifier).
-       *  — Rappel : la carte la plus précieuse de la défausse.
-       *  — Offrande : une Boue, sinon un Déplacer en trop.
+       *  — Rappel : la carte la plus précieuse de la défausse (il pioche aussi,
+       *    donc toujours bon à jouer).
+       *  — Offrande : une Boue, sinon la carte de base la plus répétée du
+       *    paquet, tant qu'il en reste au moins deux autres.
        *  — Plateau : le coup qui améliore le plus l'évaluation du planner. */
       function plannerChoisirPouvoir(playerId, moment = "debut") {
         const candidats = pouvoirsCandidats(playerId, moment);
@@ -43227,9 +43235,10 @@
         if (inspiration) return inspiration;
         const valeur = sorte => (PAQUET_PRIORITE[sorte] ?? 0) + (PLAN_POIDS.paquetPreference?.[sorte] || 0);
         const rappels = candidats.filter(a => a.action === "RAPPEL").sort((a, b) => valeur(b.choix) - valeur(a.choix));
-        if (rappels.length && valeur(rappels[0].choix) >= 2) return rappels[0];
+        if (rappels.length) return rappels[0];
         const offrande = candidats.find(a => a.action === "OFFRANDE" && a.choix === "BOUE")
-          || (paquetCompte(player, "MOVE") > 4 ? candidats.find(a => a.action === "OFFRANDE" && a.choix === "MOVE") : null);
+          || candidats.filter(a => a.action === "OFFRANDE" && PAQUET_PAIEMENT.includes(a.choix) && paquetCompte(player, a.choix) > 2)
+            .sort((a, b) => paquetCompte(player, b.choix) - paquetCompte(player, a.choix))[0];
         if (offrande) return offrande;
 
         const plateau = candidats.filter(a => a.charId);
