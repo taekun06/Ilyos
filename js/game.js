@@ -66606,16 +66606,25 @@
       }
 
       /* Une île posée garde le Gardien qu'elle a fait naître : son point de
-         départ est noté sur elle au moment de la pose. Son nom suit l'ordre de
-         naissance, comme dans le chercheur (« n » + rang parmi les départs). */
+         départ est noté sur elle dès la naissance. Deux chemins y mènent : la
+         pose du noyau (vérificateur, solution rejouée), où il naît avec l'île,
+         et la pose à la main, où le joueur choisit sa case ensuite
+         (PLACE_SPAWN, ui.js). Son nom suit l'ordre de naissance, comme dans le
+         chercheur (« n » + rang parmi les départs). */
+      function bouclesNoterNaissance(r, c) {
+        const ile = bouclesIleDe(r, c);
+        if (ile) bouclesAjouterDepart(ile, r, c, { quoi: "g", p: 0, cle: `n${bouclesNombreGardiensDeparts()}`, couronne: 0 });
+      }
       const bouclesPoseAvant = applyIslandPlacementCore;
       applyIslandPlacementCore = function applyIslandPlacementBoucles(...args) {
         const res = bouclesPoseAvant(...args);
-        if (res && bouclesEnCours() && res.gardienId && res.gardienCase) {
-          const ile = state.islands.find(il => il.id === res.ileId);
-          const rang = bouclesNombreGardiensDeparts();
-          if (ile) bouclesAjouterDepart(ile, res.gardienCase[0], res.gardienCase[1], { quoi: "g", p: 0, cle: `n${rang}`, couronne: 0 });
-        }
+        if (res && bouclesEnCours() && res.gardienCase) bouclesNoterNaissance(...res.gardienCase);
+        return res;
+      };
+      const bouclesApparitionAvant = reglesNoterApparition;
+      reglesNoterApparition = function reglesNoterApparitionBoucles(r, c) {
+        const res = bouclesApparitionAvant(r, c);
+        if (bouclesEnCours()) bouclesNoterNaissance(r, c);
         return res;
       };
 
@@ -66723,6 +66732,8 @@
         if (!bouclesEnCours() || BOUCLES.occupe || BOUCLES.fini) return;
         if (puzzleGoalReached()) return;
         if (state.inputLocked || PUZZLE.sequenceEnCours) return;
+        // Un Gardien à naître : sans lui, l'île posée ne garderait personne.
+        if (state.phase === "PLACE_SPAWN") { refuserAction("Place d'abord le nouveau Gardien sur son île."); return; }
         const suivante = BOUCLES.boucle + 1;
         if (suivante >= BOUCLES.def.boucles.length) {
           BOUCLES.fini = true; bouclesSync();
@@ -66891,6 +66902,8 @@
           body.boucles-mode #puzzleLayer .pz-tools [data-pz="restart"],
           body.boucles-mode #gameScreen #ov2DeckHud,
           body.boucles-mode #gameScreen #ov2DiscardHud { display: none !important; }
+          /* Le tiroir des îles ne montre que ce que la boucle permet de poser. */
+          body.boucles-mode #gameScreen .island-choice.choice-maxed { display: none !important; }
           #bouclesCalque { position: fixed; inset: 0; z-index: 61; pointer-events: none;
             font-family: 'Nunito Sans','Inter',system-ui,sans-serif; color: #eef3ff;
             --bc-verre: rgba(9,16,34,.86); --bc-trait: rgba(255,214,140,.26); --bc-or: #ffd27a; --bc-doux: #aebbd8; }

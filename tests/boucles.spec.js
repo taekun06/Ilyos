@@ -57,3 +57,35 @@ test('le bouton BOUCLES ouvre le mode, et le Seuil se gagne en jeu', async ({ pa
   await expect(page.locator('#bouclesCalque .bc-feuille h2')).toHaveText("Couronne d'or", { timeout: 20000 });
   expect(erreurs).toEqual([]);
 });
+
+/* Régression : la pose à la main ne passe pas par le noyau
+   (applyIslandPlacementCore) ; le Gardien né sur l'île ne renaissait pas à la
+   boucle suivante, et le Relais devenait impossible à gagner à la souris. */
+test('le Gardien né d\'une île posée à la main renaît sur elle à la boucle suivante', async ({ page }) => {
+  const erreurs = await ouvrirJeu(page);
+  await page.waitForFunction(() => !!window.kaykit3D?.hitMeshes?.length);
+  await page.evaluate(() => window.ILYOS_BOUCLES.lancer(3));
+  const depart = await page.evaluate(() => window.ILYOS_BOUCLES.etat());
+  expect(depart).toMatchObject({ niveau: 'b4-relais', boucle: 0 });
+  const cliquer = (r, c) => page.locator(`.cell[data-r="${r}"][data-c="${c}"]`).dispatchEvent('click');
+
+  await page.locator('#ov2Island').click();
+  await expect(page.locator('.island-choice:visible')).toHaveCount(1);
+  await page.locator('.island-choice:visible').click();
+  await cliquer(8, 4);
+
+  // Tant que le Gardien n'a pas sa case, la boucle ne se finit pas.
+  await page.evaluate(() => window.ILYOS_BOUCLES.finirBoucle());
+  expect(await page.evaluate(() => window.ILYOS_BOUCLES.etat())).toMatchObject({ boucle: 0, occupe: false });
+
+  await cliquer(8, 5);
+  await page.evaluate(() => window.ILYOS_BOUCLES.finirBoucle());
+  const apres = await page.evaluate(() => window.ILYOS_BOUCLES.etat());
+  expect(apres.boucle).toBe(1);
+  expect(apres.departs).toContainEqual({ quoi: 'g', r: 8, c: 5, cle: 'n1' });
+
+  // Revenir à la première boucle rend l'île à la main et oublie son Gardien.
+  await page.evaluate(() => window.ILYOS_BOUCLES.revenir(0));
+  expect((await page.evaluate(() => window.ILYOS_BOUCLES.etat())).departs).toEqual(depart.departs);
+  expect(erreurs).toEqual([]);
+});
