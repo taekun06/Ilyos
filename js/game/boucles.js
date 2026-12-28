@@ -611,6 +611,8 @@
           #bouclesCalque { position: fixed; inset: 0; z-index: 61; pointer-events: none;
             font-family: 'Nunito Sans','Inter',system-ui,sans-serif; color: #eef3ff;
             --bc-verre: rgba(9,16,34,.86); --bc-trait: rgba(255,214,140,.26); --bc-or: #ffd27a; --bc-doux: #aebbd8; }
+          /* Feuille ouverte : au-dessus des poussières et du bandeau d'objectif. */
+          #bouclesCalque.bc-ouvert { z-index: 2147483000; }
           #bouclesCalque button { pointer-events: auto; font: inherit; }
           #bouclesCalque .bc-rond { position: absolute; top: calc(env(safe-area-inset-top,0px) + 18px); left: 18px;
             width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; cursor: pointer; padding: 0;
@@ -680,6 +682,13 @@
               gap: 2px; padding: 5px; max-width: calc(100vw - 56px); }
             #bouclesCalque .bc-b { padding: 4px 6px 4px 4px; gap: 4px; }
           }
+          /* Téléphone à l'horizontale : la frise passe en haut, hors du plateau ;
+             l'objectif, déjà dit par la feuille, lui laisse la place. */
+          @media (max-height: 500px) and (orientation: landscape) {
+            #bouclesCalque .bc-frise { bottom: auto; top: calc(env(safe-area-inset-top,0px) + 34px); padding: 4px; }
+            #bouclesCalque .bc-b { padding: 3px 7px 3px 3px; }
+            body.boucles-mode #puzzleLayer .pz-brief { display: none !important; }
+          }
           @media (prefers-reduced-motion: reduce) { #bouclesCalque .bc-voile { transition: none; } #bouclesCalque .bc-pouls { animation: none; } }
         `;
         document.head.appendChild(s);
@@ -732,25 +741,28 @@
       /* Feuilles : carte des sanctuaires (avec les règles), victoire, échec. */
       function bouclesFeuille(type, arg) {
         const dom = bouclesCalque();
+        dom.racine.classList.toggle("bc-ouvert", !!type);
         if (!type) { dom.fond.hidden = true; return; }
         const I = BOUCLES_ICONES;
         const regles = `
             <div class="bc-regles">
-              <i>${I.boucle}</i><div><b>Chaque boucle a sa main</b>, écrite d'avance en bas de l'écran. Joue-la avec les vraies règles d'Ilyos, puis finis la boucle.</div>
-              <i>${I.rejouer}</i><div><b>Le temps revient en arrière.</b> Chaque Gardien et la couronne retournent à leur point de départ, marqué au sol.</div>
-              <i>${bouclesIcone("MAGIC")}</i><div><b>Le monde garde.</b> Les îles restent comme tu les as laissées, et un point de départ tourne avec son île.</div>
-              <i>${bouclesIcone("ISLAND")}</i><div><b>Une île posée reste</b>, et le Gardien qu'elle a fait naître renaît sur elle à chaque boucle.</div>
-              <i>${bouclesIcone("CROWN")}</i><div><b>Ramène la couronne au village.</b> La couronne d'or se gagne sans une boucle de trop.</div>
+              <i>${I.boucle}</i><div><b>Chaque boucle a sa main.</b> Joue-la, puis finis la boucle.</div>
+              <i>${I.rejouer}</i><div><b>Le temps revient.</b> Gardiens et couronne retournent sur leur anneau.</div>
+              <i>${bouclesIcone("MAGIC")}</i><div><b>Les îles restent.</b> Un anneau tourne avec son île.</div>
+              <i>${bouclesIcone("ISLAND")}</i><div><b>Une île posée reste</b>, et son Gardien aussi.</div>
+              <i>${bouclesIcone("CROWN")}</i><div><b>Ramène la couronne au village.</b></div>
             </div>`;
         let h = "";
         if (type === "carte" || type === "regles") {
           const progres = bouclesLireProgres();
-          h = `<h2>Les Boucles d'Ilyos</h2>${regles}
-            <div class="bc-niveaux">${BOUCLES_SANCTUAIRES.map((n, i) => {
+          // Les règles s'affichent seules sur « ? », et avant la liste tant que rien n'est gagné.
+          const seules = type === "regles" && BOUCLES.aJoue;
+          h = `<h2>Les Boucles d'Ilyos</h2>${seules || !Object.keys(progres).length ? regles : ""}
+            ${seules ? "" : `<div class="bc-niveaux">${BOUCLES_SANCTUAIRES.map((n, i) => {
               const fait = progres[n.id];
               const etat = fait ? (fait <= n.or ? "couronne d'or" : `en ${fait} boucles`) : `${n.boucles.length} boucles`;
               return `<button type="button" class="bc-niveau" data-niveau="${i}"><b>${n.nom}</b><span class="bc-etat${fait && fait <= n.or ? " or" : ""}">${etat}</span><small>${n.ligne}</small></button>`;
-            }).join("")}</div>
+            }).join("")}</div>`}
             <div class="bc-actions"><button type="button" class="bc-btn" data-act="quitter">Quitter</button>${BOUCLES.aJoue ? `<button type="button" class="bc-btn principal" data-act="fermer">Continuer</button>` : ""}</div>`;
         } else if (type === "gagne") {
           const n = BOUCLES.boucle + 1, or = n <= BOUCLES.def.or;
@@ -776,7 +788,8 @@
           rejouer: () => bouclesLancer(BOUCLES.index), suivant: () => bouclesLancer(BOUCLES.index + 1)
         };
         dom.feuille.querySelectorAll("[data-act]").forEach(b => b.onclick = () => act[b.dataset.act]());
-        (dom.feuille.querySelector(".principal") || dom.feuille.querySelector("button"))?.focus?.();
+        (dom.feuille.querySelector(".principal") || dom.feuille.querySelector("button"))?.focus?.({ preventScroll: true });
+        dom.feuille.scrollTop = 0; // s'ouvre sur son titre, même quand elle défile
       }
       function bouclesEchap(e) {
         if (!BOUCLES.active || e.key !== "Escape" || !BOUCLES.dom || BOUCLES.dom.fond.hidden) return;
