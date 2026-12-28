@@ -53,7 +53,10 @@
     return home && home.classList.contains('active') ? home : null;
   }
 
-  function cle() { return ecranConfig() ? 'config' : 'accueil'; }
+  /* Menu C : l'accueil a ses propres vues (accueil, Jouer, écrans de portes),
+     chacune avec sa mémoire de focus. */
+  function vueC() { return document.getElementById('cUi')?.dataset.vue || ''; }
+  function cle() { return ecranConfig() ? 'config' : 'accueil:' + vueC(); }
 
   /* Les cibles de l'ecran courant. En configuration, un reglage entier compte
      pour une seule cible — ses fleches n'existent pas pour la manette. */
@@ -95,7 +98,9 @@
     const retenu = NAV.retrouver(liste, memoire[cle()]);
     if (retenu) { designer(retenu); return; }
     if (ecranConfig()) { designer(liste[0]); return; }
-    const defaut = liste.find(element => element.getAttribute('data-mode') === 'solo');
+    const defaut = liste.find(element => element.getAttribute('data-mode') === 'solo')
+      || liste.find(element => element.id === 'cJouer')
+      || liste.find(element => element.matches('.c-porte'));
     designer(defaut || liste[0]);
   }
 
