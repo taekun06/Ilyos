@@ -31225,10 +31225,8 @@
         // La riposte jouée remplace l'estimation du péril d'une couronne au sol.
         riposteRemplacePeril: 1,
         riposteRemplaceExpose: 0,
-        // Part de la suite jugée après une seconde réplique adverse (0 = jamais jouée).
-        suiteRiposte: 0,
-        // Part de la réplique préférée par l'adversaire, face à la pire pour moi.
-        riposteRationnelle: 0,
+        // Voisins du meilleur plan après riposte, examinés à leur tour (0 = aucun).
+        voisinsRiposte: 0,
         /* Caches du planner, en masque (voir plannerCacheActif). 0 les
            contourne tous : calcul lent mais sans mémoire, qui sert de
            référence pour vérifier qu'un cache ne change aucun résultat. */
@@ -35266,6 +35264,7 @@
           // Finalistes triés, prêts pour l'anticipation adverse (V3).
           finalistes,
           finalistesARiposter: finalistes.aExaminer || PLAN_RIPOSTE.finalistes,
+          terminaux: PLAN_POIDS.voisinsRiposte > 0 ? terminaux : null,
           releveCandidats,
           /* Conservés pour la décomposition de score de l'autopsie. Hors
              autopsie ils restent nuls : garder des clones d'état complets à
@@ -35528,20 +35527,14 @@
           const candidates = reponse.finalistes || [];
           let pire = null;
           let etatPire = null;
-          let premiere = null;
           if (!candidates.length) {
             for (const action of reponse.plan) plannerAppliquerAction(action);
             pire = mesurer(reponse.plan);
           } else {
             for (const candidate of candidates) {
               const resultat = withSimulatedState(candidate.etat, () => mesurer(candidate.plan));
-              if (!premiere) premiere = resultat;
               if (!pire || resultat.note < pire.note) { pire = resultat; etatPire = candidate.etat; }
             }
-            /* La réplique que l'adversaire préfère POUR LUI compte aussi : la
-               pire pour moi n'est pas toujours celle qu'il jouera. */
-            const part = PLAN_POIDS.riposteRationnelle;
-            if (part > 0) pire = { ...pire, note: (1 - part) * pire.note + part * premiere.note };
           }
           const rendu = { ...pire, ripostesComparees: candidates.length || 1, coupee, magieCertaine };
           // La suite ne se cherche qu'une fois, sur la main adverse plausible.
@@ -35579,31 +35572,7 @@
             ...budget
           });
           // Passer reste permis : la suite ne vaut jamais moins que le début du tour.
-          const passer = !(reponse.noteArrivee > debutTour);
-          const suite = Math.max(debutTour, reponse.noteArrivee) - avant;
-          const part = PLAN_POIDS.suiteRiposte;
-          if (!(part > 0) || state.winner !== null) return suite;
-          /* SA RÉPONSE À MA SUITE. La suite s'arrêtait à la fin de mon tour :
-             une couronne ramassée au contact de l'adversaire y valait autant
-             qu'une couronne à l'abri. */
-          if (!passer) for (const action of reponse.plan) plannerAppliquerAction(action);
-          if (state.winner !== null) return suite;
-          const suivante = applyTurnTransitionCore();
-          if (suivante && suivante.vainqueur !== null && suivante.vainqueur !== undefined) {
-            return evaluateStrategicState(playerId) - avant;
-          }
-          const adverse = state.currentPlayer;
-          if (adverse === playerId) return suite;
-          const replique = yield* plannerChercherPlanEtapes(adverse, {
-            largeurFaisceau: PLAN_RIPOSTE.largeurFaisceau,
-            decisionsMax: PLAN_RIPOSTE.decisionsMax,
-            etatsMax: PLAN_RIPOSTE.etatsMax,
-            tempsMaxMs: PLAN_RIPOSTE.tempsMaxMs,
-            tempsSecuriteMs: PLAN_SECURITE.riposteMs * plannerSecurite(),
-            ...budget
-          });
-          for (const action of replique.plan) plannerAppliquerAction(action);
-          return (1 - part) * suite + part * (evaluateStrategicState(playerId) - avant);
+          return Math.max(debutTour, reponse.noteArrivee) - avant;
         })());
       }
 
@@ -35656,6 +35625,35 @@
             robustesse: yield* plannerEvaluerRobustesseEtapes(noeud, playerId, tempsRiposte())
           });
         }
+        /* AUTOUR DU MEILLEUR. Les finalistes sont choisis sur leur note AVANT
+           riposte. Une fois connu celui qui y résiste le mieux, on examine ses
+           voisins déjà explorés : le même plan arrêté plus tôt, prolongé d'un
+           geste, ou au dernier geste différent. */
+        if (PLAN_POIDS.voisinsRiposte > 0 && principal.terminaux) {
+          const connus = new Set(examines.map(e => e.noeud));
+          const tete = [...examines].sort((a, b) =>
+            (b.noeud.prioriteDefense || 0) - (a.noeud.prioriteDefense || 0)
+            || b.robustesse.note - a.robustesse.note)[0].noeud.plan;
+          const commun = plan => {
+            let n = 0;
+            while (n < plan.length && n < tete.length && plan[n] === tete[n]) n++;
+            return n;
+          };
+          const voisins = principal.terminaux.filter(noeud => {
+            if (connus.has(noeud)) return false;
+            const n = commun(noeud.plan);
+            return n === noeud.plan.length
+              || (n >= tete.length - 1 && noeud.plan.length <= n + 1);
+          }).sort((a, b) => b.note - a.note).slice(0, PLAN_POIDS.voisinsRiposte);
+          for (const noeud of voisins) {
+            if (plannerHorloge() > echeanceTour) break;
+            examines.push({
+              noeud, robustesse: yield* plannerEvaluerRobustesseEtapes(noeud, playerId, tempsRiposte())
+            });
+          }
+          principal.voisinsExamines = voisins.length;
+        }
+        principal.terminaux = null;
         // Un supplément borné pour les seuls finalistes en situation critique.
         // Une réponse déjà trouvée reste une menace même si la seconde
         // recherche, bornée elle aussi, ne la retrouve pas.
@@ -35834,7 +35832,7 @@
          seuls le plan et ses chiffres traversent. */
       function moteurRapportLeger(rapport) {
         if (!rapport) return null;
-        const { finalistes, releveCandidats, etatDepart, etatRetenu, ...leger } = rapport;
+        const { finalistes, terminaux, releveCandidats, etatDepart, etatRetenu, ...leger } = rapport;
         return leger;
       }
 
