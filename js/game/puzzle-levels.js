@@ -1,7 +1,7 @@
       /* =====================================================================
          PUZZLES — la collection
 
-         Cinquante-cinq énigmes, de la leçon de poussée aux Cages.
+         Cinquante-huit énigmes, de la leçon de poussée aux Derniers Recours.
          Le moteur vit dans js/game/puzzle.js ; ce fragment ne contient que des données, et leur ORDRE est celui de la campagne :
          « Les Voies d'Ilyos » se joue de haut en bas de ce tableau, pas dans
          l'ordre des identifiants, qui ne dit plus que l'ancienneté.
@@ -4046,6 +4046,202 @@
             {a: "MOVE", who: "B", to: [4, 6]},
             {a: "MOVE", who: "B", to: [5, 5]},
             {a: "PUSH", who: "B", on: [4, 5], force: 2}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE BÉLIER — Acte XVII, les derniers recours.
+           Une couronne au sol transmet la poussée : posée (gratuitement) entre son
+           Gardien et un rival, elle le pousse à distance, sans avoir à marcher
+           jusqu'à lui. La main est trop courte pour s'en passer.
+           
+           PROUVÉ par recherche exhaustive hors moteur : le même plateau sans ses
+           couronnes est impossible avec cette main. 11 = toute la main, donc rien à
+           gaspiller ; c'est la MEILLEURE CONNUE, non prouvée (faisceau de 250 000
+           positions : rien à 10 ou moins). Rejouée dans le vrai moteur. */
+        {
+          id: "p62-belier",
+          acte: "XVII",
+          principe: "MESURE",
+          verite: "Une couronne sert aussi à frapper.",
+          title: "Le bélier",
+          tagline: "Quatre rivaux, trois couronnes, et trop peu de pas pour aller jusqu'à eux.",
+          brief: "Fais tomber les quatre rivaux hors du plateau.",
+          focus: [5, 5],
+          board: 11,
+          sanctuary: false,
+          villages: {},
+          islands: [
+            {key: "IA", cells: [[3, 3], [3, 4], [3, 5], [2, 4]]},
+            {key: "IB", cells: [[5, 6], [5, 7], [5, 8], [6, 7]]},
+            {key: "IC", cells: [[7, 5], [7, 6], [8, 6]]},
+            [[4, 4]],
+            [[4, 7]],
+            [[5, 4]],
+            [[5, 5]],
+            [[3, 6]],
+            [[4, 6]],
+            [[6, 5]]
+          ],
+          guardians: [
+            {key: "A", p: 0, r: 5, c: 5},
+            {key: "B", p: 0, r: 6, c: 7},
+            {key: "R1", p: 1, r: 4, c: 4},
+            {key: "R2", p: 1, r: 5, c: 6},
+            {key: "R3", p: 1, r: 7, c: 6},
+            {key: "R4", p: 1, r: 3, c: 4}
+          ],
+          crowns: [
+            {r: 2, c: 4, slot: 1},
+            {r: 3, c: 3, slot: 2},
+            {r: 5, c: 4, slot: 3}
+          ],
+          hand: {MOVE: 3, PUSH: 4, MAGIC: 4},
+          par: 11,
+          goal: {type: "eliminateAll"},
+          winTitle: "Plus un seul rival",
+          winLine: "La couronne a frappé là où tu ne pouvais pas aller.",
+          failLine: "Il reste un rival debout, et la main est vide.",
+          solution: [
+            {a: "MOVE", who: "B", to: [5, 7]},
+            {a: "MAGIC", island: "IA", pivot: [3, 3], turns: 2, direction: 1},
+            {a: "MAGIC", island: "IA", pivot: [3, 2], turns: 1, direction: 1},
+            {a: "MAGIC", island: "IA", pivot: [4, 2], turns: 2, direction: 1},
+            {a: "PUSH", who: "B", on: [5, 6], force: 1},
+            {a: "PICKUP", who: "A", on: [5, 3]},
+            {a: "PUSH", who: "A", on: [4, 4], force: 1},
+            {a: "MAGIC", island: "IC", pivot: [7, 5], turns: 2, direction: 1},
+            {a: "DROP", who: "A", on: [6, 4]},
+            {a: "PUSH", who: "A", on: [6, 4], force: 1},
+            {a: "MOVE", who: "A", to: [6, 5]},
+            {a: "PUSH", who: "A", on: [5, 5], force: 1}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE SACRIFICE — Acte XVII, les derniers recours.
+           Rien n'oblige à garder tous ses Gardiens. Un allié est coincé au bout de
+           la jetée, derrière deux rivaux : le sauver coûte trop cher, et la poussée
+           qui vide la jetée doit l'emporter avec eux.
+           
+           Optimum 12 PROUVÉ (main exacte) par recherche exhaustive hors moteur ;
+           solution unique. PROUVÉ aussi : aucune solution, avec cette main, ne garde
+           les trois Gardiens. Rejouée dans le vrai moteur. */
+        {
+          id: "p63-sacrifice",
+          acte: "XVII",
+          principe: "MESURE",
+          verite: "On ne ramène pas toujours tout le monde.",
+          title: "Le sacrifice",
+          tagline: "Quatre rivaux, trois Gardiens, et une main trop courte pour sauver tout le monde.",
+          brief: "Fais tomber les quatre rivaux hors du plateau.",
+          focus: [5, 5],
+          board: 11,
+          sanctuary: false,
+          villages: {},
+          islands: [
+            {key: "IA", cells: [[5, 4], [5, 5]]},
+            {key: "IB", cells: [[6, 7], [7, 7], [7, 8], [8, 7]]},
+            {key: "IC", cells: [[2, 8], [2, 9], [1, 9]]},
+            [[5, 2]],
+            [[5, 3]],
+            [[5, 6]],
+            [[9, 8]],
+            [[3, 3]],
+            [[3, 8]]
+          ],
+          guardians: [
+            {key: "A", p: 0, r: 5, c: 6},
+            {key: "B", p: 0, r: 5, c: 2},
+            {key: "C", p: 0, r: 9, c: 8},
+            {key: "R1", p: 1, r: 5, c: 3},
+            {key: "R2", p: 1, r: 8, c: 7},
+            {key: "R3", p: 1, r: 2, c: 8},
+            {key: "R4", p: 1, r: 5, c: 4}
+          ],
+          hand: {MOVE: 5, PUSH: 5, MAGIC: 2},
+          par: 12,
+          goal: {type: "eliminateAll"},
+          winTitle: "La jetée est vide",
+          winLine: "Il l'avait compris avant toi : il fallait pousser quand même.",
+          failLine: "Il reste un rival debout, et plus assez de cartes.",
+          solution: [
+            {a: "MAGIC", island: "IC", pivot: [2, 8], turns: 2, direction: 1},
+            {a: "MAGIC", island: "IC", pivot: [3, 7], turns: 2, direction: 1},
+            {a: "PUSH", who: "A", on: [4, 6], force: 1},
+            {a: "MOVE", who: "A", to: [5, 5]},
+            {a: "PUSH", who: "A", on: [5, 4], force: 3},
+            {a: "MOVE", who: "A", to: [5, 6]},
+            {a: "MOVE", who: "A", to: [6, 7]},
+            {a: "MOVE", who: "A", to: [7, 7]},
+            {a: "PUSH", who: "A", on: [8, 7], force: 1}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE DÉMÉNAGEMENT — Acte XVII, les derniers recours.
+           Un porteur peut traverser une couronne au sol, jamais s'arrêter dessus.
+           Un Gardien seul, trois couronnes sur une jetée d'une case de large : il
+           faut les poser et les reprendre dans le bon ordre pour ne pas se barrer la
+           route, avec une seule rotation, et lancer la dernière sur l'îlot isolé.
+           
+           Optimum 13 PROUVÉ (toute la main) par recherche exhaustive hors moteur,
+           traversée des couronnes comprise ; une seule solution trouvée. Si un
+           porteur pouvait s'arrêter sur une couronne, 9 cartes suffiraient.
+           Rejouée dans le vrai moteur. */
+        {
+          id: "p64-demenagement",
+          acte: "XVII",
+          principe: "CADENCE",
+          verite: "Poser au bon endroit, c'est déjà préparer le retour.",
+          title: "Le déménagement",
+          tagline: "Un seul Gardien, trois couronnes, et un couloir où elles se gênent.",
+          brief: "Pose une couronne sur chacune des trois cases marquées.",
+          focus: [5, 5],
+          board: 11,
+          sanctuary: false,
+          villages: {},
+          islands: [
+            {key: "IA", cells: [[4, 5], [3, 5], [4, 6]]},
+            [[5, 1]],
+            [[5, 2]],
+            [[5, 3]],
+            [[5, 4]],
+            [[5, 6]],
+            [[5, 7]],
+            [[5, 9]]
+          ],
+          guardians: [
+            {key: "A", p: 0, r: 5, c: 2}
+          ],
+          crowns: [
+            {r: 5, c: 1, slot: 1},
+            {r: 5, c: 3, slot: 2},
+            {r: 5, c: 4, slot: 3}
+          ],
+          hand: {MOVE: 10, PUSH: 2, MAGIC: 1},
+          par: 13,
+          goal: {type: "crownsAtCells", cells: [[3, 5], [5, 2], [5, 9]]},
+          winTitle: "Tout est à sa place",
+          winLine: "Tu as porté trois couronnes sans jamais t'en faire un mur.",
+          failLine: "Une couronne barre la route, et la main est vide.",
+          solution: [
+            {a: "MOVE", who: "A", to: [5, 3]},
+            {a: "DROP", who: "A", on: [5, 2]},
+            {a: "MOVE", who: "A", to: [5, 4]},
+            {a: "MAGIC", island: "IA", pivot: [4, 5], turns: 1, direction: -1},
+            {a: "DROP", who: "A", on: [4, 4]},
+            {a: "MOVE", who: "A", to: [5, 3]},
+            {a: "PICKUP", who: "A", on: [5, 2]},
+            {a: "DROP", who: "A", on: [5, 4]},
+            {a: "MOVE", who: "A", to: [5, 2]},
+            {a: "PICKUP", who: "A", on: [5, 1]},
+            {a: "MOVE", who: "A", to: [5, 3]},
+            {a: "DROP", who: "A", on: [5, 2]},
+            {a: "PICKUP", who: "A", on: [5, 4]},
+            {a: "MOVE", who: "A", to: [4, 5]},
+            {a: "DROP", who: "A", on: [3, 5]},
+            {a: "PICKUP", who: "A", on: [4, 4]},
+            {a: "MOVE", who: "A", to: [5, 6]},
+            {a: "DROP", who: "A", on: [5, 7]},
+            {a: "PUSH", who: "A", on: [5, 7], force: 2}
           ]
         }
       );
