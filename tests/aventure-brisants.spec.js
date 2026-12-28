@@ -50,6 +50,18 @@ test('aventure solo · Les Brisants, îles fissurées et halte', async ({ page }
   expect(fissures).toBe(4);
 
   // Gagné : le chemin jusqu'au sanctuaire existe, et la troupe passe à la région suivante.
+  // La couronne portée au sanctuaire décide du duel, même un rival à la Porte.
+  expect(await page.evaluate(() => {
+    const s = JSON.parse(ILYOS_BENCH.etatComplet());
+    s.players.forEach(j => { j.hand = []; j.deck = []; j.discard = []; });
+    const heros = s.characters.find(g => g.avHeros);
+    [heros.r, heros.c] = [16, 3];
+    Object.assign(s.artifact, { r: 16, c: 3, carrierId: heros.id, active: true });
+    const garde = s.characters.find(g => g.player === 1);
+    [garde.r, garde.c] = [12, 1];
+    s.currentPlayer = 1;
+    return ILYOS_SELFPLAY.tour(JSON.stringify(s), { graine: 1 }).vainqueur;
+  })).toBe(0);
   await page.evaluate(() => ILYOS_AVENTURE.terminerDuel(true));
   expect((await etat(page)).troupe).toHaveLength(4);
   await clic(page, 12, 4);

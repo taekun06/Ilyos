@@ -7,7 +7,8 @@
    Départs : levant | levant-raccourci (région I, seul), levant-troupe |
    levant-troupe-raccourci (avec le premier voyageur) ; nord | centre | sud
    (région II, troupe de trois ou quatre) ; moulins |
-   moulins-est (région III, troupe de cinq). Les dessins 3D sont coupés. Un duel
+   moulins-est (région III, troupe de cinq) ; vents | vents-nord (région IV, troupe
+   de six ; `+` au bout du nom : le vent de l'arène retourné vers la Porte). Les dessins 3D sont coupés. Un duel
    interrompu par la limite de temps n'est pas compté ; « nul » = 40 tours.
    Sert à comparer héros et routes, pas à prédire un humain. */
 const { chromium } = require('playwright');
@@ -26,7 +27,7 @@ const rival = niveau || (levant ? 'normal' : 'hard');
       for (const f of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) if (C.prototype[f]) C.prototype[f] = () => {};
     }
   });
-  await p.goto('http://127.0.0.1:8123/?aventure' + (levant ? '' : depart.startsWith('moulins') ? '=moulins' : '=brisants'));
+  await p.goto('http://127.0.0.1:8123/?aventure' + (levant ? '' : depart.startsWith('moulins') ? '=moulins' : depart.startsWith('vents') ? '=vents' : '=brisants'));
   await p.click(`#avVoile .av-heros button >> nth=${heros}`, { timeout: 60000 });
   await p.waitForFunction(() => window.ILYOS_AVENTURE?.etat()?.heros, null, { timeout: 60000 });
   const A = (f, ...a) => p.evaluate(([f, a]) => ILYOS_AVENTURE[f](...a), [f, a]);
@@ -68,6 +69,13 @@ const rival = niveau || (levant ? 'normal' : 'hard');
       await clic(8, 17); await poser(0, [[7, 17], [6, 17], [6, 18]]);
       entree = [5, 17];
     }
+  } else if (depart.startsWith('vents')) {
+    if (depart.startsWith('vents-nord')) { await clic(16, 18); await clic(12, 17); await clic(11, 15); await clic(12, 16); }
+    else { await clic(18, 16); await clic(17, 11); await clic(16, 10); await clic(16, 9); }
+    await clic(11, 11);
+    await poser(0, depart.startsWith('vents-nord') ? [[10, 11], [10, 12], [9, 12]] : [[10, 10], [10, 11]]);
+    if (depart.endsWith('+')) await clic(5, 6);
+    entree = [9, 11];
   } else if (depart.startsWith('moulins')) {
     // Chaque clic est un pas : les moulins tournent entre deux.
     if (depart === 'moulins-est') { await clic(16, 2); await clic(15, 4); await clic(15, 9); }
