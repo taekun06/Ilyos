@@ -42234,7 +42234,12 @@
         /* Téléphone à l'horizontale : les actions sont en colonne à droite ;
            la main se pose à part, en rangée en bas de l'écran. */
         const horizontal = typeof matchMedia === "function" && matchMedia("(orientation: landscape) and (max-height: 500px)").matches;
-        const dock = horizontal ? els.gameScreen : document.querySelector("#ilyosHudOrganicV2 .ov2-dock");
+        /* Interface « une main » en portrait (css/portrait-mobile.css) : la
+           rangée du pouce n'a de place que pour l'île et FIN ; la main se
+           pose en rangée à part, au-dessus des piles (css/rotation.css). */
+        const unemain = typeof matchMedia === "function" && document.documentElement.dataset.interfaceTel === "on"
+          && matchMedia("(orientation: portrait) and (max-width: 820px)").matches;
+        const dock = horizontal || unemain ? els.gameScreen : document.querySelector("#ilyosHudOrganicV2 .ov2-dock");
         if (!dock) return;
         if (!main || main.parentElement !== dock) {
           main?.remove();
@@ -52238,8 +52243,12 @@
           <div class="av-kicker">La Grande Traversée</div>
           <h2 class="av-titre">Ton héros</h2>
           <div class="av-heros av-fiches">${AVENTURE_HEROS.map((h, i) => avFicheDon(h.modele, `data-h="${i}"`)).join("")}</div>
-          <p class="av-texte">Ton village t'a confié sa couronne. Porte-la jusqu'au sanctuaire.</p>`);
+          <p class="av-texte">Ton village t'a confié sa couronne. Porte-la jusqu'au sanctuaire.</p>
+          <div class="av-actions"><button type="button" class="av-btn" data-av-retour>Retour</button></div>`);
+        /* Sans ce bouton, seul Échap ramenait au menu : au toucher, ouvrir
+           l'Aventure obligeait à choisir un héros et à lancer le voyage. */
         carte.addEventListener("click", ev => {
+          if (ev.target.closest("[data-av-retour]")) { avFermerVoile(); return; }
           const b = ev.target.closest("[data-h]");
           if (!b) return;
           avFermerVoile();

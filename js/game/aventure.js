@@ -1862,8 +1862,12 @@
           <div class="av-kicker">La Grande Traversée</div>
           <h2 class="av-titre">Ton héros</h2>
           <div class="av-heros av-fiches">${AVENTURE_HEROS.map((h, i) => avFicheDon(h.modele, `data-h="${i}"`)).join("")}</div>
-          <p class="av-texte">Ton village t'a confié sa couronne. Porte-la jusqu'au sanctuaire.</p>`);
+          <p class="av-texte">Ton village t'a confié sa couronne. Porte-la jusqu'au sanctuaire.</p>
+          <div class="av-actions"><button type="button" class="av-btn" data-av-retour>Retour</button></div>`);
+        /* Sans ce bouton, seul Échap ramenait au menu : au toucher, ouvrir
+           l'Aventure obligeait à choisir un héros et à lancer le voyage. */
         carte.addEventListener("click", ev => {
+          if (ev.target.closest("[data-av-retour]")) { avFermerVoile(); return; }
           const b = ev.target.closest("[data-h]");
           if (!b) return;
           avFermerVoile();
