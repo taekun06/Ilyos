@@ -66510,6 +66510,58 @@
             [{ a: "MAGIC", island: "A", pivot: [8, 2], turns: 1, direction: -1 }],
             [{ a: "PICKUP", who: "n1", on: [8, 6] }, { a: "MOVE", who: "n1", to: [8, 4] }, { a: "DROP", who: "n1", on: [8, 3] }, { a: "PUSH", who: "n1", on: [8, 3], force: 1 }, { a: "PICKUP", who: "G1", on: [8, 2] }, { a: "MOVE", who: "G1", to: [9, 0] }]
           ]
+        },
+        /* L'Épaule : la barre de la couronne marche sur deux boucles, puis la file des
+           deux Gardiens tourne. À la fin, un allié POUSSE le porteur, faute de cartes.
+           Minimum prouvé : 4 boucles ; 2 mondes gagnants sur 2 181. */
+        {
+          id: "b4-epaule", nom: "L'Épaule",
+          ligne: "Quatre boucles, et un coup d'épaule d'ami.",
+          board: 11, villages: { "0": [[10, 0]] },
+          islands: [
+            [[9, 0]],
+            [[10, 1]],
+            { key: "A", cells: [[5, 0], [5, 1], [5, 2], [5, 3]] },
+            { key: "B", cells: [[8, 1], [8, 0]] },
+            { key: "C", cells: [[8, 2], [8, 3], [7, 2]] },
+            { key: "D", cells: [[8, 4], [7, 4], [6, 4]] }
+          ],
+          guardians: [{ key: "G1", p: 0, r: 5, c: 2 }, { key: "G2", p: 0, r: 5, c: 1 }],
+          crowns: [{ r: 6, c: 4 }],
+          boucles: [{ MAGIC: 1 }, { MAGIC: 1 }, { MOVE: 1, MAGIC: 1 }, { MOVE: 3, PUSH: 1 }],
+          or: 4,
+          solution: [
+            [{ a: "MAGIC", island: "D", pivot: [6, 4], turns: 1, direction: 1 }],
+            [{ a: "MAGIC", island: "D", pivot: [6, 3], turns: 2, direction: 1 }],
+            [{ a: "MAGIC", island: "A", pivot: [5, 1], turns: 1, direction: 1 }],
+            [{ a: "PICKUP", who: "G1", on: [6, 2] }, { a: "PUSH", who: "G2", on: [6, 1], force: 1 }, { a: "MOVE", who: "G1", to: [8, 0] }, { a: "MOVE", who: "G1", to: [9, 0] }]
+          ]
+        },
+        /* L'Horloge : l'île de la couronne tourne une fois, celle du premier Gardien
+           marche sur deux boucles, et la couronne passe de main en main. Minimum prouvé :
+           4 boucles ; un seul monde gagnant sur 2 960 (les poussées sont un leurre). */
+        {
+          id: "b4-horloge", nom: "L'Horloge",
+          ligne: "Deux tours pour une île, un seul pour l'autre.",
+          board: 11, villages: { "0": [[10, 0]] },
+          islands: [
+            [[9, 0]],
+            [[10, 1]],
+            { key: "A", cells: [[9, 5], [9, 4], [8, 4], [10, 5]] },
+            { key: "B", cells: [[7, 3], [7, 2]] },
+            { key: "C", cells: [[8, 0], [8, 1], [9, 1]] },
+            { key: "D", cells: [[5, 5], [5, 4], [6, 5]] }
+          ],
+          guardians: [{ key: "G1", p: 0, r: 8, c: 4 }, { key: "G2", p: 0, r: 6, c: 5 }],
+          crowns: [{ r: 5, c: 5 }],
+          boucles: [{ MAGIC: 1 }, { PUSH: 2, MAGIC: 1 }, { MAGIC: 1 }, { MOVE: 4 }],
+          or: 4,
+          solution: [
+            [{ a: "MAGIC", island: "D", pivot: [5, 4], turns: 1, direction: 1 }],
+            [{ a: "MAGIC", island: "A", pivot: [8, 4], turns: 1, direction: 1 }],
+            [{ a: "MAGIC", island: "A", pivot: [9, 3], turns: 1, direction: -1 }],
+            [{ a: "PICKUP", who: "G2", on: [6, 4] }, { a: "MOVE", who: "G2", to: [7, 3] }, { a: "DROP", who: "G2", on: [7, 2] }, { a: "PICKUP", who: "G1", on: [7, 2] }, { a: "MOVE", who: "G1", to: [9, 1] }, { a: "MOVE", who: "G1", to: [9, 0] }]
+          ]
         }
       ];
 
@@ -66971,8 +67023,10 @@
           #bouclesCalque .bc-pouls { animation: bcPouls .9s ease-out 1; }
           @keyframes bcPouls { 0% { box-shadow: 0 0 0 0 rgba(255,210,122,.55); } 100% { box-shadow: 0 0 0 14px rgba(255,210,122,0); } }
           @media (max-width: 700px) {
-            #bouclesCalque .bc-frise { bottom: auto; top: calc(env(safe-area-inset-top,0px) + 66px); }
-            #bouclesCalque .bc-b { padding: 4px 8px 4px 4px; gap: 5px; }
+            /* À droite des ronds « plateau entier » et « plein écran ». */
+            #bouclesCalque .bc-frise { bottom: auto; top: calc(env(safe-area-inset-top,0px) + 66px); left: 48px; transform: none;
+              gap: 2px; padding: 5px; max-width: calc(100vw - 56px); }
+            #bouclesCalque .bc-b { padding: 4px 6px 4px 4px; gap: 4px; }
           }
           @media (prefers-reduced-motion: reduce) { #bouclesCalque .bc-voile { transition: none; } #bouclesCalque .bc-pouls { animation: none; } }
         `;

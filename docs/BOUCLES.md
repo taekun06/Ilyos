@@ -33,6 +33,8 @@ monté sur le moteur des énigmes (`js/game/puzzle.js`). Test :
 | b4-marcheuse | La Marcheuse | 3 | 3 | trois magies font marcher l'île du départ jusqu'au village |
 | b4-heritier | L'Héritier | 3 | 3 | la Passerelle posée fait naître un Gardien qui revient |
 | b4-relais | Le Relais | 3 | 3 | deux départs à préparer, puis une passe |
+| b4-epaule | L'Épaule | 4 | 4 | la couronne marche sur deux boucles, un allié pousse le porteur |
+| b4-horloge | L'Horloge | 4 | 4 | une île tourne une fois, l'autre marche deux fois, puis une passe |
 
 `or` est un **minimum prouvé** : un chercheur exhaustif hors moteur (modèle
 fidèle aux règles des énigmes, étendu aux boucles) énumère tous les mondes
@@ -59,7 +61,8 @@ remise aux points de départ que le jeu, et contrôle la victoire à la boucle
   Sert au jeu et au vérificateur.
 - Crochets : `endTurn` (finir la boucle), `puzzleFailed` (jamais d'échec faute
   de cartes), `puzzleShowEnd` (victoire), `applyIslandPlacementCore` (départ du
-  Gardien né d'une pose), `renderControls` (libellé du bouton).
+  Gardien né d'une pose par le noyau), `reglesNoterApparition` (le même, posé à
+  la main), `renderControls` (libellé du bouton).
 - Repères 3D : un anneau par point de départ dans `kaykit3D.fxGroup`,
   reconstruit seulement quand un départ change de case.
 

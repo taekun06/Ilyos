@@ -21,7 +21,7 @@ async function ouvrirJeu(page) {
 test('chaque sanctuaire se gagne par sa solution, au minimum de boucles annoncé', async ({ page }) => {
   const erreurs = await ouvrirJeu(page);
   const resultats = await page.evaluate(() => window.ILYOS_BOUCLES.verifier());
-  expect(resultats.length).toBeGreaterThanOrEqual(4);
+  expect(resultats.length).toBeGreaterThanOrEqual(6);
   for (const r of resultats) {
     expect(r, r.id + ' ' + (r.raison || '')).toMatchObject({ gagne: true, complet: true });
     expect(r.boucles, r.id).toBe(r.or);
