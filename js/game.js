@@ -67224,8 +67224,7 @@
              par bouclesOuvrirPoses. */
           placement: { formes: {}, plusieursParTour: true },
           goal: { type: "crownDelivered", player: 0 },
-          // En portrait (téléphone), la caméra recule : tout le sanctuaire doit tenir à l'écran.
-          zoom: (def.zoom || 0) + ((typeof innerWidth !== "undefined" && innerWidth < innerHeight) ? -3.5 : 0)
+          zoom: def.zoom || 0
         };
       }
 
@@ -67399,6 +67398,30 @@
         if (bouclesEnCours()) { bouclesSync(); bouclesMarques(); }
       };
 
+      /* En portrait, le cadrage des énigmes coupe le sanctuaire : on cadre ses
+         îles, villages compris, au plus près où tout tient en largeur. Le
+         joueur qui a déplacé la vue la garde. */
+      function bouclesCadrer(force = false) {
+        if (!bouclesEnCours() || !kaykit3D?.camera || kaykit3D.camera.aspect >= 1) return;
+        if (PUZZLE.cameraTouchee && !force) return;
+        PUZZLE.lastFrame = null; // désarme les rappels de puzzleFrame
+        const cases = state.islands.flatMap(i => i.cells);
+        const rs = cases.map(([r]) => r), cs = cases.map(([, c]) => c);
+        const c0 = Math.min(...cs) - 1, c1 = Math.max(...cs); // les maisons débordent à gauche du village
+        const centre = kaykitCellPosition((Math.min(...rs) + Math.max(...rs)) / 2, (c0 + c1) / 2, 0);
+        const cible = new THREE.Vector3(centre.x, kaykit3D.viewTarget?.y ?? 0, centre.z);
+        const demiChamp = Math.atan(Math.tan(THREE.MathUtils.degToRad(kaykit3D.camera.fov) / 2) * kaykit3D.camera.aspect);
+        const distance = Math.max(kaykit3D.minZoom, (Math.max(c1 - c0, 6) + 2) * KAYKIT_CELL_SPACING / 2 / Math.tan(demiChamp));
+        kaykit3D.autoFit = false;
+        kaykit3D.viewTarget = cible.clone();
+        kaykit3D.zoomDistance = distance;
+        kaykit3D.cameraTween = {
+          started: performance.now(), duration: kaykitReducedMotion() ? 200 : 620,
+          startPosition: kaykit3D.camera.position.clone(), endPosition: kaykitPositionAutour(distance, cible),
+          startTarget: (kaykit3D.orbit ? kaykit3D.orbit.target : kaykit3D.viewTarget).clone(), endTarget: cible.clone()
+        };
+      }
+
       /* ---------- Déroulement --------------------------------------------- */
       const bouclesAttendre = ms => new Promise(res => setTimeout(res, kaykitReducedMotion() ? Math.min(ms, 60) : ms));
 
@@ -67434,6 +67457,7 @@
         voile?.classList.remove("on");
         BOUCLES.occupe = false; state.inputLocked = false;
         bouclesSync(); tutoRender();
+        bouclesCadrer();
         bouclesPulse();
       }
 
@@ -67790,6 +67814,10 @@
         bouclesSync();
         tutoRender();
         bouclesMarques(true);
+        bouclesCadrer(true);
+        // L'écran de jeu peut n'apparaître qu'ensuite : le cadrage est repris une fois.
+        clearTimeout(BOUCLES.cadrage);
+        BOUCLES.cadrage = setTimeout(() => bouclesCadrer(), 900);
       }
 
       function bouclesQuitter() {
