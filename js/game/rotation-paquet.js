@@ -43,8 +43,8 @@
         SOUFFLE: { type: "PUSH", valeur: 1, pouvoir: "gardien", marque: "✱", nom: "Souffle", effet: "Repousse tous les voisins", texte: "Pousse d’une case tous les gardiens collés au tien." },
         ANCRE: { type: "PUSH", valeur: 1, pouvoir: "gardien", marque: "⚓\uFE0E", nom: "Ancre", effet: "Résiste à la force 1", texte: "Jusqu’à ton prochain tour, ce gardien résiste aux poussées de force 1." },
         INSPIRATION: { type: "MAGIC", valeur: 1, pouvoir: "instant", marque: "✦", nom: "Inspiration", effet: "Pioche 2 cartes", texte: "Pioche 2 cartes." },
-        RAPPEL: { type: "MAGIC", valeur: 1, pouvoir: "choix", marque: "↺", nom: "Rappel", effet: "Reprend une carte, pioche-en une", texte: "Reprends en main une carte de ta défausse, puis pioche-en une." },
-        OFFRANDE: { type: "MAGIC", valeur: 1, pouvoir: "choix", marque: "⇅", nom: "Offrande", effet: "Exile une carte, pioche-en deux", texte: "Exile une carte de ta main, puis pioche-en deux." },
+        RAPPEL: { type: "MAGIC", valeur: 1, pouvoir: "choix", marque: "↺", nom: "Rappel", effet: "Reprend une carte, pioche-en une", texte: "Reprends une carte défaussée, pioche-en une." },
+        OFFRANDE: { type: "MAGIC", valeur: 1, pouvoir: "choix", marque: "⇅", nom: "Offrande", effet: "Exile une carte, pioche-en deux", texte: "Exile une carte, pioche-en deux." },
         MOVE: { type: "MOVE", valeur: 1, nom: "Déplacer", effet: "1 case" },
         PUSH: { type: "PUSH", valeur: 1, nom: "Pousser", effet: "Force 1" },
         MAGIC: { type: "MAGIC", valeur: 1, nom: "Magie", effet: "Tourne une île" }
