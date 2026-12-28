@@ -311,7 +311,15 @@ body.fin2-ouverte .kaykit-camera-hint { opacity: 0 !important; transition: opaci
   display: block;
 }
 
-#victoryModal .fin2-face-equipe { gap: 12px; flex-wrap: wrap; }
+/* À 3 ou 4 joueurs : tous sur une ligne (le 4e passait seul à la ligne). */
+#victoryModal .fin2-face-equipe {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+#victoryModal .fin2-face-equipe .fin2-camp b { max-width: 100%; }
 
 #victoryModal .fin2-score {
   font: 900 40px/1 'Cinzel Decorative', Georgia, serif;
