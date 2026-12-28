@@ -67133,6 +67133,30 @@
             [{ a: "PICKUP", who: "n1", on: [8, 6] }, { a: "MOVE", who: "n1", to: [8, 4] }, { a: "DROP", who: "n1", on: [8, 3] }, { a: "PUSH", who: "n1", on: [8, 3], force: 1 }, { a: "PICKUP", who: "G1", on: [8, 2] }, { a: "MOVE", who: "G1", to: [9, 0] }]
           ]
         },
+        /* Le Virage : l'île coudée posée à la boucle 1 fait naître le troisième Gardien,
+           qui attend la couronne poussée depuis l'autre rive. Minimum prouvé :
+           3 boucles ; un seul monde gagnant sur 20 962. */
+        {
+          id: "b4-virage", nom: "Le Virage",
+          ligne: "Un pont qui tourne, trois Gardiens, une couronne.",
+          board: 11, villages: { "0": [[10, 0]] },
+          islands: [
+            [[9, 0]],
+            [[10, 1]],
+            { key: "A", cells: [[8, 4], [8, 5], [7, 5]] },
+            { key: "B", cells: [[4, 0], [4, 1]] },
+            { key: "C", cells: [[5, 5], [5, 4], [6, 5]] }
+          ],
+          guardians: [{ key: "G1", p: 0, r: 8, c: 5 }, { key: "G2", p: 0, r: 4, c: 1 }],
+          crowns: [{ r: 5, c: 4 }],
+          boucles: [{ MOVE: 2, formes: { l3: 1 } }, { PUSH: 1, MAGIC: 1 }, { MOVE: 3, PUSH: 1 }],
+          or: 3,
+          solution: [
+            [{ a: "POSE", forme: "l3", cells: [[8, 2], [8, 3], [9, 2]], spawn: [9, 2], key: "N1", ile: "P6" }],
+            [{ a: "MAGIC", island: "C", pivot: [6, 5], turns: 1, direction: -1 }],
+            [{ a: "MOVE", who: "G1", to: [8, 4] }, { a: "PICKUP", who: "G1", on: [7, 4] }, { a: "DROP", who: "G1", on: [8, 3] }, { a: "PUSH", who: "G1", on: [8, 3], force: 1 }, { a: "PICKUP", who: "n2", on: [8, 2] }, { a: "MOVE", who: "n2", to: [10, 1] }]
+          ]
+        },
         /* L'Épaule : la barre de la couronne marche sur deux boucles, puis la file des
            deux Gardiens tourne. À la fin, un allié POUSSE le porteur, faute de cartes.
            Minimum prouvé : 4 boucles ; 2 mondes gagnants sur 2 181. */

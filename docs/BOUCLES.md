@@ -33,6 +33,7 @@ monté sur le moteur des énigmes (`js/game/puzzle.js`). Test :
 | b4-marcheuse | La Marcheuse | 3 | 3 | trois magies font marcher l'île du départ jusqu'au village |
 | b4-heritier | L'Héritier | 3 | 3 | la Passerelle posée fait naître un Gardien qui revient |
 | b4-relais | Le Relais | 3 | 3 | deux départs à préparer, puis une passe |
+| b4-virage | Le Virage | 3 | 3 | l'île coudée fait naître le Gardien qui recevra la couronne |
 | b4-epaule | L'Épaule | 4 | 4 | la couronne marche sur deux boucles, un allié pousse le porteur |
 | b4-horloge | L'Horloge | 4 | 4 | une île tourne une fois, l'autre marche deux fois, puis une passe |
 
