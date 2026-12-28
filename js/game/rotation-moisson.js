@@ -285,7 +285,7 @@
           state.rotation.annonce = true;
           syncKayKitScene?.();
           setTimeout(() => showToast(`Rotation · Moisson : chaque île posée fait naître un cristal, le plus loin possible de tes villages. Rapporte ${state.rotation.cible || MOISSON_CIBLE} cristaux chez toi.`), 1400);
-        } else if (state.round === manches && state.currentPlayer === 0 && !state.rotation.derniereManche) {
+        } else if (state.round === manches && debutDeManche() && !state.rotation.derniereManche) {
           state.rotation.derniereManche = true;
           setTimeout(() => showToast("Dernière manche : le plus de cristaux l’emporte."), 1200);
         }
