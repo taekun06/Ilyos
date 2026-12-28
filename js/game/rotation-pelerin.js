@@ -291,7 +291,7 @@
           state.rotation.annonce = true;
           syncKayKitScene?.();
           setTimeout(() => showToast(`Rotation · Pèlerin : pousse le pèlerin jusqu’à un de tes villages. À chaque fin de tour, il marche de 2 cases dans le sens de sa dernière poussée. ${manches} manches.`), 1400);
-        } else if (state.round === manches && state.currentPlayer === 0 && !state.rotation.derniereManche) {
+        } else if (state.round === manches && debutDeManche() && !state.rotation.derniereManche) {
           state.rotation.derniereManche = true;
           setTimeout(() => showToast("Dernière manche : le village le plus proche du pèlerin l’emporte."), 1200);
         }

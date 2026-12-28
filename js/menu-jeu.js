@@ -306,6 +306,27 @@
     couleursIles.appendChild(couleursGrille);
     page('graphismes').appendChild(couleursIles);
 
+    // DALTONIENS : teintes adaptées + symboles des couleurs
+    // (js/game/bootstrap.js, ILYOS_DALTONIEN). Désactivé par défaut.
+    const daltonien = section('Couleurs pour daltoniens', 'Des teintes qui ne se confondent pas, et une forme par couleur dans les énigmes. Prend effet à la partie suivante.');
+    const daltonienGrille = document.createElement('div');
+    daltonienGrille.className = 'mj-grille-chocs';
+    daltonienGrille.innerHTML = [['0', 'Couleurs d’origine', 'Par défaut'], ['1', 'Teintes + symboles', 'Pour les daltoniens']]
+      .map(([n, titre, sous]) => `<button type="button" class="mj-choix" data-mj-daltonien="${n}"><b>${titre}</b><small>${sous}</small></button>`).join('');
+    const majDaltonien = () => {
+      const actif = window.ILYOS_DALTONIEN?.actif?.() ? '1' : '0';
+      daltonienGrille.querySelectorAll('[data-mj-daltonien]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mjDaltonien === actif)));
+    };
+    daltonienGrille.addEventListener('click', e => {
+      const bouton = e.target.closest('[data-mj-daltonien]');
+      if (!bouton || !window.ILYOS_DALTONIEN) return;
+      window.ILYOS_DALTONIEN.regler(bouton.dataset.mjDaltonien === '1');
+      majDaltonien();
+    });
+    majDaltonien();
+    daltonien.appendChild(daltonienGrille);
+    page('graphismes').appendChild(daltonien);
+
     // MODE BALISES : trônes (par défaut) ou balises carrées d'origine
     // (js/game/rotation.js, ILYOS_BALISES_STYLE).
     const balises = section('Mode Balises', 'L’apparence des balises à tenir.');

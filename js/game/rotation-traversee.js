@@ -220,7 +220,7 @@
         if (state.turn === 1 && !state.rotation.annonce) {
           state.rotation.annonce = true;
           setTimeout(() => showToast(`Rotation · Traversée : fais entrer un gardien dans un de tes villages, puis amène-le dans ton autre village. ${manches} manches.`), 1400);
-        } else if (state.round === manches && state.currentPlayer === 0 && !state.rotation.derniereManche) {
+        } else if (state.round === manches && debutDeManche() && !state.rotation.derniereManche) {
           state.rotation.derniereManche = true;
           setTimeout(() => showToast("Dernière manche : le gardien le plus près de son arrivée l’emporte."), 1200);
         }

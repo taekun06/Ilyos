@@ -405,16 +405,30 @@
         return { continuer: true, vainqueur: null };
       }
 
-      /** La main passe au joueur suivant ; une manche s'achève après le
-       *  dernier joueur. Même passage que la vraie fin de tour (ui.js). */
+      /** La main passe au joueur suivant ; une manche s'achève quand chacun
+       *  a joué une fois, à partir de celui qui a ouvert la partie. Même
+       *  passage que la vraie fin de tour (ui.js). */
       function applyPassageTourCore() {
         // Le tour qui s'achève, coup par coup, pour l'arbitre en ligne.
         state.journalTourPrecedent = [...(state.journalCoups || []), { type: "FIN_TOUR" }];
         state.journalCoups = [];
-        const dernier = state.currentPlayer === state.players.length - 1;
         state.currentPlayer = (state.currentPlayer + 1) % state.players.length;
         state.turn++;
-        if (dernier) state.round = (state.round || 1) + 1;
+        /* La manche se lit sur le tour, pas sur le joueur 0 : quand le
+           joueur 2 ouvrait (tirage au sort), la manche 1 ne durait qu'un
+           tour, et dans les buts à N manches (Territoire, Traversée,
+           Pèlerin, Moisson) il jouait un tour de plus que son rival. */
+        state.round = mancheDuTour(state.turn);
+      }
+
+      /** Manche du tour `tour` (compté à partir de 1, tous joueurs). */
+      function mancheDuTour(tour, joueurs = state.players.length) {
+        return Math.floor((Math.max(1, tour) - 1) / Math.max(1, joueurs)) + 1;
+      }
+
+      /** Vrai au premier tour d'une manche (celui de l'ouvreur). */
+      function debutDeManche(source = state) {
+        return ((source.turn || 1) - 1) % Math.max(1, source.players.length) === 0;
       }
 
       /** Fin de tour complète. La pose d'île encore due est faite d'office,
