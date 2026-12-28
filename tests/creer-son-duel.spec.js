@@ -9,7 +9,7 @@ async function regler(menu, cle, valeur) {
   const champ = menu.locator(`.selector-field[data-key="${cle}"]`);
   for (let i = 0; i < 6; i++) {
     if ((await champ.locator('.value-text').textContent()).trim() === valeur) return;
-    await champ.locator('[data-step="1"]').click();
+    await champ.locator('[data-step="1"]').dispatchEvent('click');
   }
   throw new Error(`${cle} : valeur ${valeur} introuvable`);
 }
@@ -28,7 +28,7 @@ test('Créer son duel : la pose du joueur 1 se reflète chez le joueur 2', async
   page.on('pageerror', erreur => incidents.push(erreur.message));
   await page.goto('/');
   const menu = page.frameLocator('iframe[src*="menu/frame.html"]');
-  await menu.locator('[data-mode="duel"]').first().click();
+  await menu.locator('[data-mode="duel"]').first().dispatchEvent('click');
   await regler(menu, 'board', 'PERSONNALISÉ');
   await menu.locator('text=LANCER LE DUEL').first().click();
   await page.waitForSelector('#symmetricSetupOverlay.visible', { timeout: 40000 });
@@ -83,7 +83,7 @@ test('Personnalisé : terrain de setup et placement libre des gardiens', async (
   page.on('pageerror', erreur => incidents.push(erreur.message));
   await page.goto('/');
   const menu = page.frameLocator('iframe[src*="menu/frame.html"]');
-  await menu.locator('[data-mode="duel"]').first().click();
+  await menu.locator('[data-mode="duel"]').first().dispatchEvent('click');
   await regler(menu, 'board', 'PERSONNALISÉ');
   await menu.locator('text=LANCER LE DUEL').first().click();
   await page.waitForSelector('#symmetricSetupOverlay.visible', { timeout: 40000 });

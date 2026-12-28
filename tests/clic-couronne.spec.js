@@ -28,7 +28,7 @@ for (const [nom, mains] of [['sans carte POUSSER', [['MOVE'], []]], ['avec une c
     page.on('pageerror', e => erreurs.push(e.message));
     await page.goto('/');
     const menu = page.frameLocator('iframe[src*="menu/frame.html"]');
-    await menu.locator('[data-mode="duel"]').first().click();
+    await menu.locator('[data-mode="duel"]').first().dispatchEvent('click');
     await menu.locator('text=LANCER LE DUEL').first().click();
     await page.waitForSelector('#gameScreen:not(.hidden)', { timeout: 40000 });
     await page.waitForFunction(() => typeof window.ILYOS_BENCH?.evaluation === 'function');

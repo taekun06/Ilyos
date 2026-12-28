@@ -1,7 +1,7 @@
       /* =====================================================================
          PUZZLES — la collection
 
-         Cinquante-quatre énigmes, de la leçon de poussée aux Couronnes lancées.
+         Cinquante-cinq énigmes, de la leçon de poussée aux Cages.
          Le moteur vit dans js/game/puzzle.js ; ce fragment ne contient que des données, et leur ORDRE est celui de la campagne :
          « Les Voies d'Ilyos » se joue de haut en bas de ce tableau, pas dans
          l'ordre des identifiants, qui ne dit plus que l'ancienneté.
@@ -3981,6 +3981,71 @@
             {a: "MAGIC", island: "I2", pivot: [4, 2], turns: 1, direction: 1},
             {a: "PUSH", who: "B", on: [4, 2], force: 1},
             {a: "MAGIC", island: "I1", pivot: [1, 2], turns: 1, direction: 1}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LES CAGES — Acte XVI, les geôliers.
+           Le but est inversé : ce sont les RIVAUX qu'il faut mettre en place. Trois
+           rivaux, trois cases marquées au bord du vide. Une poussée trop forte les
+           jette dans le vide, une poussée trop faible les laisse en chemin, et un
+           rival poussé dans une file entraîne tout ce qui est derrière lui, alliés
+           compris. Deux îles tournent pour ouvrir les bons angles.
+           
+           16 = MEILLEURE CONNUE avec cette main (exacte). Recherche exhaustive :
+           aucune solution à 13 cartes ou moins (3,5 millions de positions) ;
+           faisceaux de 60 000 et 200 000 positions : rien sous 16. Rejouée dans le
+           vrai moteur. */
+        {
+          id: "p60-cages",
+          acte: "XVI",
+          principe: "MESURE",
+          verite: "Pousser juste, c'est aussi savoir s'arrêter.",
+          title: "Les cages",
+          tagline: "Trois rivaux, trois cages au bord du vide. Ne les fais pas tomber.",
+          brief: "Pousse les trois rivaux sur les trois cases marquées, sans en perdre un seul.",
+          focus: [4, 5],
+          board: 11,
+          sanctuary: false,
+          villages: {},
+          islands: [
+            {key: "IA", cells: [[3, 3], [3, 4], [3, 5], [4, 3]]},
+            {key: "IB", cells: [[5, 5], [5, 6], [6, 6], [6, 5]]},
+            {key: "IC", cells: [[3, 7], [4, 7], [5, 7]]},
+            [[4, 4]],
+            [[4, 5]],
+            [[4, 6]],
+            [[5, 3]],
+            [[6, 3]],
+            [[7, 5]],
+            [[2, 5]]
+          ],
+          guardians: [
+            {key: "A", p: 0, r: 6, c: 3},
+            {key: "B", p: 0, r: 3, c: 7},
+            {key: "R1", p: 1, r: 4, c: 4},
+            {key: "R2", p: 1, r: 5, c: 5},
+            {key: "R3", p: 1, r: 4, c: 6}
+          ],
+          hand: {MOVE: 8, PUSH: 6, MAGIC: 2},
+          par: 16,
+          goal: {type: "occupyCells", player: 1, cells: [[2, 5], [7, 5], [5, 3]]},
+          winTitle: "Les trois sont en cage",
+          winLine: "Chaque poussée a eu la bonne force.",
+          failLine: "Un rival est tombé, ou il est resté hors de sa cage.",
+          solution: [
+            {a: "MAGIC", island: "IB", pivot: [6, 5], turns: 1, direction: -1},
+            {a: "PUSH", who: "A", on: [6, 4], force: 1},
+            {a: "MOVE", who: "A", to: [6, 4]},
+            {a: "MAGIC", island: "IB", pivot: [6, 5], turns: 1, direction: 1},
+            {a: "PUSH", who: "A", on: [6, 5], force: 1},
+            {a: "MOVE", who: "A", to: [4, 5]},
+            {a: "MOVE", who: "B", to: [4, 7]},
+            {a: "PUSH", who: "B", on: [4, 6], force: 1},
+            {a: "MOVE", who: "A", to: [3, 3]},
+            {a: "PUSH", who: "A", on: [4, 3], force: 1},
+            {a: "MOVE", who: "B", to: [4, 6]},
+            {a: "MOVE", who: "B", to: [5, 5]},
+            {a: "PUSH", who: "B", on: [4, 5], force: 2}
           ]
         }
       );

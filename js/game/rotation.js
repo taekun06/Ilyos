@@ -742,7 +742,7 @@
         siege.position.y = estrade;
         groupe.add(siege);
         groupe.userData.rotationParties = {
-          cadreMat: etatMat, bornes: null, croix: null, trone: true,
+          cadreMat: etatMat, bornes: null, croix: null, trone: true, siege, blason, orMat: or,
           assise: estrade + ROTATION_TRONE_ASSISE * ROTATION_TRONE_ECHELLE
         };
         return groupe;

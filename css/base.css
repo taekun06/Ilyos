@@ -495,10 +495,14 @@
        filter: saturate(.5);
    }
 
+   /* Cases de 17 px jusqu'à 3 de côté ; au-delà (Grande passerelle, 4 de
+      long), la case rétrécit pour que la forme tienne dans sa tuile. */
    .island-mini {
+       --mini-max: 17px;
+       --mini-case: min(var(--mini-max), calc(var(--mini-max) * 3 / var(--mini-cols)), calc(var(--mini-max) * 3 / var(--mini-rows)));
        display: grid;
-       grid-template-columns: repeat(var(--mini-cols), 17px);
-       grid-template-rows: repeat(var(--mini-rows), 17px);
+       grid-template-columns: repeat(var(--mini-cols), var(--mini-case));
+       grid-template-rows: repeat(var(--mini-rows), var(--mini-case));
        gap: 0;
        filter: drop-shadow(0 4px 3px rgba(0, 0, 0, .46))
    }
@@ -1204,8 +1208,7 @@
        }
 
        .island-mini {
-           grid-template-columns: repeat(var(--mini-cols), 14px);
-           grid-template-rows: repeat(var(--mini-rows), 14px)
+           --mini-max: 14px
        }
 
        .action-list {
@@ -1289,8 +1292,7 @@
        }
 
        .island-mini {
-           grid-template-columns: repeat(var(--mini-cols), 12px);
-           grid-template-rows: repeat(var(--mini-rows), 12px)
+           --mini-max: 12px
        }
 
        .rotation-tools .small-btn {

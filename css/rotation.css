@@ -37,7 +37,10 @@
 .hud-v2-pill-forte{box-shadow:0 0 0 2px rgba(255,227,160,.85),0 0 14px rgba(244,210,142,.45)!important}
 
 /* Téléphone : le marché devient une rangée compacte en haut. */
-@media (max-width:760px) and (orientation:portrait){
+/* Téléphone : le marché en bandeau compact sous le haut de l'écran. À
+   l'horizontale aussi : sa colonne de 150 px, centrée à gauche, recouvrait
+   la colonne de gauche (2D, vue rapprochée, plein écran, Invoquer). */
+@media (max-width:760px) and (orientation:portrait), (orientation:landscape) and (max-height:500px){
   #gameScreen>.rt-marche,.rt-marche{left:50%;top:calc(env(safe-area-inset-top,0px) + 154px);transform:translateX(-50%);width:min(94vw,380px);padding:6px 8px 5px}
   .rt-marche::before{display:none}
   .rt-marche-tete{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:5px}
@@ -53,6 +56,9 @@
   .rt-marche-exil{grid-column:2;grid-row:1;margin:0 0 5px;width:auto;padding:2px 8px}
   .rt-marche-affiner{grid-column:2;grid-row:1;margin:0 0 5px;padding:0;width:auto;font-size:10px}
   .rt-marche-pied{display:none}
+}
+@media (orientation:landscape) and (max-height:500px){
+  #gameScreen>.rt-marche,.rt-marche{top:calc(env(safe-area-inset-top,0px) + 70px);width:min(50vw,400px)}
 }
 
 /* Choix de départ : fenêtre posée sur le plateau, qui bloque les clics tant
@@ -225,6 +231,40 @@ body.rt-main-cartes #ilyosHudOrganicV2 #ov2Magic { display: none !important; }
   }
   .rt-main-groupe { width: min(70px, calc((100vw - 340px - (var(--n) - 1) * 6px) / var(--n))); }
   .rt-main-qte { min-width: 20px; height: 17px; font-size: 11px; padding: 0 4px; }
+}
+/* PC : la main ne passe jamais sous FIN DU TOUR. Avec le marché, six groupes
+   de cartes ou plus élargissaient le dock jusque sous le bouton, et la
+   défausse, faute de place à droite du dock, retombait dans l'angle, sous le
+   même bouton (placeHudPair, js/deck-discard-hud-v1.js). Le dock garde donc
+   au plus 100vw - 632px (Fin du tour, la défausse et leurs marges de chaque
+   côté) : l'écart entre les boutons se resserre et les cartes rétrécissent
+   avec leur nombre (--n), sans changer tant qu'elles tiennent. */
+@media (min-width: 821px) and (min-height: 501px) {
+  html body.rt-main-cartes[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-dock { gap: clamp(14px, 1.4vw, 22px) !important; }
+  .rt-main-groupe { width: max(46px, min(clamp(76px, 7.2vw, 106px), calc((97.2vw - 890px - (var(--n, 1) - 1) * clamp(10px, 1.3vw, 18px)) / var(--n, 1)))); }
+}
+/* Interface téléphone « une main » (css/portrait-mobile.css) : elle masque
+   toutes les .card-cycle-v7-card pour vider le plateau de l'éventail de
+   pioche, ce qui effaçait aussi les cartes de la main : il ne restait que
+   leurs chiffres. En portrait, la main quitte la rangée du pouce (trop
+   étroite : six cartes y tombaient à 20 px) pour une rangée au-dessus des
+   piles (paquetRendreMain, js/game/rotation-paquet.js). */
+@media (orientation: portrait) and (max-width: 820px), (orientation: landscape) and (max-height: 500px) {
+  html[data-interface-tel="on"] body #rtMain .card-cycle-v7-card { display: block !important; }
+  /* Comme sans l'interface une main : les cartes remplacent les trois socles. */
+  html[data-interface-tel="on"] body.rt-main-cartes[data-visual-mode] #gameScreen #ilyosHudOrganicV2 .ov2-dock :is(#ov2Move, #ov2Push, #ov2Magic) { display: none !important; }
+}
+@media (orientation: portrait) and (max-width: 820px) {
+  html[data-interface-tel="on"] body.rt-main-cartes #gameScreen > #rtMain {
+    position: fixed;
+    left: 50%;
+    bottom: calc(var(--tel-bas, 14px) + var(--tel-pouce, 66px) + 46px);
+    transform: translateX(-50%);
+    z-index: 30;
+    gap: 4px;
+    padding-top: 20px;
+  }
+  html[data-interface-tel="on"] body.rt-main-cartes #gameScreen > #rtMain .rt-main-groupe { width: min(60px, calc((100vw - 24px - (var(--n) - 1) * 4px) / var(--n))); }
 }
 /* La consigne passe au-dessus des cartes, plus hautes que les anciens socles. */
 body.rt-main-cartes #ilyosHudOrganicV2 #ov2Instruction { translate: 0 -52px; }

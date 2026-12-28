@@ -112,6 +112,48 @@
       // de l'identité visuelle du joueur.
       const PLAYER_COLORS = ["#ddb653", "#8052bc", "#62e36b", "#e5484d"];
       const PLAYER_ICONS = ["🧙", "🧝", "🛡️", "🧑‍🚀"];
+
+      /* COULEURS POUR DALTONIENS (Menu > Graphismes, éteint par défaut ;
+         option « Teintes + symboles » choisie par Taekun le 2026-12-28).
+         Le duel or/violet reste lisible pour toutes les formes de daltonisme ;
+         ce qui se confond, c'est le vert et le rouge : l'or, le vert et le
+         rouge des équipes à 4, et surtout les six couleurs des énigmes
+         (bleu/violet et jaune/orange presque identiques en deutéranopie).
+         Activé, le mode :
+           - remplace les teintes par des palettes qui restent distinctes en
+             protanopie, deutéranopie et tritanopie (équipes ici, énigmes dans
+             puzzle.js, aperçus vert/rouge → bleu/orange) ;
+           - ajoute une forme dorée par couleur des énigmes (● ▲ ■ ◆ ★ ✚) sur
+             le joyau de la couronne, le dossier du trône et le bouclier.
+         Équipes et énigmes : pris en compte à la partie suivante. */
+      const ILYOS_COULEURS_EQUIPES_BASE = PLAYER_COLORS.slice();
+      const ILYOS_COULEURS_EQUIPES_DALTONIEN = ["#ddb653", "#8052bc", "#2fd0ee", "#a8322a"];
+      const ILYOS_DALTONIEN_CLE = "ilyosDaltonien";
+      const ILYOS_DALTONIEN_ECOUTEURS = [];
+      let ilyosDaltonien = (() => { try { return localStorage.getItem(ILYOS_DALTONIEN_CLE) === "1"; } catch (_) { return false; } })();
+      const ilyosDaltonienTeintes = () => ilyosDaltonien;
+      const ilyosDaltonienSymboles = () => ilyosDaltonien;
+      function ilyosDaltonienAppliquer() {
+        const source = ilyosDaltonien ? ILYOS_COULEURS_EQUIPES_DALTONIEN : ILYOS_COULEURS_EQUIPES_BASE;
+        source.forEach((couleur, i) => { PLAYER_COLORS[i] = couleur; });
+        ILYOS_DALTONIEN_ECOUTEURS.forEach(f => { try { f(); } catch (_) { } });
+      }
+      ilyosDaltonienAppliquer();
+      window.ILYOS_DALTONIEN = {
+        actif: () => ilyosDaltonien,
+        regler: actif => {
+          ilyosDaltonien = !!actif;
+          try { localStorage.setItem(ILYOS_DALTONIEN_CLE, ilyosDaltonien ? "1" : "0"); } catch (_) { }
+          ilyosDaltonienAppliquer();
+          return ilyosDaltonien;
+        }
+      };
+      /* Verdict d'un aperçu : bleu (possible) / orange (impossible) avec les
+         teintes adaptées, sinon les couleurs d'origine passées en argument. */
+      function ilyosCouleurVerdict(valide, couleurValide, couleurImpossible) {
+        if (!ilyosDaltonienTeintes()) return valide ? couleurValide : couleurImpossible;
+        return valide ? 0x3fb6ff : 0xff7a1a;
+      }
       let CORNERS = [
         { r: 0, c: 0 },
         { r: 0, c: GRID - 1 },
@@ -3705,6 +3747,9 @@
             blending: THREE.AdditiveBlending, fog: false, toneMapped: false
           }));
           cloud.name = name;
+          // Le champ proche flotte aussi AU-DESSUS du plateau : il reste dessiné
+          // en direct, jamais dans le ciel gardé (kaykitCielMemoirePreparer).
+          if (name.includes("-near-")) cloud.userData.cielDevantPlateau = true;
           cloud.renderOrder = -870;
           cloud.frustumCulled = false;
           parent.add(cloud);
@@ -4501,6 +4546,51 @@
 
       /* fusion : false pour les couronnes translucides (fantômes) — réunir
          leurs pièces changerait l'ordre de mélange de la transparence. */
+      /* SYMBOLES DES COULEURS (mode daltonien) : une forme par
+         rang de couleur des énigmes, pour lire couronne, trône et Gardien sans
+         la teinte. Formes pleines, lisibles de loin : ● ▲ ■ ◆ ★ ✚. */
+      function ilyosRangDeTeinte(teinte) {
+        if (!Number.isFinite(teinte) || typeof PUZZLE_SCEAU_COLORS === "undefined") return null;
+        const entree = Object.entries(PUZZLE_SCEAU_COLORS).find(([, v]) => v === teinte);
+        return entree ? Number(entree[0]) : null;
+      }
+      function kaykitSymboleGeometrie(rang) {
+        return kaykitGeometry(`symbole-rang-${rang}`, () => {
+          switch (rang) {
+            case 1: return new THREE.SphereGeometry(.5, 16, 12);
+            case 2: { const g = new THREE.ConeGeometry(.58, .95, 3); g.rotateY(Math.PI / 6); return g; }
+            case 3: return new THREE.BoxGeometry(.82, .82, .82);
+            case 4: { const g = new THREE.OctahedronGeometry(.62); g.scale(1, 1.25, .8); return g; }
+            case 5: {
+              const forme = new THREE.Shape();
+              for (let i = 0; i < 10; i++) {
+                const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? .27 : .62;
+                i ? forme.lineTo(Math.cos(a) * r, Math.sin(a) * r) : forme.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+              }
+              const g = new THREE.ExtrudeGeometry(forme, { depth: .32, bevelEnabled: false });
+              g.translate(0, 0, -.16);
+              return g;
+            }
+            default: {
+              const forme = new THREE.Shape();
+              const b = .2, l = .58;
+              [[-b, l], [b, l], [b, b], [l, b], [l, -b], [b, -b], [b, -l], [-b, -l], [-b, -b], [-l, -b], [-l, b], [-b, b]]
+                .forEach(([x, y], i) => i ? forme.lineTo(x, y) : forme.moveTo(x, y));
+              const g = new THREE.ExtrudeGeometry(forme, { depth: .32, bevelEnabled: false });
+              g.translate(0, 0, -.16);
+              return g;
+            }
+          }
+        });
+      }
+      function kaykitSymboleRang(rang, materiau, taille) {
+        const m = new THREE.Mesh(kaykitSymboleGeometrie(rang), materiau);
+        m.scale.setScalar(taille);
+        m.castShadow = false;
+        m.userData.symboleRang = rang;
+        return m;
+      }
+
       function makeCrown(teinte = null, { fusion = true } = {}) {
         const group = new THREE.Group();
         /* Couronne DE COULEUR (énigmes des six couleurs) : l'or reste, le
@@ -4566,8 +4656,11 @@
           }
         }
 
-        const jewel = new THREE.Mesh(kaykitGeometry("crown-jewel-v3", () => new THREE.IcosahedronGeometry(.095, 0)), ruby);
-        jewel.position.y = .47; jewel.scale.y = 1.25; jewel.castShadow = true; group.add(jewel);
+        const rangSymbole = aTeinte && ilyosDaltonienSymboles() ? ilyosRangDeTeinte(teinte) : null;
+        const jewel = rangSymbole
+          ? kaykitSymboleRang(rangSymbole, ruby, .3)
+          : new THREE.Mesh(kaykitGeometry("crown-jewel-v3", () => new THREE.IcosahedronGeometry(.095, 0)), ruby);
+        jewel.position.y = rangSymbole ? .6 : .47; if (!rangSymbole) jewel.scale.y = 1.25; jewel.castShadow = true; group.add(jewel);
         const jewelLight = new THREE.PointLight(aTeinte ? teinte : 0xff4d6a, .55, 1.1, 2);
         jewelLight.position.y = .47; group.add(jewelLight);
 
@@ -5237,7 +5330,7 @@
 
         if (state?.phase === "PLACE_ISLAND") {
           const valid = isValidPlacement(r, c);
-          return { kind: valid ? "place" : "invalid", actionable: valid, color: valid ? 0x16f29a : 0xff2948, label: valid ? "POSER L’ÎLE ICI" : "POSE IMPOSSIBLE" };
+          return { kind: valid ? "place" : "invalid", actionable: valid, color: ilyosCouleurVerdict(valid, 0x16f29a, 0xff2948), label: valid ? "POSER L’ÎLE ICI" : "POSE IMPOSSIBLE" };
         }
         if (state?.phase === "PLACE_SPAWN") {
           const allowed = classes?.contains("spawn-choice");
@@ -8163,7 +8256,11 @@
           const image = objet.material.map?.image;
           cle = cle || image?.currentSrc || image?.src || objet.material.map?.uuid || `couleur-${objet.material.color?.getHex?.()}`;
           if (!paquets.has(cle)) paquets.set(cle, { materiau: objet.material, morceaux: [] });
-          const morceau = g.index ? g.toNonIndexed() : g.clone();
+          // Les indices sont GARDÉS : dépliée (toNonIndexed), la géométrie
+          // d'un hameau passait à ~115 000 sommets, chacun calculé par la
+          // carte graphique à chaque image, contre ~3 fois moins indexée.
+          // Mêmes triangles, dans le même ordre : l'image ne change pas.
+          const morceau = g.clone();
           morceau.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse, objet.matrixWorld));
           paquets.get(cle).morceaux.push(morceau);
         });
@@ -8171,8 +8268,13 @@
         paquets.forEach(({ materiau, morceaux }, cle) => {
           const total = morceaux.reduce((n, m) => n + m.attributes.position.count, 0);
           const tampons = { position: new Float32Array(total * 3), normal: new Float32Array(total * 3), uv: new Float32Array(total * 2) };
-          let decalage = 0;
+          const totalIndices = morceaux.reduce((n, m) => n + (m.index ? m.index.count : m.attributes.position.count), 0);
+          const indices = total > 65535 ? new Uint32Array(totalIndices) : new Uint16Array(totalIndices);
+          let decalage = 0, decalageIndices = 0;
           morceaux.forEach(m => {
+            const n = m.index ? m.index.count : m.attributes.position.count;
+            for (let i = 0; i < n; i++) indices[decalageIndices + i] = decalage + (m.index ? m.index.getX(i) : i);
+            decalageIndices += n;
             ["position", "normal", "uv"].forEach(nom => {
               const attr = m.attributes[nom];
               const taille = nom === "uv" ? 2 : 3;
@@ -8189,6 +8291,7 @@
           geometrie.setAttribute("position", new THREE.BufferAttribute(tampons.position, 3));
           geometrie.setAttribute("normal", new THREE.BufferAttribute(tampons.normal, 3));
           geometrie.setAttribute("uv", new THREE.BufferAttribute(tampons.uv, 2));
+          geometrie.setIndex(new THREE.BufferAttribute(indices, 1));
           geometrie.computeBoundingSphere();
           geometrie.userData.ilyosTransient = true;
           const mat = materiau.clone();
@@ -8990,8 +9093,8 @@
         // fx-push/fx-move pilotaient un anneau de "validation" affiché après coup, une
         // fois le déplacement/la poussée terminés — retiré : plus aucune trace visuelle
         // au sol une fois l'action jouée (voir le bloc resultRing, supprimé plus bas).
-        if (!placementGhostActive && classList.contains("preview-invalid")) { color = 0xff2948; fillOpacity = .64; kind = "invalid"; size = .90 }
-        else if (!placementGhostActive && classList.contains("preview-valid")) { color = 0x18ef91; fillOpacity = .62; kind = "place"; size = .90 }
+        if (!placementGhostActive && classList.contains("preview-invalid")) { color = ilyosCouleurVerdict(false, 0x18ef91, 0xff2948); fillOpacity = .64; kind = "invalid"; size = .90 }
+        else if (!placementGhostActive && classList.contains("preview-valid")) { color = ilyosCouleurVerdict(true, 0x18ef91, 0xff2948); fillOpacity = .62; kind = "place"; size = .90 }
         else if (!magicGhostActive && (classList.contains("magic-valid") || classList.contains("magic-selected-island"))) { color = 0xb930ff; fillOpacity = .58; lineOpacity = 1; kind = "magic"; size = .90 }
         else if (!magicGhostActive && classList.contains("magic-invalid")) { color = 0xff4058; fillOpacity = .52; kind = "invalid"; size = .90 }
         // Le gardien sélectionné (selected-character) n'a plus de marqueur au sol : il
@@ -11922,7 +12025,7 @@
         const cells = (island?.cells || []).slice();
         if (!cells.length) return group;
 
-        const previewColor = previewMode === "magic" ? (valid ? 0xb768ff : 0xff3158) : (valid ? 0x20f39a : 0xff2c4c);
+        const previewColor = previewMode === "magic" ? (valid ? 0xb768ff : ilyosCouleurVerdict(false, 0xb768ff, 0xff3158)) : ilyosCouleurVerdict(valid, 0x20f39a, 0xff2c4c);
         const previewAccent = new THREE.Color(previewColor);
         // Le ghost de pose d'île doit rester "léger" (lisible sans écraser le
         // plateau) ; la rotation magique garde son opacité d'origine, inchangée.
@@ -12986,6 +13089,29 @@
         aRetirer.forEach(o => o.parent?.remove(o));
       }
 
+      let kaykitSymboleOrMat = null;
+      function kaykitSymboleBouclier(modele, rang) {
+        let bouclier = null;
+        modele.traverse(o => { if (!bouclier && o.isMesh && !o.isSkinnedMesh && /shield/i.test(o.name || "")) bouclier = o; });
+        if (!bouclier?.geometry) return;
+        if (!kaykitSymboleOrMat) kaykitSymboleOrMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xf2c75a).convertSRGBToLinear(), metalness: .55, roughness: .35, emissive: new THREE.Color(0x6a4a10), emissiveIntensity: .35 });
+        bouclier.geometry.computeBoundingBox();
+        const boite = bouclier.geometry.boundingBox, centre = boite.getCenter(new THREE.Vector3()), taille = boite.getSize(new THREE.Vector3());
+        const axes = ["x", "y", "z"];
+        const fin = axes.reduce((a, b) => taille[a] <= taille[b] ? a : b);
+        const autres = axes.filter(a => a !== fin);
+        const echelle = .42 * Math.min(taille[autres[0]], taille[autres[1]]);
+        [1, -1].forEach(sens => {
+          const s = kaykitSymboleRang(rang, kaykitSymboleOrMat, echelle);
+          s.position.copy(centre);
+          s.position[fin] += sens * (taille[fin] / 2 + echelle * .12);
+          if (fin === "x") s.rotation.y = Math.PI / 2;
+          if (fin === "y") s.rotation.x = Math.PI / 2;
+          s.scale[fin === "x" ? "z" : fin === "y" ? "z" : "z"] *= .35;
+          bouclier.add(s);
+        });
+      }
+
       function createCharacterVisual(character, index) {
         const playerId = proprietaireGardien(character) ?? 0;
         const assetKey = resolveHeroAssetKey(character, index);
@@ -13029,6 +13155,11 @@
           });
           child.material = Array.isArray(child.material) ? cloned : cloned[0];
         });
+
+        // Mode daltonien : la forme de sa couleur, dorée, sur les
+        // deux faces du bouclier (Gardiens teints des énigmes).
+        const rangBouclier = ilyosDaltonienSymboles() && !usesFallback ? ilyosRangDeTeinte(character.teinte) : null;
+        if (rangBouclier) kaykitSymboleBouclier(wrapper, rangBouclier);
 
         const seed = kaykitHash("hero-anim", character.id, assetKey, playerId);
         const animator = (clips.length && ANIM())
@@ -15525,6 +15656,165 @@
         return false;
       }
 
+      /* CIEL MIS EN MÉMOIRE — mesuré le 28/12 (téléphone simulé, densité 1,5) :
+         le ciel (dôme, bande, deux nappes de nuages, horizon, poussières) coûte
+         plus de la moitié de chaque image, alors qu'il ne change presque pas
+         tant que la caméra est immobile : seules ses dérives très lentes
+         (≈ 2 px/s au plus) le font bouger.
+
+         Caméra immobile, il est donc dessiné à part dans une image gardée
+         (même taille, même encodage), recopiée telle quelle au fond de chaque
+         image, et redessiné au plus tard toutes les KAYKIT_CIEL_MEMOIRE_MS :
+         la dérive avance alors par pas de moins d'un demi-pixel. Le reste de
+         la scène est dessiné par-dessus comme avant. Seules les poussières
+         proches passent devant le plateau : elles restent dessinées en direct
+         (userData.cielDevantPlateau) ; tout le reste du ciel est derrière lui,
+         qui en recouvre donc les mêmes pixels qu'avant.
+
+         Dès que la caméra, la taille, la brume ou un matériau du ciel change
+         (cinématique, secousse, recentrage, ambiance de fin), on revient au
+         dessin direct de toutes les couches, image par image.
+         window.ILYOS_SANS_CIEL_MEMOIRE = true coupe la mise en mémoire. */
+      const KAYKIT_CIEL_MEMOIRE_MS = 250;
+      const KAYKIT_CIEL_CALQUE = 31;
+      const kaykitCielMemoire = {
+        renderer: null, cible: null, quad: null, signature: "", stable: false, date: 0,
+        largeur: 0, hauteur: 0, taille: null
+      };
+
+      function kaykitCielSignature(renderer, scene, camera, ciel) {
+        const parts = [];
+        const taille = kaykitCielMemoire.taille || (kaykitCielMemoire.taille = new THREE.Vector2());
+        renderer.getDrawingBufferSize(taille);
+        parts.push(taille.x, taille.y);
+        camera.updateMatrixWorld();
+        parts.push(...camera.matrixWorld.elements, ...camera.projectionMatrix.elements);
+        const brume = scene.fog;
+        if (brume) parts.push(brume.color.getHex(), brume.near, brume.far, brume.density);
+        const valeur = v => {
+          if (v == null) return "";
+          if (typeof v === "number" || typeof v === "boolean") return v;
+          if (v.isColor) return v.getHex();
+          if (v.isTexture) return v.uuid + ":" + v.version;
+          if (v.isVector2) return v.x + "," + v.y;
+          if (v.isVector3) return v.x + "," + v.y + "," + v.z;
+          if (v.isVector4) return v.x + "," + v.y + "," + v.z + "," + v.w;
+          return "?";
+        };
+        const visite = (o, visible) => {
+          const vu = visible && o.visible;
+          const m = o.material;
+          if (m && !Array.isArray(m)) {
+            parts.push(vu, m.uuid, m.version, m.opacity, valeur(m.color), valeur(m.map), m.size);
+            if (m.uniforms) for (const nom in m.uniforms) if (nom !== "temps") parts.push(valeur(m.uniforms[nom].value));
+          } else if (m) parts.push("multi");
+          for (const enfant of o.children) visite(enfant, vu);
+        };
+        visite(ciel, true);
+        return parts.join("|");
+      }
+
+      function kaykitCielMemoireCreer(renderer) {
+        const M = kaykitCielMemoire;
+        if (M.renderer === renderer && M.cible) return;
+        M.cible?.dispose();
+        M.quad?.geometry.dispose();
+        M.quad?.material.dispose();
+        // Multiéchantillonnée comme la cible de la scène (kaykitBloomEnsure) :
+        // les bords des poussières et des nappes gardent leur anticrénelage.
+        const options = {
+          minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+          format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false, generateMipmaps: false
+        };
+        const multi = !!(renderer.capabilities.isWebGL2 && THREE.WebGLMultisampleRenderTarget);
+        M.cible = multi ? new THREE.WebGLMultisampleRenderTarget(2, 2, options) : new THREE.WebGLRenderTarget(2, 2, options);
+        if (multi) M.cible.samples = 4;
+        M.cible.texture.encoding = renderer.outputEncoding;
+        // Recopie brute du texel : ni encodage, ni tonalité, ni brume (un
+        // ShaderMaterial n'en ajoute aucun) — le pixel gardé est le pixel peint.
+        M.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+          uniforms: { tCiel: { value: M.cible.texture } },
+          vertexShader: "varying vec2 vUv;\nvoid main() {\n  vUv = uv;\n  gl_Position = vec4(position.xy, 0.0, 1.0);\n}",
+          fragmentShader: "uniform sampler2D tCiel;\nvarying vec2 vUv;\nvoid main() {\n  gl_FragColor = texture2D(tCiel, vUv);\n}",
+          depthTest: false, depthWrite: false, transparent: false
+        }));
+        M.quad.name = "ilyos-ciel-memoire";
+        M.quad.renderOrder = -1000;     // la place du dôme : tout premier
+        M.quad.frustumCulled = false;
+        M.quad.visible = false;
+        M.renderer = renderer;
+        M.largeur = M.hauteur = 0;
+        M.stable = false;
+      }
+
+      /* Prépare l'image : retourne une fonction de remise en état (ciel de
+         nouveau visible) quand le ciel gardé remplace ses couches, sinon null. */
+      function kaykitCielMemoirePreparer(renderer, scene, camera, maintenant) {
+        const ciel = kaykit3D?.skyGroup;
+        const M = kaykitCielMemoire;
+        if (window.ILYOS_SANS_CIEL_MEMOIRE || !ciel?.parent || !ciel.visible || kaykitCinematique) {
+          M.stable = false; M.signature = "";
+          return null;
+        }
+        const signature = kaykitCielSignature(renderer, scene, camera, ciel);
+        if (signature !== M.signature) {
+          // Quelque chose a bougé : dessin direct, et l'on attend une image
+          // identique à la précédente avant de garder le ciel.
+          M.signature = signature;
+          M.stable = false;
+          return null;
+        }
+        kaykitCielMemoireCreer(renderer);
+        if (M.quad.parent !== scene) scene.add(M.quad);
+        const taille = M.taille;
+        if (M.largeur !== taille.x || M.hauteur !== taille.y) {
+          M.cible.setSize(taille.x, taille.y);
+          M.largeur = taille.x; M.hauteur = taille.y;
+          M.stable = false;
+        }
+        if (!M.stable || maintenant - M.date >= KAYKIT_CIEL_MEMOIRE_MS) {
+          // Seul le ciel est dessiné : la caméra ne voit, le temps de ce
+          // dessin, que le calque KAYKIT_CIEL_CALQUE, ouvert au ciel et à
+          // TOUTES les lumières, pour que les programmes de rendu soient
+          // exactement les mêmes (le nombre de lumières en fait partie). Un
+          // calque n'écarte que l'objet lui-même, jamais ses enfants. La carte
+          // d'ombre n'est pas recalculée sur cette scène incomplète.
+          const calques = [];
+          const ouvrir = o => { calques.push(o, o.layers.mask); o.layers.enable(KAYKIT_CIEL_CALQUE); };
+          const ouvrirCiel = o => {
+            if (o.userData.cielDevantPlateau) return;
+            ouvrir(o);
+            o.children.forEach(ouvrirCiel);
+          };
+          ouvrirCiel(ciel);
+          scene.traverse(o => { if (o.isLight) ouvrir(o); });
+          const masqueCamera = camera.layers.mask;
+          camera.layers.set(KAYKIT_CIEL_CALQUE);
+          const ombre = renderer.shadowMap;
+          const ombreAuto = ombre.autoUpdate, ombreDemandee = ombre.needsUpdate;
+          const cibleAvant = renderer.getRenderTarget();
+          ombre.autoUpdate = false; ombre.needsUpdate = false;
+          try {
+            renderer.setRenderTarget(M.cible);
+            renderer.clear();
+            renderer.render(scene, camera);
+          } finally {
+            renderer.setRenderTarget(cibleAvant);
+            ombre.autoUpdate = ombreAuto; ombre.needsUpdate = ombreDemandee;
+            camera.layers.mask = masqueCamera;
+            for (let i = 0; i < calques.length; i += 2) calques[i].layers.mask = calques[i + 1];
+          }
+          M.date = maintenant;
+          M.stable = true;
+        }
+        // Couches gardées masquées ; celles qui passent devant le plateau
+        // restent dessinées en direct, à leur place habituelle.
+        const caches = ciel.children.filter(o => o.visible && !o.userData.cielDevantPlateau);
+        caches.forEach(o => { o.visible = false; });
+        M.quad.visible = true;
+        return () => { caches.forEach(o => { o.visible = true; }); M.quad.visible = false; };
+      }
+
       function animateKayKit3D(frameTime = performance.now()) {
         if (!kaykit3D || kaykit3D.disposed) return;
         requestAnimationFrame(animateKayKit3D);
@@ -15665,14 +15955,17 @@
         // interactions retrouvent leurs valeurs d'origine après chaque rendu.
         const restoreVisuals = window.ILYOS_VISUAL_EDITOR?.apply(kaykit3D);
         const retirerChoc = kaykitAppliquerChoc(frameNow);
+        let rendreCiel = null;
         try {
           kaykitStabiliserLumieresPonctuelles();
           kaykitPreparerOmbres(frameNow);
+          rendreCiel = kaykitCielMemoirePreparer(kaykit3D.renderer, kaykit3D.scene, kaykit3D.camera, frameNow);
           if (!kaykitRenderAvecBloom(kaykit3D.renderer, kaykit3D.scene, kaykit3D.camera)) {
             kaykit3D.renderer.setRenderTarget(null);
             kaykit3D.renderer.render(kaykit3D.scene, kaykit3D.camera);
           }
         } finally {
+          rendreCiel?.();
           retirerChoc?.();
           restoreVisuals?.();
         }
@@ -36386,16 +36679,30 @@
         return { continuer: true, vainqueur: null };
       }
 
-      /** La main passe au joueur suivant ; une manche s'achève après le
-       *  dernier joueur. Même passage que la vraie fin de tour (ui.js). */
+      /** La main passe au joueur suivant ; une manche s'achève quand chacun
+       *  a joué une fois, à partir de celui qui a ouvert la partie. Même
+       *  passage que la vraie fin de tour (ui.js). */
       function applyPassageTourCore() {
         // Le tour qui s'achève, coup par coup, pour l'arbitre en ligne.
         state.journalTourPrecedent = [...(state.journalCoups || []), { type: "FIN_TOUR" }];
         state.journalCoups = [];
-        const dernier = state.currentPlayer === state.players.length - 1;
         state.currentPlayer = (state.currentPlayer + 1) % state.players.length;
         state.turn++;
-        if (dernier) state.round = (state.round || 1) + 1;
+        /* La manche se lit sur le tour, pas sur le joueur 0 : quand le
+           joueur 2 ouvrait (tirage au sort), la manche 1 ne durait qu'un
+           tour, et dans les buts à N manches (Territoire, Traversée,
+           Pèlerin, Moisson) il jouait un tour de plus que son rival. */
+        state.round = mancheDuTour(state.turn);
+      }
+
+      /** Manche du tour `tour` (compté à partir de 1, tous joueurs). */
+      function mancheDuTour(tour, joueurs = state.players.length) {
+        return Math.floor((Math.max(1, tour) - 1) / Math.max(1, joueurs)) + 1;
+      }
+
+      /** Vrai au premier tour d'une manche (celui de l'ouvreur). */
+      function debutDeManche(source = state) {
+        return ((source.turn || 1) - 1) % Math.max(1, source.players.length) === 0;
       }
 
       /** Fin de tour complète. La pose d'île encore due est faite d'office,
@@ -40941,7 +41248,7 @@
         siege.position.y = estrade;
         groupe.add(siege);
         groupe.userData.rotationParties = {
-          cadreMat: etatMat, bornes: null, croix: null, trone: true,
+          cadreMat: etatMat, bornes: null, croix: null, trone: true, siege, blason, orMat: or,
           assise: estrade + ROTATION_TRONE_ASSISE * ROTATION_TRONE_ECHELLE
         };
         return groupe;
@@ -42059,7 +42366,12 @@
         /* Téléphone à l'horizontale : les actions sont en colonne à droite ;
            la main se pose à part, en rangée en bas de l'écran. */
         const horizontal = typeof matchMedia === "function" && matchMedia("(orientation: landscape) and (max-height: 500px)").matches;
-        const dock = horizontal ? els.gameScreen : document.querySelector("#ilyosHudOrganicV2 .ov2-dock");
+        /* Interface « une main » en portrait (css/portrait-mobile.css) : la
+           rangée du pouce n'a de place que pour l'île et FIN ; la main se
+           pose en rangée à part, au-dessus des piles (css/rotation.css). */
+        const unemain = typeof matchMedia === "function" && document.documentElement.dataset.interfaceTel === "on"
+          && matchMedia("(orientation: portrait) and (max-width: 820px)").matches;
+        const dock = horizontal || unemain ? els.gameScreen : document.querySelector("#ilyosHudOrganicV2 .ov2-dock");
         if (!dock) return;
         if (!main || main.parentElement !== dock) {
           main?.remove();
@@ -44517,15 +44829,21 @@
            de tes îles (côte à côte). Couper la chaîne adverse lui fait perdre tout ce qui est
            au-delà. Le décompte A (toutes les cases de tes îles) reste
            disponible pour comparer : state.rotation.comptage = "cases".
+         — Décompte à chaque tour (choix de Taekun, 2026-12-28) : au début
+           de ton tour, tu marques autant de points que de cases reliées à
+           tes villages. Compté une seule fois à la fin, le dernier à jouer
+           coupait la chaîne adverse sans riposte et gagnait 23 parties sur
+           30 entre CPU ; cumulé, 13 contre 10.
          — Fin : plus de place pour poser une île, ou au bout de 12 manches.
-           Le plus de cases gagne ; égalité : le plus de gardiens debout,
+           Le plus de points gagne ; égalité : le plus de gardiens debout,
            sinon match nul.
          — Pose classique : une île par tour, qui fait apparaître un gardien.
          — Pas de couronnes (butSansCouronnes, rotation.js).
 
-         Le HUD montre le décompte en direct ; `player.score` n'est écrit
-         qu'à l'ouverture du tour et à la fin (même moment en partie et dans
-         l'anticipation du planner, sinon il croit l'état réel différent).
+         Le HUD montre le total et, en petit, les cases tenues en direct ;
+         `player.score` (le total) n'est écrit qu'à l'ouverture du tour (même
+         moment en partie et dans l'anticipation du planner, sinon il croit
+         l'état réel différent).
          ===================================================================== */
       const TERRITOIRE_MANCHES = 12;
 
@@ -44612,16 +44930,21 @@
         return (source.players || []).map(p => carte.get(territoireCamp(p.id))?.comptees.size || 0);
       }
 
-      function territoireMettreAJour(source = state) {
-        if (!butTerritoire(source)) return;
-        const scores = territoireScores(source);
-        source.players.forEach((p, i) => { p.score = scores[i]; });
+      /* Ouverture du tour de `player` : son camp marque ses cases reliées.
+         Une seule fois par tour, et rien après la dernière manche. */
+      function territoireDecompter(player) {
+        if (!butTerritoire() || !player || state.winner !== null) return;
+        if ((state.round || 1) > (state.rotation.manches || TERRITOIRE_MANCHES)) return;
+        if (state.rotation.dernierDecompte === state.turn) return;
+        state.rotation = { ...state.rotation, dernierDecompte: state.turn };
+        const cases = territoireScores()[state.players.indexOf(player)] || 0;
+        if (!cases) return;
+        state.players.forEach(p => { if (memeEquipe(p.id, player.id)) p.score = (p.score || 0) + cases; });
       }
 
-      /** Index du vainqueur, ou null (match nul). Égalité de cases : le
+      /** Index du vainqueur, ou null (match nul). Égalité de points : le
        *  plus de gardiens debout. */
       function territoireVainqueur() {
-        territoireMettreAJour();
         const joueurs = gardiensPartages() ? state.players.slice(0, 2) : state.players;
         const debout = id => territoireGardiens().filter(g => memeEquipe(g.player, id)).length;
         const cles = joueurs.map(p => [p.score || 0, debout(p.id)]);
@@ -44643,16 +44966,16 @@
         if (!gagnant) return;
         const egalite = state.players.some(p => !memeEquipe(p.id, gagnant.id) && (p.score || 0) === (gagnant.score || 0));
         playVictoryCelebration(gagnant.id);
-        setTimeout(() => showVictory(gagnant, `${cause} : ${gagnant.name} tient ${gagnant.score || 0} cases d’archipel reliées à ses villages`
-          + (egalite ? ", à égalité de cases mais avec plus de gardiens debout." : ".")), 1500);
+        setTimeout(() => showVictory(gagnant, `${cause} : ${gagnant.name} a marqué ${gagnant.score || 0} points de territoire`
+          + (egalite ? ", à égalité de points mais avec plus de gardiens debout." : ".")), 1500);
       }
 
       /* Ouverture de tour : décompte, puis fin au bout des manches. */
       const territoireScoreDebutBase = scoreCrownsAtTurnStart;
       scoreCrownsAtTurnStart = function scoreCrownsAtTurnStartTerritoire(player, options = {}) {
         if (!butTerritoire()) return territoireScoreDebutBase(player, options);
-        territoireMettreAJour();
         if (options.immediat || state.winner !== null) return 0;
+        territoireDecompter(player);
         if ((state.round || 1) > (state.rotation.manches || TERRITOIRE_MANCHES)) {
           const v = territoireVainqueur();
           state.winner = v === null ? MATCH_NUL : v;
@@ -44672,15 +44995,17 @@
         territoireFin(plateauSansPlace() ? "Plus aucune île ne peut être posée" : `${currentPlayer()?.name || "Un joueur"} ne peut plus poser d’île`);
       };
 
-      /* HUD : une petite île à la couleur du camp, puis le nombre de cases. */
+      /* HUD : une petite île à la couleur du camp, le total des points,
+         puis en petit les cases tenues, qui seront marquées au début du
+         prochain tour du joueur. */
       const territoireScoreHudBase = rotationScoreHud;
       rotationScoreHud = function rotationScoreHudTerritoire(joueur) {
         if (!butTerritoire() || !joueur) return territoireScoreHudBase(joueur);
         const couleur = joueur.color || PLAYER_COLORS[joueur.id] || "#e8c98a";
-        const enDirect = territoireScores()[state.players.indexOf(joueur)] ?? (joueur.score || 0);
-        return `<span class="hud-v2-balises-score hud-v2-territoire-score" title="Cases d’archipel reliées à tes villages">`
+        const enDirect = territoireScores()[state.players.indexOf(joueur)] ?? 0;
+        return `<span class="hud-v2-balises-score hud-v2-territoire-score" title="Points marqués · cases reliées à tes villages, marquées au début de ton tour">`
           + `<span class="hud-v2-territoire-icone" aria-hidden="true" style="--camp:${couleur}"></span>`
-          + `<b>${enDirect}</b></span>`;
+          + `<b>${joueur.score || 0}</b><small class="hud-v2-territoire-direct">+${enDirect}</small></span>`;
       };
 
       /* Annonces : premier tour, puis dernière manche. */
@@ -44691,10 +45016,10 @@
         const manches = state.rotation.manches || TERRITOIRE_MANCHES;
         if (state.turn === 1 && !state.rotation.annonce) {
           state.rotation.annonce = true;
-          setTimeout(() => showToast(`Rotation · Territoire : une île est à qui a le plus de gardiens dessus. Seules comptent tes îles reliées à tes villages. ${manches} manches.`), 1400);
-        } else if (state.round === manches && state.currentPlayer === 0 && !state.rotation.derniereManche) {
+          setTimeout(() => showToast(`Rotation · Territoire : une île est à qui a le plus de gardiens dessus. Au début de ton tour, chaque case de tes îles reliée à tes villages te rapporte 1 point. ${manches} manches.`), 1400);
+        } else if (state.round === manches && debutDeManche() && !state.rotation.derniereManche) {
           state.rotation.derniereManche = true;
-          setTimeout(() => showToast("Dernière manche : chaque case compte."), 1200);
+          setTimeout(() => showToast("Dernière manche : le dernier décompte de chacun approche."), 1200);
         }
         return resultat;
       };
@@ -45062,7 +45387,7 @@
         if (state.turn === 1 && !state.rotation.annonce) {
           state.rotation.annonce = true;
           setTimeout(() => showToast(`Rotation · Traversée : fais entrer un gardien dans un de tes villages, puis amène-le dans ton autre village. ${manches} manches.`), 1400);
-        } else if (state.round === manches && state.currentPlayer === 0 && !state.rotation.derniereManche) {
+        } else if (state.round === manches && debutDeManche() && !state.rotation.derniereManche) {
           state.rotation.derniereManche = true;
           setTimeout(() => showToast("Dernière manche : le gardien le plus près de son arrivée l’emporte."), 1200);
         }
@@ -45544,7 +45869,7 @@
           state.rotation.annonce = true;
           syncKayKitScene?.();
           setTimeout(() => showToast(`Rotation · Pèlerin : pousse le pèlerin jusqu’à un de tes villages. À chaque fin de tour, il marche de 2 cases dans le sens de sa dernière poussée. ${manches} manches.`), 1400);
-        } else if (state.round === manches && state.currentPlayer === 0 && !state.rotation.derniereManche) {
+        } else if (state.round === manches && debutDeManche() && !state.rotation.derniereManche) {
           state.rotation.derniereManche = true;
           setTimeout(() => showToast("Dernière manche : le village le plus proche du pèlerin l’emporte."), 1200);
         }
@@ -46073,7 +46398,7 @@
           state.rotation.annonce = true;
           syncKayKitScene?.();
           setTimeout(() => showToast(`Rotation · Moisson : chaque île posée fait naître un cristal, le plus loin possible de tes villages. Rapporte ${state.rotation.cible || MOISSON_CIBLE} cristaux chez toi.`), 1400);
-        } else if (state.round === manches && state.currentPlayer === 0 && !state.rotation.derniereManche) {
+        } else if (state.round === manches && debutDeManche() && !state.rotation.derniereManche) {
           state.rotation.derniereManche = true;
           setTimeout(() => showToast("Dernière manche : le plus de cristaux l’emporte."), 1200);
         }
@@ -47726,7 +48051,7 @@
           },
           {
             id: "exode-2", titre: "Le pont tournant",
-            texte: "Le chemin est coupé. Une seule île peut le refaire : faites-la tourner avec la Magie, puis passez tous les trois.",
+            texte: "Le chemin est coupé. Une seule île peut le refaire : faites-la tourner avec la Magie (chacun en reçoit une au premier tour), puis passez tous les trois.",
             carte: [
               "....RRR....",
               "....RRR....",
@@ -47741,7 +48066,9 @@
               "....SS....."
             ],
             gardiens: [[9, 3], [9, 4], [9, 5]],
-            repit: 3
+            repit: 3,
+            // Le chapitre se résout par la Magie : chacun en reçoit une au premier tour.
+            depart: ["MAGIC"]
           },
           /* Chapitres de réserve : seulement tirés sur la carte de
              l'Expédition (mode hybride), jamais dans le Récit. */
@@ -47800,7 +48127,7 @@
               "...SS......"
             ],
             gardiens: [[9, 2], [9, 3], [9, 4]],
-            repit: 3
+            repit: 4
           }
         ]
       }, {
@@ -47999,7 +48326,7 @@
           },
           {
             id: "nuit-3", titre: "Minuit", fin: true,
-            texte: "Chapitre de fin. Des sentiers tordus, un pont à tourner pour la couronne du sud, et la nuit qui se referme. Le dernier feu de l'archipel vous attend.",
+            texte: "Chapitre de fin. Des sentiers tordus, un pont à tourner pour la couronne du sud (chacun reçoit une Magie au premier tour), et la nuit qui se referme. Le dernier feu de l'archipel vous attend.",
             carte: [
               "...........",
               "..a........",
@@ -48015,7 +48342,9 @@
             ],
             couronnes: [[1, 2], [2, 9], [9, 6]],
             gardiens: [[4, 4], [4, 6], [6, 5]],
-            repit: 3
+            repit: 3,
+            // Le pont du sud se tourne à la Magie : chacun en reçoit une au premier tour.
+            depart: ["MAGIC"]
           }
         ]
       }];
@@ -48679,6 +49008,7 @@
             elite: !!demande.elite, variante: demande.variante || null,
             bottes: !!rel.bottes, cristal: !!rel.cristal, pierre: rel.pierre || 0,
             mainLegere: ombres.main || 0, vorace: !!ombres.vorace, plume: rel.plume || 0, talisman: !!rel.talisman,
+            depart: (chapitre.depart || []).slice(),
             but: chapitre.but || acte.but || "refuge",
             sens: (s => chapitre.sensVariante?.[s] || s)(chapitre.sens || acte.sens || "bas"),
             balises: (chapitre.balises || []).map(b => [b[0], b[1]]),
@@ -48750,6 +49080,8 @@
             // Talisman du vent : une Magie ; Cristal : un Pousser — au premier tour de chacun.
             if (cpT.talisman) { donner("MAGIC"); donne = true; }
             if (cpT.cristal) { donner("PUSH"); donne = true; }
+            // Cartes que le chapitre donne d'office (ex. la Magie du « Pont tournant »).
+            (cpT.depart || []).forEach(action => { donner(action); donne = true; });
           }
           // Bottes de sept lieues : un Déplacer de plus à chaque tour des trois premières manches.
           const cleBottes = `${joueur?.id}@${state.round}`;
@@ -52374,8 +52706,12 @@
           <div class="av-kicker">La Grande Traversée</div>
           <h2 class="av-titre">Ton héros</h2>
           <div class="av-heros av-fiches">${AVENTURE_HEROS.map((h, i) => avFicheDon(h.modele, `data-h="${i}"`)).join("")}</div>
-          <p class="av-texte">Ton village t'a confié sa couronne. Porte-la jusqu'au sanctuaire.</p>`);
+          <p class="av-texte">Ton village t'a confié sa couronne. Porte-la jusqu'au sanctuaire.</p>
+          <div class="av-actions"><button type="button" class="av-btn" data-av-retour>Retour</button></div>`);
+        /* Sans ce bouton, seul Échap ramenait au menu : au toucher, ouvrir
+           l'Aventure obligeait à choisir un héros et à lancer le voyage. */
         carte.addEventListener("click", ev => {
+          if (ev.target.closest("[data-av-retour]")) { avFermerVoile(); return; }
           const b = ev.target.closest("[data-h]");
           if (!b) return;
           avFermerVoile();
@@ -58532,7 +58868,8 @@
         XII: "Acte XII · Les Murs mouvants",
         XIII: "Acte XIII · Les Grands Remparts",
         XIV: "Acte XIV · Les Gestes rares",
-        XV: "Acte XV · Les Couronnes lancées"
+        XV: "Acte XV · Les Couronnes lancées",
+        XVI: "Acte XVI · Les Geôliers"
       };
 
       /* Les trois principes anciens ne sont JAMAIS présentés comme des
@@ -59843,6 +60180,16 @@
         5: 0x3ddc84,   // vert
         6: 0xff8a2b    // orange
       };
+      /* Mode daltonien : six teintes qui restent
+         distinctes en protanopie, deutéranopie et tritanopie (écart minimal
+         ~37 contre 5 pour la palette d'origine, bleu/violet en deutéranopie). */
+      const PUZZLE_SCEAU_COLORS_BASE = { ...PUZZLE_SCEAU_COLORS };
+      const PUZZLE_SCEAU_COLORS_DALTONIEN = { 1: 0x44eeee, 2: 0xcc0066, 3: 0xeecc00, 4: 0x8800ee, 5: 0x8888ee, 6: 0x886600 };
+      function puzzleCouleursDaltonien() {
+        Object.assign(PUZZLE_SCEAU_COLORS, ilyosDaltonienTeintes() ? PUZZLE_SCEAU_COLORS_DALTONIEN : PUZZLE_SCEAU_COLORS_BASE);
+      }
+      puzzleCouleursDaltonien();
+      ILYOS_DALTONIEN_ECOUTEURS.push(puzzleCouleursDaltonien);
 
       /* La couronne de rang k : les deux emplacements historiques d'abord,
          puis les couronnes supplémentaires (state.extraArtifacts, lues par
@@ -60385,6 +60732,18 @@
           etat.color.set(teinte).convertSRGBToLinear();
           etat.emissive.set(teinte).convertSRGBToLinear();
           etat.emissiveIntensity = .5;
+        }
+        /* Mode daltonien : le blason du dossier, et une plaque
+           dorée sur la tenture, prennent la forme de la couleur attendue. */
+        const parties = trone.userData.rotationParties;
+        if (ilyosDaltonienSymboles() && parties?.siege && parties.blason) {
+          const dos = kaykitSymboleRang(rang, etat, .2);
+          dos.position.copy(parties.blason.position);
+          parties.siege.remove(parties.blason);
+          parties.siege.add(dos);
+          const face = kaykitSymboleRang(rang, parties.orMat, .17);
+          face.position.set(0, .82, -.165);
+          parties.siege.add(face);
         }
         const p = kaykitCellPosition(r, c, 0);
         trone.position.set(p.x, kaykitCellSurfaceY(r, c), p.z);
@@ -62893,7 +63252,7 @@
       /* =====================================================================
          PUZZLES — la collection
 
-         Cinquante-quatre énigmes, de la leçon de poussée aux Couronnes lancées.
+         Cinquante-cinq énigmes, de la leçon de poussée aux Cages.
          Le moteur vit dans js/game/puzzle.js ; ce fragment ne contient que des données, et leur ORDRE est celui de la campagne :
          « Les Voies d'Ilyos » se joue de haut en bas de ce tableau, pas dans
          l'ordre des identifiants, qui ne dit plus que l'ancienneté.
@@ -66873,6 +67232,71 @@
             {a: "MAGIC", island: "I2", pivot: [4, 2], turns: 1, direction: 1},
             {a: "PUSH", who: "B", on: [4, 2], force: 1},
             {a: "MAGIC", island: "I1", pivot: [1, 2], turns: 1, direction: 1}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LES CAGES — Acte XVI, les geôliers.
+           Le but est inversé : ce sont les RIVAUX qu'il faut mettre en place. Trois
+           rivaux, trois cases marquées au bord du vide. Une poussée trop forte les
+           jette dans le vide, une poussée trop faible les laisse en chemin, et un
+           rival poussé dans une file entraîne tout ce qui est derrière lui, alliés
+           compris. Deux îles tournent pour ouvrir les bons angles.
+           
+           16 = MEILLEURE CONNUE avec cette main (exacte). Recherche exhaustive :
+           aucune solution à 13 cartes ou moins (3,5 millions de positions) ;
+           faisceaux de 60 000 et 200 000 positions : rien sous 16. Rejouée dans le
+           vrai moteur. */
+        {
+          id: "p60-cages",
+          acte: "XVI",
+          principe: "MESURE",
+          verite: "Pousser juste, c'est aussi savoir s'arrêter.",
+          title: "Les cages",
+          tagline: "Trois rivaux, trois cages au bord du vide. Ne les fais pas tomber.",
+          brief: "Pousse les trois rivaux sur les trois cases marquées, sans en perdre un seul.",
+          focus: [4, 5],
+          board: 11,
+          sanctuary: false,
+          villages: {},
+          islands: [
+            {key: "IA", cells: [[3, 3], [3, 4], [3, 5], [4, 3]]},
+            {key: "IB", cells: [[5, 5], [5, 6], [6, 6], [6, 5]]},
+            {key: "IC", cells: [[3, 7], [4, 7], [5, 7]]},
+            [[4, 4]],
+            [[4, 5]],
+            [[4, 6]],
+            [[5, 3]],
+            [[6, 3]],
+            [[7, 5]],
+            [[2, 5]]
+          ],
+          guardians: [
+            {key: "A", p: 0, r: 6, c: 3},
+            {key: "B", p: 0, r: 3, c: 7},
+            {key: "R1", p: 1, r: 4, c: 4},
+            {key: "R2", p: 1, r: 5, c: 5},
+            {key: "R3", p: 1, r: 4, c: 6}
+          ],
+          hand: {MOVE: 8, PUSH: 6, MAGIC: 2},
+          par: 16,
+          goal: {type: "occupyCells", player: 1, cells: [[2, 5], [7, 5], [5, 3]]},
+          winTitle: "Les trois sont en cage",
+          winLine: "Chaque poussée a eu la bonne force.",
+          failLine: "Un rival est tombé, ou il est resté hors de sa cage.",
+          solution: [
+            {a: "MAGIC", island: "IB", pivot: [6, 5], turns: 1, direction: -1},
+            {a: "PUSH", who: "A", on: [6, 4], force: 1},
+            {a: "MOVE", who: "A", to: [6, 4]},
+            {a: "MAGIC", island: "IB", pivot: [6, 5], turns: 1, direction: 1},
+            {a: "PUSH", who: "A", on: [6, 5], force: 1},
+            {a: "MOVE", who: "A", to: [4, 5]},
+            {a: "MOVE", who: "B", to: [4, 7]},
+            {a: "PUSH", who: "B", on: [4, 6], force: 1},
+            {a: "MOVE", who: "A", to: [3, 3]},
+            {a: "PUSH", who: "A", on: [4, 3], force: 1},
+            {a: "MOVE", who: "B", to: [4, 6]},
+            {a: "MOVE", who: "B", to: [5, 5]},
+            {a: "PUSH", who: "B", on: [4, 5], force: 2}
           ]
         }
       );
@@ -76897,8 +77321,8 @@
          qui vit hors de cette fermeture : le numéro du tour du joueur actif et
          le son d'une carte. `state.turn` compte les tours de tous, dans
          l'ordre : les n premiers sont le premier tour de chacun, quel que soit
-         celui qui commence (`state.round`, lui, compte déjà 2 au premier tour
-         du second joueur). */
+         celui qui commence (`state.round` se lit de la même façon, voir
+         mancheDuTour dans regles.js). */
       window.ILYOS_PIOCHE = {
         tourJoueur: () => (state && Number.isFinite(state.turn)
           ? Math.floor((state.turn - 1) / Math.max(1, state.players?.length || 1)) + 1
