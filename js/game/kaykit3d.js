@@ -4066,7 +4066,7 @@
 
       /* fusion : false pour les couronnes translucides (fantômes) — réunir
          leurs pièces changerait l'ordre de mélange de la transparence. */
-      /* SYMBOLES DES COULEURS (mode daltonien « symboles ») : une forme par
+      /* SYMBOLES DES COULEURS (mode daltonien) : une forme par
          rang de couleur des énigmes, pour lire couronne, trône et Gardien sans
          la teinte. Formes pleines, lisibles de loin : ● ▲ ■ ◆ ★ ✚. */
       function ilyosRangDeTeinte(teinte) {
@@ -12666,7 +12666,7 @@
           child.material = Array.isArray(child.material) ? cloned : cloned[0];
         });
 
-        // Mode daltonien « symboles » : la forme de sa couleur, dorée, sur les
+        // Mode daltonien : la forme de sa couleur, dorée, sur les
         // deux faces du bouclier (Gardiens teints des énigmes).
         const rangBouclier = ilyosDaltonienSymboles() && !usesFallback ? ilyosRangDeTeinte(character.teinte) : null;
         if (rangBouclier) kaykitSymboleBouclier(wrapper, rangBouclier);

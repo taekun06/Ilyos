@@ -1355,7 +1355,7 @@
         5: 0x3ddc84,   // vert
         6: 0xff8a2b    // orange
       };
-      /* Mode daltonien « teintes adaptées » : six teintes qui restent
+      /* Mode daltonien : six teintes qui restent
          distinctes en protanopie, deutéranopie et tritanopie (écart minimal
          ~37 contre 5 pour la palette d'origine, bleu/violet en deutéranopie). */
       const PUZZLE_SCEAU_COLORS_BASE = { ...PUZZLE_SCEAU_COLORS };
@@ -1908,7 +1908,7 @@
           etat.emissive.set(teinte).convertSRGBToLinear();
           etat.emissiveIntensity = .5;
         }
-        /* Mode daltonien « symboles » : le blason du dossier, et une plaque
+        /* Mode daltonien : le blason du dossier, et une plaque
            dorée sur la tenture, prennent la forme de la couleur attendue. */
         const parties = trone.userData.rotationParties;
         if (ilyosDaltonienSymboles() && parties?.siege && parties.blason) {

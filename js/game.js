@@ -113,36 +113,37 @@
       const PLAYER_COLORS = ["#ddb653", "#8052bc", "#62e36b", "#e5484d"];
       const PLAYER_ICONS = ["🧙", "🧝", "🛡️", "🧑‍🚀"];
 
-      /* COULEURS POUR DALTONIENS (Menu > Graphismes, éteint par défaut).
+      /* COULEURS POUR DALTONIENS (Menu > Graphismes, éteint par défaut ;
+         option « Teintes + symboles » choisie par Taekun le 2026-12-28).
          Le duel or/violet reste lisible pour toutes les formes de daltonisme ;
-         ce qui se confond, c'est le vert et le rouge : l'or et le vert des
-         équipes 1 et 3, « pose possible / impossible », et surtout les six
-         couleurs des énigmes (bleu/violet et jaune/orange presque identiques
-         en deutéranopie). Modes (maquette) :
-           "a"  teintes adaptées : vert → bleu, rouge → orange, palettes
-                choisies pour rester distinctes en protanopie, deutéranopie et
-                tritanopie ;
-           "b"  teintes adaptées + symboles fins (couronne, trône, bouclier) ;
-           "c"  symboles seuls, couleurs d'origine.
-         Équipes et énigmes : prises en compte à la partie suivante. */
+         ce qui se confond, c'est le vert et le rouge : l'or, le vert et le
+         rouge des équipes à 4, et surtout les six couleurs des énigmes
+         (bleu/violet et jaune/orange presque identiques en deutéranopie).
+         Activé, le mode :
+           - remplace les teintes par des palettes qui restent distinctes en
+             protanopie, deutéranopie et tritanopie (équipes ici, énigmes dans
+             puzzle.js, aperçus vert/rouge → bleu/orange) ;
+           - ajoute une forme dorée par couleur des énigmes (● ▲ ■ ◆ ★ ✚) sur
+             le joyau de la couronne, le dossier du trône et le bouclier.
+         Équipes et énigmes : pris en compte à la partie suivante. */
       const ILYOS_COULEURS_EQUIPES_BASE = PLAYER_COLORS.slice();
-      const ILYOS_COULEURS_EQUIPES_DALTONIEN = ["#ddb653", "#8052bc", "#2fd0ee", "#c8402e"];
+      const ILYOS_COULEURS_EQUIPES_DALTONIEN = ["#ddb653", "#8052bc", "#2fd0ee", "#a8322a"];
       const ILYOS_DALTONIEN_CLE = "ilyosDaltonien";
       const ILYOS_DALTONIEN_ECOUTEURS = [];
-      let ilyosDaltonien = (() => { try { return localStorage.getItem(ILYOS_DALTONIEN_CLE) || ""; } catch (_) { return ""; } })();
-      const ilyosDaltonienTeintes = () => ilyosDaltonien === "a" || ilyosDaltonien === "b";
-      const ilyosDaltonienSymboles = () => ilyosDaltonien === "b" || ilyosDaltonien === "c";
+      let ilyosDaltonien = (() => { try { return localStorage.getItem(ILYOS_DALTONIEN_CLE) === "1"; } catch (_) { return false; } })();
+      const ilyosDaltonienTeintes = () => ilyosDaltonien;
+      const ilyosDaltonienSymboles = () => ilyosDaltonien;
       function ilyosDaltonienAppliquer() {
-        const source = ilyosDaltonienTeintes() ? ILYOS_COULEURS_EQUIPES_DALTONIEN : ILYOS_COULEURS_EQUIPES_BASE;
+        const source = ilyosDaltonien ? ILYOS_COULEURS_EQUIPES_DALTONIEN : ILYOS_COULEURS_EQUIPES_BASE;
         source.forEach((couleur, i) => { PLAYER_COLORS[i] = couleur; });
         ILYOS_DALTONIEN_ECOUTEURS.forEach(f => { try { f(); } catch (_) { } });
       }
       ilyosDaltonienAppliquer();
       window.ILYOS_DALTONIEN = {
-        mode: () => ilyosDaltonien,
-        regler: mode => {
-          ilyosDaltonien = mode ? String(mode) : "";
-          try { localStorage.setItem(ILYOS_DALTONIEN_CLE, ilyosDaltonien); } catch (_) { }
+        actif: () => ilyosDaltonien,
+        regler: actif => {
+          ilyosDaltonien = !!actif;
+          try { localStorage.setItem(ILYOS_DALTONIEN_CLE, ilyosDaltonien ? "1" : "0"); } catch (_) { }
           ilyosDaltonienAppliquer();
           return ilyosDaltonien;
         }
@@ -151,13 +152,6 @@
          teintes adaptées, sinon les couleurs d'origine passées en argument. */
       function ilyosCouleurVerdict(valide, couleurValide, couleurImpossible) {
         if (!ilyosDaltonienTeintes()) return valide ? couleurValide : couleurImpossible;
-        return valide ? 0x3fb6ff : 0xff7a1a;
-      }
-      /* Verdict d'un aperçu : bleu (possible) / orange (impossible) en mode
-         daltonien, sinon les couleurs d'origine passées en argument. */
-      function ilyosCouleurVerdict(valide, couleurValide, couleurImpossible) {
-        if (!ilyosDaltonien) return valide ? couleurValide : couleurImpossible;
-        if (ilyosDaltonien === "c") return valide ? couleurValide : 0x5a5f6a;
         return valide ? 0x3fb6ff : 0xff7a1a;
       }
       let CORNERS = [
@@ -4549,7 +4543,7 @@
 
       /* fusion : false pour les couronnes translucides (fantômes) — réunir
          leurs pièces changerait l'ordre de mélange de la transparence. */
-      /* SYMBOLES DES COULEURS (mode daltonien « symboles ») : une forme par
+      /* SYMBOLES DES COULEURS (mode daltonien) : une forme par
          rang de couleur des énigmes, pour lire couronne, trône et Gardien sans
          la teinte. Formes pleines, lisibles de loin : ● ▲ ■ ◆ ★ ✚. */
       function ilyosRangDeTeinte(teinte) {
@@ -13149,7 +13143,7 @@
           child.material = Array.isArray(child.material) ? cloned : cloned[0];
         });
 
-        // Mode daltonien « symboles » : la forme de sa couleur, dorée, sur les
+        // Mode daltonien : la forme de sa couleur, dorée, sur les
         // deux faces du bouclier (Gardiens teints des énigmes).
         const rangBouclier = ilyosDaltonienSymboles() && !usesFallback ? ilyosRangDeTeinte(character.teinte) : null;
         if (rangBouclier) kaykitSymboleBouclier(wrapper, rangBouclier);
@@ -59458,7 +59452,7 @@
         5: 0x3ddc84,   // vert
         6: 0xff8a2b    // orange
       };
-      /* Mode daltonien « teintes adaptées » : six teintes qui restent
+      /* Mode daltonien : six teintes qui restent
          distinctes en protanopie, deutéranopie et tritanopie (écart minimal
          ~37 contre 5 pour la palette d'origine, bleu/violet en deutéranopie). */
       const PUZZLE_SCEAU_COLORS_BASE = { ...PUZZLE_SCEAU_COLORS };
@@ -60011,7 +60005,7 @@
           etat.emissive.set(teinte).convertSRGBToLinear();
           etat.emissiveIntensity = .5;
         }
-        /* Mode daltonien « symboles » : le blason du dossier, et une plaque
+        /* Mode daltonien : le blason du dossier, et une plaque
            dorée sur la tenture, prennent la forme de la couleur attendue. */
         const parties = trone.userData.rotationParties;
         if (ilyosDaltonienSymboles() && parties?.siege && parties.blason) {
