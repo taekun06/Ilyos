@@ -45,6 +45,12 @@
            de chacun de tes tours. Bloquée (gardien, île posée), elle ne bouge
            pas ; tournée par magie autour d'une autre case, elle s'arrête.
            Des liserés cuivrés montrent où elle sera ensuite.
+         — LES VENTS (région IV) : un couloir de vent emporte qui s'y arrête
+           jusqu'à la première case après le couloir. Une girouette (à trois
+           cases) le retourne. En duel, le vent souffle au début de chacun de
+           tes tours, sur les deux camps : il s'arrête derrière un gardien, et
+           qui s'arrête au-dessus du vide tombe. Depuis la berge, retourner un
+           vent de l'arène coûte un quart de tour.
          — Au sanctuaire, la troupe passe d'elle-même à la région suivante.
 
          Tout le monde de la région vit dans `AV` (module) et se sauvegarde à
@@ -75,7 +81,8 @@
         hero2Hooded: { nom: "Éclaireur du Gué", portrait: "assets/collection/portrait-rogue-hooded.webp", carte: "MOVE", texte: "Saute par-dessus une case de vide" },
         hero3: { nom: "Barbare", portrait: "assets/collection/portrait-barbarian.webp", carte: "PUSH", texte: "Brise les rochers" },
         heroSkeletonWarrior: { nom: "Naufragé", portrait: "assets/collection/portrait-skeleton-warrior.webp", carte: "PUSH", texte: "Fidèle depuis sa défaite" },
-        heroSkeletonMage: { nom: "Meunier", portrait: "assets/collection/portrait-skeleton-mage.webp", carte: "MAGIC", texte: "Connaît les moulins" }
+        heroSkeletonMage: { nom: "Meunier", portrait: "assets/collection/portrait-skeleton-mage.webp", carte: "MAGIC", texte: "Connaît les moulins" },
+        heroSkeletonRogue: { nom: "Voltigeur", portrait: "assets/collection/portrait-skeleton-rogue.webp", carte: "MOVE", texte: "Marche avec le vent" }
       };
       const AV_CARTES = { MOVE: "assets/cartes/kaykit/deplacer-face.webp", PUSH: "assets/cartes/kaykit/pousser-gazon.webp", MAGIC: "assets/cartes/kaykit/magie-gazon.webp" };
 
@@ -362,6 +369,108 @@
           ["MB:red/building_windmill_red", 8, 1, 1.5, .9], ["F:Tree_2_C", 7, 1, .9, .3],
           ["MB:yellow/building_windmill_yellow", 14, 18, 1.5, -.4], ["F:Bush_2_C", 14, 19, .32, 0],
           ["F:Tree_Bare_2_A", 19, 11, 1.2, .8], ["F:Tree_4_C", 9, 19, 1, 1.4]
+        ]
+      }, {
+        /* Région IV. Départ au sud-est. Route de l'ouest (K1, K2) ou du nord
+           (K3, K4), l'une et l'autre avec une île en plus derrière un vent à
+           retourner (O1, Q). Les deux mènent à la berge (B1-B3).
+           Un couloir : ses cases dans l'ordre du vent, d'un bord à l'autre ;
+           `contre` = il souffle d'abord dans l'autre sens. Toujours deux cases
+           de vide au moins : l'Éclaireur en saute une. */
+        id: "vents",
+        nom: "La Côte des Vents",
+        phrase: "Le vent t'emporte au bout de son couloir",
+        depart: [18, 18],
+        village: { r: 20, c: 20 },
+        iles: {
+          A1: [[18, 18], [18, 19], [17, 18], [19, 18]],
+          A2: [[18, 17], [18, 16], [19, 17]],
+          A3: [[16, 18], [16, 19], [15, 19]],
+          // Route de l'ouest
+          H1: [[17, 15], [16, 15], [16, 14]],
+          C1: [[18, 13], [18, 12], [17, 12]],
+          C2: [[17, 11], [16, 11], [16, 10], [16, 9]],
+          O1: [[19, 9], [19, 10], [20, 9], [20, 8]],
+          // Route du nord
+          E1: [[13, 18], [12, 18], [12, 19]],
+          E2: [[12, 17], [12, 16]],
+          E3: [[11, 19], [10, 19], [11, 18]],
+          Q: [[7, 19], [6, 19], [6, 20]],
+          H5: [[9, 20], [10, 20]],
+          H4: [[11, 15], [10, 15], [10, 14]],
+          // La berge
+          B1: [[12, 9], [13, 9], [13, 10]],
+          B2: [[12, 10], [11, 10], [11, 11]],
+          B3: [[12, 11], [12, 12], [12, 13], [11, 12]],
+          // L'arène des Voltigeurs
+          X1: [[9, 11], [9, 10], [8, 10]],
+          X2: [[7, 10], [6, 10], [6, 9]],
+          X3: [[6, 12], [6, 13], [5, 13]],
+          X4: [[4, 13], [4, 14]],
+          X5: [[6, 7], [6, 6], [5, 6]],
+          X6: [[3, 8], [3, 9], [4, 9], [5, 9]],
+          X8: [[3, 10], [3, 11], [3, 12]],
+          X9: [[3, 13], [3, 14], [2, 14]],
+          U1: [[2, 1], [2, 2], [3, 2]],
+          U2: [[4, 2], [5, 2], [5, 3], [6, 3]],
+          U3: [[3, 3], [3, 4]],
+          RV: [[0, 1], [1, 1], [1, 0]],
+          G: [[2, 15], [3, 15], [4, 15]],
+          // Le sanctuaire
+          W1: [[3, 16]],
+          S: [[3, 18], [2, 18], [4, 18], [3, 19]],
+          // Îles lointaines
+          F1: [[18, 3], [18, 4], [19, 4]],
+          F2: [[12, 3], [12, 4], [11, 3]],
+          F3: [[15, 5], [15, 6]],
+          F4: [[0, 9], [0, 10]],
+          F5: [[8, 14], [8, 15]]
+        },
+        vents: {
+          K1: { cases: [[18, 16], [18, 15], [18, 14], [18, 13]], girouette: [17, 15] },
+          K2: { cases: [[13, 9], [14, 9], [15, 9], [16, 9], [17, 9], [18, 9], [19, 9]], girouette: [16, 10] },
+          K3: { cases: [[16, 18], [15, 18], [14, 18], [13, 18]], girouette: [15, 19] },
+          K4: { cases: [[12, 16], [12, 15], [12, 14], [12, 13]], girouette: [11, 15], contre: true },
+          K5: { cases: [[7, 19], [8, 19], [9, 19], [10, 19]], girouette: [9, 20] },
+          K6: { cases: [[3, 16], [3, 17]] },
+          V1: { cases: [[6, 11], [6, 10], [6, 9], [6, 8], [6, 7], [6, 6], [6, 5], [6, 4]], girouette: [5, 6], arene: true },
+          V2: { cases: [[3, 3], [3, 4], [3, 5], [3, 6], [3, 7]], girouette: [2, 2], arene: true },
+          V3: { cases: [[2, 12], [3, 12], [4, 12], [5, 12]], girouette: [2, 14], arene: true }
+        },
+        ponts: {},
+        preparation: { berge: ["B1", "B2", "B3"], zone: [1, 0, 10, 16], cadre: [6.5, 8.5, 16], tours: 2 },
+        arene: ["X1", "X2", "X3", "X4", "X5", "X6", "X8", "X9", "U1", "U2", "U3", "RV", "G"],
+        sanctuaire: "S",
+        objets: [
+          // Au milieu du vide : on la prend en vol.
+          { id: "ile-vol", r: 18, c: 14, forme: [[0, 0], [1, 0]] },
+          { id: "ile-nord", r: 12, c: 18, forme: [[0, 0], [1, 0], [1, 1]] },
+          { id: "ile-sud", r: 20, c: 8, forme: [[0, 0], [0, 1], [0, 2]] },
+          { id: "ile-aire", r: 6, c: 20, forme: [[0, 0], [0, 1], [1, 0], [1, 1]] }
+        ],
+        rival: {
+          id: "voltigeurs", nom: "LES VOLTIGEURS", modele: "heroSkeletonRogue",
+          portrait: "assets/collection/portrait-skeleton-rogue.webp",
+          gardiens: [[3, 14], [3, 4], [4, 14], [5, 6]], niveau: "hard",
+          porte: [[2, 15], [3, 15], [4, 15]], village: { r: 0, c: 0 }
+        },
+        decor: [
+          ["F:Tree_1_A", 18, 19, 1.1, .3, .22, -.2], ["F:Bush_1_A", 19, 18, .32, 0, .34, .34], ["F:Grass_1_A", 17, 18, .25, 0, -.34, -.34],
+          ["F:Tree_2_B", 19, 17, 1, 1.2, -.2, .22], ["F:Rock_1_C", 18, 12, .32, .4, -.34, .34],
+          ["F:Tree_3_A", 17, 12, 1, 2.1, .24, -.25], ["F:Bush_2_B", 17, 11, .32, 2, -.34, .34],
+          ["F:Tree_4_A", 19, 10, 1.15, .5, .25, .2], ["MP:barrel", 20, 8, .3, 0, -.28, -.28],
+          ["F:Tree_2_A", 16, 14, 1, 2.5, -.2, 0], ["F:Tree_1_B", 12, 19, 1, .3, .24, .2], ["F:Rock_2_A", 11, 18, .32, 0, -.32, -.32],
+          ["F:Tree_3_B", 6, 20, .9, 1.1, .26, -.24], ["F:Bush_3_A", 6, 19, .3, 1, -.34, -.34],
+          ["F:Tree_4_C", 10, 14, 1, 1.4, .1, 0],
+          ["F:Tree_Bare_1_A", 13, 10, 1.15, .4, .24, .22], ["MP:target", 11, 12, .55, 2.6, .22, -.22], ["F:Grass_2_A", 12, 11, .25, 1, .34, .34],
+          ["MP:crate_A_big", 9, 10, .36, .5, -.25, .22], ["F:Rock_3_D", 7, 10, .3, .3, .34, -.32],
+          ["F:Tree_Bare_1_B", 6, 13, 1.1, 2, .25, .22], ["F:Bush_1_C", 4, 14, .3, 0, .34, .34], ["MP:crate_open", 3, 9, .34, .4, .24, -.24],
+          ["F:Tree_Bare_2_B", 5, 2, 1.15, 2, -.2, .2], ["MP:weaponrack", 2, 1, .5, .3, -.2, .25],
+          ["MB:neutral/building_scaffolding", 1, 1, .9, .3], ["MP:tent", 4, 2, .75, .9, -.1, 0], ["MP:flag_red", 1, 0, 1, 0, -.2, -.2],
+          ["MB:neutral/wall_straight_gate", 3, 15, .95, Math.PI / 2],
+          ["MB:yellow/building_tower_A_yellow", 2, 18, 1.35, 0], ["F:Bush_3_B", 4, 18, .32, 0, .34, .34], ["F:Rock_1_A", 3, 19, .32, 0, .34, -.34],
+          ["F:Tree_1_C", 18, 3, 1.1, .8], ["F:Rock_1_D", 19, 4, .5, .3], ["F:Tree_2_C", 12, 4, 1, .3], ["F:Tree_Bare_2_A", 11, 3, 1.2, .8],
+          ["F:Tree_4_B", 15, 5, 1, 2], ["F:Tree_3_A", 0, 10, .9, 1], ["F:Tree_1_A", 8, 15, 1, 2]
         ]
       }];
 
@@ -650,6 +759,123 @@
         }, 520);
       }
 
+      /* ---------- Vents ------------------------------------------------------ */
+      // Couloirs actifs, cases dans l'ordre du souffle ; `fin` = première case
+      // après le couloir. En duel, la règle porte la liste (le CPU la voit).
+      function avVents() {
+        const av = aventure();
+        if (av?.duel) return av.vents || [];
+        const gagnee = AV?.vaincus.includes(avRegion().rival.id);
+        return Object.entries(avRegion().vents || {}).filter(([, v]) => !(gagnee && v.arene)).map(([id, v]) => {
+          const cases = !!v.contre !== !!AV?.vents?.[id] ? [...v.cases].reverse() : v.cases;
+          const [a, b] = cases;
+          const d = [b[0] - a[0], b[1] - a[1]];
+          const bout = cases[cases.length - 1];
+          return { id, cases, d, fin: [bout[0] + d[0], bout[1] + d[1]], girouette: v.girouette || null, arene: !!v.arene };
+        });
+      }
+      const avDansVent = (r, c) => avVents().some(v => v.cases.some(p => p[0] === r && p[1] === c));
+      const avGirouetteEn = (r, c) => avVents().find(v => v.girouette && v.girouette[0] === r && v.girouette[1] === c) || null;
+      function avGirouetteActive(vent) {
+        if (vent.arene) return avPrepare() && AV.tours > 0;
+        return avPortee(...vent.girouette);
+      }
+
+      // Le trajet d'un gardien pris dans un couloir : jusqu'au bout, ou jusqu'à
+      // la case qui précède un autre gardien.
+      function avVol(vent, r, c) {
+        const i = vent.cases.findIndex(p => p[0] === r && p[1] === c);
+        if (i < 0) return [];
+        const vol = [];
+        for (const p of [...vent.cases.slice(i + 1), vent.fin]) {
+          if (!inside(...p) || characterAt(...p)) break;
+          vol.push(p);
+        }
+        return vol;
+      }
+      // En duel, à l'ouverture de ton tour : les deux camps, le plus avancé d'abord.
+      function avSoufflerDuel() {
+        const emportes = new Set();
+        let souffle = false;
+        avVents().forEach(vent => {
+          [...vent.cases].reverse().forEach(([r, c]) => {
+            const g = characterAt(r, c);
+            if (!g || emportes.has(g.id)) return;
+            const vol = avVol(vent, r, c);
+            if (!vol.length) return;
+            emportes.add(g.id);
+            souffle = true;
+            const [fr, fc] = vol[vol.length - 1];
+            if (!isLand(fr, fc)) {
+              // Arrêté au-dessus du vide : la couronne reste sur la dernière terre.
+              const [br, bc] = [...vol].reverse().find(p => isLand(...p)) || [r, c];
+              g.r = br; g.c = bc;
+              removeCharacterFromGame(g, br, bc, { dr: vent.d[0], dc: vent.d[1], toR: fr, toC: fc });
+              return;
+            }
+            g.r = fr; g.c = fc;
+            resolveArtifactForCharacter(g);
+            queueKayKitActionAnimation(g.id, "move", 200 + vol.length * 130, { r: fr, c: fc }, vol, null, [r, c]);
+          });
+        });
+        if (souffle && !ilyosSimulationActive) playSfx("move");
+      }
+      // Près du héros, reliée à lui par la terre et à l'abri du vent.
+      function avPlaceTroupe(r, c, g) {
+        const vues = new Set([avCle(r, c)]);
+        const file = [[r, c]];
+        while (file.length) {
+          const [pr, pc] = file.shift();
+          if (!avDansVent(pr, pc) && !state.characters.some(o => o !== g && o.r === pr && o.c === pc)) return [pr, pc];
+          [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dr, dc]) => {
+            const n = [pr + dr, pc + dc];
+            if (!isLand(...n) || vues.has(avCle(...n)) || avDansArene(...n)) return;
+            vues.add(avCle(...n));
+            file.push(n);
+          });
+        }
+        return avCaseLibreProche(r, c, g);
+      }
+      // En voyage : le héros s'envole, la troupe le rejoint à l'abri du vent.
+      function avSoufflerVoyage() {
+        const heros = avHeros();
+        const vent = heros && avVents().find(v => v.cases.some(p => p[0] === heros.r && p[1] === heros.c));
+        const vol = vent ? avVol(vent, heros.r, heros.c) : [];
+        // Au voyage, on ne tombe pas : on s'agrippe à la dernière terre.
+        while (vol.length && !isLand(...vol[vol.length - 1])) vol.pop();
+        if (!vol.length) return false;
+        const depart = [heros.r, heros.c];
+        const duree = 260 + vol.length * 150;
+        avOccupe = true;
+        AV.piste = [];
+        [heros.r, heros.c] = vol[vol.length - 1];
+        state.characters.filter(g => g.avRecrue).forEach((g, i) => {
+          const de = [g.r, g.c];
+          const place = avPlaceTroupe(heros.r, heros.c, g);
+          if (!place || (place[0] === g.r && place[1] === g.c)) return;
+          [g.r, g.c] = place;
+          queueKayKitActionAnimation(g.id, "move", duree + 120 * (i + 1), { r: g.r, c: g.c }, [depart, ...vol.slice(0, -1), place], null, de);
+        });
+        playMovePath(vol, duree);
+        queueKayKitActionAnimation(heros.id, "move", duree, { r: heros.r, c: heros.c }, vol, () => {
+          avOccupe = false;
+          renderAll();
+          avApresMarche(vol, false);
+        }, depart);
+        avCadrer(heros.r, heros.c, Math.max(500, duree));
+        renderAll();
+        return true;
+      }
+      function avTournerVent(vent) {
+        if (vent.arene) AV.tours -= 1;
+        AV.vents[vent.id] = !AV.vents[vent.id];
+        queueKayKitActionAnimation(AV.herosId, "magic", 1000, { r: vent.girouette[0], c: vent.girouette[1] });
+        playSfx("magic");
+        renderAll();
+        avEcrire();
+        avSync3D();
+      }
+
       // Après la victoire, la Porte doit rester atteignable : l'arène reprend sa
       // forme d'avant le duel, à défaut sa forme d'origine.
       function avRouvrirArene(photo) {
@@ -673,6 +899,10 @@
         poser(state.islands.filter(is => !is.avSac && !region.arene.includes(is.avCle)));
         region.arene.forEach(cle => avAjouterIle(cle, region.iles[cle]));
         poser(state.islands);
+        // Resté de l'autre côté d'un vent retombé : le héros rejoint la Porte.
+        if (ouverte()) return;
+        const seuil = avCaseLibreProche(...region.rival.porte[1], heros);
+        if (seuil) [heros.r, heros.c] = seuil;
       }
 
       /* ---------- Dons et relève --------------------------------------------- */
@@ -681,11 +911,13 @@
       const avToursPermis = () => avRegion().preparation.tours + (avDon(["hero1"]) ? 1 : 0);
       const avMajRegle = champs => { state.rules = { ...state.rules, aventure: { ...aventure(), ...champs } }; };
 
-      // Case de terre libre la plus proche (la case elle-même comprise).
+      // Case de terre libre la plus proche (la case elle-même comprise), à
+      // l'abri du vent si possible.
       function avCaseLibreProche(r, c, exclu = null) {
         let mieux = null, dMin = Infinity;
+        const abri = avVents().length > 0;
         state.islands.forEach(ile => ile.cells.forEach(([ir, ic]) => {
-          const d = Math.abs(ir - r) + Math.abs(ic - c);
+          const d = Math.abs(ir - r) + Math.abs(ic - c) + (abri && avDansVent(ir, ic) ? 3 : 0);
           if (d >= dMin || state.characters.some(g => g !== exclu && g.r === ir && g.c === ic)) return;
           dMin = d; mieux = [ir, ic];
         }));
@@ -749,7 +981,7 @@
         if (aventureDuel() && joueur) {
           avEffondrerDuel();
           // Pas au tout premier tour : on entre dans l'arène qu'on a sous les yeux.
-          if (joueur.id === 0 && state.turn > 1) avTournerMoulins();
+          if (joueur.id === 0 && state.turn > 1) { avTournerMoulins(); avSoufflerDuel(); }
           avRelever(joueur.id);
         }
         const ouverture = aventureOuvertureBase(options);
@@ -920,6 +1152,12 @@
           }
           return avTournerPont(pont);
         }
+        const vent = avGirouetteEn(r, c);
+        if (vent) {
+          if (avGirouetteActive(vent)) return avTournerVent(vent);
+          if (vent.arene) return refuserAction(avPrepare() ? "Plus de tour : le terrain est fixé." : "Prépare le terrain depuis la berge.");
+          return refuserAction("Approche-toi de la girouette.");
+        }
         // Rocher : un barbare le brise.
         const rocher = avRocherEn(r, c);
         if (rocher) {
@@ -957,6 +1195,7 @@
         }
         const heros = avHeros();
         const cible = heros && (avPortee(r, c) && (characterAt(r, c)?.avEtranger || (avRocherEn(r, c) && avDon(["hero3"]))) ? [r, c] : avPivotEn(r, c) ? (avPivotActif(avPivotEn(r, c), r, c) ? [r, c] : null)
+          : avGirouetteEn(r, c) ? (avGirouetteActive(avGirouetteEn(r, c)) ? [r, c] : null)
           : (avChemin([heros.r, heros.c], [r, c])?.length ? [r, c] : null));
         const avant = AV.survol ? AV.survol.join(",") : "";
         AV.survol = cible;
@@ -982,11 +1221,11 @@
         compagnons.forEach((g, i) => {
           let cible = piste[piste.length - 2 - i];
           // Le moulin a pu emporter la case, ou séparer la troupe : au plus près du héros.
-          if (avRegion().moulins && (!cible || !isLand(...cible) || state.characters.some(o => o !== g && o !== heros && o.r === cible[0] && o.c === cible[1]))) {
+          if ((avRegion().moulins || avRegion().vents) && (!cible || !isLand(...cible) || state.characters.some(o => o !== g && o !== heros && o.r === cible[0] && o.c === cible[1]))) {
             const [ar, ac] = chemin[chemin.length - 1];
             const memoire = [heros.r, heros.c];
             [heros.r, heros.c] = [ar, ac];
-            cible = avCaseLibreProche(ar, ac, g);
+            cible = avRegion().vents ? avPlaceTroupe(ar, ac, g) : avCaseLibreProche(ar, ac, g);
             [heros.r, heros.c] = memoire;
           }
           if (!cible || (cible[0] === g.r && cible[1] === g.c)) return;
@@ -1020,7 +1259,7 @@
         avEcrire();
       }
 
-      function avApresMarche(chemin) {
+      function avApresMarche(chemin, pas = true) {
         const heros = avHeros();
         // Îles trouvées sur le chemin
         const region = avRegion();
@@ -1034,7 +1273,8 @@
         });
         avEffondrer(chemin);
         const enChemin = !avDansArene(heros.r, heros.c) && !avIleDeCle(region.sanctuaire)?.cells.some(([r, c]) => r === heros.r && c === heros.c);
-        if (enChemin && avMoulins().length) return avPasDesMoulins(() => { avEcrire(); avSync3D(); });
+        if (pas && enChemin && avSoufflerVoyage()) { renderAll(); return avEcrire(); }
+        if (pas && enChemin && avMoulins().length) return avPasDesMoulins(() => { avEcrire(); avSync3D(); });
         renderAll();
         if (avEstHalte(heros)) AV.halte = avPhoto();
         avEcrire();
@@ -1253,7 +1493,7 @@
         state.characters = state.characters.filter(g => !g.avEtranger);
         const heros = avHeros();
         state.players[1].aiDifficulty = AV.defaites >= 2 ? "easy" : avRegion().rival.niveau;
-        avMajRegle({ fissures: state.islands.filter(avFissuree).map(is => is.id), foulees: [], moulins: avMoulins().map(([ile, [r, c]]) => ({ id: ile.id, r, c })), duel: true, releve: [], tombes: [], rattrape: false, entree: [heros.r, heros.c] });
+        avMajRegle({ fissures: state.islands.filter(avFissuree).map(is => is.id), foulees: [], moulins: avMoulins().map(([ile, [r, c]]) => ({ id: ile.id, r, c })), vents: avVents().filter(v => v.arene), duel: true, releve: [], tombes: [], rattrape: false, entree: [heros.r, heros.c] });
         state.players.forEach(p => { p.score = 0; p.hand = []; p.discard = []; p.deck = createDeck(p.id); p.stash = { MOVE: 0, PUSH: 0, MAGIC: 0 }; });
         state.winner = null;
         state.currentPlayer = 0;
@@ -1472,6 +1712,72 @@
         return g;
       }
 
+      /* Couloir de vent : des chevrons peints sur chaque case, vide compris, et
+         le liseré de la case où il dépose (rouge si c'est le vide). */
+      const AV_VENT = 0xbdf3ff;
+      let avChevronsTexture = null;
+      function avCouloir(vent, visee) {
+        if (!avChevronsTexture) {
+          const toile = document.createElement("canvas");
+          toile.width = toile.height = 256;
+          const x = toile.getContext("2d");
+          x.lineCap = x.lineJoin = "round";
+          // Pointes vers la droite.
+          [[34, "rgba(20,40,70,.45)"], [20, "#fff"]].forEach(([l, couleur]) => {
+            x.lineWidth = l; x.strokeStyle = couleur;
+            [62, 142].forEach(px => { x.beginPath(); x.moveTo(px, 66); x.lineTo(px + 52, 128); x.lineTo(px, 190); x.stroke(); });
+          });
+          avChevronsTexture = new THREE.CanvasTexture(toile);
+        }
+        const g = new THREE.Group();
+        const s = KAYKIT_CELL_SPACING;
+        const y = Math.max(...vent.cases.filter(p => isLand(...p)).map(p => kaykitCellSurfaceY(...p)), 0) + .05;
+        const mat = new THREE.MeshBasicMaterial({ map: avChevronsTexture, color: visee ? AV_OR : AV_VENT, transparent: true, opacity: visee ? 1 : .8, depthWrite: false, toneMapped: false });
+        vent.cases.forEach(([r, c]) => {
+          const dalle = new THREE.Mesh(new THREE.PlaneGeometry(s * .82, s * .82), mat);
+          const p = kaykitCellPosition(r, c, y);
+          dalle.rotation.set(-Math.PI / 2, 0, Math.atan2(-vent.d[0], vent.d[1]));
+          dalle.position.set(p.x, p.y, p.z);
+          g.add(dalle);
+        });
+        const [fr, fc] = vent.fin;
+        const lisere = new THREE.Mesh(new THREE.RingGeometry(s * .56, s * .62, 4, 1),
+          new THREE.MeshBasicMaterial({ color: isLand(fr, fc) ? AV_VENT : 0xff5a5a, transparent: true, opacity: .8, depthWrite: false, toneMapped: false }));
+        const p = kaykitCellPosition(fr, fc, y);
+        lisere.rotation.set(-Math.PI / 2, 0, Math.PI / 4);
+        lisere.position.set(p.x, p.y, p.z);
+        g.add(lisere);
+        return g;
+      }
+      // Girouette : une manche à air tendue dans le sens du vent, et l'anneau
+      // doré de ce qui se tourne.
+      function avMancheAAir(vent, active, anneau) {
+        const [r, c] = vent.girouette;
+        const g = new THREE.Group();
+        const s = KAYKIT_CELL_SPACING;
+        const teinte = couleur => new THREE.MeshStandardMaterial({ color: couleur, roughness: .8, side: THREE.DoubleSide });
+        const mat = new THREE.Mesh(new THREE.CylinderGeometry(s * .025, s * .035, s * .95, 8), teinte(0x8a5a3a));
+        mat.position.y = s * .475;
+        g.add(mat);
+        const manche = new THREE.Group();
+        [[.15, .125, 0xd9481c], [.125, .1, 0xe6d3b0], [.1, .075, 0xd9481c], [.075, .05, 0xe6d3b0]].forEach(([a, b, couleur], i) => {
+          const o = new THREE.Mesh(new THREE.CylinderGeometry(s * b, s * a, s * .16, 14, 1, true), teinte(couleur));
+          o.rotation.z = -Math.PI / 2;
+          o.position.set(s * (.1 + i * .16), -s * .018 * i * i, 0);
+          manche.add(o);
+        });
+        manche.position.y = s * .86;
+        manche.rotation.y = Math.atan2(-vent.d[0], vent.d[1]);
+        g.add(manche);
+        g.traverse(o => { o.castShadow = !!o.isMesh; });
+        const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c));
+        g.position.set(p.x, p.y, p.z);
+        const tout = new THREE.Group();
+        tout.add(g);
+        if (anneau) tout.add(avAnneauPivot(r, c, active));
+        return tout;
+      }
+
       /* Fentes peintes sur une case fissurée : une seule texture pour toutes,
          tournée d'un quart selon la case. Rougeoyante = quelqu'un y est passé. */
       let avFentesTexture = null;
@@ -1538,7 +1844,7 @@
         if (kaykit3D.crownCrossGroup) kaykit3D.crownCrossGroup.visible = !av;
         const actuel = kaykit3D.aventureCalque;
         const heros = av ? avHeros() : null;
-        const cle = av && AV ? `${av.duel}|${AV.region}|${avRegion().moulins ? state.characters.map(g => `${g.r},${g.c}`).join(";") : ""}|${(av.foulees || []).join()}|${AV.foulees.join()}|${AV.vaincus.length}|${heros?.r},${heros?.c}|${AV.tours}|${AV.ramasses.join(";")}|${(AV.survol || []).join(",")}|${state.islands.map(is => `${is.id}:${is.cells.join(";")}`).join("/")}` : null;
+        const cle = av && AV ? `${av.duel}|${AV.region}|${avRegion().moulins ? state.characters.map(g => `${g.r},${g.c}`).join(";") : ""}|${avVents().map(v => v.d).join(";")}|${(av.foulees || []).join()}|${AV.foulees.join()}|${AV.vaincus.length}|${heros?.r},${heros?.c}|${AV.tours}|${AV.ramasses.join(";")}|${(AV.survol || []).join(",")}|${state.islands.map(is => `${is.id}:${is.cells.join(";")}`).join("/")}` : null;
         if (actuel && actuel.parent && actuel.userData.cle === cle) return;
         if (actuel) { disposeKayKitObjects([actuel]); kaykit3D.aventureCalque = null; }
         if (!av || !AV) { avDecorRetirer(); return; }
@@ -1550,6 +1856,11 @@
           is.cells.forEach(([r, c], i) => calque.add(avFentes(r, c, (is.id + i) % 4, brulante)));
         });
         avMoulins().forEach(([ile, p]) => calque.add(avRoueMoulin(ile, p)));
+        avVents().forEach(v => {
+          const visee = !av.duel && !!v.girouette && AV.survol?.[0] === v.girouette[0] && AV.survol?.[1] === v.girouette[1];
+          calque.add(avCouloir(v, visee));
+          if (v.girouette) calque.add(avMancheAAir(v, !av.duel && avGirouetteActive(v), !av.duel));
+        });
         if (!av.duel) {
           Object.keys(avRegion().ponts).forEach(k => {
             const ile = avIleDeCle(k);
@@ -1898,7 +2209,7 @@
           version: 1, region: region.id, heros: depart.heros,
           pos: depart.pos || null, iles: depart.iles || [], sac: depart.sac || [], ramasses: depart.ramasses || [],
           vaincus: depart.vaincus || [], compagnons: depart.compagnons || [], rivaux: depart.rivaux || null,
-          rencontre: depart.rencontre || null, brises: depart.brises || [], tombees: depart.tombees || [], foulees: depart.foulees || [],
+          rencontre: depart.rencontre || null, brises: depart.brises || [], tombees: depart.tombees || [], vents: depart.vents || {}, foulees: depart.foulees || [],
           tours: depart.tours ?? region.preparation.tours + ([depart.heros, ...(depart.compagnons || []).map(g => g.modele)].includes("hero1") ? 1 : 0),
           defaites: depart.defaites || 0, halte: depart.halte || null, fini: !!depart.fini, piste: []
         };

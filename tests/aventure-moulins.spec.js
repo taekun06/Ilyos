@@ -65,7 +65,7 @@ test('aventure solo · Les Moulins du Ciel, îles qui tournent', async ({ page }
   await page.evaluate(() => ILYOS_AVENTURE.terminerDuel(true));
   await clic(2, 9);
   expect((await etat()).heros).toEqual([2, 9]);
-  await clic(3, 5);
-  await page.waitForSelector('#avVoile [data-av="rester"]', { timeout: 10000 });
+  await page.evaluate(() => ILYOS_AVENTURE.clic(3, 5));
+  await page.waitForFunction(() => ILYOS_AVENTURE.etat().region === 'vents' && !ILYOS_AVENTURE.etat().occupe, null, { timeout: 15000 });
   expect(erreurs).toEqual([]);
 });
