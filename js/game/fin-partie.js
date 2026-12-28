@@ -208,7 +208,7 @@
 
         let boucles = 0;
         try { boucles = Object.keys(bouclesLireProgres()).length; } catch (_) { }
-        const totalBoucles = (typeof BOUCLES_NIVEAUX !== "undefined" && BOUCLES_NIVEAUX.length) || 0;
+        const totalBoucles = (typeof BOUCLES_SANCTUAIRES !== "undefined" && BOUCLES_SANCTUAIRES.length) || 0;
         if (totalBoucles) liste.push({ ic: "↻", nom: "Boucles", fait: boucles >= totalBoucles,
           texte: boucles ? `${boucles} sanctuaire${boucles > 1 ? "s" : ""} sur ${totalBoucles}` : "Jamais essayé",
           avance: boucles / totalBoucles });
