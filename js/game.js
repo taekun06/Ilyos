@@ -11852,7 +11852,7 @@
         if (!joints.length) return;
         // Une seule géométrie fusionnée par île, libérée avec le groupe (ilyosTransient).
         const boite = new THREE.BoxGeometry(1, 1, 1).toNonIndexed();
-        const bp = boite.attributes.position.array, bn = boite.attributes.normal.array, bu = boite.attributes.uv.array;
+        const bp = boite.attributes.position.array, bu = boite.attributes.uv.array;
         const n = bp.length / 3;
         const pos = new Float32Array(joints.length * n * 3), nor = new Float32Array(joints.length * n * 3), uv = new Float32Array(joints.length * n * 2);
         joints.forEach(([x, z, lx, lz], i) => {
@@ -11861,7 +11861,9 @@
             pos[o] = x + bp[k * 3] * lx;
             pos[o + 1] = haut - epaisseur / 2 + bp[k * 3 + 1] * epaisseur;
             pos[o + 2] = z + bp[k * 3 + 2] * lz;
-            nor[o] = bn[k * 3]; nor[o + 1] = bn[k * 3 + 1]; nor[o + 2] = bn[k * 3 + 2];
+            // Tout éclairé comme le dessus : le flanc qui affleure sur l'arrondi des
+            // plaques ressortait en fine ligne sombre pointillée (vu après une magie).
+            nor[o + 1] = 1;
             uv[(i * n + k) * 2] = bu[k * 2]; uv[(i * n + k) * 2 + 1] = bu[k * 2 + 1];
           }
         });
