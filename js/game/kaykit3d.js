@@ -3270,6 +3270,9 @@
             blending: THREE.AdditiveBlending, fog: false, toneMapped: false
           }));
           cloud.name = name;
+          // Le champ proche flotte aussi AU-DESSUS du plateau : il reste dessiné
+          // en direct, jamais dans le ciel gardé (kaykitCielMemoirePreparer).
+          if (name.includes("-near-")) cloud.userData.cielDevantPlateau = true;
           cloud.renderOrder = -870;
           cloud.frustumCulled = false;
           parent.add(cloud);
@@ -4066,6 +4069,51 @@
 
       /* fusion : false pour les couronnes translucides (fantômes) — réunir
          leurs pièces changerait l'ordre de mélange de la transparence. */
+      /* SYMBOLES DES COULEURS (mode daltonien) : une forme par
+         rang de couleur des énigmes, pour lire couronne, trône et Gardien sans
+         la teinte. Formes pleines, lisibles de loin : ● ▲ ■ ◆ ★ ✚. */
+      function ilyosRangDeTeinte(teinte) {
+        if (!Number.isFinite(teinte) || typeof PUZZLE_SCEAU_COLORS === "undefined") return null;
+        const entree = Object.entries(PUZZLE_SCEAU_COLORS).find(([, v]) => v === teinte);
+        return entree ? Number(entree[0]) : null;
+      }
+      function kaykitSymboleGeometrie(rang) {
+        return kaykitGeometry(`symbole-rang-${rang}`, () => {
+          switch (rang) {
+            case 1: return new THREE.SphereGeometry(.5, 16, 12);
+            case 2: { const g = new THREE.ConeGeometry(.58, .95, 3); g.rotateY(Math.PI / 6); return g; }
+            case 3: return new THREE.BoxGeometry(.82, .82, .82);
+            case 4: { const g = new THREE.OctahedronGeometry(.62); g.scale(1, 1.25, .8); return g; }
+            case 5: {
+              const forme = new THREE.Shape();
+              for (let i = 0; i < 10; i++) {
+                const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? .27 : .62;
+                i ? forme.lineTo(Math.cos(a) * r, Math.sin(a) * r) : forme.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+              }
+              const g = new THREE.ExtrudeGeometry(forme, { depth: .32, bevelEnabled: false });
+              g.translate(0, 0, -.16);
+              return g;
+            }
+            default: {
+              const forme = new THREE.Shape();
+              const b = .2, l = .58;
+              [[-b, l], [b, l], [b, b], [l, b], [l, -b], [b, -b], [b, -l], [-b, -l], [-b, -b], [-l, -b], [-l, b], [-b, b]]
+                .forEach(([x, y], i) => i ? forme.lineTo(x, y) : forme.moveTo(x, y));
+              const g = new THREE.ExtrudeGeometry(forme, { depth: .32, bevelEnabled: false });
+              g.translate(0, 0, -.16);
+              return g;
+            }
+          }
+        });
+      }
+      function kaykitSymboleRang(rang, materiau, taille) {
+        const m = new THREE.Mesh(kaykitSymboleGeometrie(rang), materiau);
+        m.scale.setScalar(taille);
+        m.castShadow = false;
+        m.userData.symboleRang = rang;
+        return m;
+      }
+
       function makeCrown(teinte = null, { fusion = true } = {}) {
         const group = new THREE.Group();
         /* Couronne DE COULEUR (énigmes des six couleurs) : l'or reste, le
@@ -4131,8 +4179,11 @@
           }
         }
 
-        const jewel = new THREE.Mesh(kaykitGeometry("crown-jewel-v3", () => new THREE.IcosahedronGeometry(.095, 0)), ruby);
-        jewel.position.y = .47; jewel.scale.y = 1.25; jewel.castShadow = true; group.add(jewel);
+        const rangSymbole = aTeinte && ilyosDaltonienSymboles() ? ilyosRangDeTeinte(teinte) : null;
+        const jewel = rangSymbole
+          ? kaykitSymboleRang(rangSymbole, ruby, .3)
+          : new THREE.Mesh(kaykitGeometry("crown-jewel-v3", () => new THREE.IcosahedronGeometry(.095, 0)), ruby);
+        jewel.position.y = rangSymbole ? .6 : .47; if (!rangSymbole) jewel.scale.y = 1.25; jewel.castShadow = true; group.add(jewel);
         const jewelLight = new THREE.PointLight(aTeinte ? teinte : 0xff4d6a, .55, 1.1, 2);
         jewelLight.position.y = .47; group.add(jewelLight);
 
@@ -4802,7 +4853,7 @@
 
         if (state?.phase === "PLACE_ISLAND") {
           const valid = isValidPlacement(r, c);
-          return { kind: valid ? "place" : "invalid", actionable: valid, color: valid ? 0x16f29a : 0xff2948, label: valid ? "POSER L’ÎLE ICI" : "POSE IMPOSSIBLE" };
+          return { kind: valid ? "place" : "invalid", actionable: valid, color: ilyosCouleurVerdict(valid, 0x16f29a, 0xff2948), label: valid ? "POSER L’ÎLE ICI" : "POSE IMPOSSIBLE" };
         }
         if (state?.phase === "PLACE_SPAWN") {
           const allowed = classes?.contains("spawn-choice");
@@ -7728,7 +7779,11 @@
           const image = objet.material.map?.image;
           cle = cle || image?.currentSrc || image?.src || objet.material.map?.uuid || `couleur-${objet.material.color?.getHex?.()}`;
           if (!paquets.has(cle)) paquets.set(cle, { materiau: objet.material, morceaux: [] });
-          const morceau = g.index ? g.toNonIndexed() : g.clone();
+          // Les indices sont GARDÉS : dépliée (toNonIndexed), la géométrie
+          // d'un hameau passait à ~115 000 sommets, chacun calculé par la
+          // carte graphique à chaque image, contre ~3 fois moins indexée.
+          // Mêmes triangles, dans le même ordre : l'image ne change pas.
+          const morceau = g.clone();
           morceau.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse, objet.matrixWorld));
           paquets.get(cle).morceaux.push(morceau);
         });
@@ -7736,8 +7791,13 @@
         paquets.forEach(({ materiau, morceaux }, cle) => {
           const total = morceaux.reduce((n, m) => n + m.attributes.position.count, 0);
           const tampons = { position: new Float32Array(total * 3), normal: new Float32Array(total * 3), uv: new Float32Array(total * 2) };
-          let decalage = 0;
+          const totalIndices = morceaux.reduce((n, m) => n + (m.index ? m.index.count : m.attributes.position.count), 0);
+          const indices = total > 65535 ? new Uint32Array(totalIndices) : new Uint16Array(totalIndices);
+          let decalage = 0, decalageIndices = 0;
           morceaux.forEach(m => {
+            const n = m.index ? m.index.count : m.attributes.position.count;
+            for (let i = 0; i < n; i++) indices[decalageIndices + i] = decalage + (m.index ? m.index.getX(i) : i);
+            decalageIndices += n;
             ["position", "normal", "uv"].forEach(nom => {
               const attr = m.attributes[nom];
               const taille = nom === "uv" ? 2 : 3;
@@ -7754,6 +7814,7 @@
           geometrie.setAttribute("position", new THREE.BufferAttribute(tampons.position, 3));
           geometrie.setAttribute("normal", new THREE.BufferAttribute(tampons.normal, 3));
           geometrie.setAttribute("uv", new THREE.BufferAttribute(tampons.uv, 2));
+          geometrie.setIndex(new THREE.BufferAttribute(indices, 1));
           geometrie.computeBoundingSphere();
           geometrie.userData.ilyosTransient = true;
           const mat = materiau.clone();
@@ -8555,8 +8616,8 @@
         // fx-push/fx-move pilotaient un anneau de "validation" affiché après coup, une
         // fois le déplacement/la poussée terminés — retiré : plus aucune trace visuelle
         // au sol une fois l'action jouée (voir le bloc resultRing, supprimé plus bas).
-        if (!placementGhostActive && classList.contains("preview-invalid")) { color = 0xff2948; fillOpacity = .64; kind = "invalid"; size = .90 }
-        else if (!placementGhostActive && classList.contains("preview-valid")) { color = 0x18ef91; fillOpacity = .62; kind = "place"; size = .90 }
+        if (!placementGhostActive && classList.contains("preview-invalid")) { color = ilyosCouleurVerdict(false, 0x18ef91, 0xff2948); fillOpacity = .64; kind = "invalid"; size = .90 }
+        else if (!placementGhostActive && classList.contains("preview-valid")) { color = ilyosCouleurVerdict(true, 0x18ef91, 0xff2948); fillOpacity = .62; kind = "place"; size = .90 }
         else if (!magicGhostActive && (classList.contains("magic-valid") || classList.contains("magic-selected-island"))) { color = 0xb930ff; fillOpacity = .58; lineOpacity = 1; kind = "magic"; size = .90 }
         else if (!magicGhostActive && classList.contains("magic-invalid")) { color = 0xff4058; fillOpacity = .52; kind = "invalid"; size = .90 }
         // Le gardien sélectionné (selected-character) n'a plus de marqueur au sol : il
@@ -11487,7 +11548,7 @@
         const cells = (island?.cells || []).slice();
         if (!cells.length) return group;
 
-        const previewColor = previewMode === "magic" ? (valid ? 0xb768ff : 0xff3158) : (valid ? 0x20f39a : 0xff2c4c);
+        const previewColor = previewMode === "magic" ? (valid ? 0xb768ff : ilyosCouleurVerdict(false, 0xb768ff, 0xff3158)) : ilyosCouleurVerdict(valid, 0x20f39a, 0xff2c4c);
         const previewAccent = new THREE.Color(previewColor);
         // Le ghost de pose d'île doit rester "léger" (lisible sans écraser le
         // plateau) ; la rotation magique garde son opacité d'origine, inchangée.
@@ -12551,6 +12612,29 @@
         aRetirer.forEach(o => o.parent?.remove(o));
       }
 
+      let kaykitSymboleOrMat = null;
+      function kaykitSymboleBouclier(modele, rang) {
+        let bouclier = null;
+        modele.traverse(o => { if (!bouclier && o.isMesh && !o.isSkinnedMesh && /shield/i.test(o.name || "")) bouclier = o; });
+        if (!bouclier?.geometry) return;
+        if (!kaykitSymboleOrMat) kaykitSymboleOrMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0xf2c75a).convertSRGBToLinear(), metalness: .55, roughness: .35, emissive: new THREE.Color(0x6a4a10), emissiveIntensity: .35 });
+        bouclier.geometry.computeBoundingBox();
+        const boite = bouclier.geometry.boundingBox, centre = boite.getCenter(new THREE.Vector3()), taille = boite.getSize(new THREE.Vector3());
+        const axes = ["x", "y", "z"];
+        const fin = axes.reduce((a, b) => taille[a] <= taille[b] ? a : b);
+        const autres = axes.filter(a => a !== fin);
+        const echelle = .42 * Math.min(taille[autres[0]], taille[autres[1]]);
+        [1, -1].forEach(sens => {
+          const s = kaykitSymboleRang(rang, kaykitSymboleOrMat, echelle);
+          s.position.copy(centre);
+          s.position[fin] += sens * (taille[fin] / 2 + echelle * .12);
+          if (fin === "x") s.rotation.y = Math.PI / 2;
+          if (fin === "y") s.rotation.x = Math.PI / 2;
+          s.scale[fin === "x" ? "z" : fin === "y" ? "z" : "z"] *= .35;
+          bouclier.add(s);
+        });
+      }
+
       function createCharacterVisual(character, index) {
         const playerId = proprietaireGardien(character) ?? 0;
         const assetKey = resolveHeroAssetKey(character, index);
@@ -12594,6 +12678,11 @@
           });
           child.material = Array.isArray(child.material) ? cloned : cloned[0];
         });
+
+        // Mode daltonien : la forme de sa couleur, dorée, sur les
+        // deux faces du bouclier (Gardiens teints des énigmes).
+        const rangBouclier = ilyosDaltonienSymboles() && !usesFallback ? ilyosRangDeTeinte(character.teinte) : null;
+        if (rangBouclier) kaykitSymboleBouclier(wrapper, rangBouclier);
 
         const seed = kaykitHash("hero-anim", character.id, assetKey, playerId);
         const animator = (clips.length && ANIM())
@@ -15090,6 +15179,165 @@
         return false;
       }
 
+      /* CIEL MIS EN MÉMOIRE — mesuré le 28/12 (téléphone simulé, densité 1,5) :
+         le ciel (dôme, bande, deux nappes de nuages, horizon, poussières) coûte
+         plus de la moitié de chaque image, alors qu'il ne change presque pas
+         tant que la caméra est immobile : seules ses dérives très lentes
+         (≈ 2 px/s au plus) le font bouger.
+
+         Caméra immobile, il est donc dessiné à part dans une image gardée
+         (même taille, même encodage), recopiée telle quelle au fond de chaque
+         image, et redessiné au plus tard toutes les KAYKIT_CIEL_MEMOIRE_MS :
+         la dérive avance alors par pas de moins d'un demi-pixel. Le reste de
+         la scène est dessiné par-dessus comme avant. Seules les poussières
+         proches passent devant le plateau : elles restent dessinées en direct
+         (userData.cielDevantPlateau) ; tout le reste du ciel est derrière lui,
+         qui en recouvre donc les mêmes pixels qu'avant.
+
+         Dès que la caméra, la taille, la brume ou un matériau du ciel change
+         (cinématique, secousse, recentrage, ambiance de fin), on revient au
+         dessin direct de toutes les couches, image par image.
+         window.ILYOS_SANS_CIEL_MEMOIRE = true coupe la mise en mémoire. */
+      const KAYKIT_CIEL_MEMOIRE_MS = 250;
+      const KAYKIT_CIEL_CALQUE = 31;
+      const kaykitCielMemoire = {
+        renderer: null, cible: null, quad: null, signature: "", stable: false, date: 0,
+        largeur: 0, hauteur: 0, taille: null
+      };
+
+      function kaykitCielSignature(renderer, scene, camera, ciel) {
+        const parts = [];
+        const taille = kaykitCielMemoire.taille || (kaykitCielMemoire.taille = new THREE.Vector2());
+        renderer.getDrawingBufferSize(taille);
+        parts.push(taille.x, taille.y);
+        camera.updateMatrixWorld();
+        parts.push(...camera.matrixWorld.elements, ...camera.projectionMatrix.elements);
+        const brume = scene.fog;
+        if (brume) parts.push(brume.color.getHex(), brume.near, brume.far, brume.density);
+        const valeur = v => {
+          if (v == null) return "";
+          if (typeof v === "number" || typeof v === "boolean") return v;
+          if (v.isColor) return v.getHex();
+          if (v.isTexture) return v.uuid + ":" + v.version;
+          if (v.isVector2) return v.x + "," + v.y;
+          if (v.isVector3) return v.x + "," + v.y + "," + v.z;
+          if (v.isVector4) return v.x + "," + v.y + "," + v.z + "," + v.w;
+          return "?";
+        };
+        const visite = (o, visible) => {
+          const vu = visible && o.visible;
+          const m = o.material;
+          if (m && !Array.isArray(m)) {
+            parts.push(vu, m.uuid, m.version, m.opacity, valeur(m.color), valeur(m.map), m.size);
+            if (m.uniforms) for (const nom in m.uniforms) if (nom !== "temps") parts.push(valeur(m.uniforms[nom].value));
+          } else if (m) parts.push("multi");
+          for (const enfant of o.children) visite(enfant, vu);
+        };
+        visite(ciel, true);
+        return parts.join("|");
+      }
+
+      function kaykitCielMemoireCreer(renderer) {
+        const M = kaykitCielMemoire;
+        if (M.renderer === renderer && M.cible) return;
+        M.cible?.dispose();
+        M.quad?.geometry.dispose();
+        M.quad?.material.dispose();
+        // Multiéchantillonnée comme la cible de la scène (kaykitBloomEnsure) :
+        // les bords des poussières et des nappes gardent leur anticrénelage.
+        const options = {
+          minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter,
+          format: THREE.RGBAFormat, depthBuffer: false, stencilBuffer: false, generateMipmaps: false
+        };
+        const multi = !!(renderer.capabilities.isWebGL2 && THREE.WebGLMultisampleRenderTarget);
+        M.cible = multi ? new THREE.WebGLMultisampleRenderTarget(2, 2, options) : new THREE.WebGLRenderTarget(2, 2, options);
+        if (multi) M.cible.samples = 4;
+        M.cible.texture.encoding = renderer.outputEncoding;
+        // Recopie brute du texel : ni encodage, ni tonalité, ni brume (un
+        // ShaderMaterial n'en ajoute aucun) — le pixel gardé est le pixel peint.
+        M.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+          uniforms: { tCiel: { value: M.cible.texture } },
+          vertexShader: "varying vec2 vUv;\nvoid main() {\n  vUv = uv;\n  gl_Position = vec4(position.xy, 0.0, 1.0);\n}",
+          fragmentShader: "uniform sampler2D tCiel;\nvarying vec2 vUv;\nvoid main() {\n  gl_FragColor = texture2D(tCiel, vUv);\n}",
+          depthTest: false, depthWrite: false, transparent: false
+        }));
+        M.quad.name = "ilyos-ciel-memoire";
+        M.quad.renderOrder = -1000;     // la place du dôme : tout premier
+        M.quad.frustumCulled = false;
+        M.quad.visible = false;
+        M.renderer = renderer;
+        M.largeur = M.hauteur = 0;
+        M.stable = false;
+      }
+
+      /* Prépare l'image : retourne une fonction de remise en état (ciel de
+         nouveau visible) quand le ciel gardé remplace ses couches, sinon null. */
+      function kaykitCielMemoirePreparer(renderer, scene, camera, maintenant) {
+        const ciel = kaykit3D?.skyGroup;
+        const M = kaykitCielMemoire;
+        if (window.ILYOS_SANS_CIEL_MEMOIRE || !ciel?.parent || !ciel.visible || kaykitCinematique) {
+          M.stable = false; M.signature = "";
+          return null;
+        }
+        const signature = kaykitCielSignature(renderer, scene, camera, ciel);
+        if (signature !== M.signature) {
+          // Quelque chose a bougé : dessin direct, et l'on attend une image
+          // identique à la précédente avant de garder le ciel.
+          M.signature = signature;
+          M.stable = false;
+          return null;
+        }
+        kaykitCielMemoireCreer(renderer);
+        if (M.quad.parent !== scene) scene.add(M.quad);
+        const taille = M.taille;
+        if (M.largeur !== taille.x || M.hauteur !== taille.y) {
+          M.cible.setSize(taille.x, taille.y);
+          M.largeur = taille.x; M.hauteur = taille.y;
+          M.stable = false;
+        }
+        if (!M.stable || maintenant - M.date >= KAYKIT_CIEL_MEMOIRE_MS) {
+          // Seul le ciel est dessiné : la caméra ne voit, le temps de ce
+          // dessin, que le calque KAYKIT_CIEL_CALQUE, ouvert au ciel et à
+          // TOUTES les lumières, pour que les programmes de rendu soient
+          // exactement les mêmes (le nombre de lumières en fait partie). Un
+          // calque n'écarte que l'objet lui-même, jamais ses enfants. La carte
+          // d'ombre n'est pas recalculée sur cette scène incomplète.
+          const calques = [];
+          const ouvrir = o => { calques.push(o, o.layers.mask); o.layers.enable(KAYKIT_CIEL_CALQUE); };
+          const ouvrirCiel = o => {
+            if (o.userData.cielDevantPlateau) return;
+            ouvrir(o);
+            o.children.forEach(ouvrirCiel);
+          };
+          ouvrirCiel(ciel);
+          scene.traverse(o => { if (o.isLight) ouvrir(o); });
+          const masqueCamera = camera.layers.mask;
+          camera.layers.set(KAYKIT_CIEL_CALQUE);
+          const ombre = renderer.shadowMap;
+          const ombreAuto = ombre.autoUpdate, ombreDemandee = ombre.needsUpdate;
+          const cibleAvant = renderer.getRenderTarget();
+          ombre.autoUpdate = false; ombre.needsUpdate = false;
+          try {
+            renderer.setRenderTarget(M.cible);
+            renderer.clear();
+            renderer.render(scene, camera);
+          } finally {
+            renderer.setRenderTarget(cibleAvant);
+            ombre.autoUpdate = ombreAuto; ombre.needsUpdate = ombreDemandee;
+            camera.layers.mask = masqueCamera;
+            for (let i = 0; i < calques.length; i += 2) calques[i].layers.mask = calques[i + 1];
+          }
+          M.date = maintenant;
+          M.stable = true;
+        }
+        // Couches gardées masquées ; celles qui passent devant le plateau
+        // restent dessinées en direct, à leur place habituelle.
+        const caches = ciel.children.filter(o => o.visible && !o.userData.cielDevantPlateau);
+        caches.forEach(o => { o.visible = false; });
+        M.quad.visible = true;
+        return () => { caches.forEach(o => { o.visible = true; }); M.quad.visible = false; };
+      }
+
       function animateKayKit3D(frameTime = performance.now()) {
         if (!kaykit3D || kaykit3D.disposed) return;
         requestAnimationFrame(animateKayKit3D);
@@ -15230,14 +15478,17 @@
         // interactions retrouvent leurs valeurs d'origine après chaque rendu.
         const restoreVisuals = window.ILYOS_VISUAL_EDITOR?.apply(kaykit3D);
         const retirerChoc = kaykitAppliquerChoc(frameNow);
+        let rendreCiel = null;
         try {
           kaykitStabiliserLumieresPonctuelles();
           kaykitPreparerOmbres(frameNow);
+          rendreCiel = kaykitCielMemoirePreparer(kaykit3D.renderer, kaykit3D.scene, kaykit3D.camera, frameNow);
           if (!kaykitRenderAvecBloom(kaykit3D.renderer, kaykit3D.scene, kaykit3D.camera)) {
             kaykit3D.renderer.setRenderTarget(null);
             kaykit3D.renderer.render(kaykit3D.scene, kaykit3D.camera);
           }
         } finally {
+          rendreCiel?.();
           retirerChoc?.();
           restoreVisuals?.();
         }
