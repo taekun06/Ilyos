@@ -43,9 +43,8 @@ async function main() {
       const rapport = await page.evaluate(s => ILYOS_BENCH.plan(s, { tempsMaxMs: 5000 }), spec);
       // 4 ripostes, jusqu'à 6 quand d'autres idées ont une place réservée
       // (plannerReserverAutresIdees) : le coût reste borné.
-      // Les voisins du meilleur plan s'ajoutent aux finalistes, sans les remplacer.
-      const ripostes = rapport.anticipation.examines - (rapport.anticipation.voisinsExamines || 0);
-      assert.ok(ripostes >= 4 && ripostes <= 6, `nombre de ripostes hors bornes : ${ripostes}`);
+      assert.ok(rapport.anticipation.examines >= 4 && rapport.anticipation.examines <= 6,
+        `nombre de ripostes hors bornes : ${rapport.anticipation.examines}`);
       assert.ok(new Set(rapport.finalistes.slice(0, 4).map(f => f.plan.join(','))).size > 1,
         'les variantes de pose masquent encore les autres continuations');
       const examines = rapport.anticipation.plansExamines || [];

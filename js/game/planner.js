@@ -206,8 +206,6 @@
         // La riposte jouée remplace l'estimation du péril d'une couronne au sol.
         riposteRemplacePeril: 1,
         riposteRemplaceExpose: 0,
-        // Voisins du meilleur plan après riposte, examinés à leur tour (0 = aucun).
-        voisinsRiposte: 0,
         /* Caches du planner, en masque (voir plannerCacheActif). 0 les
            contourne tous : calcul lent mais sans mémoire, qui sert de
            référence pour vérifier qu'un cache ne change aucun résultat. */
@@ -4245,7 +4243,6 @@
           // Finalistes triés, prêts pour l'anticipation adverse (V3).
           finalistes,
           finalistesARiposter: finalistes.aExaminer || PLAN_RIPOSTE.finalistes,
-          terminaux: PLAN_POIDS.voisinsRiposte > 0 ? terminaux : null,
           releveCandidats,
           /* Conservés pour la décomposition de score de l'autopsie. Hors
              autopsie ils restent nuls : garder des clones d'état complets à
@@ -4606,36 +4603,6 @@
             robustesse: yield* plannerEvaluerRobustesseEtapes(noeud, playerId, tempsRiposte())
           });
         }
-        /* AUTOUR DU MEILLEUR. Les finalistes sont choisis sur leur note AVANT
-           riposte. Une fois connu celui qui y résiste le mieux, on examine ses
-           voisins déjà explorés : le même plan arrêté plus tôt, prolongé d'un
-           geste, ou au dernier geste différent. */
-        let voisinsExamines = 0;
-        if (PLAN_POIDS.voisinsRiposte > 0 && principal.terminaux) {
-          const connus = new Set(examines.map(e => e.noeud));
-          const tete = [...examines].sort((a, b) =>
-            (b.noeud.prioriteDefense || 0) - (a.noeud.prioriteDefense || 0)
-            || b.robustesse.note - a.robustesse.note)[0].noeud.plan;
-          const commun = plan => {
-            let n = 0;
-            while (n < plan.length && n < tete.length && plan[n] === tete[n]) n++;
-            return n;
-          };
-          const voisins = principal.terminaux.filter(noeud => {
-            if (connus.has(noeud)) return false;
-            const n = commun(noeud.plan);
-            return n === noeud.plan.length
-              || (n >= tete.length - 1 && noeud.plan.length <= n + 1);
-          }).sort((a, b) => b.note - a.note).slice(0, PLAN_POIDS.voisinsRiposte);
-          for (const noeud of voisins) {
-            if (plannerHorloge() > echeanceTour) break;
-            examines.push({
-              noeud, robustesse: yield* plannerEvaluerRobustesseEtapes(noeud, playerId, tempsRiposte())
-            });
-          }
-          voisinsExamines = examines.length - connus.size;
-        }
-        principal.terminaux = null;
         // Un supplément borné pour les seuls finalistes en situation critique.
         // Une réponse déjà trouvée reste une menace même si la seconde
         // recherche, bornée elle aussi, ne la retrouve pas.
@@ -4690,7 +4657,6 @@
         principal.empreinteAttendue = strategicStateFingerprint(retenu.noeud.etat);
         principal.anticipation = {
           examines: examines.length,
-          voisinsExamines,
           dureeMs: Math.round(dureeRiposte),
           noteFinTour: Math.round(retenu.noeud.note),
           noteRobuste: Math.round(retenu.robustesse.note),
@@ -4815,7 +4781,7 @@
          seuls le plan et ses chiffres traversent. */
       function moteurRapportLeger(rapport) {
         if (!rapport) return null;
-        const { finalistes, terminaux, releveCandidats, etatDepart, etatRetenu, ...leger } = rapport;
+        const { finalistes, releveCandidats, etatDepart, etatRetenu, ...leger } = rapport;
         return leger;
       }
 
