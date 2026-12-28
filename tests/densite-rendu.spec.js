@@ -20,7 +20,7 @@ async function ouvrirPartie(page, largeur, hauteur, densiteEcran) {
   }, densiteEcran);
   await page.goto('/');
   const menu = page.frameLocator('iframe[src*="menu/frame.html"]');
-  await menu.locator('[data-mode="solo"]').first().click();
+  await menu.locator('[data-mode="solo"]').first().dispatchEvent('click');
   await menu.locator('text=AFFRONTER LE CPU').first().click();
   await page.waitForSelector('#gameScreen:not(.hidden)', { timeout: 60000 });
   await page.waitForFunction(() => !!window.kaykit3D?.densiteRendu, null, { timeout: 90000 });

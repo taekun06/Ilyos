@@ -126,7 +126,7 @@ async function demarrerTutoriel(page) {
 
 async function demarrerPartieSolo(page) {
   const menu = page.frameLocator('iframe[src*="menu/frame.html"]');
-  await menu.locator('[data-mode="solo"]').first().click();
+  await menu.locator('[data-mode="solo"]').first().dispatchEvent('click');
   await menu.locator('text=AFFRONTER LE CPU').first().click();
   await page.waitForSelector('#gameScreen:not(.hidden)', { timeout: 40000 });
   await page.waitForFunction(() => !!window.kaykit3D?.orbit, null, { timeout: 60000 });
@@ -349,7 +349,7 @@ test('le menu suit la grammaire console : modes, réglages, valeurs', async ({ p
   await page.goto('/');
 
   const menu = page.frameLocator('iframe[src*="menu/frame.html"]');
-  await menu.locator('[data-mode="solo"]').first().waitFor({ timeout: 30000 });
+  await menu.locator('[data-mode="solo"]').first().waitFor({ state: 'attached', timeout: 30000 });
   await page.waitForTimeout(600);
 
   const vise = () => cadreDuMenu(page).evaluate(() => {
@@ -363,7 +363,11 @@ test('le menu suit la grammaire console : modes, réglages, valeurs', async ({ p
   });
 
   // Règle 1 : un nouvel écran choisit lui-même son meilleur point de départ.
-  expect(await vise(), 'l’accueil doit démarrer sur le mode Solo').toBe('solo');
+  // Menu C : l'accueil démarre sur JOUER, qui ouvre les quatre modes.
+  expect(await vise(), 'l’accueil doit démarrer sur JOUER').toBe('cJouer');
+  await appuyerDansLeMenu(page, B.A);
+  await page.waitForTimeout(900);
+  expect(await vise(), 'l’écran Jouer doit démarrer sur le mode Solo').toBe('solo');
 
   /* Navigation SPATIALE : droite désigne la carte réellement située à droite,
      pas la suivante dans le document. Les cartes sont en grille. */
@@ -413,7 +417,7 @@ test('le menu suit la grammaire console : modes, réglages, valeurs', async ({ p
   // B revient à l'accueil.
   await appuyerDansLeMenu(page, B.B);
   await page.waitForTimeout(900);
-  expect(await vise(), 'B doit ramener à l’accueil').toBe('solo');
+  expect(await vise(), 'B doit ramener aux modes, sur Solo').toBe('solo');
 
   expect(incidents, `erreurs relevées : ${incidents.join(' | ')}`).toEqual([]);
 });

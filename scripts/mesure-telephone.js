@@ -179,7 +179,7 @@ async function chargement(navigateur, devices) {
   await phase('menu', null);
   const solo = async page => {
     const menu = page.frameLocator('iframe[src*="menu/frame.html"]');
-    await menu.locator('[data-mode="solo"]').first().click();
+    await menu.locator('[data-mode="solo"]').first().dispatchEvent('click');
     await page.waitForTimeout(1500);
     await menu.locator('text=AFFRONTER LE CPU').first().click();
     await page.waitForSelector('#gameScreen:not(.hidden)', { timeout: 60000 });

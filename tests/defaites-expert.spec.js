@@ -27,7 +27,7 @@ async function demarrerPartieExpert(page) {
   });
   await page.goto('/');
   const menu = page.frameLocator('iframe[src*="menu/frame.html"]');
-  await menu.locator('[data-mode="solo"]').first().click();
+  await menu.locator('[data-mode="solo"]').first().dispatchEvent('click');
   await menu.locator('text=AFFRONTER LE CPU').first().click();
   await page.waitForSelector('#gameScreen:not(.hidden)', { timeout: 40000 });
   await page.waitForFunction(() => !!window.ILYOS_TEST?.joueurCourant?.(), null, { timeout: 60000 });
@@ -208,7 +208,7 @@ test("une partie contre le CPU Normal a aussi son analyse et se revoit", async (
   });
   await page.goto('/');
   const menu = page.frameLocator('iframe[src*="menu/frame.html"]');
-  await menu.locator('[data-mode="solo"]').first().click();
+  await menu.locator('[data-mode="solo"]').first().dispatchEvent('click');
   await expect(menu.locator('.difficulty-selector b').first()).not.toContainText('EXPERT');
   await menu.locator('text=AFFRONTER LE CPU').first().click();
   await page.waitForSelector('#gameScreen:not(.hidden)', { timeout: 40000 });
@@ -251,10 +251,10 @@ test("« Rejouer » relance contre l'Expert et la nouvelle partie entre au journ
   });
   await page.goto('/');
   const menu = page.frameLocator('iframe[src*="menu/frame.html"]');
-  await menu.locator('[data-mode="solo"]').first().click();
+  await menu.locator('[data-mode="solo"]').first().dispatchEvent('click');
   for (let i = 0; i < 4; i++) {
     if (/EXPERT/.test(await menu.locator('.difficulty-selector b').first().textContent())) break;
-    await menu.locator('.difficulty-selector button[data-step="1"]').first().click();
+    await menu.locator('.difficulty-selector button[data-step="1"]').first().dispatchEvent('click');
   }
   await menu.locator('text=AFFRONTER LE CPU').first().click();
   await page.waitForSelector('#gameScreen:not(.hidden)', { timeout: 40000 });

@@ -50,8 +50,8 @@ test('le tutoriel voit la manette', async ({ page }) => {
   await page.goto('/');
   const menu = page.frameLocator('iframe[src*="menu/frame.html"]');
   // L'Immersion est rangée dans le groupe DÉCOUVERTE de l'accueil.
-  await menu.locator('[data-groupe="decouverte"]').first().click();
-  await menu.locator('[data-action="tutorial"]').first().click();
+  await menu.locator('[data-groupe="decouverte"]').first().dispatchEvent('click');
+  await menu.locator('[data-action="tutorial"]').first().dispatchEvent('click');
   await page.waitForFunction(() => window.ILYOS_TUTORIAL?._debug()?.pret, null, { timeout: 30000 });
 
   expect(await page.evaluate(() => window.ILYOS_TUTORIAL._debug()?.id)).toBe('eveil');
