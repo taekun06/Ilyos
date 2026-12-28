@@ -52626,6 +52626,21 @@
           #tutorialLayer .tuto-voice.off{color:#8894b4;}
           #tutorialLayer.boxed .tuto-voice{bottom:calc(14vh + 14px);}
 
+          /* Téléphone : hors des actions et de la pioche. Le coin de FIN DU TOUR,
+             masqué pendant le parcours, accueille la voix et « Recommencer ». */
+          @media (orientation:portrait) and (max-width:820px){
+            html[data-interface-tel] #tutorialLayer:not(.boxed) .tuto-voice{bottom:28px;}
+            html[data-interface-tel] #tutorialLayer.eveil .tuto-quit{left:16px;transform:none;}
+          }
+          @media (orientation:landscape) and (max-height:500px){
+            /* À l'horizontale, la réplique cachait l'île à poser : elle passe en
+               bas, entre ÎLE et la pioche, et « Quitter » sous le portrait rival. */
+            html[data-interface-tel] #tutorialLayer:not(.boxed) .tuto-speech{left:150px;right:180px;width:auto;bottom:14px;transform:none;}
+            html[data-interface-tel] #tutorialLayer .tuto-quit{left:auto;right:14px;top:76px;bottom:auto;transform:none;}
+            html[data-interface-tel] #tutorialLayer:not(.boxed) .tuto-voice{bottom:18px;}
+            html[data-interface-tel] #tutorialLayer .eveil-refaire{bottom:14px;}
+          }
+
           #tutorialLayer .tuto-end{position:absolute;inset:0;z-index:12;display:flex;
             flex-direction:column;align-items:center;justify-content:center;gap:22px;
             background:radial-gradient(circle at 50% 40%,rgba(12,22,48,.9),rgba(6,10,22,.96));
