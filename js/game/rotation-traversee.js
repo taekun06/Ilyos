@@ -39,16 +39,21 @@
         if (depart === "relais") traverseeMiseEnPlaceRelais();
       }
 
-      /* Départ « Relais » : le setup dessiné pour ce but. Tous les gardiens
-         sont déjà en route, partis du village le plus proche d'eux : la
-         première décision est de courir, de couper ou de protéger. */
+      /* Départ « Relais » : un setup dessiné pour chaque arrivée. Tous les
+         gardiens sont déjà en route, partis du village le plus proche d'eux
+         (du plus lointain pour ceux qui ont « passé » le centre) : la première
+         décision est de courir, de couper ou de protéger. */
       function traverseeMiseEnPlaceRelais() {
         if (state.players.length !== 2) return;
-        applyStartingBoardMode("symmetric", "relais");
-        state.rotation.setup = "relais";
+        const setup = traverseeArriveeAdverse() ? "relais" : "relaisCroise";
+        const { characters, passes } = symmetricSetup(setup);
+        const parCamp = characters.length / 2;
+        applyStartingBoardMode("symmetric", setup);
+        state.rotation.setup = setup;
         state.rotation.enRoute = Object.fromEntries(traverseeGardiens().map(g => {
+          const passe = passes.includes(characters.findIndex(x => x.id === g.id) % parCamp);
           const distances = villagesForPlayer(traverseeJoueurDe(g)).map(v => Math.abs(v.r - g.r) + Math.abs(v.c - g.c));
-          return [g.id, distances.indexOf(Math.min(...distances))];
+          return [g.id, distances.indexOf(passe ? Math.max(...distances) : Math.min(...distances))];
         }));
       }
 
@@ -265,7 +270,7 @@
         const manches = state.rotation.manches || TRAVERSEE_MANCHES;
         if (state.turn === 1 && !state.rotation.annonce) {
           state.rotation.annonce = true;
-          setTimeout(() => showToast(`Rotation · Traversée : ${state.rotation.setup === "relais"
+          setTimeout(() => showToast(`Rotation · Traversée : ${state.rotation.setup
             ? "tes coureurs portent déjà la flamme"
             : "fais entrer un gardien dans un de tes villages"}, ${traverseeArriveeAdverse() ? "amène-le dans un village adverse" : "puis amène-le dans ton autre village"}. ${manches} manches.`), 1400);
         } else if (state.round === manches && debutDeManche() && !state.rotation.derniereManche) {
