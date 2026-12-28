@@ -864,8 +864,13 @@
           gagne: bouclesEnCours() ? puzzleGoalReached() : false,
           departs: bouclesEnCours() ? bouclesDeparts().map(d => ({ quoi: d.quoi, r: d.r, c: d.c, cle: d.cle || null })) : [],
           main: state?.players?.[0]?.hand?.map(c => c.action) || [],
-          marques: BOUCLES.groupe ? BOUCLES.groupe.children.map(g => [+g.position.x.toFixed(2), +g.position.y.toFixed(2), +g.position.z.toFixed(2)]) : null,
-          gardiens: kaykit3D ? [...kaykit3D.characterVisuals.values()].map(v => v.wrapper ? [+v.wrapper.position.x.toFixed(2), +v.wrapper.position.y.toFixed(2), +v.wrapper.position.z.toFixed(2)] : null) : null
+          // Pour les tests joués par l'interface : qui est où, et si le plateau attend un geste.
+          phase: state?.phase || null, verrou: !!state?.inputLocked,
+          gardiens: (state?.characters || []).map(ch => ({
+            cle: Object.keys(PUZZLE.charsByKey || {}).find(k => PUZZLE.charsByKey[k] === ch.id) || null, r: ch.r, c: ch.c, porte: characterCarriesCrown(ch.id)
+          })),
+          couronnes: state ? activeArtifacts().map(a => ({ r: a.r, c: a.c, portee: !!a.carrierId })) : [],
+          solution: BOUCLES.def?.solution || []
         }),
         /* Rejoue une boucle de la solution sur la partie EN COURS (tests). */
         jouerBoucle(k) {
