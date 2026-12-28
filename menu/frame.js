@@ -657,9 +657,17 @@
     const champ=ia
       ? `<input class="value editable-value" value="CPU" readonly tabindex="-1" aria-label="${safeText(control.label)} : CPU">`
       : `<input class="value editable-value" data-edit="${control.key}" data-kind="name" maxlength="18" value="${safeText(shown)}" placeholder="NOM" autocomplete="off" spellcheck="false" aria-label="${safeText(control.label)}">`;
-    return `<div class="field editable-field c-nom c-${couleur==='Or'?'or':'vi'}${ia?' c-ia':''}" data-key="${control.key}" data-joueur="${n}"><i></i><div class="control editable-control">${champ}</div><small>${couleur}</small></div>`;
+    const teinte=couleurJoueur(n);
+    return `<div class="field editable-field c-nom c-${couleur==='Or'?'or':'vi'}${ia?' c-ia':''}" data-key="${control.key}" data-joueur="${n}"><i${teinte?` style="background:${teinte}"`:''}></i><div class="control editable-control">${champ}</div><small>${couleur}</small></div>`;
   }
 
+  /* Teintes réelles des joueurs en partie (PLAYER_COLORS de bootstrap.js,
+     et leur variante pour daltoniens) : à 4, J3 est vert et J4 rouge, pas
+     « Or » et « Violet ». */
+  function couleurJoueur(n){
+    let dalto=false; try{ dalto=localStorage.getItem('ilyosDaltonien')==='1'; }catch(_){}
+    return (dalto?['#ddb653','#8052bc','#2fd0ee','#a8322a']:['#ddb653','#8052bc','#62e36b','#e5484d'])[Number(n)-1]||'';
+  }
   function playerNames(mode,controls,values){
     const names=controls.filter(control=>control.editable&&control.kind==='name');
     if(mode==='duel'&&names.length>=2){
@@ -667,7 +675,10 @@
     }
     if(mode==='team'&&names.length>=4){
       const ia=iaDe(values);
-      return `<div class="c-champ c-joueurs"><div class="c-l"><span>Équipes</span></div><div class="c-noms">${nomCarte(names[0],values,'Or')}${nomCarte(names[1],values,'Violet',ia.includes(2))}${nomCarte(names[2],values,'Or',ia.includes(3))}${nomCarte(names[3],values,'Violet',ia.includes(4))}</div></div>`;
+      // Sans villages en diagonale, chacun joue pour soi (memeEquipe, rules-core.js).
+      const eq=values.villages==='team'||values.villages==='teamSimul';
+      const dalto=()=>couleurJoueur(3)==='#2fd0ee';
+      return `<div class="c-champ c-joueurs"><div class="c-l"><span>${eq?'Équipes':'Joueurs'}</span></div><div class="c-noms">${nomCarte(names[0],values,eq?'Équipe or':'Or')}${nomCarte(names[1],values,eq?'Équipe violette':'Violet',ia.includes(2))}${nomCarte(names[2],values,eq?'Équipe or':dalto()?'Cyan':'Vert',ia.includes(3))}${nomCarte(names[3],values,eq?'Équipe violette':dalto()?'Brique':'Rouge',ia.includes(4))}</div></div>`;
     }
     return names.map(control=>editableField(control,values)).join('');
   }
