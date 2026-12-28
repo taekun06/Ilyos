@@ -1,7 +1,7 @@
       /* =====================================================================
          PUZZLES — la collection
 
-         Cinquante-cinq énigmes, de la leçon de poussée aux Cages.
+         Cinquante-six énigmes, de la leçon de poussée aux Boucliers.
          Le moteur vit dans js/game/puzzle.js ; ce fragment ne contient que des données, et leur ORDRE est celui de la campagne :
          « Les Voies d'Ilyos » se joue de haut en bas de ce tableau, pas dans
          l'ordre des identifiants, qui ne dit plus que l'ancienneté.
@@ -4046,6 +4046,72 @@
             {a: "MOVE", who: "B", to: [4, 6]},
             {a: "MOVE", who: "B", to: [5, 5]},
             {a: "PUSH", who: "B", on: [4, 5], force: 2}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LES BOUCLIERS — Acte XVII, les boucliers.
+           Une couronne ne tombe jamais : posée au bord du vide, elle bloque toute
+           poussée dans la file qui la précède. Quatre rivaux campent au bord des îles,
+           trois d'entre eux abrités derrière une couronne. Pour les faire tomber, il
+           faut d'abord tourner les îles pour écarter les couronnes de leur ligne, et
+           garder les cartes POUSSER pour des files de deux.
+           
+           12 = MEILLEURE CONNUE avec cette main (exacte). Faisceaux de 200 000 et
+           300 000 positions : rien sous 12 (recherche exhaustive hors de portée à
+           cause des prises et poses gratuites). Rejouée dans le vrai moteur. */
+        {
+          id: "p62-boucliers",
+          acte: "XVII",
+          principe: "MESURE",
+          verite: "Une couronne ne tombe jamais, et ce qui est derrière elle non plus.",
+          title: "Les boucliers",
+          tagline: "Quatre rivaux au bord du vide, et des couronnes qui les protègent.",
+          brief: "Fais tomber les quatre rivaux hors du plateau.",
+          focus: [5, 5],
+          board: 11,
+          sanctuary: false,
+          villages: {},
+          islands: [
+            {key: "IA", cells: [[3, 3], [3, 4], [3, 5], [2, 4]]},
+            {key: "IB", cells: [[5, 7], [5, 8], [5, 9], [6, 8]]},
+            {key: "IC", cells: [[7, 3], [7, 4], [8, 4]]},
+            [[4, 4]],
+            [[8, 8]],
+            [[5, 4]],
+            [[6, 4]],
+            [[4, 6]],
+            [[6, 5]]
+          ],
+          guardians: [
+            {key: "A", p: 0, r: 5, c: 4},
+            {key: "B", p: 0, r: 3, c: 5},
+            {key: "R1", p: 1, r: 8, c: 8},
+            {key: "R2", p: 1, r: 5, c: 8},
+            {key: "R3", p: 1, r: 7, c: 4},
+            {key: "R4", p: 1, r: 4, c: 4}
+          ],
+          crowns: [
+            {r: 2, c: 4, slot: 1},
+            {r: 5, c: 9, slot: 2},
+            {r: 8, c: 4, slot: 3}
+          ],
+          hand: {MOVE: 3, PUSH: 5, MAGIC: 4},
+          par: 12,
+          goal: {type: "eliminateAll"},
+          winTitle: "Plus un seul rival",
+          winLine: "Les boucliers écartés, il n'a fallu que pousser.",
+          failLine: "Une couronne protège encore un rival, et la main est vide.",
+          solution: [
+            {a: "MAGIC", island: "IA", pivot: [3, 3], turns: 2, direction: 1},
+            {a: "PUSH", who: "A", on: [4, 4], force: 1},
+            {a: "MOVE", who: "A", to: [6, 4]},
+            {a: "MAGIC", island: "IB", pivot: [5, 7], turns: 1, direction: 1},
+            {a: "MAGIC", island: "IC", pivot: [7, 4], turns: 1, direction: -1},
+            {a: "PUSH", who: "A", on: [7, 4], force: 2},
+            {a: "MOVE", who: "A", to: [6, 5]},
+            {a: "MOVE", who: "A", to: [6, 6]},
+            {a: "MAGIC", island: "IB", pivot: [7, 7], turns: 1, direction: 1},
+            {a: "PUSH", who: "A", on: [7, 8], force: 2}
           ]
         }
       );
