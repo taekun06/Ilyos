@@ -62386,7 +62386,7 @@
       /* =====================================================================
          PUZZLES — la collection
 
-         Cinquante-six énigmes, de la leçon de poussée aux Boucliers.
+         Cinquante-sept énigmes, de la leçon de poussée aux Boucliers.
          Le moteur vit dans js/game/puzzle.js ; ce fragment ne contient que des données, et leur ORDRE est celui de la campagne :
          « Les Voies d'Ilyos » se joue de haut en bas de ce tableau, pas dans
          l'ordre des identifiants, qui ne dit plus que l'ancienneté.
@@ -66497,6 +66497,65 @@
             {a: "MOVE", who: "A", to: [6, 6]},
             {a: "MAGIC", island: "IB", pivot: [7, 7], turns: 1, direction: 1},
             {a: "PUSH", who: "A", on: [7, 8], force: 2}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE SACRIFICE — Acte XVII, les boucliers.
+           Rien n'oblige à garder tous ses Gardiens. Un allié est coincé au bout de
+           la jetée, derrière deux rivaux : le sauver coûte trop cher, et la poussée
+           qui vide la jetée doit l'emporter avec eux.
+           
+           Optimum 12 PROUVÉ (main exacte) par recherche exhaustive hors moteur ;
+           solution unique. PROUVÉ aussi : aucune solution, avec cette main, ne garde
+           les trois Gardiens. Rejouée dans le vrai moteur. */
+        {
+          id: "p63-sacrifice",
+          acte: "XVII",
+          principe: "MESURE",
+          verite: "On ne ramène pas toujours tout le monde.",
+          title: "Le sacrifice",
+          tagline: "Quatre rivaux, trois Gardiens, et une main trop courte pour sauver tout le monde.",
+          brief: "Fais tomber les quatre rivaux hors du plateau.",
+          focus: [5, 5],
+          board: 11,
+          sanctuary: false,
+          villages: {},
+          islands: [
+            {key: "IA", cells: [[5, 4], [5, 5]]},
+            {key: "IB", cells: [[6, 7], [7, 7], [7, 8], [8, 7]]},
+            {key: "IC", cells: [[2, 8], [2, 9], [1, 9]]},
+            [[5, 2]],
+            [[5, 3]],
+            [[5, 6]],
+            [[9, 8]],
+            [[3, 3]],
+            [[3, 8]]
+          ],
+          guardians: [
+            {key: "A", p: 0, r: 5, c: 6},
+            {key: "B", p: 0, r: 5, c: 2},
+            {key: "C", p: 0, r: 9, c: 8},
+            {key: "R1", p: 1, r: 5, c: 3},
+            {key: "R2", p: 1, r: 8, c: 7},
+            {key: "R3", p: 1, r: 2, c: 8},
+            {key: "R4", p: 1, r: 5, c: 4}
+          ],
+          hand: {MOVE: 5, PUSH: 5, MAGIC: 2},
+          par: 12,
+          goal: {type: "eliminateAll"},
+          winTitle: "La jetée est vide",
+          winLine: "Il l'avait compris avant toi : il fallait pousser quand même.",
+          failLine: "Il reste un rival debout, et plus assez de cartes.",
+          solution: [
+            {a: "MAGIC", island: "IC", pivot: [2, 8], turns: 2, direction: 1},
+            {a: "MAGIC", island: "IC", pivot: [3, 7], turns: 2, direction: 1},
+            {a: "PUSH", who: "A", on: [4, 6], force: 1},
+            {a: "MOVE", who: "A", to: [5, 5]},
+            {a: "PUSH", who: "A", on: [5, 4], force: 3},
+            {a: "MOVE", who: "A", to: [5, 6]},
+            {a: "MOVE", who: "A", to: [6, 7]},
+            {a: "MOVE", who: "A", to: [7, 7]},
+            {a: "PUSH", who: "A", on: [8, 7], force: 1}
           ]
         }
       );
