@@ -1,7 +1,7 @@
       /* =====================================================================
          PUZZLES — la collection
 
-         Cinquante-sept énigmes, de la leçon de poussée aux Derniers Recours.
+         Cinquante-huit énigmes, de la leçon de poussée aux Derniers Recours.
          Le moteur vit dans js/game/puzzle.js ; ce fragment ne contient que des données, et leur ORDRE est celui de la campagne :
          « Les Voies d'Ilyos » se joue de haut en bas de ce tableau, pas dans
          l'ordre des identifiants, qui ne dit plus que l'ancienneté.
@@ -4173,6 +4173,75 @@
             {a: "MOVE", who: "A", to: [6, 7]},
             {a: "MOVE", who: "A", to: [7, 7]},
             {a: "PUSH", who: "A", on: [8, 7], force: 1}
+          ]
+        },
+        /* -----------------------------------------------------------------
+           LE DÉMÉNAGEMENT — Acte XVII, les derniers recours.
+           Un porteur peut traverser une couronne au sol, jamais s'arrêter dessus.
+           Un Gardien seul, trois couronnes sur une jetée d'une case de large : il
+           faut les poser et les reprendre dans le bon ordre pour ne pas se barrer la
+           route, avec une seule rotation, et lancer la dernière sur l'îlot isolé.
+           
+           Optimum 13 PROUVÉ (toute la main) par recherche exhaustive hors moteur,
+           traversée des couronnes comprise ; une seule solution trouvée. Si un
+           porteur pouvait s'arrêter sur une couronne, 9 cartes suffiraient.
+           Rejouée dans le vrai moteur. */
+        {
+          id: "p64-demenagement",
+          acte: "XVII",
+          principe: "CADENCE",
+          verite: "Poser au bon endroit, c'est déjà préparer le retour.",
+          title: "Le déménagement",
+          tagline: "Un seul Gardien, trois couronnes, et un couloir où elles se gênent.",
+          brief: "Pose une couronne sur chacune des trois cases marquées.",
+          focus: [5, 5],
+          board: 11,
+          sanctuary: false,
+          villages: {},
+          islands: [
+            {key: "IA", cells: [[4, 5], [3, 5], [4, 6]]},
+            [[5, 1]],
+            [[5, 2]],
+            [[5, 3]],
+            [[5, 4]],
+            [[5, 6]],
+            [[5, 7]],
+            [[5, 9]]
+          ],
+          guardians: [
+            {key: "A", p: 0, r: 5, c: 2}
+          ],
+          crowns: [
+            {r: 5, c: 1, slot: 1},
+            {r: 5, c: 3, slot: 2},
+            {r: 5, c: 4, slot: 3}
+          ],
+          hand: {MOVE: 10, PUSH: 2, MAGIC: 1},
+          par: 13,
+          goal: {type: "crownsAtCells", cells: [[3, 5], [5, 2], [5, 9]]},
+          winTitle: "Tout est à sa place",
+          winLine: "Tu as porté trois couronnes sans jamais t'en faire un mur.",
+          failLine: "Une couronne barre la route, et la main est vide.",
+          solution: [
+            {a: "MOVE", who: "A", to: [5, 3]},
+            {a: "DROP", who: "A", on: [5, 2]},
+            {a: "MOVE", who: "A", to: [5, 4]},
+            {a: "MAGIC", island: "IA", pivot: [4, 5], turns: 1, direction: -1},
+            {a: "DROP", who: "A", on: [4, 4]},
+            {a: "MOVE", who: "A", to: [5, 3]},
+            {a: "PICKUP", who: "A", on: [5, 2]},
+            {a: "DROP", who: "A", on: [5, 4]},
+            {a: "MOVE", who: "A", to: [5, 2]},
+            {a: "PICKUP", who: "A", on: [5, 1]},
+            {a: "MOVE", who: "A", to: [5, 3]},
+            {a: "DROP", who: "A", on: [5, 2]},
+            {a: "PICKUP", who: "A", on: [5, 4]},
+            {a: "MOVE", who: "A", to: [4, 5]},
+            {a: "DROP", who: "A", on: [3, 5]},
+            {a: "PICKUP", who: "A", on: [4, 4]},
+            {a: "MOVE", who: "A", to: [5, 6]},
+            {a: "DROP", who: "A", on: [5, 7]},
+            {a: "PUSH", who: "A", on: [5, 7], force: 2}
           ]
         }
       );
