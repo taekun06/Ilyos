@@ -66413,26 +66413,102 @@
          case, immobiles. `boucles[k]` : la main de la boucle k (MOVE, PUSH,
          MAGIC, et `formes` : les îles posables). */
       const BOUCLES_SANCTUAIRES = [
+        /* Le Seuil : une seule magie à la première boucle. Tourner l'île de la couronne,
+           c'est choisir où elle reparaîtra. Couronne d'or en 2 boucles (13 mondes
+           possibles après la boucle 1, un seul gagne). */
+        {
+          id: "b4-seuil", nom: "Le Seuil",
+          ligne: "La couronne reparaît là où son île l'emporte.",
+          board: 11, villages: { "0": [[10, 0]] },
+          islands: [
+            [[9, 0]],
+            [[10, 1]],
+            { key: "A", cells: [[10, 2], [10, 3]] },
+            { key: "C", cells: [[6, 4], [7, 4], [8, 4]] }
+          ],
+          guardians: [{ key: "G1", p: 0, r: 10, c: 3 }],
+          crowns: [{ r: 6, c: 4 }],
+          boucles: [{ MAGIC: 1 }, { MOVE: 2 }, { MOVE: 3 }],
+          or: 2,
+          solution: [
+            [{ a: "MAGIC", island: "C", pivot: [8, 4], turns: 2, direction: 1 }],
+            [{ a: "PICKUP", who: "G1", on: [10, 4] }, { a: "MOVE", who: "G1", to: [10, 2] }, { a: "MOVE", who: "G1", to: [10, 1] }]
+          ]
+        },
+        /* La Marcheuse : trois magies sur deux boucles font « marcher » l'île qui porte
+           la couronne ET le Gardien jusqu'au village. Minimum prouvé : 3 boucles ;
+           un seul des 6 439 mondes possibles avant la dernière boucle gagne. */
         {
           id: "b4-marcheuse", nom: "La Marcheuse",
           ligne: "Une île qui tourne sur elle-même finit par marcher.",
-          board: 7, villages: { 0: [[6, 0]] },
+          board: 11, villages: { "0": [[10, 0]] },
           islands: [
-            [[5, 0]], [[6, 1]],
-            { key: "A", cells: [[1, 6], [1, 5]] },
-            { key: "B", cells: [[4, 2], [5, 2], [5, 3]] },
-            { key: "C", cells: [[2, 4], [3, 4], [2, 3]] },
-            { key: "D", cells: [[1, 1], [2, 1]] },
-            { key: "E", cells: [[3, 6], [4, 6], [2, 6]] }
+            [[9, 0]],
+            [[10, 1]],
+            { key: "A", cells: [[5, 6], [5, 5]] },
+            { key: "B", cells: [[8, 2], [9, 2], [9, 3]] },
+            { key: "C", cells: [[6, 4], [7, 4], [6, 3]] },
+            { key: "D", cells: [[5, 1], [6, 1]] },
+            { key: "E", cells: [[7, 6], [8, 6], [6, 6]] }
           ],
-          guardians: [{ key: "G1", p: 0, r: 4, c: 6 }],
-          crowns: [{ r: 2, c: 6 }],
+          guardians: [{ key: "G1", p: 0, r: 8, c: 6 }],
+          crowns: [{ r: 6, c: 6 }],
           boucles: [{ MAGIC: 1, MOVE: 1 }, { MAGIC: 2, MOVE: 1 }, { MOVE: 3, PUSH: 1 }],
           or: 3,
           solution: [
-            [{ a: "MAGIC", island: "E", pivot: [4, 6], turns: 1, direction: -1 }],
-            [{ a: "MAGIC", island: "E", pivot: [4, 4], turns: 1, direction: 1 }, { a: "MAGIC", island: "E", pivot: [6, 4], turns: 1, direction: -1 }],
-            [{ a: "MOVE", who: "G1", to: [6, 3] }, { a: "PUSH", who: "G1", on: [6, 2], force: 1 }, { a: "MOVE", who: "G1", to: [6, 2] }, { a: "MOVE", who: "G1", to: [6, 1] }]
+            [{ a: "MAGIC", island: "E", pivot: [8, 6], turns: 1, direction: -1 }],
+            [{ a: "MAGIC", island: "E", pivot: [8, 4], turns: 1, direction: 1 }, { a: "MAGIC", island: "E", pivot: [10, 4], turns: 1, direction: -1 }],
+            [{ a: "MOVE", who: "G1", to: [10, 3] }, { a: "PUSH", who: "G1", on: [10, 2], force: 1 }, { a: "MOVE", who: "G1", to: [10, 2] }, { a: "MOVE", who: "G1", to: [10, 1] }]
+          ]
+        },
+        /* L'Héritier : la Passerelle posée à la boucle 2 fait naître un Gardien qui
+           renaît sur elle à la boucle 3, à côté de la couronne. Minimum prouvé :
+           3 boucles ; un seul monde gagnant sur 13 302. */
+        {
+          id: "b4-heritier", nom: "L'Héritier",
+          ligne: "Ce que tu fais naître revient à chaque boucle.",
+          board: 11, villages: { "0": [[10, 0]] },
+          islands: [
+            [[9, 0]],
+            [[10, 1]],
+            { key: "A", cells: [[5, 0], [4, 0]] },
+            { key: "B", cells: [[9, 3], [9, 4], [8, 3]] },
+            { key: "C", cells: [[9, 5], [9, 6]] },
+            { key: "D", cells: [[4, 5], [5, 5]] },
+            { key: "E", cells: [[7, 1], [6, 1], [7, 0], [8, 0]] }
+          ],
+          guardians: [{ key: "G1", p: 0, r: 5, c: 0 }],
+          crowns: [{ r: 4, c: 5 }],
+          boucles: [{ MAGIC: 1, PUSH: 1 }, { PUSH: 1, formes: { line3: 1 } }, { MOVE: 3, PUSH: 1, MAGIC: 1 }],
+          or: 3,
+          solution: [
+            [{ a: "MAGIC", island: "A", pivot: [5, 0], turns: 2, direction: 1 }],
+            [{ a: "POSE", forme: "line3", cells: [[4, 2], [4, 3], [4, 4]], spawn: [4, 4], key: "N1", ile: "P8" }],
+            [{ a: "MOVE", who: "G1", to: [6, 0] }, { a: "PICKUP", who: "n1", on: [4, 5] }, { a: "MAGIC", island: "P8", pivot: [4, 2], turns: 2, direction: 1 }, { a: "DROP", who: "n1", on: [5, 0] }, { a: "PUSH", who: "n1", on: [5, 0], force: 1 }, { a: "PICKUP", who: "G1", on: [6, 0] }, { a: "MOVE", who: "G1", to: [8, 0] }, { a: "MOVE", who: "G1", to: [9, 0] }]
+          ]
+        },
+        /* Le Relais : la boucle 1 pose un pont ET tourne l'île de la couronne, la
+           boucle 2 tourne celle du Gardien. Minimum prouvé : 3 boucles ; 2 mondes
+           gagnants sur 124 189. */
+        {
+          id: "b4-relais", nom: "Le Relais",
+          ligne: "Deux départs à préparer, une seule passe.",
+          board: 11, villages: { "0": [[10, 0]] },
+          islands: [
+            [[9, 0]],
+            [[10, 1]],
+            { key: "A", cells: [[8, 1], [8, 2], [7, 2]] },
+            { key: "B", cells: [[4, 6], [5, 6], [6, 6]] },
+            { key: "C", cells: [[5, 3], [4, 3]] }
+          ],
+          guardians: [{ key: "G1", p: 0, r: 7, c: 2 }],
+          crowns: [{ r: 4, c: 6 }],
+          boucles: [{ MAGIC: 1, formes: { line3: 1 } }, { MAGIC: 1, MOVE: 1 }, { MOVE: 3, PUSH: 1 }],
+          or: 3,
+          solution: [
+            [{ a: "POSE", forme: "line3", cells: [[8, 3], [8, 4], [8, 5]], spawn: [8, 5], key: "N1", ile: "P6" }, { a: "MAGIC", island: "B", pivot: [6, 6], turns: 2, direction: 1 }],
+            [{ a: "MAGIC", island: "A", pivot: [8, 2], turns: 1, direction: -1 }],
+            [{ a: "PICKUP", who: "n1", on: [8, 6] }, { a: "MOVE", who: "n1", to: [8, 4] }, { a: "DROP", who: "n1", on: [8, 3] }, { a: "PUSH", who: "n1", on: [8, 3], force: 1 }, { a: "PICKUP", who: "G1", on: [8, 2] }, { a: "MOVE", who: "G1", to: [9, 0] }]
           ]
         }
       ];
@@ -66626,6 +66702,9 @@
           const voulu = BOUCLES.boucle + 1 >= BOUCLES.def.boucles.length ? "DERNIÈRE BOUCLE" : "FINIR LA BOUCLE";
           if (libelle && libelle.textContent !== voulu) libelle.textContent = voulu;
           if (els.endTurnBtn) { els.endTurnBtn.disabled = BOUCLES.occupe || BOUCLES.fini; els.endTurnBtn.textContent = voulu; }
+          // Main vide : le bouton s'allume, c'est le seul geste qui reste.
+          const vide = !puzzleCardsLeft() || !(state.players[0].hand || []).some(c => !c.used);
+          document.getElementById("ov2End")?.classList.toggle("bc-a-finir", vide && !BOUCLES.fini);
         }
         return r;
       };
@@ -66717,14 +66796,14 @@
          la couronne, bleu pâle pour un Gardien. Reconstruits seulement quand
          un départ change de case (une île a tourné, une île a été posée). */
       function bouclesMarques(forcer = false) {
-        if (!kaykit3D?.root || typeof THREE === "undefined") return;
+        if (!kaykit3D?.fxGroup || typeof THREE === "undefined") return;
         const departs = bouclesEnCours() ? bouclesDeparts() : [];
         const cle = departs.map(d => `${d.quoi}${d.r},${d.c}`).join(";") + "|" + (state?.islands || []).map(i => i.cells.join(",")).join("/");
-        if (!forcer && cle === BOUCLES.cleMarques) return;
+        if (!forcer && cle === BOUCLES.cleMarques && BOUCLES.groupe?.parent) return;
         BOUCLES.cleMarques = cle;
-        if (!BOUCLES.groupe) {
+        if (!BOUCLES.groupe || !BOUCLES.groupe.parent) {
           BOUCLES.groupe = new THREE.Group(); BOUCLES.groupe.name = "ilyos-boucles-departs";
-          kaykit3D.root.add(BOUCLES.groupe);
+          kaykit3D.fxGroup.add(BOUCLES.groupe);
         }
         const g = BOUCLES.groupe;
         while (g.children.length) {
@@ -66735,11 +66814,13 @@
         departs.forEach(d => { const k = `${d.r},${d.c}`; if (!parCase.has(k)) parCase.set(k, []); parCase.get(k).push(d); });
         parCase.forEach(liste => {
           const { r, c } = liste[0];
-          const p = kaykitCellPosition(r, c, kaykitCellSurfaceY(r, c) + .018);
+          const p = kaykitCellPosition(r, c, KAYKIT_LEVELS.islandTop + .016);
           const couronne = liste.some(d => d.quoi === "c" || d.couronne);
           const gardien = liste.some(d => d.quoi === "g");
           const groupe = new THREE.Group(); groupe.position.set(p.x, p.y, p.z);
-          const mat = (couleur, opacite) => new THREE.MeshBasicMaterial({ color: couleur, transparent: true, opacity: opacite, depthWrite: false, side: THREE.DoubleSide });
+          /* Comme les marques des énigmes : dessinées par-dessus le sol (sans
+             test de profondeur), sinon le gazon des îles les mange. */
+          const mat = (couleur, opacite) => new THREE.MeshBasicMaterial({ color: couleur, transparent: true, opacity: opacite, depthWrite: false, depthTest: false, side: THREE.DoubleSide });
           if (gardien) {
             const a = new THREE.Mesh(new THREE.RingGeometry(.33, .37, 40), mat(0xbfe3ff, .78));
             a.rotation.x = -Math.PI / 2; groupe.add(a);
@@ -66755,8 +66836,10 @@
             const f = new THREE.Mesh(new THREE.CircleGeometry(gardien ? .2 : .29, 32), mat(0xffe2a0, .22));
             f.rotation.x = -Math.PI / 2; f.position.y = .001; groupe.add(f);
           }
+          groupe.traverse(m => { if (m.isMesh) { m.renderOrder = 4; m.userData.ilyosTransient = true; } });
           g.add(groupe);
         });
+        try { kaykitSignalerAgitation(); } catch (_) { }
       }
       function bouclesRetirerMarques() {
         if (!BOUCLES.groupe) return;
@@ -66821,6 +66904,8 @@
             bottom: calc(env(safe-area-inset-bottom,0px) + 118px); display: flex; align-items: stretch; gap: 6px;
             padding: 6px; border-radius: 16px; background: var(--bc-verre); border: 1px solid var(--bc-trait);
             box-shadow: 0 10px 28px rgba(0,0,0,.38); pointer-events: auto; max-width: calc(100vw - 24px); overflow-x: auto; }
+          #bouclesCalque button.bc-b { background: none; cursor: pointer; }
+          #bouclesCalque button.bc-b:hover { opacity: .8; border-color: rgba(255,255,255,.18); }
           #bouclesCalque .bc-b { position: relative; display: flex; align-items: center; gap: 7px; padding: 6px 10px 6px 6px;
             border-radius: 11px; border: 1px solid transparent; color: var(--bc-doux); white-space: nowrap; transition: opacity .2s; }
           #bouclesCalque .bc-b .bc-n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
@@ -66868,6 +66953,7 @@
             border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); color: #eef3ff; }
           #bouclesCalque .bc-btn.principal { background: linear-gradient(180deg,#ffdc8a,#e9b04a); color: #1d2233; border-color: #ffdc8a; }
           #bouclesCalque button:focus-visible { outline: 3px solid #9ec6ff; outline-offset: 2px; }
+          body.boucles-mode #ov2End.bc-a-finir { box-shadow: 0 0 0 2px rgba(255,210,122,.85), 0 0 22px rgba(255,210,122,.45) !important; }
           #bouclesCalque .bc-pouls { animation: bcPouls .9s ease-out 1; }
           @keyframes bcPouls { 0% { box-shadow: 0 0 0 0 rgba(255,210,122,.55); } 100% { box-shadow: 0 0 0 14px rgba(255,210,122,0); } }
           @media (max-width: 700px) {
@@ -67007,7 +67093,8 @@
         bouclesOuvrirPoses();
         // La fin du tour devient « finir la boucle » : le bouton reste là.
         els.gameScreen?.classList.remove("puzzle-one-turn");
-        document.body.classList.remove("puzzle-multi");
+        // Classe des énigmes à plusieurs tours : elle écarte la bascule 2D du bouton de fin.
+        document.body.classList.add("puzzle-multi");
         bouclesMemoriser();
         if (BOUCLES.dom) BOUCLES.dom.frise.dataset.cle = "";
         bouclesSync();
@@ -67031,7 +67118,7 @@
          boucle, sur le vrai moteur (puzzleResolveAction, appliquerActionNoyau)
          avec la même remise aux points de départ que le jeu. Sans écran : il
          tourne aussi sous Node (scripts/moteur-sans-ecran.js). */
-      function bouclesVerifierUn(def) {
+      function bouclesVerifierUn(def, { trace = null } = {}) {
         const etatReel = state, actif = PUZZLE.active, defAvant = PUZZLE.def, bActif = BOUCLES.active;
         const sauve = { def: BOUCLES.def, pdef: BOUCLES.pdef, boucle: BOUCLES.boucle, serie: BOUCLES.serie };
         try {
@@ -67053,6 +67140,7 @@
                 if (res.nouveau && r.gardienId) PUZZLE.charsByKey[res.nouveau] = r.gardienId;
                 if (res.nouvelleIle && r.ileId != null) PUZZLE.islandsByKey[res.nouvelleIle] = r.ileId;
               }
+              if (trace) trace.push(`B${k + 1} ${JSON.stringify(coups[i])} -> ${state.characters.map(ch => `${ch.id}@${ch.r},${ch.c}`).join(" ")} | ${activeArtifacts().map(a => `${a.id}@${a.r},${a.c}${a.carrierId ? "*" + a.carrierId : ""}`).join(" ")}`);
               if (puzzleGoalReached()) {
                 const fin = k === def.solution.length - 1 && i === coups.length - 1;
                 return { id: def.id, gagne: true, boucles: k + 1, or: def.or, complet: fin };
@@ -67079,7 +67167,9 @@
           actif: BOUCLES.active, niveau: BOUCLES.def?.id || null, boucle: BOUCLES.boucle, fini: BOUCLES.fini, occupe: BOUCLES.occupe,
           gagne: bouclesEnCours() ? puzzleGoalReached() : false,
           departs: bouclesEnCours() ? bouclesDeparts().map(d => ({ quoi: d.quoi, r: d.r, c: d.c, cle: d.cle || null })) : [],
-          main: state?.players?.[0]?.hand?.map(c => c.action) || []
+          main: state?.players?.[0]?.hand?.map(c => c.action) || [],
+          marques: BOUCLES.groupe ? BOUCLES.groupe.children.map(g => [+g.position.x.toFixed(2), +g.position.y.toFixed(2), +g.position.z.toFixed(2)]) : null,
+          gardiens: kaykit3D ? [...kaykit3D.characterVisuals.values()].map(v => v.wrapper ? [+v.wrapper.position.x.toFixed(2), +v.wrapper.position.y.toFixed(2), +v.wrapper.position.z.toFixed(2)] : null) : null
         }),
         /* Rejoue une boucle de la solution sur la partie EN COURS (tests). */
         jouerBoucle(k) {
@@ -67098,7 +67188,7 @@
           return "ok";
         },
         verifier: () => BOUCLES_SANCTUAIRES.map(bouclesVerifierUn),
-        verifierDef: def => bouclesVerifierUn(def)
+        verifierDef: (def, opts) => bouclesVerifierUn(def, opts)
       };
       /* =====================================================================
          QUICK — apprendre une partie entière en la jouant, vite
