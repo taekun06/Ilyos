@@ -206,6 +206,8 @@
         // La riposte jouée remplace l'estimation du péril d'une couronne au sol.
         riposteRemplacePeril: 1,
         riposteRemplaceExpose: 0,
+        // Part de la suite jugée après une seconde réplique adverse (0 = jamais jouée).
+        suiteRiposte: 0,
         /* Caches du planner, en masque (voir plannerCacheActif). 0 les
            contourne tous : calcul lent mais sans mémoire, qui sert de
            référence pour vérifier qu'un cache ne change aucun résultat. */
@@ -4550,7 +4552,31 @@
             ...budget
           });
           // Passer reste permis : la suite ne vaut jamais moins que le début du tour.
-          return Math.max(debutTour, reponse.noteArrivee) - avant;
+          const passer = !(reponse.noteArrivee > debutTour);
+          const suite = Math.max(debutTour, reponse.noteArrivee) - avant;
+          const part = PLAN_POIDS.suiteRiposte;
+          if (!(part > 0) || state.winner !== null) return suite;
+          /* SA RÉPONSE À MA SUITE. La suite s'arrêtait à la fin de mon tour :
+             une couronne ramassée au contact de l'adversaire y valait autant
+             qu'une couronne à l'abri. */
+          if (!passer) for (const action of reponse.plan) plannerAppliquerAction(action);
+          if (state.winner !== null) return suite;
+          const suivante = applyTurnTransitionCore();
+          if (suivante && suivante.vainqueur !== null && suivante.vainqueur !== undefined) {
+            return evaluateStrategicState(playerId) - avant;
+          }
+          const adverse = state.currentPlayer;
+          if (adverse === playerId) return suite;
+          const replique = yield* plannerChercherPlanEtapes(adverse, {
+            largeurFaisceau: PLAN_RIPOSTE.largeurFaisceau,
+            decisionsMax: PLAN_RIPOSTE.decisionsMax,
+            etatsMax: PLAN_RIPOSTE.etatsMax,
+            tempsMaxMs: PLAN_RIPOSTE.tempsMaxMs,
+            tempsSecuriteMs: PLAN_SECURITE.riposteMs * plannerSecurite(),
+            ...budget
+          });
+          for (const action of replique.plan) plannerAppliquerAction(action);
+          return (1 - part) * suite + part * (evaluateStrategicState(playerId) - avant);
         })());
       }
 
