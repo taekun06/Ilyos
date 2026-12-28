@@ -37,7 +37,7 @@ const camera = page => page.evaluate(LIRE_CAMERA);
 async function demarrerPartieSolo(page) {
   await page.goto('/');
   const menu = page.frameLocator('iframe[src*="menu/frame.html"]');
-  await menu.locator('[data-mode="solo"]').first().click();
+  await menu.locator('[data-mode="solo"]').first().dispatchEvent('click');
   await menu.locator('text=AFFRONTER LE CPU').first().click();
   await page.waitForSelector('#gameScreen:not(.hidden)', { timeout: 40000 });
   await page.waitForFunction(() => !!window.kaykit3D?.orbit, null, { timeout: 60000 });

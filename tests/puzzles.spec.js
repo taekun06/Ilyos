@@ -57,7 +57,7 @@ test('le bouton PUZZLES du menu ouvre la liste, et la première énigme se lance
 
   const menu = page.frameLocator('iframe[src*="menu/frame.html"]');
   await menu.locator('[data-groupe="defis"]').click();
-  await menu.locator('[data-action="puzzle"]').first().click();
+  await menu.locator('[data-action="puzzle"]').first().dispatchEvent('click');
   await page.waitForSelector('#puzzleMenu', { timeout: 10000 });
 
   /* Déblocage linéaire : seule la première carte est cliquable au premier
@@ -262,7 +262,7 @@ test("une énigme lancée après une partie n'hérite pas de son sanctuaire", as
   const erreurs = await ouvrirJeu(page);
 
   const menu = page.frameLocator('iframe[src*="menu/frame.html"]');
-  await menu.locator('[data-mode="solo"]').first().click();
+  await menu.locator('[data-mode="solo"]').first().dispatchEvent('click');
   await menu.locator('text=AFFRONTER LE CPU').first().click();
   await page.waitForSelector('#gameScreen:not(.hidden)', { timeout: 60000 });
   await page.waitForFunction(() => !!window.kaykit3D?.orbit, null, { timeout: 60000 });

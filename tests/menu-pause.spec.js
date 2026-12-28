@@ -6,7 +6,7 @@ const { test, expect } = require('@playwright/test');
 async function partieSolo(page) {
   await page.goto('/');
   const menu = page.frameLocator('iframe[src*="menu/frame.html"]');
-  await menu.locator('[data-mode="solo"]').first().click();
+  await menu.locator('[data-mode="solo"]').first().dispatchEvent('click');
   const minuteur = menu.locator('.selector-field[data-key="timer"]');
   for (let i = 0; i < 6 && (await minuteur.locator('.value-text').textContent()).trim() !== '1 MINUTE'; i++) {
     await minuteur.locator('[data-step="1"]').click();

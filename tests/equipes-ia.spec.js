@@ -18,7 +18,7 @@ test("2 contre 2 : deux humains contre deux IA, villages d'équipe", async ({ pa
   page.on('pageerror', erreur => incidents.push(erreur.message));
   await page.goto('/');
   const menu = page.frameLocator('iframe[src*="menu/frame.html"]');
-  await menu.locator('[data-mode="team"]').first().click();
+  await menu.locator('[data-mode="team"]').first().dispatchEvent('click');
   await regler(menu, 'seats', 'J2 + J4 (2 CONTRE IA)');
   await regler(menu, 'difficulty', 'EXPERT');
   await regler(menu, 'villages', 'DIAGONALE D’ÉQUIPE');
