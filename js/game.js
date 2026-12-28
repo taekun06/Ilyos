@@ -51785,6 +51785,16 @@
           [h.r, h.c] = AV.avantArene;
           photo.artifact.r = h.r; photo.artifact.c = h.c;
           photo.AV.pos = [...AV.avantArene];
+          // Le compagnon qui suivait est déjà sur cette case : il s'écarte, hors
+          // de l'arène, sinon la reprise posait deux gardiens au même endroit.
+          const gene = photo.characters.find(g => g.id !== h.id && g.r === h.r && g.c === h.c);
+          if (gene) {
+            const prises = new Set(photo.characters.filter(g => g !== gene).map(g => avCle(g.r, g.c)));
+            const place = photo.iles.filter(is => !region.arene.includes(is.avCle)).flatMap(is => is.cells)
+              .filter(([r, c]) => !prises.has(avCle(r, c)) && !avRocherEn(r, c))
+              .sort((a, b) => Math.abs(a[0] - h.r) + Math.abs(a[1] - h.c) - Math.abs(b[0] - h.r) - Math.abs(b[1] - h.c))[0];
+            if (place) [gene.r, gene.c] = place;
+          }
         }
         AV.photoDuel = photo;
         avOccupe = true;
