@@ -270,7 +270,8 @@ test("en ligne : l'arbitre accepte les cartes du marché jouées au clic", async
     await memeEtat(guest, host, action);
   }
   await jouerAuClic('BELIER', 'PUSH');
-  await jouerAuClic('PUSH', 'PUSH', 6);
+  // Poussée depuis le dock : on clique la case où la cible arrive.
+  await jouerAuClic('PUSH', 'PUSH', 5);
   const journal = await guest.evaluate(() => window.ILYOS_REGLES.journal().map(c => c.type));
   expect(journal).toEqual(['MOVE', 'MOVE', 'POUVOIR', 'POUVOIR', 'POUVOIR', 'RESERVE', 'PUSH']);
 
