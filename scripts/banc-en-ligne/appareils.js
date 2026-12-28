@@ -55,6 +55,8 @@ async function lancer(page, role, code, opts = {}) {
       if (opts.board) set('startingBoardSelect', opts.board);
       if (opts.size) set('boardSizeSelect', opts.size);
       if (opts.timer) set('turnTimerSelect', String(opts.timer));
+      // But du mode Rotation (Pèlerin, Moisson…) demandé par l'hôte.
+      if (opts.rotation) window.ILYOS_ROTATION.demander(opts.rotation);
     }
     document.getElementById('startBtn').click();
   }, { role, code, opts });
@@ -72,6 +74,11 @@ async function reprendre(page) {
 async function configurerSetup(page, setup = {}) {
   await page.evaluate(setup => {
     for (const [id, v] of Object.entries(setup)) {
+      // Toutes les formes d'îles à l'essai (#customFormesEnPlus).
+      if (id === 'formesEnPlus') {
+        document.querySelectorAll('#customFormesEnPlus input[data-forme]').forEach(c => { c.checked = !!v; c.dispatchEvent(new Event('change', { bubbles: true })); });
+        continue;
+      }
       const e = document.getElementById(id); if (!e) { console.error('champ absent ' + id); continue; }
       if (e.type === 'checkbox') e.checked = !!v; else e.value = String(v);
       e.dispatchEvent(new Event('change', { bubbles: true }));

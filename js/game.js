@@ -36482,6 +36482,12 @@
         });
       }
 
+      /* Pendant un rejeu, les cartes du marché se comptent comme pour le CPU
+         (rotation-paquet.js, paquetAuClic) : la carte « armée » d'un clic
+         n'est pas dans l'état, et sans elle un Déplacer ×2, un Élan ou un
+         Bond joués par un humain étaient refusés à tort par l'arbitre. */
+      let reglesRejeuEnCours = false;
+
       /** Rejoue `actions` depuis `depart` ; rend l'état obtenu ou le refus. */
       function reglesRejouer(depart, actions) {
         let copie;
@@ -36490,13 +36496,19 @@
         } catch (erreur) {
           return { ok: false, raison: String(erreur.message || erreur) };
         }
-        return withSimulatedState(copie, () => {
-          for (let i = 0; i < actions.length; i++) {
-            const r = reglesAppliquer(actions[i]);
-            if (!r.ok) return { ok: false, raison: `coup ${i + 1} (${actions[i].type}) : ${r.raison}` };
-          }
-          return { ok: true, raison: null, etat: copie };
-        });
+        const avant = reglesRejeuEnCours;
+        reglesRejeuEnCours = true;
+        try {
+          return withSimulatedState(copie, () => {
+            for (let i = 0; i < actions.length; i++) {
+              const r = reglesAppliquer(actions[i]);
+              if (!r.ok) return { ok: false, raison: `coup ${i + 1} (${actions[i].type}) : ${r.raison}` };
+            }
+            return { ok: true, raison: null, etat: copie };
+          });
+        } finally {
+          reglesRejeuEnCours = avant;
+        }
       }
 
       const reglesArbitre = { reference: null, verifications: 0, accords: 0, desaccords: 0, ignores: 0, dernier: null };
@@ -41255,7 +41267,8 @@
       let paquetArmeeId = null;
       let paquetArmement = false;
       function paquetAuClic(player) {
-        return paquetActif() && !!player && !player.isAI;
+        // Rejeu de l'arbitre en ligne (regles.js) : compte automatique.
+        return paquetActif() && !!player && !player.isAI && !reglesRejeuEnCours;
       }
       function paquetCarteArmee(player = state && currentPlayer()) {
         if (!paquetArmeeId || !player || player !== currentPlayer()) return null;
@@ -42483,6 +42496,19 @@
         return { etapes };
       }
 
+      /* Arbitre en ligne (regles.js) : une carte à pouvoir est un coup du
+         journal, contrôlé et rejoué par le même pouvoirAppliquer. */
+      REGLES_CHAMPS.POUVOIR = ["action", "charId", "r", "c", "choix"];
+      const pouvoirControleBase = reglesControleAvant;
+      reglesControleAvant = function reglesControleAvantPouvoirs(action) {
+        if (action.type !== "POUVOIR") return pouvoirControleBase(action);
+        return pouvoirRefus(action.action);
+      };
+      const pouvoirNoyauBase = reglesExecuterNoyau;
+      reglesExecuterNoyau = function reglesExecuterNoyauPouvoirs(action) {
+        return action.type === "POUVOIR" ? pouvoirAppliquer(action) : pouvoirNoyauBase(action);
+      };
+
       /* ---------- Ancre : la poussée de force 1 ne la déplace pas -------- */
       const pouvoirResoudreBase = resoudrePousseeBloc;
       resoudrePousseeBloc = function resoudrePousseeBlocAncre(startR, startC, dr, dc, force, options) {
@@ -42631,6 +42657,8 @@
           renderAll();
           return false;
         }
+        // Journal du tour : l'arbitre en ligne rejoue aussi les pouvoirs.
+        reglesNoter({ type: "POUVOIR", action: action.action, charId: action.charId, r: action.r, c: action.c, choix: action.choix });
         carteJoueeEnvol(def.type, joueur);
         try { pouvoirPresenter(resultat.etapes, acteur, action); } catch (erreur) { console.warn("[ILYOS] pouvoir", erreur); }
         if (releve) {

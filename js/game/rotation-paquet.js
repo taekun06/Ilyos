@@ -161,7 +161,8 @@
       let paquetArmeeId = null;
       let paquetArmement = false;
       function paquetAuClic(player) {
-        return paquetActif() && !!player && !player.isAI;
+        // Rejeu de l'arbitre en ligne (regles.js) : compte automatique.
+        return paquetActif() && !!player && !player.isAI && !reglesRejeuEnCours;
       }
       function paquetCarteArmee(player = state && currentPlayer()) {
         if (!paquetArmeeId || !player || player !== currentPlayer()) return null;
